@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>New Tab</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="page-shell">
+      <header class="topbar" aria-label="New tab controls">
+        <time class="clock" id="clock" aria-label="Current time"></time>
+        <div class="top-actions">
+          <button class="add-shortcut-button" id="addTileButton" type="button" aria-label="Add shortcut" title="Add shortcut">
+            <span aria-hidden="true">+</span>
+          </button>
+          <div class="profiles-container" id="profilesContainer" hidden>
+            <button class="icon-button" id="profilesButton" type="button" aria-label="Profiles" title="Profiles" aria-expanded="false" aria-controls="profilesMenu">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="4"/>
+                <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+              </svg>
+            </button>
+            <div class="profiles-menu" id="profilesMenu" hidden>
+              <div class="profiles-list" id="profilesList"></div>
+              <hr class="settings-divider">
+              <button class="settings-action" id="addProfileButton" type="button">+ Add Profile</button>
+            </div>
+          </div>
+          <div class="settings">
+            <button class="icon-button" id="settingsButton" type="button" aria-label="Settings" title="Settings" aria-expanded="false" aria-controls="settingsMenu">
+              <span aria-hidden="true">&#9776;</span>
+            </button>
+            <div class="settings-menu" id="settingsMenu" hidden>
+              <div class="settings-row">
+                <span>Enable profiles</span>
+                <label class="switch">
+                  <input id="enableProfilesToggle" type="checkbox">
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="settings-row">
+                <span>Show names</span>
+                <label class="switch">
+                  <input id="showLabelsToggle" type="checkbox">
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="settings-row">
+                <span>Columns</span>
+                <input id="columnsInput" class="settings-number-input" type="number" min="1" max="50">
+              </div>
+              <div class="settings-row">
+                <span>Rows</span>
+                <input id="rowsInput" class="settings-number-input" type="number" min="1" max="50">
+              </div>
+
+              <hr class="settings-divider">
+              <div class="settings-title">Background</div>
+              
+              <div class="settings-row">
+                <span>Type</span>
+                <select id="bgTypeSelect" class="settings-select">
+                  <option value="default">Default</option>
+                  <option value="solid">Solid Color</option>
+                  <option value="url">Image URL</option>
+                  <option value="upload">Upload Image</option>
+                </select>
+              </div>
+              
+              <div id="bgSolidOptions" hidden>
+                <div class="settings-row">
+                  <span>Color</span>
+                  <input id="bgColorInput" type="color" class="settings-color">
+                </div>
+                <div class="settings-row">
+                  <span>Texture</span>
+                  <select id="bgTextureSelect" class="settings-select">
+                    <option value="none">None</option>
+                    <option value="grid">Grid</option>
+                    <option value="dots">Dots</option>
+                    <option value="hstripes">Horizontal Stripes</option>
+                    <option value="vstripes">Vertical Stripes</option>
+                    <option value="plaid">Plaid</option>
+                  </select>
+                </div>
+              </div>
+              
+              <div id="bgUrlOptions" hidden>
+                <div class="settings-input-group">
+                  <span>Image URL</span>
+                  <input id="bgUrlInput" type="url" placeholder="https://example.com/bg.jpg" class="settings-text-input">
+                </div>
+              </div>
+              
+              <div id="bgUploadOptions" hidden>
+                <div class="settings-input-group">
+                  <span>Upload File</span>
+                  <input id="bgUploadInput" type="file" accept="image/*" class="settings-file-input">
+                </div>
+              </div>
+
+              <hr class="settings-divider">
+              <button class="settings-action" id="bulkAddButton" type="button">Bulk add URLs</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <section class="board-wrap" aria-label="Shortcut grid">
+        <div class="grid" id="grid" role="list"></div>
+      </section>
+
+
+    </main>
+
+    <dialog class="url-prompt-dialog" id="urlPromptDialog" aria-labelledby="urlPromptTitle">
+      <form id="urlPromptForm" method="dialog">
+        <div class="dialog-head">
+          <h2 id="urlPromptTitle">Add Shortcut</h2>
+          <button class="icon-button ghost" data-close-url-prompt type="button" aria-label="Close" title="Close">
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+        <label>
+          <span>Website URL</span>
+          <input id="urlPromptInput" name="url" type="text" autocomplete="url"
+                 placeholder="example.com" required>
+        </label>
+        <menu class="dialog-actions">
+          <div class="action-pair">
+            <button class="text-button" data-close-url-prompt type="button">Cancel</button>
+            <button class="text-button primary" type="submit">Next &rarr;</button>
+          </div>
+        </menu>
+      </form>
+    </dialog>
+
+    <dialog class="tile-dialog" id="tileDialog" aria-labelledby="dialogTitle">
+      <form method="dialog" id="tileForm">
+        <div class="dialog-head">
+          <h2 id="dialogTitle">Shortcut Details</h2>
+          <button class="icon-button ghost" data-close-dialog type="button" aria-label="Close" title="Close">
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+
+        <div class="dialog-preview-container">
+          <div class="dialog-icon-preview" id="dialogIconPreview"></div>
+        </div>
+
+        <input type="hidden" id="tileId">
+
+        <label>
+          <span>Name</span>
+          <input id="tileTitle" name="title" autocomplete="off" maxlength="48" required>
+        </label>
+
+        <label>
+          <span>Link</span>
+          <input id="tileUrl" name="url" autocomplete="url" placeholder="https://example.com" required>
+        </label>
+
+        <div class="image-source-selection">
+          <span class="selection-title">Icon image option</span>
+          <div class="radio-group">
+            <label class="radio-label">
+              <input type="radio" name="imageSource" id="sourceNone" value="none" checked>
+              <span>Default Favicon</span>
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="imageSource" id="sourceUrl" value="url">
+              <span>Custom URL</span>
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="imageSource" id="sourceUpload" value="upload">
+              <span>Custom Upload</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="imageInputUrlContainer" class="image-input-container">
+          <label>
+            <span>Icon image URL</span>
+            <input id="tileImage" name="image" autocomplete="off" placeholder="https://example.com/icon.png">
+          </label>
+        </div>
+
+        <div id="imageInputUploadContainer" class="image-input-container">
+          <label>
+            <span>Upload icon</span>
+            <input id="tileFile" name="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+          </label>
+        </div>
+
+        <menu class="dialog-actions">
+          <div class="action-pair">
+            <button class="text-button danger" id="deleteTileButton" type="button">Delete</button>
+            <button class="text-button" id="duplicateTileButton" type="button">Duplicate</button>
+          </div>
+          <div class="action-pair">
+            <button class="text-button" data-close-dialog type="button">Cancel</button>
+            <button class="text-button primary" id="saveTileButton" type="submit">Save</button>
+          </div>
+        </menu>
+      </form>
+      <div id="dialogLoadingOverlay" class="loading-overlay" hidden>
+        <div class="spinner"></div>
+        <span>Fetching details...</span>
+      </div>
+    </dialog>
+
+    <dialog class="bulk-dialog" id="bulkAddDialog" aria-labelledby="bulkAddTitle">
+      <form method="dialog" id="bulkAddForm">
+        <div class="dialog-head">
+          <h2 id="bulkAddTitle">Bulk Add URLs</h2>
+          <button class="icon-button ghost" data-close-bulk-dialog type="button" aria-label="Close" title="Close">
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+
+        <label>
+          <span>URLs</span>
+          <textarea id="bulkUrlsInput" rows="9" placeholder="https://example.com&#10;github.com&#10;developer.mozilla.org"></textarea>
+        </label>
+
+        <menu class="dialog-actions">
+          <span class="dialog-note">One URL per line</span>
+          <div class="action-pair">
+            <button class="text-button" data-close-bulk-dialog type="button">Cancel</button>
+            <button class="text-button primary" id="bulkAddSubmitButton" type="submit">Add URLs</button>
+          </div>
+        </menu>
+      </form>
+    </dialog>
+
+    <template id="tileTemplate">
+      <article class="tile" role="listitem">
+        <a class="tile-link" draggable="false">
+          <span class="icon-art" aria-hidden="true"></span>
+          <span class="tile-title"></span>
+        </a>
+        <button class="tile-edit" type="button" aria-label="Edit shortcut" title="Edit shortcut">
+          <span aria-hidden="true">&#9881;</span>
+        </button>
+      </article>
+    </template>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>
