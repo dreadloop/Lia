@@ -1,6 +1,6 @@
-# Lia Tab
+# Lia
 
-A small Manifest V3 new tab extension for Chromium-based browsers. It provides a draggable grid of shortcut icons with editable links, colors, and icon images.
+A Manifest V3 new tab extension for Chromium-based browsers. Replaces the new tab page with a beautiful, customizable grid of draggable shortcut icons.
 
 ## Load Locally
 
@@ -11,11 +11,13 @@ A small Manifest V3 new tab extension for Chromium-based browsers. It provides a
 
 ## Current Features
 
-- Draggable icon shortcuts on a fixed grid.
-- Editable name, URL, accent color, and icon image.
-- Optional shortcut names controlled from the settings menu.
-- System-clock time in the top-left corner.
-- Local image uploads stored in `chrome.storage.local`.
+- Draggable icon shortcuts on a fully configurable grid (custom columns, rows, and icon size).
+- Editable name, URL, and icon image per shortcut (default favicon, custom URL, or file upload).
+- Bulk URL import to add many shortcuts at once.
+- Optional shortcut labels toggled from the settings menu.
+- Custom backgrounds: solid color with texture overlays, image URL, or local file upload.
+- Profiles support for maintaining multiple independent grids.
+- System-clock time displayed in the top-left corner.
 - No build step, external scripts, trackers, or remote dependencies.
 - `localStorage` fallback when previewing `newtab.html` directly in a browser.
 

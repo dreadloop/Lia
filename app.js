@@ -34,7 +34,9 @@ const state = {
     rows: 6,
     bgType: "default",
     bgVal: "",
-    bgTexture: "none"
+    bgTexture: "none",
+    iconSize: 64,
+    labelSize: 12
   },
   layout: {
     cell: 76,
@@ -289,6 +291,8 @@ function mergeSettings(s) {
   if (typeof s.bgType === "string") state.settings.bgType = s.bgType;
   if (typeof s.bgVal === "string") state.settings.bgVal = s.bgVal;
   if (typeof s.bgTexture === "string") state.settings.bgTexture = s.bgTexture;
+  if (typeof s.iconSize === "number") state.settings.iconSize = s.iconSize;
+  if (typeof s.labelSize === "number") state.settings.labelSize = s.labelSize;
 }
 
 async function saveSettings() {
@@ -545,6 +549,10 @@ function applySettings() {
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
   const columnsInput = document.getElementById("columnsInput");
   const rowsInput = document.getElementById("rowsInput");
+  const iconSizeSlider = document.getElementById("iconSizeSlider");
+  const iconSizeValue = document.getElementById("iconSizeValue");
+  const labelSizeSlider = document.getElementById("labelSizeSlider");
+  const labelSizeValue = document.getElementById("labelSizeValue");
 
   showLabelsToggle.checked = state.settings.showLabels;
   showLabelsToggle.addEventListener("change", async () => {
@@ -571,6 +579,28 @@ function applySettings() {
     updateGridLayout();
     renderTiles();
     await saveTiles();
+    await saveSettings();
+  });
+
+  // Icon size slider
+  iconSizeSlider.value = state.settings.iconSize ?? 64;
+  iconSizeValue.textContent = iconSizeSlider.value;
+  applyIconSize();
+  iconSizeSlider.addEventListener("input", async () => {
+    state.settings.iconSize = parseInt(iconSizeSlider.value, 10);
+    iconSizeValue.textContent = iconSizeSlider.value;
+    applyIconSize();
+    await saveSettings();
+  });
+
+  // Label size slider
+  labelSizeSlider.value = state.settings.labelSize ?? 12;
+  labelSizeValue.textContent = labelSizeSlider.value;
+  applyLabelSize();
+  labelSizeSlider.addEventListener("input", async () => {
+    state.settings.labelSize = parseInt(labelSizeSlider.value, 10);
+    labelSizeValue.textContent = labelSizeSlider.value;
+    applyLabelSize();
     await saveSettings();
   });
 
@@ -726,6 +756,10 @@ function syncSettingsToUI() {
   const bgColorInput = document.getElementById("bgColorInput");
   const bgTextureSelect = document.getElementById("bgTextureSelect");
   const bgUrlInput = document.getElementById("bgUrlInput");
+  const iconSizeSlider = document.getElementById("iconSizeSlider");
+  const iconSizeValue = document.getElementById("iconSizeValue");
+  const labelSizeSlider = document.getElementById("labelSizeSlider");
+  const labelSizeValue = document.getElementById("labelSizeValue");
 
   if (columnsInput) columnsInput.value = state.settings.columns;
   if (rowsInput) rowsInput.value = state.settings.rows;
@@ -734,7 +768,17 @@ function syncSettingsToUI() {
   if (bgColorInput) bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal) ? state.settings.bgVal : "#f7f8fb";
   if (bgTextureSelect) bgTextureSelect.value = state.settings.bgTexture;
   if (bgUrlInput) bgUrlInput.value = state.settings.bgType === "url" ? state.settings.bgVal : "";
+  if (iconSizeSlider) {
+    iconSizeSlider.value = state.settings.iconSize ?? 64;
+    if (iconSizeValue) iconSizeValue.textContent = iconSizeSlider.value;
+  }
+  if (labelSizeSlider) {
+    labelSizeSlider.value = state.settings.labelSize ?? 12;
+    if (labelSizeValue) labelSizeValue.textContent = labelSizeSlider.value;
+  }
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
+  applyIconSize();
+  applyLabelSize();
 }
 
 // ── Profiles ──────────────────────────────────────────────────────────────
@@ -981,7 +1025,7 @@ async function switchProfile(profileId) {
   // (columns/rows) are correct before normalizeTilePositions runs.
   state.settings = {
     showLabels: true, columns: 12, rows: 6,
-    bgType: "default", bgVal: "", bgTexture: "none"
+    bgType: "default", bgVal: "", bgTexture: "none", iconSize: 64, labelSize: 12
   };
   if (newProfile.settings) mergeSettings(newProfile.settings);
 
@@ -1010,7 +1054,7 @@ async function handleAddProfile() {
     tiles: [],
     settings: {
       showLabels: true, columns: 12, rows: 6,
-      bgType: "default", bgVal: "", bgTexture: "none"
+      bgType: "default", bgVal: "", bgTexture: "none", iconSize: 64, labelSize: 12
     }
   };
 
@@ -1043,7 +1087,7 @@ async function handleDeleteProfile(profileId) {
     // before normalizeTilePositions runs (mirrors switchProfile fix).
     state.settings = {
       showLabels: true, columns: 12, rows: 6,
-      bgType: "default", bgVal: "", bgTexture: "none"
+      bgType: "default", bgVal: "", bgTexture: "none", iconSize: 64, labelSize: 12
     };
     if (fallback.settings) mergeSettings(fallback.settings);
     updateGridLayout();
@@ -1597,7 +1641,10 @@ function gridBounds() {
 
 function updateGridLayout() {
   const compact = matchMedia("(max-width: 760px)").matches;
-  const cell = compact ? 82 : 92;
+  const iconSize = state.settings.iconSize ?? 64;
+  // Keep a fixed margin around the icon (matches the original 92-64=28 / 82-58=24)
+  const cellPad = compact ? 24 : 28;
+  const cell = iconSize + cellPad;
   const gap = compact ? 6 : 8;
   
   const columns = state.settings.columns;
@@ -1608,9 +1655,25 @@ function updateGridLayout() {
   document.documentElement.style.setProperty("--rows", String(rows));
   document.documentElement.style.setProperty("--cell", `${cell}px`);
   document.documentElement.style.setProperty("--gap", `${gap}px`);
+  document.documentElement.style.setProperty("--icon", `${iconSize}px`);
   
   grid.style.zoom = 1;
   state.zoom = 1;
+}
+
+/**
+ * Applies the current iconSize setting by recalculating the full grid layout
+ * (--icon, --cell, state.layout) and re-rendering tile positions so the
+ * whole shortcut — icon, label and surrounding space — scales together.
+ */
+function applyIconSize() {
+  updateGridLayout();
+  renderTiles();
+}
+
+function applyLabelSize() {
+  const labelSize = state.settings.labelSize ?? 12;
+  document.documentElement.style.setProperty("--label-size", `${labelSize}px`);
 }
 
 function isTile(tile) {

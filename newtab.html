@@ -40,7 +40,7 @@
                 </label>
               </div>
               <div class="settings-row">
-                <span>Show names</span>
+                <span>Show labels</span>
                 <label class="switch">
                   <input id="showLabelsToggle" type="checkbox">
                   <span class="slider"></span>
@@ -53,6 +53,20 @@
               <div class="settings-row">
                 <span>Rows</span>
                 <input id="rowsInput" class="settings-number-input" type="number" min="1" max="50">
+              </div>
+              <div class="settings-row settings-row--slider">
+                <span>Icon size</span>
+                <div class="settings-slider-group">
+                  <input id="iconSizeSlider" class="settings-range" type="range" min="32" max="96" step="4">
+                  <span id="iconSizeValue" class="settings-slider-value">64</span>
+                </div>
+              </div>
+              <div class="settings-row settings-row--slider">
+                <span>Label size</span>
+                <div class="settings-slider-group">
+                  <input id="labelSizeSlider" class="settings-range" type="range" min="10" max="20" step="1">
+                  <span id="labelSizeValue" class="settings-slider-value">12</span>
+                </div>
               </div>
 
               <hr class="settings-divider">

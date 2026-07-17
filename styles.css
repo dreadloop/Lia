@@ -12,6 +12,7 @@
   --cell: 92px;
   --gap: 8px;
   --icon: 64px;
+  --label-size: 12px;
   --columns: 12;
   --rows: 6;
   --radius: 8px;
@@ -87,7 +88,7 @@ button {
   top: 0;
   left: 0;
   right: 0;
-  z-index: 3;
+  z-index: 12;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -132,7 +133,7 @@ h2 {
 .settings-menu {
   position: absolute;
   top: calc(100% + 10px);
-  right: 0;
+  right: -24px;
   z-index: 4;
   min-width: 240px;
   border: 1px solid var(--line);
@@ -350,7 +351,7 @@ h2 {
   width: 100%;
   overflow: hidden;
   color: var(--ink);
-  font-size: 0.72rem;
+  font-size: var(--label-size);
   font-weight: 700;
   line-height: 1.2;
   text-align: center;
@@ -395,7 +396,7 @@ body.hide-labels .tile-title {
 .url-prompt-dialog {
   position: fixed;
   inset: 0;
-  z-index: 11;
+  z-index: 13;
   width: min(440px, calc(100vw - 28px));
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -730,6 +731,82 @@ input[type="color"] {
   font-weight: 650;
   color: var(--muted);
 }
+
+/* Range slider in settings (icon size) */
+.settings-row--slider {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.settings-slider-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-range {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border: none !important;
+  border-radius: 2px !important;
+  background: var(--line) !important;
+  padding: 0 !important;
+  min-height: unset !important;
+  cursor: pointer;
+  outline: none;
+  accent-color: #2f6fed;
+}
+
+.settings-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2f6fed;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(47, 111, 237, 0.35);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.settings-range::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+  box-shadow: 0 2px 8px rgba(47, 111, 237, 0.45);
+}
+
+.settings-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgba(47, 111, 237, 0.28);
+}
+
+.settings-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 50%;
+  background: #2f6fed;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(47, 111, 237, 0.35);
+}
+
+.settings-range::-moz-range-track {
+  height: 4px;
+  background: var(--line);
+  border-radius: 2px;
+}
+
+.settings-slider-value {
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--muted);
+  min-width: 24px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+
 
 /* ── Profiles ─────────────────────────────────── */
 
