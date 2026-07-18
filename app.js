@@ -102,10 +102,9 @@ const bulkAddButton = document.querySelector("#bulkAddButton");
 const bulkAddDialog = document.querySelector("#bulkAddDialog");
 const bulkAddForm = document.querySelector("#bulkAddForm");
 const bulkUrlsInput = document.querySelector("#bulkUrlsInput");
-const topActions = document.querySelector("#topActions");
+const controlBar = document.querySelector("#controlBar");
 const profilesContainer = document.querySelector("#profilesContainer");
 const profilesButton = document.querySelector("#profilesButton");
-const activeProfileLabel = document.querySelector("#activeProfileLabel");
 const profilesMenu = document.querySelector("#profilesMenu");
 const profilesList = document.querySelector("#profilesList");
 const addProfileButton = document.querySelector("#addProfileButton");
@@ -163,6 +162,10 @@ async function init() {
     }
   });
   document.addEventListener("click", handleDocumentClick);
+  setupControlBarAutoHide();
+  document.querySelectorAll("dialog").forEach((modal) => {
+    modal.addEventListener("close", hideControlBarAfterModal);
+  });
   settingsButton.addEventListener("click", toggleSettingsMenu);
   bulkAddButton.addEventListener("click", openBulkAddDialog);
   importExportButton.addEventListener("click", openDataDialog);
@@ -981,6 +984,51 @@ function toggleSettingsMenu() {
 function closeSettingsMenu() {
   settingsMenu.hidden = true;
   settingsButton.setAttribute("aria-expanded", "false");
+  scheduleControlBarHide();
+}
+
+function setupControlBarAutoHide() {
+  const revealDistance = 48;
+  const revealHeight = 240;
+
+  const revealControlBar = () => {
+    controlBar.classList.add("is-revealed");
+  };
+
+  document.addEventListener("pointermove", (event) => {
+    const nearRightEdge = window.innerWidth - event.clientX <= revealDistance;
+    const nearScreenMiddle = Math.abs(event.clientY - window.innerHeight / 2) <= revealHeight;
+    if (nearRightEdge && nearScreenMiddle) {
+      revealControlBar();
+    } else if (!controlBar.matches(":hover")) {
+      scheduleControlBarHide();
+    }
+  });
+
+  controlBar.addEventListener("pointerenter", revealControlBar);
+  controlBar.addEventListener("pointerleave", scheduleControlBarHide);
+  controlBar.addEventListener("focusin", revealControlBar);
+  controlBar.addEventListener("focusout", scheduleControlBarHide);
+}
+
+function scheduleControlBarHide() {
+  const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden;
+  if (!controlBar.matches(":hover") && !menuIsOpen) {
+    controlBar.classList.remove("is-revealed");
+  }
+}
+
+function hideControlBarAfterModal() {
+  // Native dialogs restore focus to their opener after firing close. Wait one
+  // frame, then clear a control-bar opener so focus does not pin it onscreen.
+  requestAnimationFrame(() => {
+    if (controlBar.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    closeSettingsMenu();
+    closeProfilesMenu();
+    controlBar.classList.remove("is-revealed");
+  });
 }
 
 // ── Import / export ──────────────────────────────────────────────────────
@@ -1247,7 +1295,7 @@ async function ensureDefaultProfile() {
 
 function updateProfilesVisibility() {
   profilesContainer.classList.remove("is-loading");
-  topActions.classList.remove("is-loading");
+  controlBar.classList.remove("is-loading");
   profilesContainer.hidden = !state.profilesEnabled;
   updateProfileSwitcher();
   if (!state.profilesEnabled) {
@@ -1257,8 +1305,8 @@ function updateProfilesVisibility() {
 
 function updateProfileSwitcher() {
   const activeProfile = state.profiles.find((profile) => profile.id === state.activeProfileId);
-  activeProfileLabel.textContent = activeProfile?.name || "Profiles";
   profilesButton.setAttribute("aria-label", `Profiles${activeProfile ? `: ${activeProfile.name}` : ""}`);
+  profilesButton.title = activeProfile ? `Switch profile: ${activeProfile.name}` : "Switch profile";
 }
 
 function toggleProfilesMenu() {
@@ -1274,6 +1322,7 @@ function toggleProfilesMenu() {
 function closeProfilesMenu() {
   profilesMenu.hidden = true;
   profilesButton.setAttribute("aria-expanded", "false");
+  scheduleControlBarHide();
 }
 
 function renderProfilesMenu() {
