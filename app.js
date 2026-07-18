@@ -135,6 +135,7 @@ let titleFetchController = null;
 let titleFetchRequestId = 0;
 let draggedProfileId = null;
 let importKind = null;
+let editorTriggerButton = null;
 
 init();
 
@@ -704,7 +705,10 @@ function handleGridClick(event) {
 
   event.preventDefault();
   const tile = findTile(editButton.closest(".tile")?.dataset.id);
-  if (tile) openEditor(tile);
+  if (tile) {
+    editorTriggerButton = editButton;
+    openEditor(tile);
+  }
 }
 
 function handlePointerDown(event) {
@@ -2044,6 +2048,11 @@ function closeEditor() {
 dialog.addEventListener("close", () => {
   cancelTitleFetch();
   document.body.classList.remove("modal-open");
+  const triggerButton = editorTriggerButton;
+  editorTriggerButton = null;
+  // Native dialog closing restores focus to its opener. Remove it after that
+  // restoration so the hover-only edit control does not remain visible.
+  requestAnimationFrame(() => triggerButton?.blur());
 });
 
 function startTitleAutofill(url, parsedUrl) {
