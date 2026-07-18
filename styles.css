@@ -8,6 +8,13 @@
   --line: rgba(33, 37, 44, 0.14);
   --line-ultra-soft: rgba(33, 37, 44, 0.04);
   --shadow: 0 18px 50px rgba(20, 26, 36, 0.12);
+  /* Match the control bar's neutral glass tint across every glass surface. */
+  --glass-surface: rgba(255, 255, 255, 0.26);
+  --glass-surface-strong: rgba(255, 255, 255, 0.26);
+  --glass-border: rgba(255, 255, 255, 0.48);
+  --glass-highlight: rgba(255, 255, 255, 0.26);
+  --modal-backdrop: rgba(11, 14, 20, 0.38);
+  --glass-blur: blur(28px);
   --cell: 92px;
   --gap: 8px;
   --icon: 64px;
@@ -30,6 +37,11 @@
     --line: rgba(232, 237, 244, 0.14);
     --line-ultra-soft: rgba(232, 237, 244, 0.04);
     --shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+    --glass-surface: rgba(0, 0, 0, 0.24);
+    --glass-surface-strong: rgba(0, 0, 0, 0.24);
+    --glass-border: rgba(255, 255, 255, 0.16);
+    --glass-highlight: rgba(255, 255, 255, 0.26);
+    --modal-backdrop: rgba(5, 7, 11, 0.52);
   }
 }
 
@@ -56,7 +68,9 @@ body.modal-open::before {
   position: fixed;
   inset: 0;
   z-index: 10;
-  background: rgba(11, 14, 20, 0.46);
+  background: var(--modal-backdrop);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
   content: "";
 }
 
@@ -100,8 +114,8 @@ button {
     inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent);
   transform: translate(100%, -50%);
   transition: transform 180ms ease;
-  -webkit-backdrop-filter: blur(28px) saturate(1.4);
-  backdrop-filter: blur(28px) saturate(1.4);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 .control-bar.is-revealed,
@@ -144,19 +158,29 @@ h2 {
   position: relative;
 }
 
-.settings-menu {
-  position: absolute;
+.settings-menu,
+.profiles-menu {
+  position: fixed;
   top: 50%;
-  right: calc(100% + 12px);
+  right: 12px;
   z-index: 4;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  /* Flyouts have no dimmed backdrop behind them, so use the denser glass layer
+     that keeps the modal treatment legible against the live page. */
+  background: var(--glass-surface-strong);
+  box-shadow:
+    0 16px 42px rgba(20, 26, 36, 0.16),
+    inset 0 1px 0 var(--glass-highlight);
+  transform: translateY(-50%);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+.settings-menu {
   width: min(420px, calc(100vw - 24px));
   max-height: calc(100vh - 88px);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--panel) 96%, transparent);
-  box-shadow: var(--shadow);
   padding: 16px;
-  transform: translateY(-50%);
   overflow-y: auto;
 }
 
@@ -458,16 +482,28 @@ body.hide-labels .tile-title {
 .tile-dialog,
 .bulk-dialog,
 .url-prompt-dialog,
-.confirm-dialog {
+.confirm-dialog,
+.data-dialog {
   position: fixed;
   inset: 0;
-  z-index: 13;
-  width: min(440px, calc(100vw - 28px));
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
+  box-sizing: border-box;
+  margin: auto;
+  border: 1px solid var(--glass-border);
+  border-radius: calc(var(--radius) + 8px);
+  background: var(--glass-surface);
   color: var(--ink);
-  box-shadow: var(--shadow);
+  box-shadow:
+    0 24px 70px rgba(20, 26, 36, 0.2),
+    inset 0 1px 0 var(--glass-highlight);
+  padding: 20px;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+.tile-dialog,
+.bulk-dialog,
+.confirm-dialog {
+  width: min(440px, calc(100vw - 28px));
 }
 
 /* Compact width for the single-field URL prompt */
@@ -492,8 +528,11 @@ body.hide-labels .tile-title {
 .tile-dialog::backdrop,
 .bulk-dialog::backdrop,
 .url-prompt-dialog::backdrop,
-.confirm-dialog::backdrop {
-  background: rgba(11, 14, 20, 0.46);
+.confirm-dialog::backdrop,
+.data-dialog::backdrop {
+  background: var(--modal-backdrop);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
 }
 
 .tile-dialog form,
@@ -528,14 +567,16 @@ body.hide-labels .tile-title {
 .loading-overlay {
   position: absolute;
   inset: 0;
-  background: var(--panel);
+  background: var(--glass-surface-strong);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 12px;
   z-index: 10;
-  border-radius: var(--radius);
+  border-radius: calc(var(--radius) + 8px);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 .loading-overlay[hidden] {
@@ -670,16 +711,6 @@ input[type="color"] {
 
 .data-dialog {
   width: min(420px, calc(100vw - 32px));
-  border: 1px solid var(--line);
-  border-radius: calc(var(--radius) + 2px);
-  background: var(--panel);
-  color: var(--ink);
-  box-shadow: var(--shadow);
-  padding: 18px;
-}
-
-.data-dialog::backdrop {
-  background: rgba(11, 14, 20, 0.46);
 }
 
 .data-dialog .dialog-head {
@@ -943,17 +974,8 @@ input[type="color"] {
 }
 
 .profiles-menu {
-  position: absolute;
-  top: 50%;
-  right: calc(100% + 12px);
-  z-index: 4;
   min-width: 200px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--panel) 96%, transparent);
-  box-shadow: var(--shadow);
   padding: 10px;
-  transform: translateY(-50%);
 }
 
 .profile-switcher {

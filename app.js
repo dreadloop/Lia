@@ -136,6 +136,10 @@ let draggedProfileId = null;
 let importKind = null;
 let editorTriggerButton = null;
 
+// A backdrop-filtered ancestor becomes a backdrop root. Keep the flyouts at
+// document level so their glass can blur the page itself, not just the bar.
+document.body.append(settingsMenu, profilesMenu);
+
 init();
 
 async function init() {
@@ -208,6 +212,7 @@ async function init() {
   grid.addEventListener("pointerdown", handlePointerDown);
   grid.addEventListener("click", handleGridClick);
   addEventListener("resize", debounce(handleResize, 150));
+  addEventListener("resize", positionOpenControlFlyouts);
 
   // Profiles toggle
   enableProfilesToggle.checked = state.profilesEnabled;
@@ -977,6 +982,7 @@ async function updateGridDimension(dimension, input) {
 
 function toggleSettingsMenu() {
   const willOpen = settingsMenu.hidden;
+  if (willOpen) positionControlFlyout(settingsMenu, settingsButton);
   settingsMenu.hidden = !willOpen;
   settingsButton.setAttribute("aria-expanded", String(willOpen));
 }
@@ -985,6 +991,17 @@ function closeSettingsMenu() {
   settingsMenu.hidden = true;
   settingsButton.setAttribute("aria-expanded", "false");
   scheduleControlBarHide();
+}
+
+function positionControlFlyout(menu, trigger) {
+  const triggerRect = trigger.getBoundingClientRect();
+  menu.style.top = `${triggerRect.top + triggerRect.height / 2}px`;
+  menu.style.right = `${window.innerWidth - triggerRect.left + 12}px`;
+}
+
+function positionOpenControlFlyouts() {
+  if (!settingsMenu.hidden) positionControlFlyout(settingsMenu, settingsButton);
+  if (!profilesMenu.hidden) positionControlFlyout(profilesMenu, profilesButton);
 }
 
 function setupControlBarAutoHide() {
@@ -1306,7 +1323,7 @@ function updateProfilesVisibility() {
 function updateProfileSwitcher() {
   const activeProfile = state.profiles.find((profile) => profile.id === state.activeProfileId);
   profilesButton.setAttribute("aria-label", `Profiles${activeProfile ? `: ${activeProfile.name}` : ""}`);
-  profilesButton.title = activeProfile ? `Switch profile: ${activeProfile.name}` : "Switch profile";
+  profilesButton.title = "Profiles";
 }
 
 function toggleProfilesMenu() {
@@ -1314,6 +1331,7 @@ function toggleProfilesMenu() {
   if (willOpen) {
     closeSettingsMenu(); // Only one dropdown open at a time
     renderProfilesMenu();
+    positionControlFlyout(profilesMenu, profilesButton);
   }
   profilesMenu.hidden = !willOpen;
   profilesButton.setAttribute("aria-expanded", String(willOpen));
@@ -1675,11 +1693,11 @@ async function handleDuplicateProfile(profileId) {
 
 function handleDocumentClick(event) {
   // Close settings menu if click is outside settings container
-  if (!settingsMenu.hidden && !event.target.closest(".settings")) {
+  if (!settingsMenu.hidden && !settingsMenu.contains(event.target) && !settingsButton.contains(event.target)) {
     closeSettingsMenu();
   }
   // Close profiles menu if click is outside profiles container
-  if (!profilesMenu.hidden && !event.target.closest(".profiles-container")) {
+  if (!profilesMenu.hidden && !profilesMenu.contains(event.target) && !profilesButton.contains(event.target)) {
     closeProfilesMenu();
   }
 }
