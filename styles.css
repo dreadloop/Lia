@@ -95,7 +95,7 @@ button {
   gap: 20px;
   background: var(--topbar-bg);
   border-bottom: 1px solid var(--line);
-  padding: 8px 24px;
+  padding: 8px 12px 8px 24px;
   pointer-events: none;
 }
 
@@ -586,9 +586,9 @@ input[type="color"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid transparent;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
   border-radius: 50%;
   background: #2f6fed;
   color: #fff;
