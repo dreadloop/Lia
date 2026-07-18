@@ -18,7 +18,15 @@ A Manifest V3 new tab extension for Chromium-based browsers. Replaces the new ta
 - Custom backgrounds: solid color with texture overlays, image URL, or local file upload.
 - Profiles support for maintaining multiple independent grids.
 - System-clock time displayed in the top-left corner.
-- No build step, external scripts, trackers, or remote dependencies.
+- No build step, external scripts, or trackers.
 - `localStorage` fallback when previewing `newtab.html` directly in a browser.
 
 Uploaded icons are capped at 750 KB so the extension remains responsive and storage-friendly.
+
+## Permissions and privacy
+
+Lia stores shortcuts, profiles, settings, uploaded images, and its favicon cache in browser-local extension storage. It does not include analytics or tracking code.
+
+The extension requests `storage` to save this data, `contextMenus` to provide **Add to Lia** on pages and links, and `tabs` so that command can use the current tab's title when needed. `unlimitedStorage` allows locally uploaded background images and icons to be retained.
+
+Lia also requests HTTP/S host access because it retrieves favicons and, when adding a shortcut through the two-step flow, may request the supplied site's page to suggest its title. Default favicons are retrieved through Google's favicon service (`google.com/s2/favicons`). Custom icon URLs and image-background URLs are requested directly from the URL entered by the user. These requests reveal the requested URL to the relevant site or image host; they are not used for tracking.

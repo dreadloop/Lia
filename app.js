@@ -9,6 +9,9 @@ const MAX_ICON_CACHE_ENTRIES = 150;
 const MAX_ICON_CACHE_BYTES = 10 * 1024 * 1024;
 const FAILED_ICON_URLS_TTL = 30 * 24 * 60 * 60 * 1000;
 const MAX_REMOTE_ICON_BYTES = 512 * 1024;
+const MAX_TITLE_RESPONSE_BYTES = 256 * 1024;
+const MAX_SHORTCUT_TITLE_LENGTH = 48;
+const MAX_BACKGROUND_UPLOAD_BYTES = 3_500_000;
 const MAX_CONCURRENT_ICON_FETCHES = 4;
 const ICON_FETCH_TIMEOUT_MS = 10_000;
 const SUPPORTED_ICON_TYPES = new Set([
@@ -35,6 +38,13 @@ const DEFAULT_SETTINGS = Object.freeze({
 });
 const BACKGROUND_TYPES = new Set(["default", "solid", "url", "upload"]);
 const BACKGROUND_TEXTURES = new Set(["none", "grid", "dots", "hstripes", "vstripes", "plaid"]);
+const BACKGROUND_UPLOAD_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/avif"
+]);
 
 const fallbackTiles = [
   {
@@ -766,24 +776,10 @@ function applySettings() {
   });
 
   columnsInput.value = state.settings.columns;
-  columnsInput.addEventListener("input", async () => {
-    state.settings.columns = parseInt(columnsInput.value, 10) || 12;
-    state.tiles = normalizeTilePositions(state.tiles);
-    updateGridLayout();
-    renderTiles();
-    await saveTiles();
-    await saveSettings();
-  });
+  columnsInput.addEventListener("change", () => updateGridDimension("columns", columnsInput));
 
   rowsInput.value = state.settings.rows;
-  rowsInput.addEventListener("input", async () => {
-    state.settings.rows = parseInt(rowsInput.value, 10) || 6;
-    state.tiles = normalizeTilePositions(state.tiles);
-    updateGridLayout();
-    renderTiles();
-    await saveTiles();
-    await saveSettings();
-  });
+  rowsInput.addEventListener("change", () => updateGridDimension("rows", rowsInput));
 
   // Icon size slider
   iconSizeSlider.value = state.settings.iconSize ?? 64;
@@ -832,7 +828,8 @@ function applySettings() {
     if (val === "solid") {
       state.settings.bgVal = bgColorInput.value || "#f7f8fb";
     } else if (val === "url") {
-      state.settings.bgVal = bgUrlInput.value.trim();
+      const url = bgUrlInput.value.trim();
+      state.settings.bgVal = isHttpUrl(url) ? url : "";
     } else if (val === "upload") {
       state.settings.bgVal = state.settings.bgVal && state.settings.bgVal.startsWith("data:") ? state.settings.bgVal : "";
     } else {
@@ -863,7 +860,8 @@ function applySettings() {
   // Custom URL change
   bgUrlInput.addEventListener("input", debounce(async () => {
     if (state.settings.bgType === "url") {
-      state.settings.bgVal = bgUrlInput.value.trim();
+      const url = bgUrlInput.value.trim();
+      state.settings.bgVal = isHttpUrl(url) ? url : "";
       renderBackground();
       await saveSettings();
     }
@@ -875,16 +873,21 @@ function applySettings() {
       const file = bgUploadInput.files?.[0];
       if (!file) return;
 
-      // Restrict upload to 3.5 MB
-      if (file.size > 3_500_000) {
-        alert("Background image file is too large. Please select an image under 3.5 MB.");
+      if (!BACKGROUND_UPLOAD_TYPES.has(file.type) || file.size > MAX_BACKGROUND_UPLOAD_BYTES) {
+        alert("Unsupported or oversized background. Please use PNG, JPEG, WebP, GIF, or AVIF under 3.5 MB.");
         bgUploadInput.value = "";
         return;
       }
 
       const reader = new FileReader();
       reader.onload = async () => {
-        state.settings.bgVal = reader.result;
+        const image = String(reader.result || "");
+        if (!isSafeImageDataUrl(image)) {
+          alert("Unsupported background image. Please use PNG, JPEG, WebP, GIF, or AVIF.");
+          bgUploadInput.value = "";
+          return;
+        }
+        state.settings.bgVal = image;
         renderBackground();
         await saveSettings();
       };
@@ -941,6 +944,27 @@ function renderBackground() {
   }
 }
 
+async function updateGridDimension(dimension, input) {
+  const previous = state.settings[dimension];
+  const requested = clampInteger(input.value, 1, 50, previous);
+  const columns = dimension === "columns" ? requested : state.settings.columns;
+  const rows = dimension === "rows" ? requested : state.settings.rows;
+
+  input.value = requested;
+  if (!gridCanFitTiles(columns, rows)) {
+    input.value = previous;
+    alert(`This grid needs at least ${state.tiles.length} cells to keep every shortcut. Remove shortcuts first or choose more rows or columns.`);
+    return;
+  }
+
+  state.settings[dimension] = requested;
+  state.tiles = normalizeTilePositions(state.tiles);
+  updateGridLayout();
+  renderTiles();
+  await saveTiles();
+  await saveSettings();
+}
+
 function toggleSettingsMenu() {
   const willOpen = settingsMenu.hidden;
   settingsMenu.hidden = !willOpen;
@@ -969,8 +993,8 @@ function openImportDialog(kind) {
   importFileInput.value = "";
   importDialogTitle.textContent = kind === "config" ? "Import configuration" : "Import profile";
   importDropzoneMessage.textContent = kind === "config"
-    ? "Drop configuration file here or click to select a directory..."
-    : "Drop profile file here or click to select a directory...";
+    ? "Drop a configuration file here or click to select a file..."
+    : "Drop a profile file here or click to select a file...";
   importDialog.showModal();
 }
 
@@ -1022,6 +1046,10 @@ async function handleImportFile(file) {
     const payload = JSON.parse(await file.text());
     if (importKind === "config") {
       const config = validateConfigExport(payload);
+      const shouldOverwrite = confirm(
+        "Importing this configuration will overwrite all existing Lia profiles, shortcuts, settings, and uploaded backgrounds. This cannot be undone. Continue?"
+      );
+      if (!shouldOverwrite) return;
       await applyImportedConfig(config);
       alert("Configuration imported successfully.");
     } else {
@@ -1057,11 +1085,19 @@ function sanitizeImportedProfile(raw) {
   }
   const tiles = Array.isArray(raw.tiles) ? raw.tiles : null;
   if (!tiles || !tiles.every(isTile)) throw new Error("The export file contains invalid shortcuts.");
+  const settings = sanitizeSettings(raw.settings);
+  if (!gridCanFitTiles(settings.columns, settings.rows, tiles)) {
+    throw new Error("The export file has more shortcuts than its grid can hold.");
+  }
   return {
     id: typeof raw.id === "string" ? raw.id : crypto.randomUUID(),
     name: raw.name.trim().slice(0, 32),
-    tiles: tiles.map((tile) => ({ ...tile, image: typeof tile.image === "string" ? tile.image : "" })),
-    settings: sanitizeSettings(raw.settings)
+    tiles: tiles.map((tile) => ({
+      ...tile,
+      title: tile.title.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH),
+      image: typeof tile.image === "string" ? tile.image : ""
+    })),
+    settings
   };
 }
 
@@ -1846,7 +1882,7 @@ async function handleSave(event) {
 
   const tile = {
     id: existing?.id || crypto.randomUUID(),
-    title: fields.title.value.trim(),
+    title: fields.title.value.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH),
     url: tileUrl,
     image,
     ...position
@@ -1987,6 +2023,13 @@ function closeEditor() {
   document.body.classList.remove("modal-open");
 }
 
+// Native dialogs can be dismissed with Escape, which does not invoke the
+// button handlers above. Keep the page state in sync for every close path.
+dialog.addEventListener("close", () => {
+  cancelTitleFetch();
+  document.body.classList.remove("modal-open");
+});
+
 function startTitleAutofill(url, parsedUrl) {
   const loadingOverlay = document.getElementById("dialogLoadingOverlay");
   if (!parsedUrl || !/^https?:$/.test(parsedUrl.protocol)) {
@@ -2004,12 +2047,12 @@ function startTitleAutofill(url, parsedUrl) {
   fetch(url, { signal: controller.signal })
     .then((response) => {
       if (!response.ok) throw new Error(`Title lookup failed with status ${response.status}`);
-      return response.text();
+      return readLimitedResponseText(response, MAX_TITLE_RESPONSE_BYTES);
     })
     .then((html) => {
       if (requestId !== titleFetchRequestId || !dialog.open || fields.url.value !== url) return;
       const match = html.match(/<title[^>]*>([^<]{1,200})<\/title>/i);
-      if (match?.[1]) fields.title.value = match[1].trim().slice(0, 48);
+      if (match?.[1]) fields.title.value = match[1].trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH);
     })
     .catch((error) => {
       if (error.name !== "AbortError") console.warn("Autofill fetch failed", error);
@@ -2029,6 +2072,34 @@ function cancelTitleFetch() {
   titleFetchController = null;
   const loadingOverlay = document.getElementById("dialogLoadingOverlay");
   if (loadingOverlay) loadingOverlay.hidden = true;
+}
+
+async function readLimitedResponseText(response, maxBytes) {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const text = await response.text();
+    if (new Blob([text]).size > maxBytes) throw new Error("Title lookup response is too large");
+    return text;
+  }
+
+  const decoder = new TextDecoder();
+  let totalBytes = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        throw new Error("Title lookup response is too large");
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return text + decoder.decode();
 }
 
 function findTile(id) {
@@ -2098,7 +2169,7 @@ function createTileFromUrl(parsedUrl, position) {
 
 function titleFromUrl(parsedUrl) {
   const hostname = parsedUrl.hostname.replace(/^www\./, "");
-  return hostname || parsedUrl.href;
+  return (hostname || parsedUrl.href).slice(0, MAX_SHORTCUT_TITLE_LENGTH);
 }
 
 function faviconForUrl(parsedUrl) {
@@ -2191,6 +2262,14 @@ function normalizeTilePositions(tiles) {
   });
 }
 
+function gridCanFitTiles(columns, rows, tiles = state.tiles) {
+  return Number.isInteger(columns)
+    && Number.isInteger(rows)
+    && columns >= 1
+    && rows >= 1
+    && tiles.length <= columns * rows;
+}
+
 function findAvailablePositionInSet(occupied) {
   const { columns, rows } = gridBounds();
   for (let y = 0; y < rows; y += 1) {
@@ -2231,7 +2310,7 @@ function isHttpUrl(value) {
 function isSafeImageDataUrl(value) {
   return typeof value === "string"
     && value.length <= 5_000_000
-    && /^data:image\/(png|jpeg|webp|gif);base64,[a-z\d+/=]+$/i.test(value);
+    && /^data:image\/(png|jpeg|webp|gif|avif);base64,[a-z\d+/=]+$/i.test(value);
 }
 
 async function showPendingNotice() {
