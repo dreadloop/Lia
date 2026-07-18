@@ -10,11 +10,11 @@
     <main class="page-shell">
       <header class="topbar" aria-label="New tab controls">
         <time class="clock" id="clock" aria-label="Current time"></time>
-        <div class="top-actions">
+        <div class="top-actions is-loading" id="topActions">
           <button class="add-shortcut-button" id="addTileButton" type="button" aria-label="Add shortcut" title="Add shortcut">
             <span aria-hidden="true">+</span>
           </button>
-          <div class="profiles-container" id="profilesContainer" hidden>
+          <div class="profiles-container is-loading" id="profilesContainer">
             <button class="icon-button" id="profilesButton" type="button" aria-label="Profiles" title="Profiles" aria-expanded="false" aria-controls="profilesMenu">
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="8" r="4"/>
@@ -116,6 +116,7 @@
 
               <hr class="settings-divider">
               <button class="settings-action" id="bulkAddButton" type="button">Bulk add URLs</button>
+              <button class="settings-action" id="importExportButton" type="button">Import / export data...</button>
             </div>
           </div>
         </div>
@@ -246,6 +247,46 @@
           </div>
         </menu>
       </form>
+    </dialog>
+
+    <dialog class="confirm-dialog" id="profileDeleteDialog" aria-labelledby="profileDeleteTitle">
+      <form method="dialog">
+        <h2 id="profileDeleteTitle">Delete profile?</h2>
+        <p>This permanently deletes <strong id="profileDeleteName"></strong> and all of its shortcuts and settings.</p>
+        <menu class="dialog-actions">
+          <button class="text-button" data-close-profile-delete type="button">Cancel</button>
+          <button class="text-button danger" id="confirmProfileDeleteButton" type="button">Delete profile</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <dialog class="data-dialog" id="dataDialog" aria-labelledby="dataDialogTitle">
+      <div class="dialog-head">
+        <h2 id="dataDialogTitle">Import / export data</h2>
+        <button class="icon-button ghost" data-close-data-dialog type="button" aria-label="Close" title="Close">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+      <div class="data-actions">
+        <button class="text-button" id="exportConfigButton" type="button">Export config</button>
+        <button class="text-button" id="exportProfileButton" type="button">Export profile</button>
+        <button class="text-button" id="importConfigButton" type="button">Import config</button>
+        <button class="text-button" id="importProfileButton" type="button">Import profile</button>
+      </div>
+    </dialog>
+
+    <dialog class="data-dialog" id="importDialog" aria-labelledby="importDialogTitle">
+      <div class="dialog-head">
+        <h2 id="importDialogTitle">Import configuration</h2>
+        <button class="icon-button ghost" data-close-import-dialog type="button" aria-label="Close" title="Close">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+      <input id="importFileInput" type="file" accept="application/json,.json" hidden>
+      <button class="import-dropzone" id="importDropzone" type="button">
+        <span id="importDropzoneMessage">Drop configuration file here or click to select a directory...</span>
+        <small>JSON files only</small>
+      </button>
     </dialog>
 
     <template id="tileTemplate">

@@ -109,6 +109,11 @@ button {
   gap: 12px;
 }
 
+/* Keep the controls out of view until their final startup layout is known. */
+.top-actions.is-loading {
+  visibility: hidden;
+}
+
 h2 {
   margin: 0;
   letter-spacing: 0;
@@ -133,7 +138,7 @@ h2 {
 .settings-menu {
   position: absolute;
   top: calc(100% + 10px);
-  right: -24px;
+  right: 0;
   z-index: 4;
   min-width: 240px;
   border: 1px solid var(--line);
@@ -393,7 +398,8 @@ body.hide-labels .tile-title {
 
 .tile-dialog,
 .bulk-dialog,
-.url-prompt-dialog {
+.url-prompt-dialog,
+.confirm-dialog {
   position: fixed;
   inset: 0;
   z-index: 13;
@@ -412,25 +418,29 @@ body.hide-labels .tile-title {
 
 .tile-dialog:not([open]),
 .bulk-dialog:not([open]),
-.url-prompt-dialog:not([open]) {
+.url-prompt-dialog:not([open]),
+.confirm-dialog:not([open]) {
   display: none;
 }
 
 .tile-dialog[open],
 .bulk-dialog[open],
-.url-prompt-dialog[open] {
+.url-prompt-dialog[open],
+.confirm-dialog[open] {
   display: block;
 }
 
 .tile-dialog::backdrop,
 .bulk-dialog::backdrop,
-.url-prompt-dialog::backdrop {
+.url-prompt-dialog::backdrop,
+.confirm-dialog::backdrop {
   background: rgba(11, 14, 20, 0.46);
 }
 
 .tile-dialog form,
 .bulk-dialog form,
-.url-prompt-dialog form {
+.url-prompt-dialog form,
+.confirm-dialog form {
   display: grid;
   gap: 14px;
 }
@@ -579,6 +589,63 @@ input[type="color"] {
   color: var(--muted);
   font-size: 0.78rem;
   font-weight: 650;
+}
+
+.data-dialog {
+  width: min(420px, calc(100vw - 32px));
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  padding: 18px;
+}
+
+.data-dialog::backdrop {
+  background: rgba(11, 14, 20, 0.46);
+}
+
+.data-dialog .dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.data-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.import-dropzone {
+  display: flex;
+  min-height: 180px;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px dashed var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-soft);
+  color: var(--ink);
+  cursor: pointer;
+  font-weight: 700;
+  padding: 24px;
+  text-align: center;
+}
+
+.import-dropzone:hover,
+.import-dropzone.is-dragging {
+  border-color: #2f6fed;
+  background: color-mix(in srgb, #2f6fed 10%, var(--panel-soft));
+}
+
+.import-dropzone small {
+  color: var(--muted);
+  font-weight: 600;
 }
 
 
@@ -814,6 +881,11 @@ input[type="color"] {
   position: relative;
 }
 
+/* Reserve the profile control's space while the toolbar initializes. */
+.profiles-container.is-loading {
+  visibility: hidden;
+}
+
 .profiles-menu {
   position: absolute;
   top: calc(100% + 10px);
@@ -855,6 +927,15 @@ input[type="color"] {
 
 .profile-row.active {
   background: color-mix(in srgb, #2f6fed 12%, transparent);
+}
+
+.profile-row.dragging {
+  opacity: 0.45;
+}
+
+.profile-row.drag-over {
+  outline: 2px solid #2f6fed;
+  outline-offset: -2px;
 }
 
 .profile-row-name {
@@ -908,6 +989,20 @@ input[type="color"] {
 .profile-icon-btn.danger:hover {
   background: rgba(189, 36, 48, 0.12);
   color: #bd2430;
+}
+
+.profile-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 22px;
+  color: var(--muted);
+  cursor: grab;
+}
+
+.profile-drag-handle:active {
+  cursor: grabbing;
 }
 
 /* Inline rename editor */

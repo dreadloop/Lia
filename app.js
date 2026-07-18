@@ -1,11 +1,40 @@
-const STORAGE_KEY = "lia:v1";
-const SETTINGS_KEY = "liaSettings:v1";
 const PROFILES_ENABLED_KEY = "liaProfilesEnabled:v1";
 const PROFILES_LIST_KEY = "liaProfilesList:v1";
 const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
 const ICON_CACHE_KEY = "liaIconCache:v1";
+const FAILED_ICON_URLS_KEY = "liaFailedIconUrls:v1";
+const PENDING_NOTICE_KEY = "liaPendingNotice:v1";
 const ICON_CACHE_TTL = 7 * 24 * 60 * 60 * 1000; // 1 week in ms
+const MAX_ICON_CACHE_ENTRIES = 150;
+const MAX_ICON_CACHE_BYTES = 10 * 1024 * 1024;
+const FAILED_ICON_URLS_TTL = 30 * 24 * 60 * 60 * 1000;
+const MAX_REMOTE_ICON_BYTES = 512 * 1024;
+const MAX_CONCURRENT_ICON_FETCHES = 4;
+const ICON_FETCH_TIMEOUT_MS = 10_000;
+const SUPPORTED_ICON_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "image/x-icon",
+  "image/vnd.microsoft.icon"
+]);
 const MAX_PROFILES = 5;
+const EXPORT_FORMAT = "lia-export";
+const EXPORT_VERSION = 1;
+const DEFAULT_SETTINGS = Object.freeze({
+  showLabels: true,
+  columns: 12,
+  rows: 6,
+  bgType: "default",
+  bgVal: "",
+  bgTexture: "none",
+  iconSize: 64,
+  labelSize: 12
+});
+const BACKGROUND_TYPES = new Set(["default", "solid", "url", "upload"]);
+const BACKGROUND_TEXTURES = new Set(["none", "grid", "dots", "hstripes", "vstripes", "plaid"]);
 
 const fallbackTiles = [
   {
@@ -28,16 +57,7 @@ const fallbackTiles = [
 
 const state = {
   tiles: [],
-  settings: {
-    showLabels: true,
-    columns: 12,
-    rows: 6,
-    bgType: "default",
-    bgVal: "",
-    bgTexture: "none",
-    iconSize: 64,
-    labelSize: 12
-  },
+  settings: { ...DEFAULT_SETTINGS },
   layout: {
     cell: 76,
     gap: 8
@@ -48,7 +68,13 @@ const state = {
   profilesEnabled: false,
   profiles: [],
   activeProfileId: null,
-  iconCache: {}
+  iconCache: {},
+  failedIconUrls: new Set(),
+  iconFetchQueue: [],
+  pendingIconUrls: new Set(),
+  activeIconFetches: 0,
+  iconCacheSaveTimer: 0,
+  failedIconUrlsSaveTimer: 0
 };
 
 const grid = document.querySelector("#grid");
@@ -67,12 +93,27 @@ const bulkAddButton = document.querySelector("#bulkAddButton");
 const bulkAddDialog = document.querySelector("#bulkAddDialog");
 const bulkAddForm = document.querySelector("#bulkAddForm");
 const bulkUrlsInput = document.querySelector("#bulkUrlsInput");
+const topActions = document.querySelector("#topActions");
 const profilesContainer = document.querySelector("#profilesContainer");
 const profilesButton = document.querySelector("#profilesButton");
 const profilesMenu = document.querySelector("#profilesMenu");
 const profilesList = document.querySelector("#profilesList");
 const addProfileButton = document.querySelector("#addProfileButton");
 const enableProfilesToggle = document.querySelector("#enableProfilesToggle");
+const profileDeleteDialog = document.querySelector("#profileDeleteDialog");
+const profileDeleteName = document.querySelector("#profileDeleteName");
+const confirmProfileDeleteButton = document.querySelector("#confirmProfileDeleteButton");
+const importExportButton = document.querySelector("#importExportButton");
+const dataDialog = document.querySelector("#dataDialog");
+const importDialog = document.querySelector("#importDialog");
+const importDialogTitle = document.querySelector("#importDialogTitle");
+const importDropzone = document.querySelector("#importDropzone");
+const importDropzoneMessage = document.querySelector("#importDropzoneMessage");
+const importFileInput = document.querySelector("#importFileInput");
+const exportConfigButton = document.querySelector("#exportConfigButton");
+const exportProfileButton = document.querySelector("#exportProfileButton");
+const importConfigButton = document.querySelector("#importConfigButton");
+const importProfileButton = document.querySelector("#importProfileButton");
 const fields = {
   id: document.querySelector("#tileId"),
   title: document.querySelector("#tileTitle"),
@@ -80,19 +121,26 @@ const fields = {
   image: document.querySelector("#tileImage"),
   file: document.querySelector("#tileFile")
 };
+let titleFetchController = null;
+let titleFetchRequestId = 0;
+let draggedProfileId = null;
+let importKind = null;
 
 init();
 
 async function init() {
   await loadProfilesState();
+  await ensureDefaultProfile();
   await loadSettings();
   await loadIconCache();
+  await loadFailedIconUrls();
   pruneIconCache(); // fire-and-forget cleanup
   state.tiles = await loadTiles();
   updateGridLayout();
   applySettings();
   updateClock();
   renderTiles();
+  await showPendingNotice();
   setInterval(updateClock, 1000);
   addButton.addEventListener("click", openUrlPrompt);
   form.addEventListener("submit", handleSave);
@@ -108,6 +156,25 @@ async function init() {
   document.addEventListener("click", handleDocumentClick);
   settingsButton.addEventListener("click", toggleSettingsMenu);
   bulkAddButton.addEventListener("click", openBulkAddDialog);
+  importExportButton.addEventListener("click", openDataDialog);
+  exportConfigButton.addEventListener("click", exportConfig);
+  exportProfileButton.addEventListener("click", exportProfile);
+  importConfigButton.addEventListener("click", () => openImportDialog("config"));
+  importProfileButton.addEventListener("click", () => openImportDialog("profile"));
+  importDropzone.addEventListener("click", () => importFileInput.click());
+  importFileInput.addEventListener("change", () => handleImportFile(importFileInput.files?.[0]));
+  importDropzone.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    importDropzone.classList.add("is-dragging");
+  });
+  importDropzone.addEventListener("dragleave", () => importDropzone.classList.remove("is-dragging"));
+  importDropzone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    importDropzone.classList.remove("is-dragging");
+    handleImportFile(event.dataTransfer?.files?.[0]);
+  });
+  document.querySelectorAll("[data-close-data-dialog]").forEach((button) => button.addEventListener("click", closeDataDialog));
+  document.querySelectorAll("[data-close-import-dialog]").forEach((button) => button.addEventListener("click", closeImportDialog));
   bulkAddForm.addEventListener("submit", handleBulkAdd);
   deleteButton.addEventListener("click", handleDelete);
   duplicateButton.addEventListener("click", handleDuplicate);
@@ -135,9 +202,6 @@ async function init() {
   enableProfilesToggle.addEventListener("change", async () => {
     state.profilesEnabled = enableProfilesToggle.checked;
     await storageSet(PROFILES_ENABLED_KEY, state.profilesEnabled);
-    if (state.profilesEnabled) {
-      await ensureDefaultProfile();
-    }
     updateProfilesVisibility();
   });
 
@@ -146,6 +210,13 @@ async function init() {
 
   // Add profile button
   addProfileButton.addEventListener("click", handleAddProfile);
+  confirmProfileDeleteButton.addEventListener("click", confirmProfileDeletion);
+  document.querySelectorAll("[data-close-profile-delete]").forEach((button) => {
+    button.addEventListener("click", closeProfileDeleteDialog);
+  });
+  profileDeleteDialog.addEventListener("click", (event) => {
+    if (event.target === profileDeleteDialog) closeProfileDeleteDialog();
+  });
 
   // Apply profiles UI initial state
   updateProfilesVisibility();
@@ -183,37 +254,14 @@ async function init() {
   if (globalThis.chrome?.storage?.onChanged) {
     chrome.storage.onChanged.addListener(async (changes, namespace) => {
       if (namespace === "local") {
-        if (changes[STORAGE_KEY] && !state.profilesEnabled) {
-          state.tiles = normalizeTilePositions(changes[STORAGE_KEY].newValue || []);
-          renderTiles();
-        }
-        if (changes[SETTINGS_KEY] && !state.profilesEnabled) {
-          const s = changes[SETTINGS_KEY].newValue;
-          if (s && typeof s === "object") {
-            mergeSettings(s);
-            syncSettingsToUI();
-            updateBackgroundSettingsUI();
-            renderBackground();
-            updateGridLayout();
-            renderTiles();
-          }
-        }
         if (changes[PROFILES_ENABLED_KEY]) {
           state.profilesEnabled = changes[PROFILES_ENABLED_KEY].newValue === true;
           updateProfilesVisibility();
-          await loadProfilesState();
-          state.tiles = await loadTiles();
-          await loadSettings();
-          syncSettingsToUI();
-          updateBackgroundSettingsUI();
-          renderBackground();
-          updateGridLayout();
-          renderTiles();
           if (state.profilesEnabled) {
             renderProfilesMenu();
           }
         }
-        if (changes[ACTIVE_PROFILE_KEY] && state.profilesEnabled) {
+        if (changes[ACTIVE_PROFILE_KEY]) {
           state.activeProfileId = changes[ACTIVE_PROFILE_KEY].newValue;
           state.tiles = await loadTiles();
           await loadSettings();
@@ -224,7 +272,7 @@ async function init() {
           renderTiles();
           renderProfilesMenu();
         }
-        if (changes[PROFILES_LIST_KEY] && state.profilesEnabled) {
+        if (changes[PROFILES_LIST_KEY]) {
           state.profiles = changes[PROFILES_LIST_KEY].newValue || [];
           state.tiles = await loadTiles();
           await loadSettings();
@@ -241,70 +289,57 @@ async function init() {
 }
 
 async function loadTiles() {
-  if (state.profilesEnabled && state.activeProfileId) {
-    const profile = state.profiles.find((p) => p.id === state.activeProfileId);
-    if (profile) return normalizeTilePositions((profile.tiles || []).filter(isTile));
-  }
-
-  try {
-    let data = await storageGet(STORAGE_KEY);
-    if (!data) {
-      data = await storageGet("leanGridNewTab:v1");
-      if (data) await storageSet(STORAGE_KEY, data);
-    }
-    
-    if (Array.isArray(data)) {
-      return normalizeTilePositions(data.filter(isTile));
-    }
-  } catch (e) {
-    console.error(e);
-  }
-  await saveTiles(fallbackTiles);
-  return fallbackTiles;
+  const profile = state.profiles.find((p) => p.id === state.activeProfileId);
+  return normalizeTilePositions((profile?.tiles || []).filter(isTile));
 }
 
 async function loadSettings() {
   try {
-    let s;
-    if (state.profilesEnabled && state.activeProfileId) {
-      const profile = state.profiles.find((p) => p.id === state.activeProfileId);
-      s = profile?.settings || null;
-    } else {
-      s = await storageGet(SETTINGS_KEY);
-      if (!s) {
-        s = await storageGet("leanGridSettings:v1");
-        if (s) await storageSet(SETTINGS_KEY, s);
-      }
-    }
-    if (s && typeof s === "object") {
-      mergeSettings(s);
-    }
+    const profile = state.profiles.find((p) => p.id === state.activeProfileId);
+    state.settings = sanitizeSettings(profile?.settings);
   } catch (e) {
     console.error(e);
   }
 }
 
 function mergeSettings(s) {
-  if (typeof s.showLabels === "boolean") state.settings.showLabels = s.showLabels;
-  if (typeof s.columns === "number") state.settings.columns = s.columns;
-  if (typeof s.rows === "number") state.settings.rows = s.rows;
-  if (typeof s.bgType === "string") state.settings.bgType = s.bgType;
-  if (typeof s.bgVal === "string") state.settings.bgVal = s.bgVal;
-  if (typeof s.bgTexture === "string") state.settings.bgTexture = s.bgTexture;
-  if (typeof s.iconSize === "number") state.settings.iconSize = s.iconSize;
-  if (typeof s.labelSize === "number") state.settings.labelSize = s.labelSize;
+  state.settings = sanitizeSettings({ ...state.settings, ...s });
+}
+
+function sanitizeSettings(raw) {
+  const source = raw && typeof raw === "object" ? raw : {};
+  const bgType = BACKGROUND_TYPES.has(source.bgType) ? source.bgType : DEFAULT_SETTINGS.bgType;
+  const bgTexture = BACKGROUND_TEXTURES.has(source.bgTexture)
+    ? source.bgTexture
+    : DEFAULT_SETTINGS.bgTexture;
+  let bgVal = "";
+
+  if (bgType === "solid" && /^#[\da-f]{6}$/i.test(source.bgVal)) {
+    bgVal = source.bgVal;
+  } else if (bgType === "url" && isHttpUrl(source.bgVal)) {
+    bgVal = source.bgVal;
+  } else if (bgType === "upload" && isSafeImageDataUrl(source.bgVal)) {
+    bgVal = source.bgVal;
+  }
+
+  return {
+    showLabels: typeof source.showLabels === "boolean" ? source.showLabels : DEFAULT_SETTINGS.showLabels,
+    columns: clampInteger(source.columns, 1, 50, DEFAULT_SETTINGS.columns),
+    rows: clampInteger(source.rows, 1, 50, DEFAULT_SETTINGS.rows),
+    bgType,
+    bgVal,
+    bgTexture,
+    iconSize: clampInteger(source.iconSize, 32, 96, DEFAULT_SETTINGS.iconSize),
+    labelSize: clampInteger(source.labelSize, 10, 20, DEFAULT_SETTINGS.labelSize)
+  };
 }
 
 async function saveSettings() {
-  if (state.profilesEnabled && state.activeProfileId) {
-    const profile = state.profiles.find((p) => p.id === state.activeProfileId);
-    if (profile) {
-      profile.settings = { ...state.settings };
-      await saveProfiles();
-    }
-    return;
+  const profile = state.profiles.find((p) => p.id === state.activeProfileId);
+  if (profile) {
+    profile.settings = { ...state.settings };
+    await saveProfiles();
   }
-  await storageSet(SETTINGS_KEY, state.settings);
 }
 
 function storageGet(key) {
@@ -330,16 +365,24 @@ function storageSet(key, value) {
   });
 }
 
-async function saveTiles(tiles = state.tiles) {
-  if (state.profilesEnabled && state.activeProfileId) {
-    const profile = state.profiles.find((p) => p.id === state.activeProfileId);
-    if (profile) {
-      profile.tiles = tiles;
-      await saveProfiles();
+function storageRemove(key) {
+  return new Promise((resolve) => {
+    if (!globalThis.chrome?.storage?.local) {
+      localStorage.removeItem(key);
+      resolve();
+      return;
     }
-    return;
+
+    chrome.storage.local.remove(key, resolve);
+  });
+}
+
+async function saveTiles(tiles = state.tiles) {
+  const profile = state.profiles.find((p) => p.id === state.activeProfileId);
+  if (profile) {
+    profile.tiles = tiles;
+    await saveProfiles();
   }
-  await storageSet(STORAGE_KEY, tiles);
 }
 
 function renderTiles() {
@@ -395,30 +438,70 @@ function applyIconToElement(el, imageUrl) {
 
     // Kick off a background refresh if the entry is stale
     if (now - cached.cachedAt > ICON_CACHE_TTL) {
-      refreshIconCache(imageUrl);
+      queueIconRefresh(imageUrl);
     }
   } else {
     // Nothing in cache yet – show the raw URL optimistically while we fetch
-    el.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
-    el.style.backgroundColor = "transparent";
-    refreshIconCache(imageUrl);
+    if (state.failedIconUrls.has(imageUrl)) {
+      applyFallbackIcon(el);
+      // Retry in the background. The local fallback remains visible unless
+      // the website has since made a valid favicon available.
+      queueIconRefresh(imageUrl);
+    } else {
+      el.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
+      el.style.backgroundColor = "transparent";
+      queueIconRefresh(imageUrl);
+    }
   }
 }
 
 /**
- * Fetches an icon URL, converts it to a base64 data URI and stores it in the
- * in-memory cache + chrome.storage.local.
+ * Queues an icon download so a large shortcut grid cannot flood the network.
  */
-async function refreshIconCache(imageUrl) {
-  // Guard against concurrent fetches for the same URL
-  if (refreshIconCache._pending?.has(imageUrl)) return;
-  if (!refreshIconCache._pending) refreshIconCache._pending = new Set();
-  refreshIconCache._pending.add(imageUrl);
+function queueIconRefresh(imageUrl) {
+  if (state.pendingIconUrls.has(imageUrl)) return;
+  state.pendingIconUrls.add(imageUrl);
+  state.iconFetchQueue.push(imageUrl);
+  processIconFetchQueue();
+}
 
+function processIconFetchQueue() {
+  while (
+    state.activeIconFetches < MAX_CONCURRENT_ICON_FETCHES
+    && state.iconFetchQueue.length > 0
+  ) {
+    const imageUrl = state.iconFetchQueue.shift();
+    state.activeIconFetches += 1;
+    refreshIconCache(imageUrl).finally(() => {
+      state.activeIconFetches -= 1;
+      state.pendingIconUrls.delete(imageUrl);
+      processIconFetchQueue();
+    });
+  }
+}
+
+/** Downloads, validates, and caches a single remote icon. */
+async function refreshIconCache(imageUrl) {
   try {
-    const resp = await fetch(imageUrl, { cache: "reload" });
-    const blob = await resp.blob();
-    if (!blob.size) throw new Error("empty blob");
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), ICON_FETCH_TIMEOUT_MS);
+    let resp;
+    try {
+      resp = await fetch(imageUrl, { cache: "reload", signal: controller.signal });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    if (!resp.ok) throw new Error(`Icon request failed with status ${resp.status}`);
+
+    const contentType = resp.headers.get("content-type")?.split(";", 1)[0].toLowerCase();
+    if (!SUPPORTED_ICON_TYPES.has(contentType)) throw new Error("unsupported icon content type");
+
+    const contentLength = Number(resp.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > MAX_REMOTE_ICON_BYTES) {
+      throw new Error("icon response exceeds the size limit");
+    }
+
+    const blob = await readLimitedIconBlob(resp, contentType);
 
     const dataUrl = await new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -427,11 +510,12 @@ async function refreshIconCache(imageUrl) {
       reader.readAsDataURL(blob);
     });
 
-    const entry = { dataUrl, cachedAt: Date.now() };
+    const entry = { dataUrl, cachedAt: Date.now(), byteSize: blob.size };
     state.iconCache[imageUrl] = entry;
-
-    // Persist the full cache map
-    await storageSet(ICON_CACHE_KEY, state.iconCache);
+    state.failedIconUrls.delete(imageUrl);
+    scheduleFailedIconUrlsSave();
+    enforceIconCacheLimit();
+    scheduleIconCacheSave();
 
     // Update any visible tiles using this URL right now
     document.querySelectorAll(".icon-art").forEach((el) => {
@@ -443,19 +527,90 @@ async function refreshIconCache(imageUrl) {
       }
     });
   } catch {
-    // Silently fail – the raw URL stays displayed
-  } finally {
-    refreshIconCache._pending.delete(imageUrl);
+    // A previously cached icon remains useful when a refresh temporarily fails.
+    if (state.iconCache[imageUrl]) return;
+    state.failedIconUrls.add(imageUrl);
+    scheduleFailedIconUrlsSave();
+    document.querySelectorAll(".icon-art").forEach((el) => {
+      const tile = state.tiles.find(
+        (t) => t.image === imageUrl && el.closest(".tile")?.dataset.id === t.id
+      );
+      if (tile) applyFallbackIcon(el);
+    });
   }
 }
 
-/** Loads the icon cache from storage into state.iconCache */
-async function loadIconCache() {
-  const raw = await storageGet(ICON_CACHE_KEY);
-  state.iconCache = (raw && typeof raw === "object") ? raw : {};
+function applyFallbackIcon(el) {
+  el.style.backgroundImage = 'url("globe.svg")';
+  el.style.backgroundColor = "rgba(128, 128, 128, 0.15)";
 }
 
-/** Removes entries older than ICON_CACHE_TTL from storage to keep it tidy */
+async function readLimitedIconBlob(response, contentType) {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const blob = await response.blob();
+    if (!blob.size || blob.size > MAX_REMOTE_ICON_BYTES) throw new Error("icon exceeds the size limit");
+    return blob;
+  }
+
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_REMOTE_ICON_BYTES) {
+        await reader.cancel();
+        throw new Error("icon exceeds the size limit");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (!totalBytes) throw new Error("empty icon response");
+  return new Blob(chunks, { type: contentType });
+}
+
+/** Loads valid cache entries from storage and drops malformed or oversized ones. */
+async function loadIconCache() {
+  const raw = await storageGet(ICON_CACHE_KEY);
+  state.iconCache = {};
+  let changed = false;
+  if (raw && typeof raw === "object") {
+    for (const [url, entry] of Object.entries(raw)) {
+      if (isValidIconCacheEntry(url, entry)) state.iconCache[url] = entry;
+      else changed = true;
+    }
+  }
+  if (enforceIconCacheLimit()) changed = true;
+  if (changed) scheduleIconCacheSave();
+}
+
+/** Restores URLs whose favicon fetch previously failed so they can use the
+ * local fallback immediately, then be retried unobtrusively in the background. */
+async function loadFailedIconUrls() {
+  const raw = await storageGet(FAILED_ICON_URLS_KEY);
+  state.failedIconUrls.clear();
+  const now = Date.now();
+  let changed = false;
+  if (Array.isArray(raw)) {
+    for (const entry of raw) {
+      if (Array.isArray(entry) && isHttpUrl(entry[0]) && Number.isFinite(entry[1]) && now - entry[1] <= FAILED_ICON_URLS_TTL) {
+        state.failedIconUrls.add(entry[0]);
+      } else {
+        changed = true;
+      }
+    }
+  } else if (raw !== null) {
+    changed = true;
+  }
+  if (changed) scheduleFailedIconUrlsSave();
+}
+
+/** Removes expired cache entries to keep storage tidy. */
 async function pruneIconCache() {
   const now = Date.now();
   let changed = false;
@@ -465,7 +620,55 @@ async function pruneIconCache() {
       changed = true;
     }
   }
-  if (changed) await storageSet(ICON_CACHE_KEY, state.iconCache);
+  if (changed) scheduleIconCacheSave();
+}
+
+function isValidIconCacheEntry(url, entry) {
+  return isHttpUrl(url)
+    && entry
+    && typeof entry.dataUrl === "string"
+    && /^data:image\/(png|jpeg|webp|gif|avif|x-icon|vnd\.microsoft\.icon);base64,/i.test(entry.dataUrl)
+    && Number.isFinite(entry.cachedAt)
+    && iconEntryByteSize(entry) <= MAX_REMOTE_ICON_BYTES;
+}
+
+function iconEntryByteSize(entry) {
+  const payload = typeof entry?.dataUrl === "string" ? entry.dataUrl.split(",", 2)[1] || "" : "";
+  const estimatedBytes = Math.floor((payload.length * 3) / 4);
+  const recordedBytes = Number.isFinite(entry?.byteSize) && entry.byteSize >= 0
+    ? entry.byteSize
+    : 0;
+  return Math.max(estimatedBytes, recordedBytes);
+}
+
+function enforceIconCacheLimit() {
+  const entries = Object.entries(state.iconCache)
+    .sort(([, a], [, b]) => a.cachedAt - b.cachedAt);
+  let totalBytes = entries.reduce((total, [, entry]) => total + iconEntryByteSize(entry), 0);
+  let changed = false;
+
+  while (entries.length > MAX_ICON_CACHE_ENTRIES || totalBytes > MAX_ICON_CACHE_BYTES) {
+    const [url, entry] = entries.shift();
+    totalBytes -= iconEntryByteSize(entry);
+    delete state.iconCache[url];
+    changed = true;
+  }
+  return changed;
+}
+
+function scheduleIconCacheSave() {
+  clearTimeout(state.iconCacheSaveTimer);
+  state.iconCacheSaveTimer = setTimeout(() => {
+    storageSet(ICON_CACHE_KEY, state.iconCache);
+  }, 250);
+}
+
+function scheduleFailedIconUrlsSave() {
+  clearTimeout(state.failedIconUrlsSaveTimer);
+  state.failedIconUrlsSaveTimer = setTimeout(() => {
+    const failed = [...state.failedIconUrls].slice(-MAX_ICON_CACHE_ENTRIES).map((url) => [url, Date.now()]);
+    storageSet(FAILED_ICON_URLS_KEY, failed);
+  }, 250);
 }
 
 function positionTile(element, x, y) {
@@ -749,6 +952,174 @@ function closeSettingsMenu() {
   settingsButton.setAttribute("aria-expanded", "false");
 }
 
+// ── Import / export ──────────────────────────────────────────────────────
+
+function openDataDialog() {
+  closeSettingsMenu();
+  dataDialog.showModal();
+}
+
+function closeDataDialog() {
+  dataDialog.close();
+}
+
+function openImportDialog(kind) {
+  importKind = kind;
+  closeDataDialog();
+  importFileInput.value = "";
+  importDialogTitle.textContent = kind === "config" ? "Import configuration" : "Import profile";
+  importDropzoneMessage.textContent = kind === "config"
+    ? "Drop configuration file here or click to select a directory..."
+    : "Drop profile file here or click to select a directory...";
+  importDialog.showModal();
+}
+
+function closeImportDialog() {
+  importDialog.close();
+  importKind = null;
+  importDropzone.classList.remove("is-dragging");
+}
+
+function exportConfig() {
+  const payload = {
+    format: EXPORT_FORMAT,
+    version: EXPORT_VERSION,
+    type: "config",
+    exportedAt: new Date().toISOString(),
+    profilesEnabled: state.profilesEnabled,
+    activeProfileId: state.activeProfileId,
+    profiles: state.profiles
+  };
+  downloadExport(payload, "lia-configuration.json");
+  closeDataDialog();
+}
+
+function exportProfile() {
+  const profile = state.profiles.find((candidate) => candidate.id === state.activeProfileId);
+  if (!profile) return;
+  downloadExport({
+    format: EXPORT_FORMAT,
+    version: EXPORT_VERSION,
+    type: "profile",
+    exportedAt: new Date().toISOString(),
+    profile
+  }, `${safeFileName(profile.name)}-lia-profile.json`);
+  closeDataDialog();
+}
+
+function downloadExport(payload, filename) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+async function handleImportFile(file) {
+  if (!file || !importKind) return;
+  try {
+    const payload = JSON.parse(await file.text());
+    if (importKind === "config") {
+      const config = validateConfigExport(payload);
+      await applyImportedConfig(config);
+      alert("Configuration imported successfully.");
+    } else {
+      const profile = validateProfileExport(payload);
+      if (state.profiles.length >= MAX_PROFILES) {
+        throw new Error(`Profile limit reached. Lia supports a maximum of ${MAX_PROFILES} profiles.`);
+      }
+      profile.id = crypto.randomUUID();
+      profile.name = uniqueProfileName(profile.name);
+      profile.tiles = profile.tiles.map((tile) => ({ ...tile, id: crypto.randomUUID() }));
+      state.profiles.push(profile);
+      await saveProfiles();
+      renderProfilesMenu();
+      alert(`Profile “${profile.name}” imported successfully.`);
+    }
+    closeImportDialog();
+  } catch (error) {
+    alert(error instanceof Error ? error.message : "The selected file could not be imported.");
+  } finally {
+    importFileInput.value = "";
+  }
+}
+
+function validateExportHeader(payload, type) {
+  if (!payload || typeof payload !== "object" || payload.format !== EXPORT_FORMAT || payload.version !== EXPORT_VERSION || payload.type !== type) {
+    throw new Error(`Select a valid Lia ${type} export file.`);
+  }
+}
+
+function sanitizeImportedProfile(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.name !== "string" || !raw.name.trim()) {
+    throw new Error("The export file contains an invalid profile.");
+  }
+  const tiles = Array.isArray(raw.tiles) ? raw.tiles : null;
+  if (!tiles || !tiles.every(isTile)) throw new Error("The export file contains invalid shortcuts.");
+  return {
+    id: typeof raw.id === "string" ? raw.id : crypto.randomUUID(),
+    name: raw.name.trim().slice(0, 32),
+    tiles: tiles.map((tile) => ({ ...tile, image: typeof tile.image === "string" ? tile.image : "" })),
+    settings: sanitizeSettings(raw.settings)
+  };
+}
+
+function validateConfigExport(payload) {
+  validateExportHeader(payload, "config");
+  if (!Array.isArray(payload.profiles) || !payload.profiles.length || payload.profiles.length > MAX_PROFILES) {
+    throw new Error(`Configuration must contain between 1 and ${MAX_PROFILES} profiles.`);
+  }
+  const profiles = payload.profiles.map(sanitizeImportedProfile);
+  if (new Set(profiles.map((profile) => profile.id)).size !== profiles.length) {
+    throw new Error("The export file contains duplicate profile IDs.");
+  }
+  const activeProfileId = profiles.some((profile) => profile.id === payload.activeProfileId)
+    ? payload.activeProfileId
+    : profiles[0].id;
+  return { profiles, activeProfileId, profilesEnabled: payload.profilesEnabled === true };
+}
+
+function validateProfileExport(payload) {
+  validateExportHeader(payload, "profile");
+  return sanitizeImportedProfile(payload.profile);
+}
+
+async function applyImportedConfig(config) {
+  state.profiles = config.profiles;
+  state.activeProfileId = config.activeProfileId;
+  state.profilesEnabled = config.profilesEnabled;
+  state.settings = sanitizeSettings(state.profiles.find((profile) => profile.id === state.activeProfileId)?.settings);
+  state.tiles = await loadTiles();
+  await storageSet(PROFILES_ENABLED_KEY, state.profilesEnabled);
+  await saveProfiles();
+  enableProfilesToggle.checked = state.profilesEnabled;
+  updateProfilesVisibility();
+  syncSettingsToUI();
+  updateBackgroundSettingsUI();
+  renderBackground();
+  updateGridLayout();
+  renderTiles();
+  renderProfilesMenu();
+}
+
+function uniqueProfileName(name) {
+  const names = new Set(state.profiles.map((profile) => profile.name.toLocaleLowerCase()));
+  if (!names.has(name.toLocaleLowerCase())) return name;
+  let number = 2;
+  let candidate = name;
+  do {
+    const suffix = ` ${number}`;
+    candidate = `${name.slice(0, 32 - suffix.length)}${suffix}`;
+    number += 1;
+  } while (names.has(candidate.toLocaleLowerCase()));
+  return candidate;
+}
+
+function safeFileName(name) {
+  return (name || "profile").replace(/[^a-z0-9_-]+/gi, "-").replace(/^-+|-+$/g, "") || "profile";
+}
+
 function syncSettingsToUI() {
   const columnsInput = document.getElementById("columnsInput");
   const rowsInput = document.getElementById("rowsInput");
@@ -805,22 +1176,12 @@ async function saveProfiles() {
   await storageSet(ACTIVE_PROFILE_KEY, state.activeProfileId);
 }
 
-/**
- * If profiles are enabled but the list is empty, migrate current tiles/settings
- * into a "Default" profile so the user doesn't lose their data.
- */
+/** Create the first profile when no valid profile storage exists. */
 async function ensureDefaultProfile() {
   if (state.profiles.length > 0) return;
 
-  // Read existing flat tiles + settings from legacy storage
-  let existingTiles = [];
-  let existingSettings = { ...state.settings };
-  try {
-    const rawTiles = await storageGet(STORAGE_KEY);
-    if (Array.isArray(rawTiles)) existingTiles = rawTiles.filter(isTile);
-    const rawSettings = await storageGet(SETTINGS_KEY);
-    if (rawSettings && typeof rawSettings === "object") existingSettings = { ...existingSettings, ...rawSettings };
-  } catch (_) {}
+  const existingTiles = fallbackTiles.map((tile) => ({ ...tile }));
+  const existingSettings = { ...DEFAULT_SETTINGS };
 
   const defaultProfile = {
     id: crypto.randomUUID(),
@@ -838,6 +1199,8 @@ async function ensureDefaultProfile() {
 }
 
 function updateProfilesVisibility() {
+  profilesContainer.classList.remove("is-loading");
+  topActions.classList.remove("is-loading");
   profilesContainer.hidden = !state.profilesEnabled;
   if (!state.profilesEnabled) {
     closeProfilesMenu();
@@ -868,6 +1231,24 @@ function renderProfilesMenu() {
     const row = document.createElement("div");
     row.className = "profile-row" + (isActive ? " active" : "");
     row.dataset.profileId = profile.id;
+
+    row.addEventListener("dragover", (event) => {
+      if (!draggedProfileId || draggedProfileId === profile.id) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      row.classList.add("drag-over");
+    });
+
+    row.addEventListener("dragleave", () => row.classList.remove("drag-over"));
+
+    row.addEventListener("drop", async (event) => {
+      event.preventDefault();
+      row.classList.remove("drag-over");
+      const sourceProfileId = draggedProfileId || event.dataTransfer?.getData("text/plain");
+      if (sourceProfileId && sourceProfileId !== profile.id) {
+        await reorderProfiles(sourceProfileId, profile.id);
+      }
+    });
 
     // Name button (click to switch)
     const nameBtn = document.createElement("button");
@@ -922,9 +1303,32 @@ function renderProfilesMenu() {
       deleteBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>`;
       deleteBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        handleDeleteProfile(profile.id);
+        openProfileDeleteDialog(profile.id);
       });
       actions.append(deleteBtn);
+
+      const dragHandle = document.createElement("span");
+      dragHandle.className = "profile-drag-handle";
+      dragHandle.draggable = true;
+      dragHandle.setAttribute("aria-label", `Drag ${profile.name} to reorder profiles`);
+      dragHandle.setAttribute("role", "img");
+      dragHandle.title = "Drag to reorder";
+      dragHandle.innerHTML = `<svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 3h.01M11 3h.01M5 8h.01M11 8h.01M5 13h.01M11 13h.01"/></svg>`;
+      dragHandle.addEventListener("dragstart", (event) => {
+        row.classList.add("dragging");
+        draggedProfileId = profile.id;
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", profile.id);
+        }
+      });
+      dragHandle.addEventListener("dragend", () => {
+        draggedProfileId = null;
+        profilesList.querySelectorAll(".profile-row").forEach((item) => {
+          item.classList.remove("dragging", "drag-over");
+        });
+      });
+      actions.append(dragHandle);
     }
 
     row.append(nameBtn, actions);
@@ -947,6 +1351,20 @@ function renderProfilesMenu() {
   } else if (limitNote) {
     limitNote.remove();
   }
+}
+
+async function reorderProfiles(draggedProfileId, targetProfileId) {
+  const fromIndex = state.profiles.findIndex((profile) => profile.id === draggedProfileId);
+  const targetIndex = state.profiles.findIndex((profile) => profile.id === targetProfileId);
+  if (fromIndex === -1 || targetIndex === -1 || fromIndex === targetIndex) return;
+
+  const [draggedProfile] = state.profiles.splice(fromIndex, 1);
+  // Insert at the target's original index. When moving downward, removing
+  // the source shifts the target left, so this naturally places the source
+  // after the target; upward moves place it before the target.
+  state.profiles.splice(targetIndex, 0, draggedProfile);
+  await saveProfiles();
+  renderProfilesMenu();
 }
 
 function startInlineRename(row, profile) {
@@ -1104,6 +1522,26 @@ async function handleDeleteProfile(profileId) {
   renderProfilesMenu();
 }
 
+function openProfileDeleteDialog(profileId) {
+  const profile = state.profiles.find((candidate) => candidate.id === profileId);
+  if (!profile || state.profiles.length <= 1) return;
+
+  profileDeleteDialog.dataset.profileId = profileId;
+  profileDeleteName.textContent = profile.name;
+  profileDeleteDialog.showModal();
+}
+
+function closeProfileDeleteDialog() {
+  profileDeleteDialog.close();
+  delete profileDeleteDialog.dataset.profileId;
+}
+
+async function confirmProfileDeletion() {
+  const profileId = profileDeleteDialog.dataset.profileId;
+  closeProfileDeleteDialog();
+  if (profileId) await handleDeleteProfile(profileId);
+}
+
 async function handleDuplicateProfile(profileId) {
   if (state.profiles.length >= MAX_PROFILES) return;
 
@@ -1196,7 +1634,12 @@ function positionTileById(id) {
 }
 
 function openEditor(tile = null) {
+  cancelTitleFetch();
   const nextPosition = findOpenPosition();
+  if (!tile && !nextPosition) {
+    showGridFullMessage();
+    return;
+  }
   fields.id.value = tile?.id || "";
   fields.title.value = tile?.title || "";
   fields.url.value = tile?.url || "";
@@ -1241,6 +1684,10 @@ const urlPromptForm   = document.querySelector("#urlPromptForm");
 function openUrlPrompt() {
   closeSettingsMenu();
   closeProfilesMenu();
+  if (!findOpenPosition()) {
+    showGridFullMessage();
+    return;
+  }
   urlPromptInput.value = "";
   urlPromptDialog.showModal();
   urlPromptInput.focus();
@@ -1262,6 +1709,10 @@ urlPromptForm?.addEventListener("submit", (e) => {
   const faviconUrl = parsedUrl ? faviconForUrl(parsedUrl) : "";
 
   const nextPosition = findOpenPosition();
+  if (!nextPosition) {
+    showGridFullMessage();
+    return;
+  }
   const syntheticTile = {
     id: "",
     title: initialTitle,
@@ -1274,38 +1725,7 @@ urlPromptForm?.addEventListener("submit", (e) => {
   // Open editor immediately
   openEditor(syntheticTile);
 
-  // Show loading overlay
-  const loadingOverlay = document.getElementById("dialogLoadingOverlay");
-  if (loadingOverlay) {
-    loadingOverlay.hidden = false;
-  }
-
-  // Fetch title in background (non-blocking)
-  if (parsedUrl && /^https?:$/.test(parsedUrl.protocol)) {
-    fetch(url, { signal: AbortSignal.timeout(4000) })
-      .then((resp) => resp.text())
-      .then((html) => {
-        const match = html.match(/<title[^>]*>([^<]{1,200})<\/title>/i);
-        if (match?.[1]) {
-          const title = match[1].trim().slice(0, 48);
-          fields.title.value = title;
-        }
-      })
-      .catch((err) => {
-        console.warn("Autofill fetch failed", err);
-      })
-      .finally(() => {
-        if (loadingOverlay) {
-          loadingOverlay.hidden = true;
-        }
-        updateFaviconPreview();
-      });
-  } else {
-    if (loadingOverlay) {
-      loadingOverlay.hidden = true;
-    }
-    updateFaviconPreview();
-  }
+  startTitleAutofill(url, parsedUrl);
 });
 
 document.querySelectorAll("[data-close-url-prompt]").forEach((btn) =>
@@ -1410,13 +1830,26 @@ async function handleSave(event) {
     }
   }
 
+  let position = {
+    x: Number(form.dataset.x || 0),
+    y: Number(form.dataset.y || 0)
+  };
+
+  if (!existing) {
+    const openPosition = findOpenPosition();
+    if (!openPosition) {
+      showGridFullMessage();
+      return;
+    }
+    position = openPosition;
+  }
+
   const tile = {
     id: existing?.id || crypto.randomUUID(),
     title: fields.title.value.trim(),
     url: tileUrl,
     image,
-    x: Number(form.dataset.x || 0),
-    y: Number(form.dataset.y || 0)
+    ...position
   };
 
   if (!tile.title || !tile.url) return;
@@ -1447,6 +1880,10 @@ async function handleDuplicate() {
   if (!original) return;
 
   const nextPosition = findOpenPosition();
+  if (!nextPosition) {
+    showGridFullMessage();
+    return;
+  }
   const duplicate = {
     ...original,
     id: crypto.randomUUID(),
@@ -1540,6 +1977,7 @@ function openDialog() {
 }
 
 function closeEditor() {
+  cancelTitleFetch();
   if (typeof dialog.close === "function") {
     dialog.close();
   } else {
@@ -1549,6 +1987,50 @@ function closeEditor() {
   document.body.classList.remove("modal-open");
 }
 
+function startTitleAutofill(url, parsedUrl) {
+  const loadingOverlay = document.getElementById("dialogLoadingOverlay");
+  if (!parsedUrl || !/^https?:$/.test(parsedUrl.protocol)) {
+    if (loadingOverlay) loadingOverlay.hidden = true;
+    updateFaviconPreview();
+    return;
+  }
+
+  const requestId = ++titleFetchRequestId;
+  const controller = new AbortController();
+  titleFetchController = controller;
+  const timeoutId = setTimeout(() => controller.abort(), 4000);
+  if (loadingOverlay) loadingOverlay.hidden = false;
+
+  fetch(url, { signal: controller.signal })
+    .then((response) => {
+      if (!response.ok) throw new Error(`Title lookup failed with status ${response.status}`);
+      return response.text();
+    })
+    .then((html) => {
+      if (requestId !== titleFetchRequestId || !dialog.open || fields.url.value !== url) return;
+      const match = html.match(/<title[^>]*>([^<]{1,200})<\/title>/i);
+      if (match?.[1]) fields.title.value = match[1].trim().slice(0, 48);
+    })
+    .catch((error) => {
+      if (error.name !== "AbortError") console.warn("Autofill fetch failed", error);
+    })
+    .finally(() => {
+      clearTimeout(timeoutId);
+      if (requestId !== titleFetchRequestId) return;
+      titleFetchController = null;
+      if (loadingOverlay) loadingOverlay.hidden = true;
+      updateFaviconPreview();
+    });
+}
+
+function cancelTitleFetch() {
+  titleFetchRequestId += 1;
+  titleFetchController?.abort();
+  titleFetchController = null;
+  const loadingOverlay = document.getElementById("dialogLoadingOverlay");
+  if (loadingOverlay) loadingOverlay.hidden = true;
+}
+
 function findTile(id) {
   return state.tiles.find((tile) => tile.id === id);
 }
@@ -1556,7 +2038,11 @@ function findTile(id) {
 function findOpenPosition() {
   const occupied = new Set();
   for (const t of state.tiles) occupied.add(positionKey(t.x, t.y));
-  return findAvailablePositionInSet(occupied) || { x: 0, y: 0 };
+  return findAvailablePositionInSet(occupied);
+}
+
+function showGridFullMessage() {
+  alert("Grid is full. Increase its rows or columns in Settings before adding another shortcut.");
 }
 
 function copyTitle(title) {
@@ -1725,6 +2211,34 @@ function cssUrl(value) {
 
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max);
+}
+
+function clampInteger(value, min, max, fallback) {
+  const numeric = Number(value);
+  if (!Number.isInteger(numeric)) return fallback;
+  return clamp(numeric, min, max);
+}
+
+function isHttpUrl(value) {
+  try {
+    const url = new URL(value);
+    return /^https?:$/.test(url.protocol);
+  } catch {
+    return false;
+  }
+}
+
+function isSafeImageDataUrl(value) {
+  return typeof value === "string"
+    && value.length <= 5_000_000
+    && /^data:image\/(png|jpeg|webp|gif);base64,[a-z\d+/=]+$/i.test(value);
+}
+
+async function showPendingNotice() {
+  const notice = await storageGet(PENDING_NOTICE_KEY);
+  if (!notice?.message) return;
+  await storageRemove(PENDING_NOTICE_KEY);
+  alert(notice.message);
 }
 
 function debounce(callback, delay) {

@@ -7,7 +7,7 @@ A Manifest V3 new tab extension for Chromium-based browsers. Replaces the new ta
 1. Open `chrome://extensions` or `edge://extensions`.
 2. Enable developer mode.
 3. Choose **Load unpacked**.
-4. Select this folder: `.`.
+4. Select the folder containing this project.
 
 ## Current Features
 

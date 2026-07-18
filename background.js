@@ -1,3 +1,18 @@
+const PROFILES_LIST_KEY = "liaProfilesList:v1";
+const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
+const PENDING_NOTICE_KEY = "liaPendingNotice:v1";
+
+const defaultSettings = {
+  showLabels: true,
+  columns: 12,
+  rows: 6,
+  bgType: "default",
+  bgVal: "",
+  bgTexture: "none",
+  iconSize: 64,
+  labelSize: 12
+};
+
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
@@ -9,125 +24,82 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId === "add-to-lia") {
-    const url = info.linkUrl || info.pageUrl || tab?.url;
-    if (!url) return;
-    
-    const title = tab?.title || "New Shortcut";
-    
-    let image = "";
-    try {
-      const hostname = new URL(url).hostname;
-      image = `https://www.google.com/s2/favicons?domain=${hostname}&sz=128`;
-    } catch (e) {
-      // URL parsing failed
-    }
+  if (info.menuItemId !== "add-to-lia") return;
 
-    const data = await chrome.storage.local.get([
-      "liaProfilesEnabled:v1",
-      "liaProfilesList:v1",
-      "liaActiveProfileId:v1",
-      "lia:v1",
-      "leanGridNewTab:v1"
-    ]);
+  const url = info.linkUrl || info.pageUrl || tab?.url;
+  if (!url) return;
 
-    const profilesEnabled = data["liaProfilesEnabled:v1"] === true;
-    let profiles = data["liaProfilesList:v1"];
-    const activeProfileId = data["liaActiveProfileId:v1"];
+  let image = "";
+  try {
+    image = `https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=128`;
+  } catch (_) {}
 
-    if (profilesEnabled && Array.isArray(profiles) && profiles.length > 0) {
-      let activeProfile = profiles.find(p => p.id === activeProfileId);
-      if (!activeProfile) {
-        activeProfile = profiles[0];
+  const data = await chrome.storage.local.get([PROFILES_LIST_KEY, ACTIVE_PROFILE_KEY]);
+
+  let profiles = Array.isArray(data[PROFILES_LIST_KEY]) ? data[PROFILES_LIST_KEY] : [];
+  let activeProfile = profiles.find((profile) => profile.id === data[ACTIVE_PROFILE_KEY]);
+
+  if (!activeProfile && profiles.length > 0) {
+    activeProfile = profiles[0];
+  }
+
+  // Create the first profile when the context-menu action runs before Lia opens.
+  if (!activeProfile) {
+    activeProfile = {
+      id: crypto.randomUUID(),
+      name: "Default",
+      tiles: [],
+      settings: { ...defaultSettings }
+    };
+    profiles = [activeProfile];
+  }
+
+  const tiles = Array.isArray(activeProfile.tiles) ? activeProfile.tiles : [];
+  const occupied = new Set(
+    tiles
+      .filter((tile) => typeof tile.x === "number" && typeof tile.y === "number")
+      .map((tile) => `${tile.x}:${tile.y}`)
+  );
+
+  const columns = clampInteger(activeProfile.settings?.columns, 1, 50, defaultSettings.columns);
+  const rows = clampInteger(activeProfile.settings?.rows, 1, 50, defaultSettings.rows);
+  let position = null;
+  for (let y = 0; y < rows && !position; y += 1) {
+    for (let x = 0; x < columns; x += 1) {
+      if (!occupied.has(`${x}:${y}`)) {
+        position = { x, y };
+        break;
       }
-
-      let tiles = activeProfile.tiles;
-      if (!Array.isArray(tiles)) tiles = [];
-
-      const occupied = new Set();
-      for (const t of tiles) {
-        if (typeof t.x === "number" && typeof t.y === "number") {
-          occupied.add(`${t.x}:${t.y}`);
-        }
-      }
-
-      let nextX = 0;
-      let nextY = 0;
-      let maxCol = 0, maxRow = 0;
-      for (const key of occupied) {
-        const [x, y] = key.split(":").map(Number);
-        if (x > maxCol) maxCol = x;
-        if (y > maxRow) maxRow = y;
-      }
-      
-      let found = false;
-      for (let y = 0; y <= maxRow + 1; y += 1) {
-        for (let x = 0; x <= maxCol + 1; x += 1) {
-          if (!occupied.has(`${x}:${y}`)) {
-            nextX = x;
-            nextY = y;
-            found = true;
-            break;
-          }
-        }
-        if (found) break;
-      }
-
-      tiles.push({
-        id: crypto.randomUUID(),
-        title: title,
-        url: url,
-        image: image,
-        x: nextX,
-        y: nextY
-      });
-
-      activeProfile.tiles = tiles;
-      await chrome.storage.local.set({ "liaProfilesList:v1": profiles });
-    } else {
-      let tiles = data["lia:v1"];
-      if (!tiles) tiles = data["leanGridNewTab:v1"];
-      if (!Array.isArray(tiles)) tiles = [];
-
-      const occupied = new Set();
-      for (const t of tiles) {
-        if (typeof t.x === "number" && typeof t.y === "number") {
-          occupied.add(`${t.x}:${t.y}`);
-        }
-      }
-
-      let nextX = 0;
-      let nextY = 0;
-      let maxCol = 0, maxRow = 0;
-      for (const key of occupied) {
-        const [x, y] = key.split(":").map(Number);
-        if (x > maxCol) maxCol = x;
-        if (y > maxRow) maxRow = y;
-      }
-      
-      let found = false;
-      for (let y = 0; y <= maxRow + 1; y += 1) {
-        for (let x = 0; x <= maxCol + 1; x += 1) {
-          if (!occupied.has(`${x}:${y}`)) {
-            nextX = x;
-            nextY = y;
-            found = true;
-            break;
-          }
-        }
-        if (found) break;
-      }
-
-      tiles.push({
-        id: crypto.randomUUID(),
-        title: title,
-        url: url,
-        image: image,
-        x: nextX,
-        y: nextY
-      });
-
-      await chrome.storage.local.set({ "lia:v1": tiles });
     }
   }
+
+  if (!position) {
+    await chrome.storage.local.set({
+      [PENDING_NOTICE_KEY]: {
+        message: "Grid is full. Increase its rows or columns before adding another shortcut."
+      }
+    });
+    return;
+  }
+
+  tiles.push({
+    id: crypto.randomUUID(),
+    title: tab?.title || "New Shortcut",
+    url,
+    image,
+    x: position.x,
+    y: position.y
+  });
+  activeProfile.tiles = tiles;
+
+  await chrome.storage.local.set({
+    [PROFILES_LIST_KEY]: profiles,
+    [ACTIVE_PROFILE_KEY]: activeProfile.id
+  });
 });
+
+function clampInteger(value, min, max, fallback) {
+  const numeric = Number(value);
+  if (!Number.isInteger(numeric)) return fallback;
+  return Math.min(Math.max(numeric, min), max);
+}
