@@ -998,16 +998,6 @@ input[type="color"] {
   border-color: color-mix(in srgb, var(--ink) 22%, transparent);
 }
 
-.profile-switcher-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-}
-
 .profile-switcher svg {
   flex: 0 0 auto;
 }

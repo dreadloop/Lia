@@ -1022,15 +1022,21 @@ function setupControlBarAutoHide() {
     }
   });
 
+  // Pointer movement stops once the cursor leaves the browser window. Force a
+  // hide here because :hover can remain true until the pointer re-enters.
+  document.addEventListener("pointerout", (event) => {
+    if (event.relatedTarget === null) scheduleControlBarHide({ force: true });
+  });
+
   controlBar.addEventListener("pointerenter", revealControlBar);
   controlBar.addEventListener("pointerleave", scheduleControlBarHide);
   controlBar.addEventListener("focusin", revealControlBar);
   controlBar.addEventListener("focusout", scheduleControlBarHide);
 }
 
-function scheduleControlBarHide() {
+function scheduleControlBarHide({ force = false } = {}) {
   const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden;
-  if (!controlBar.matches(":hover") && !menuIsOpen) {
+  if ((force || !controlBar.matches(":hover")) && !menuIsOpen) {
     controlBar.classList.remove("is-revealed");
   }
 }
