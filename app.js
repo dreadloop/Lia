@@ -95,7 +95,6 @@ const form = document.querySelector("#tileForm");
 const addButton = document.querySelector("#addTileButton");
 const deleteButton = document.querySelector("#deleteTileButton");
 const duplicateButton = document.querySelector("#duplicateTileButton");
-const clock = document.querySelector("#clock");
 const settingsButton = document.querySelector("#settingsButton");
 const settingsMenu = document.querySelector("#settingsMenu");
 const showLabelsToggle = document.querySelector("#showLabelsToggle");
@@ -106,6 +105,7 @@ const bulkUrlsInput = document.querySelector("#bulkUrlsInput");
 const topActions = document.querySelector("#topActions");
 const profilesContainer = document.querySelector("#profilesContainer");
 const profilesButton = document.querySelector("#profilesButton");
+const activeProfileLabel = document.querySelector("#activeProfileLabel");
 const profilesMenu = document.querySelector("#profilesMenu");
 const profilesList = document.querySelector("#profilesList");
 const addProfileButton = document.querySelector("#addProfileButton");
@@ -148,10 +148,8 @@ async function init() {
   state.tiles = await loadTiles();
   updateGridLayout();
   applySettings();
-  updateClock();
   renderTiles();
   await showPendingNotice();
-  setInterval(updateClock, 1000);
   addButton.addEventListener("click", openUrlPrompt);
   form.addEventListener("submit", handleSave);
   let dialogMouseDownTarget = null;
@@ -749,15 +747,6 @@ function handlePointerMove(event) {
   positionTilePixels(tileElement, start.pixelX + dx, start.pixelY + dy);
 }
 
-function updateClock() {
-  const now = new Date();
-  clock.dateTime = now.toISOString();
-  clock.textContent = now.toLocaleTimeString([], {
-    hour: "numeric",
-    minute: "2-digit"
-  });
-}
-
 function applySettings() {
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
   const columnsInput = document.getElementById("columnsInput");
@@ -1238,9 +1227,16 @@ function updateProfilesVisibility() {
   profilesContainer.classList.remove("is-loading");
   topActions.classList.remove("is-loading");
   profilesContainer.hidden = !state.profilesEnabled;
+  updateProfileSwitcher();
   if (!state.profilesEnabled) {
     closeProfilesMenu();
   }
+}
+
+function updateProfileSwitcher() {
+  const activeProfile = state.profiles.find((profile) => profile.id === state.activeProfileId);
+  activeProfileLabel.textContent = activeProfile?.name || "Profiles";
+  profilesButton.setAttribute("aria-label", `Profiles${activeProfile ? `: ${activeProfile.name}` : ""}`);
 }
 
 function toggleProfilesMenu() {
@@ -1259,6 +1255,7 @@ function closeProfilesMenu() {
 }
 
 function renderProfilesMenu() {
+  updateProfileSwitcher();
   profilesList.innerHTML = "";
   const atLimit = state.profiles.length >= MAX_PROFILES;
 

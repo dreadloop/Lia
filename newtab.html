@@ -8,17 +8,15 @@
   </head>
   <body>
     <main class="page-shell">
-      <header class="topbar" aria-label="New tab controls">
-        <time class="clock" id="clock" aria-label="Current time"></time>
-        <div class="top-actions is-loading" id="topActions">
+      <nav class="floating-dock is-loading" id="topActions" aria-label="New tab controls">
           <button class="add-shortcut-button" id="addTileButton" type="button" aria-label="Add shortcut" title="Add shortcut">
             <span aria-hidden="true">+</span>
           </button>
           <div class="profiles-container is-loading" id="profilesContainer">
-            <button class="icon-button" id="profilesButton" type="button" aria-label="Profiles" title="Profiles" aria-expanded="false" aria-controls="profilesMenu">
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="8" r="4"/>
-                <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+            <button class="profile-switcher" id="profilesButton" type="button" aria-label="Profiles" title="Switch profile" aria-expanded="false" aria-controls="profilesMenu">
+              <span class="profile-switcher-label" id="activeProfileLabel"></span>
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m7 10 5 5 5-5"/>
               </svg>
             </button>
             <div class="profiles-menu" id="profilesMenu" hidden>
@@ -119,8 +117,7 @@
               <button class="settings-action" id="importExportButton" type="button">Import / export data...</button>
             </div>
           </div>
-        </div>
-      </header>
+      </nav>
 
       <section class="board-wrap" aria-label="Shortcut grid">
         <div class="grid" id="grid" role="list"></div>

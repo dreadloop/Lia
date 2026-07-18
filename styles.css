@@ -5,7 +5,6 @@
   --muted: #69707d;
   --panel: #ffffff;
   --panel-soft: #edeff3;
-  --topbar-bg: #d9dde4;
   --line: rgba(33, 37, 44, 0.14);
   --line-ultra-soft: rgba(33, 37, 44, 0.04);
   --shadow: 0 18px 50px rgba(20, 26, 36, 0.12);
@@ -28,7 +27,6 @@
     --muted: #a2a9b5;
     --panel: #20242d;
     --panel-soft: #292e38;
-    --topbar-bg: #2b3038;
     --line: rgba(232, 237, 244, 0.14);
     --line-ultra-soft: rgba(232, 237, 244, 0.04);
     --shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
@@ -84,21 +82,29 @@ button {
   position: relative;
 }
 
-.topbar {
-  position: relative;
+.floating-dock {
+  position: fixed;
   z-index: 12;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  background: var(--topbar-bg);
-  border-bottom: 1px solid var(--line);
-  padding: 8px 12px 8px 24px;
-  pointer-events: none;
+  gap: 8px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  box-shadow: 0 10px 30px rgba(20, 26, 36, 0.18);
+  transform: translateX(-50%);
+  backdrop-filter: blur(14px);
 }
 
-.topbar > * {
-  pointer-events: auto;
+.floating-dock.is-loading {
+  visibility: hidden;
+}
+
+.floating-dock > * {
+  flex: 0 0 auto;
 }
 
 .top-actions {
@@ -108,10 +114,6 @@ button {
 }
 
 /* Keep the controls out of view until their final startup layout is known. */
-.top-actions.is-loading {
-  visibility: hidden;
-}
-
 h2 {
   margin: 0;
   letter-spacing: 0;
@@ -121,22 +123,14 @@ h2 {
   font-size: 1.15rem;
 }
 
-.clock {
-  color: var(--ink);
-  font-size: clamp(1.15rem, 2.5vw, 1.7rem);
-  font-variant-numeric: tabular-nums;
-  font-weight: 750;
-  line-height: 1;
-}
-
 .settings {
   position: relative;
 }
 
 .settings-menu {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
+  position: fixed;
+  bottom: calc(100% + 10px);
+  left: 50%;
   z-index: 4;
   min-width: 240px;
   border: 1px solid var(--line);
@@ -144,6 +138,7 @@ h2 {
   background: color-mix(in srgb, var(--panel) 96%, transparent);
   box-shadow: var(--shadow);
   padding: 12px;
+  transform: translateX(-50%);
 }
 
 .settings-menu:not([hidden]) {
@@ -282,7 +277,8 @@ h2 {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 16px;
+  /* Reserve room for the dock, so the grid centers in the visible canvas. */
+  padding: 16px 16px 84px;
   box-sizing: border-box;
 }
 
@@ -888,9 +884,9 @@ input[type="color"] {
 }
 
 .profiles-menu {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
+  position: fixed;
+  bottom: calc(100% + 10px);
+  left: 50%;
   z-index: 4;
   min-width: 200px;
   border: 1px solid var(--line);
@@ -898,6 +894,52 @@ input[type="color"] {
   background: color-mix(in srgb, var(--panel) 96%, transparent);
   box-shadow: var(--shadow);
   padding: 10px;
+  transform: translateX(-50%);
+}
+
+.profile-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 38px;
+  max-width: min(180px, calc(100vw - 156px));
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  padding: 0 11px 0 13px;
+  font-size: 0.84rem;
+  font-weight: 750;
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.profile-switcher:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.profile-switcher-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-switcher svg {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 520px) {
+  .floating-dock {
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .settings-menu,
+  .profiles-menu {
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 88px);
+    overflow: auto;
+  }
 }
 
 .profiles-menu:not([hidden]) {
