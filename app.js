@@ -332,8 +332,8 @@ function sanitizeSettings(raw) {
 
   return {
     showLabels: typeof source.showLabels === "boolean" ? source.showLabels : DEFAULT_SETTINGS.showLabels,
-    columns: clampInteger(source.columns, 1, 50, DEFAULT_SETTINGS.columns),
-    rows: clampInteger(source.rows, 1, 50, DEFAULT_SETTINGS.rows),
+    columns: clampInteger(source.columns, 1, 25, DEFAULT_SETTINGS.columns),
+    rows: clampInteger(source.rows, 1, 25, DEFAULT_SETTINGS.rows),
     bgType,
     bgVal,
     bgTexture,
@@ -751,6 +751,8 @@ function applySettings() {
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
   const columnsInput = document.getElementById("columnsInput");
   const rowsInput = document.getElementById("rowsInput");
+  const columnsValue = document.getElementById("columnsValue");
+  const rowsValue = document.getElementById("rowsValue");
   const iconSizeSlider = document.getElementById("iconSizeSlider");
   const iconSizeValue = document.getElementById("iconSizeValue");
   const labelSizeSlider = document.getElementById("labelSizeSlider");
@@ -765,9 +767,17 @@ function applySettings() {
   });
 
   columnsInput.value = state.settings.columns;
+  columnsValue.textContent = columnsInput.value;
+  columnsInput.addEventListener("input", () => {
+    columnsValue.textContent = columnsInput.value;
+  });
   columnsInput.addEventListener("change", () => updateGridDimension("columns", columnsInput));
 
   rowsInput.value = state.settings.rows;
+  rowsValue.textContent = rowsInput.value;
+  rowsInput.addEventListener("input", () => {
+    rowsValue.textContent = rowsInput.value;
+  });
   rowsInput.addEventListener("change", () => updateGridDimension("rows", rowsInput));
 
   // Icon size slider
@@ -890,6 +900,7 @@ function applySettings() {
 
 function updateBackgroundSettingsUI() {
   const type = state.settings.bgType || "default";
+  document.getElementById("bgConfig").hidden = type === "default";
   document.getElementById("bgSolidOptions").hidden = type !== "solid";
   document.getElementById("bgUrlOptions").hidden = type !== "url";
   document.getElementById("bgUploadOptions").hidden = type !== "upload";
@@ -935,13 +946,16 @@ function renderBackground() {
 
 async function updateGridDimension(dimension, input) {
   const previous = state.settings[dimension];
-  const requested = clampInteger(input.value, 1, 50, previous);
+  const requested = clampInteger(input.value, 1, 25, previous);
   const columns = dimension === "columns" ? requested : state.settings.columns;
   const rows = dimension === "rows" ? requested : state.settings.rows;
 
   input.value = requested;
+  const valueLabel = document.getElementById(`${dimension}Value`);
+  if (valueLabel) valueLabel.textContent = requested;
   if (!gridCanFitTiles(columns, rows)) {
     input.value = previous;
+    if (valueLabel) valueLabel.textContent = previous;
     alert(`This grid needs at least ${state.tiles.length} cells to keep every shortcut. Remove shortcuts first or choose more rows or columns.`);
     return;
   }
@@ -1148,6 +1162,8 @@ function safeFileName(name) {
 function syncSettingsToUI() {
   const columnsInput = document.getElementById("columnsInput");
   const rowsInput = document.getElementById("rowsInput");
+  const columnsValue = document.getElementById("columnsValue");
+  const rowsValue = document.getElementById("rowsValue");
   const bgTypeSelect = document.getElementById("bgTypeSelect");
   const bgColorInput = document.getElementById("bgColorInput");
   const bgTextureSelect = document.getElementById("bgTextureSelect");
@@ -1158,7 +1174,9 @@ function syncSettingsToUI() {
   const labelSizeValue = document.getElementById("labelSizeValue");
 
   if (columnsInput) columnsInput.value = state.settings.columns;
+  if (columnsValue) columnsValue.textContent = state.settings.columns;
   if (rowsInput) rowsInput.value = state.settings.rows;
+  if (rowsValue) rowsValue.textContent = state.settings.rows;
   if (showLabelsToggle) showLabelsToggle.checked = state.settings.showLabels;
   if (bgTypeSelect) bgTypeSelect.value = state.settings.bgType;
   if (bgColorInput) bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal) ? state.settings.bgVal : "#f7f8fb";
@@ -1934,6 +1952,7 @@ async function handleDuplicate() {
 
 function openBulkAddDialog() {
   closeSettingsMenu();
+  closeUrlPrompt();
   bulkUrlsInput.value = "";
 
   if (typeof bulkAddDialog.showModal === "function") {

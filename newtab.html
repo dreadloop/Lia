@@ -30,91 +30,107 @@
               <span aria-hidden="true">&#9776;</span>
             </button>
             <div class="settings-menu" id="settingsMenu" hidden>
-              <div class="settings-row">
-                <span>Enable profiles</span>
-                <label class="switch">
-                  <input id="enableProfilesToggle" type="checkbox">
-                  <span class="slider"></span>
-                </label>
-              </div>
-              <div class="settings-row">
-                <span>Show labels</span>
-                <label class="switch">
-                  <input id="showLabelsToggle" type="checkbox">
-                  <span class="slider"></span>
-                </label>
-              </div>
-              <div class="settings-row">
-                <span>Columns</span>
-                <input id="columnsInput" class="settings-number-input" type="number" min="1" max="50">
-              </div>
-              <div class="settings-row">
-                <span>Rows</span>
-                <input id="rowsInput" class="settings-number-input" type="number" min="1" max="50">
-              </div>
-              <div class="settings-row settings-row--slider">
-                <span>Icon size</span>
-                <div class="settings-slider-group">
-                  <input id="iconSizeSlider" class="settings-range" type="range" min="32" max="96" step="4">
-                  <span id="iconSizeValue" class="settings-slider-value">64</span>
-                </div>
-              </div>
-              <div class="settings-row settings-row--slider">
-                <span>Label size</span>
-                <div class="settings-slider-group">
-                  <input id="labelSizeSlider" class="settings-range" type="range" min="10" max="20" step="1">
-                  <span id="labelSizeValue" class="settings-slider-value">12</span>
-                </div>
+              <div class="settings-inspector-head">
+                <h2>Customize Lia</h2>
               </div>
 
-              <hr class="settings-divider">
-              <div class="settings-title">Background</div>
-              
-              <div class="settings-row">
-                <span>Type</span>
-                <select id="bgTypeSelect" class="settings-select">
-                  <option value="default">Default</option>
-                  <option value="solid">Solid Color</option>
-                  <option value="url">Image URL</option>
-                  <option value="upload">Upload Image</option>
-                </select>
-              </div>
-              
-              <div id="bgSolidOptions" hidden>
+              <section class="settings-section" aria-labelledby="appearanceSettingsTitle">
+                <h3 class="settings-section-title" id="appearanceSettingsTitle">Appearance</h3>
                 <div class="settings-row">
-                  <span>Color</span>
-                  <input id="bgColorInput" type="color" class="settings-color">
+                  <span>Show labels</span>
+                  <label class="switch">
+                    <input id="showLabelsToggle" type="checkbox">
+                    <span class="slider"></span>
+                  </label>
                 </div>
-                <div class="settings-row">
-                  <span>Texture</span>
-                  <select id="bgTextureSelect" class="settings-select">
-                    <option value="none">None</option>
-                    <option value="grid">Grid</option>
-                    <option value="dots">Dots</option>
-                    <option value="hstripes">Horizontal Stripes</option>
-                    <option value="vstripes">Vertical Stripes</option>
-                    <option value="plaid">Plaid</option>
-                  </select>
+                <div class="settings-row settings-row--slider">
+                  <span>Icon size</span>
+                  <div class="settings-slider-group">
+                    <input id="iconSizeSlider" class="settings-range" type="range" min="32" max="96" step="4">
+                    <span id="iconSizeValue" class="settings-slider-value">64</span>
+                  </div>
                 </div>
-              </div>
-              
-              <div id="bgUrlOptions" hidden>
-                <div class="settings-input-group">
-                  <span>Image URL</span>
-                  <input id="bgUrlInput" type="url" placeholder="https://example.com/bg.jpg" class="settings-text-input">
+                <div class="settings-row settings-row--slider">
+                  <span>Label size</span>
+                  <div class="settings-slider-group">
+                    <input id="labelSizeSlider" class="settings-range" type="range" min="10" max="20" step="1">
+                    <span id="labelSizeValue" class="settings-slider-value">12</span>
+                  </div>
                 </div>
-              </div>
-              
-              <div id="bgUploadOptions" hidden>
-                <div class="settings-input-group">
-                  <span>Upload File</span>
-                  <input id="bgUploadInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" class="settings-file-input">
-                </div>
-              </div>
 
-              <hr class="settings-divider">
-              <button class="settings-action" id="bulkAddButton" type="button">Bulk add URLs</button>
-              <button class="settings-action" id="importExportButton" type="button">Import / export data...</button>
+                <div class="settings-background">
+                  <div class="settings-row">
+                    <span>Background type</span>
+                    <select id="bgTypeSelect" class="settings-select">
+                      <option value="default">Default</option>
+                      <option value="solid">Solid Color</option>
+                      <option value="url">Image URL</option>
+                      <option value="upload">Upload Image</option>
+                    </select>
+                  </div>
+                  <div class="settings-background-config" id="bgConfig">
+                    <div class="settings-background-options" id="bgSolidOptions" hidden>
+                      <div class="settings-row">
+                        <span>Color</span>
+                        <input id="bgColorInput" type="color" class="settings-color">
+                      </div>
+                      <div class="settings-row">
+                        <span>Pattern</span>
+                        <select id="bgTextureSelect" class="settings-select">
+                          <option value="none">None</option>
+                          <option value="grid">Grid</option>
+                          <option value="dots">Dots</option>
+                          <option value="hstripes">Horizontal Stripes</option>
+                          <option value="vstripes">Vertical Stripes</option>
+                          <option value="plaid">Plaid</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="settings-background-options" id="bgUrlOptions" hidden>
+                      <label class="settings-config-field">
+                        <span>Image URL</span>
+                        <input id="bgUrlInput" type="url" placeholder="https://example.com/bg.jpg" class="settings-text-input">
+                      </label>
+                    </div>
+                    <div class="settings-background-options" id="bgUploadOptions" hidden>
+                      <label class="settings-config-field">
+                        <span>Upload File</span>
+                        <input id="bgUploadInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" class="settings-file-input">
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-section" aria-labelledby="layoutSettingsTitle">
+                <h3 class="settings-section-title" id="layoutSettingsTitle">Layout</h3>
+                <div class="settings-row settings-row--slider">
+                  <span>Columns</span>
+                  <div class="settings-slider-group">
+                    <input id="columnsInput" class="settings-range" type="range" min="1" max="25" step="1">
+                    <span id="columnsValue" class="settings-slider-value">12</span>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--slider">
+                  <span>Rows</span>
+                  <div class="settings-slider-group">
+                    <input id="rowsInput" class="settings-range" type="range" min="1" max="25" step="1">
+                    <span id="rowsValue" class="settings-slider-value">6</span>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-section" aria-labelledby="systemSettingsTitle">
+                <h3 class="settings-section-title" id="systemSettingsTitle">System</h3>
+                <div class="settings-row">
+                  <span>Enable profiles</span>
+                  <label class="switch">
+                    <input id="enableProfilesToggle" type="checkbox">
+                    <span class="slider"></span>
+                  </label>
+                </div>
+                <button class="settings-action" id="importExportButton" type="button">Import / export data...</button>
+              </section>
             </div>
           </div>
       </nav>
@@ -144,6 +160,12 @@
             <button class="text-button" data-close-url-prompt type="button">Cancel</button>
             <button class="text-button primary" type="submit">Next &rarr;</button>
           </div>
+          <button class="bulk-add-button" id="bulkAddButton" type="button" aria-label="Bulk add shortcuts" title="Bulk add shortcuts">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 3v6M15 6h6"/>
+              <path d="m13 10-5 7h4l-1 4 5-7h-4z"/>
+            </svg>
+          </button>
         </menu>
       </form>
     </dialog>

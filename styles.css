@@ -91,12 +91,22 @@ button {
   align-items: center;
   gap: 8px;
   padding: 6px;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(255, 255, 255, 0.48);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-  box-shadow: 0 10px 30px rgba(20, 26, 36, 0.18);
+  background: rgba(255, 255, 255, 0.26);
+  box-shadow:
+    0 12px 32px rgba(20, 26, 36, 0.12),
+    inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent);
   transform: translateX(-50%);
-  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(28px) saturate(1.4);
+  backdrop-filter: blur(28px) saturate(1.4);
+}
+
+@media (prefers-color-scheme: dark) {
+  .floating-dock {
+    border-color: rgba(255, 255, 255, 0.16);
+    background: rgba(0, 0, 0, 0.24);
+  }
 }
 
 .floating-dock.is-loading {
@@ -132,19 +142,60 @@ h2 {
   bottom: calc(100% + 10px);
   left: 50%;
   z-index: 4;
-  min-width: 240px;
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100vh - 88px);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--panel) 96%, transparent);
   box-shadow: var(--shadow);
-  padding: 12px;
+  padding: 16px;
   transform: translateX(-50%);
+  overflow-y: auto;
 }
 
 .settings-menu:not([hidden]) {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.settings-inspector-head h2 {
+  font-size: 1rem;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-section + .settings-section {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.settings-section-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.settings-background,
+.settings-background-config {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-background {
+  margin-top: 0;
+}
+
+.settings-background-config {
+  padding: 0;
 }
 
 .settings-row {
@@ -566,6 +617,24 @@ input[type="color"] {
   color: #bd2430;
 }
 
+.bulk-add-button {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-soft);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.bulk-add-button:hover {
+  border-color: color-mix(in srgb, var(--ink) 22%, transparent);
+  transform: translateY(-1px);
+}
+
 .settings-action {
   width: 100%;
   min-height: 34px;
@@ -654,8 +723,8 @@ input[type="color"] {
   height: 38px;
   border: 1px solid var(--line);
   border-radius: 50%;
-  background: #2f6fed;
-  color: #fff;
+  background: var(--panel);
+  color: var(--ink);
   cursor: pointer;
   font-size: 1.3rem;
   font-weight: 300;
@@ -668,7 +737,7 @@ input[type="color"] {
 }
 
 .add-shortcut-button:hover {
-  background: #245fce;
+  border-color: color-mix(in srgb, var(--ink) 22%, transparent);
   transform: translateY(-1px);
 }
 
@@ -688,32 +757,11 @@ input[type="color"] {
   margin-top: 2px;
 }
 
-#bgSolidOptions:not([hidden]),
-#bgUrlOptions:not([hidden]),
-#bgUploadOptions:not([hidden]) {
+.settings-background-options:not([hidden]) {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 10px;
-}
-
-/* Number input styling in settings */
-.settings-number-input {
-  width: 60px !important;
-  height: 28px !important;
-  min-height: 28px !important;
-  padding: 4px 6px !important;
-  font-size: 0.8rem !important;
-  border: 1px solid var(--line) !important;
-  border-radius: 6px !important;
-  background: var(--panel-soft) !important;
-  color: var(--ink) !important;
-  text-align: right;
-}
-
-.settings-number-input:focus {
-  border-color: #2f6fed !important;
-  box-shadow: 0 0 0 2px rgba(47, 111, 237, 0.15) !important;
+  gap: 6px;
+  padding-left: 12px;
 }
 
 /* Select element styling in settings */
@@ -784,16 +832,16 @@ input[type="color"] {
   cursor: pointer !important;
 }
 
-.settings-input-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.settings-config-field {
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 550;
 }
 
-.settings-input-group span {
-  font-size: 0.8rem;
-  font-weight: 650;
-  color: var(--muted);
+.settings-config-field span {
+  color: var(--ink);
 }
 
 /* Range slider in settings (icon size) */
