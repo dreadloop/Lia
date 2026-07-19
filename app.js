@@ -4,6 +4,7 @@ const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
 const ICON_CACHE_KEY = "liaIconCache:v1";
 const FAILED_ICON_URLS_KEY = "liaFailedIconUrls:v1";
 const PENDING_NOTICE_KEY = "liaPendingNotice:v1";
+const PENDING_ADD_REQUESTS_KEY = "liaPendingAddRequests:v1";
 const ICON_CACHE_TTL = 7 * 24 * 60 * 60 * 1000; // 1 week in ms
 const MAX_ICON_CACHE_ENTRIES = 150;
 const MAX_ICON_CACHE_BYTES = 10 * 1024 * 1024;
@@ -20,6 +21,17 @@ const SUPPORTED_ICON_TYPES = new Set([
   "image/webp",
   "image/gif",
   "image/avif",
+  "image/svg+xml",
+  "image/x-icon",
+  "image/vnd.microsoft.icon"
+]);
+const SUPPORTED_UPLOADED_ICON_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "image/svg+xml",
   "image/x-icon",
   "image/vnd.microsoft.icon"
 ]);
@@ -135,6 +147,7 @@ let titleFetchRequestId = 0;
 let draggedProfileId = null;
 let importKind = null;
 let editorTriggerButton = null;
+let pendingAddProcessing = null;
 
 // A backdrop-filtered ancestor becomes a backdrop root. Keep the flyouts at
 // document level so their glass can blur the page itself, not just the bar.
@@ -153,7 +166,6 @@ async function init() {
   updateGridLayout();
   applySettings();
   renderTiles();
-  await showPendingNotice();
   addButton.addEventListener("click", openUrlPrompt);
   form.addEventListener("submit", handleSave);
   let dialogMouseDownTarget = null;
@@ -209,6 +221,9 @@ async function init() {
   document.querySelectorAll("[data-close-bulk-dialog]").forEach((button) => {
     button.addEventListener("click", closeBulkAddDialog);
   });
+  // Escape and other native dialog-dismissal paths bypass closeBulkAddDialog.
+  // Always clear the page-level fallback backdrop and scroll lock when it closes.
+  bulkAddDialog.addEventListener("close", () => document.body.classList.remove("modal-open"));
   grid.addEventListener("pointerdown", handlePointerDown);
   grid.addEventListener("click", handleGridClick);
   addEventListener("resize", debounce(handleResize, 150));
@@ -300,9 +315,14 @@ async function init() {
           renderTiles();
           renderProfilesMenu();
         }
+        if (changes[PENDING_ADD_REQUESTS_KEY]) {
+          processPendingAddRequests();
+        }
       }
     });
   }
+  await processPendingAddRequests();
+  await showPendingNotice();
 }
 
 async function loadTiles() {
@@ -392,6 +412,117 @@ function storageRemove(key) {
 
     chrome.storage.local.remove(key, resolve);
   });
+}
+
+/**
+ * Applies context-menu additions from the background worker. The new-tab page
+ * is deliberately the only context that writes profile data, preventing a
+ * background add from overwriting an in-progress page save.
+ */
+function processPendingAddRequests() {
+  if (pendingAddProcessing) return pendingAddProcessing;
+  pendingAddProcessing = drainPendingAddRequests().finally(() => {
+    pendingAddProcessing = null;
+  });
+  return pendingAddProcessing;
+}
+
+async function drainPendingAddRequests() {
+  while (true) {
+    const rawRequests = await storageGet(PENDING_ADD_REQUESTS_KEY);
+    const requests = Array.isArray(rawRequests) ? rawRequests : [];
+    if (!requests.length) return;
+
+    const acknowledgedIds = [];
+    let activeProfileChanged = false;
+    let gridWasFull = false;
+
+    for (const request of requests) {
+      if (!isPendingAddRequest(request)) continue;
+      acknowledgedIds.push(request.id);
+
+      // An acknowledgement can fail after the profile save. Avoid adding the
+      // same queued request twice when it is retried.
+      if (state.profiles.some((profile) => Array.isArray(profile.tiles)
+        && profile.tiles.some((tile) => tile.pendingAddRequestId === request.id))) {
+        continue;
+      }
+
+      const profile = state.profiles.find((candidate) => candidate.id === request.profileId)
+        || state.profiles.find((candidate) => candidate.id === state.activeProfileId);
+      const parsedUrl = parseUrl(normalizeUrl(request.url));
+      if (!profile || !parsedUrl) continue;
+
+      const tiles = profile.id === state.activeProfileId
+        ? state.tiles
+        : (Array.isArray(profile.tiles) ? profile.tiles.filter(isTile) : []);
+      const position = findOpenPositionForProfile(tiles, sanitizeSettings(profile.settings));
+      if (!position) {
+        gridWasFull = true;
+        continue;
+      }
+
+      tiles.push({
+        ...createTileFromUrl(parsedUrl, position),
+        title: request.title.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH) || titleFromUrl(parsedUrl),
+        pendingAddRequestId: request.id
+      });
+      profile.tiles = tiles;
+      if (profile.id === state.activeProfileId) {
+        state.tiles = tiles;
+        activeProfileChanged = true;
+      }
+    }
+
+    if (acknowledgedIds.length) {
+      await saveProfiles();
+      if (activeProfileChanged) {
+        updateGridLayout();
+        renderTiles();
+      }
+      renderProfilesMenu();
+      if (gridWasFull) {
+        await storageSet(PENDING_NOTICE_KEY, {
+          message: "Grid is full. Increase its rows or columns before adding another shortcut."
+        });
+      }
+      const acknowledged = await acknowledgePendingAddRequests(acknowledgedIds);
+      if (!acknowledged) return;
+      continue;
+    }
+
+    // The worker only writes valid requests. Preserve an unexpected malformed
+    // entry rather than deleting data the page cannot safely interpret.
+    return;
+  }
+}
+
+function isPendingAddRequest(request) {
+  return request
+    && typeof request.id === "string"
+    && typeof request.title === "string"
+    && typeof request.url === "string"
+    && (typeof request.profileId === "string" || request.profileId === null);
+}
+
+function findOpenPositionForProfile(tiles, settings) {
+  const occupied = new Set(tiles.map((tile) => positionKey(tile.x, tile.y)));
+  for (let y = 0; y < settings.rows; y += 1) {
+    for (let x = 0; x < settings.columns; x += 1) {
+      if (!occupied.has(positionKey(x, y))) return { x, y };
+    }
+  }
+  return null;
+}
+
+async function acknowledgePendingAddRequests(ids) {
+  if (!globalThis.chrome?.runtime?.sendMessage) return false;
+  try {
+    const response = await chrome.runtime.sendMessage({ type: "lia:ackPendingAddRequests", ids });
+    return response?.ok === true;
+  } catch {
+    return false;
+  }
 }
 
 async function saveTiles(tiles = state.tiles) {
@@ -644,7 +775,7 @@ function isValidIconCacheEntry(url, entry) {
   return isHttpUrl(url)
     && entry
     && typeof entry.dataUrl === "string"
-    && /^data:image\/(png|jpeg|webp|gif|avif|x-icon|vnd\.microsoft\.icon);base64,/i.test(entry.dataUrl)
+    && /^data:image\/(png|jpeg|webp|gif|avif|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,/i.test(entry.dataUrl)
     && Number.isFinite(entry.cachedAt)
     && iconEntryByteSize(entry) <= MAX_REMOTE_ICON_BYTES;
 }
@@ -2227,7 +2358,7 @@ function readUploadedImage(file) {
       return;
     }
 
-    if (!file.type.startsWith("image/") || file.size > 750_000) {
+    if (!SUPPORTED_UPLOADED_ICON_TYPES.has(file.type) || file.size > 750_000) {
       resolve("");
       return;
     }

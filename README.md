@@ -17,11 +17,10 @@ A Manifest V3 new tab extension for Chromium-based browsers. Replaces the new ta
 - Optional shortcut labels toggled from the settings menu.
 - Custom backgrounds: solid color with texture overlays, image URL, or local file upload.
 - Profiles support for maintaining multiple independent grids.
-- System-clock time displayed in the top-left corner.
 - No build step, external scripts, or trackers.
 - `localStorage` fallback when previewing `newtab.html` directly in a browser.
 
-Uploaded icons are capped at 750 KB so the extension remains responsive and storage-friendly.
+Uploaded icons are capped at 750 KB and support PNG, JPEG, WebP, GIF, AVIF, SVG, and ICO formats so the extension remains responsive and storage-friendly.
 
 ## Permissions and privacy
 
