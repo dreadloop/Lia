@@ -3,12 +3,17 @@ const PROFILES_LIST_KEY = "liaProfilesList:v1";
 const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
 const CORRUPT_PROFILES_BACKUP_KEY = "liaCorruptProfilesBackup:v1";
 const ICON_CACHE_KEY = "liaIconCache:v1";
+const LEGACY_BACKGROUND_CACHE_KEY = "liaBackgroundCache:v1";
+const BACKGROUND_CACHE_KEY = "liaBackgroundCacheMetadata:v2";
+const BACKGROUND_RESPONSE_CACHE_NAME = "lia-backgrounds-v2";
 const FAILED_ICON_URLS_KEY = "liaFailedIconUrls:v1";
 const PENDING_NOTICE_KEY = "liaPendingNotice:v1";
 const PENDING_ADD_REQUESTS_KEY = "liaPendingAddRequests:v1";
 const ICON_CACHE_TTL = 7 * 24 * 60 * 60 * 1000; // 1 week in ms
 const MAX_ICON_CACHE_ENTRIES = 150;
 const MAX_ICON_CACHE_BYTES = 10 * 1024 * 1024;
+const MAX_BACKGROUND_CACHE_ENTRIES = 5;
+const MAX_BACKGROUND_CACHE_BYTES = 50 * 1024 * 1024;
 const FAILED_ICON_URLS_TTL = 30 * 24 * 60 * 60 * 1000;
 const MAX_REMOTE_ICON_BYTES = 512 * 1024;
 const MAX_TITLE_RESPONSE_BYTES = 256 * 1024;
@@ -17,12 +22,14 @@ const MAX_SHORTCUT_URL_LENGTH = 2048;
 const MAX_ICON_URL_LENGTH = 2048;
 const MAX_TILE_ICON_UPLOAD_BYTES = 750_000;
 const MAX_TILE_ICON_DATA_URL_LENGTH = Math.ceil(MAX_TILE_ICON_UPLOAD_BYTES / 3) * 4 + 64;
-const MAX_BACKGROUND_UPLOAD_BYTES = 3_500_000;
+const MAX_BACKGROUND_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_REMOTE_BACKGROUND_BYTES = MAX_BACKGROUND_UPLOAD_BYTES;
 // A base64 data URL expands binary data by roughly 4/3, plus its MIME prefix.
 const MAX_BACKGROUND_DATA_URL_LENGTH = Math.ceil(MAX_BACKGROUND_UPLOAD_BYTES / 3) * 4
   + "data:image/webp;base64,".length;
 const MAX_CONCURRENT_ICON_FETCHES = 4;
 const ICON_FETCH_TIMEOUT_MS = 10_000;
+const BACKGROUND_FETCH_TIMEOUT_MS = ICON_FETCH_TIMEOUT_MS;
 const TITLE_FETCH_TIMEOUT_MS = 5_000;
 const MAX_IMPORT_FILE_BYTES = 40 * 1024 * 1024;
 const MAX_PROFILES_STORAGE_BYTES = 40 * 1024 * 1024;
@@ -91,13 +98,22 @@ const state = {
   profiles: [],
   activeProfileId: null,
   iconCache: {},
+  backgroundCache: {},
   failedIconUrls: new Set(),
   iconFetchQueue: [],
   pendingIconUrls: new Set(),
   activeIconFetches: 0,
   iconCacheSaveTimer: 0,
   failedIconUrlsSaveTimer: 0,
-  backgroundValidationRequestId: 0
+  backgroundValidationRequestId: 0,
+  backgroundCacheSaveTimer: 0,
+  backgroundFetchController: null,
+  backgroundResponseCache: null,
+  backgroundResponseCachePromise: null,
+  backgroundObjectUrl: "",
+  backgroundDecodedImage: null,
+  preloadedBackground: null,
+  backgroundPreloadError: ""
 };
 const scheduleSettingsSave = debounce(() => {
   void saveSettings();
@@ -180,8 +196,12 @@ async function init() {
   await loadProfilesState();
   await ensureDefaultProfile();
   await loadSettings();
-  await loadIconCache();
-  await loadFailedIconUrls();
+  const backgroundCacheLoad = loadBackgroundCache().then(preloadActiveBackground);
+  await Promise.all([
+    loadIconCache(),
+    backgroundCacheLoad,
+    loadFailedIconUrls()
+  ]);
   pruneIconCache(); // fire-and-forget cleanup
   state.tiles = await loadTiles();
   updateGridLayout();
@@ -727,7 +747,12 @@ async function refreshIconCache(imageUrl) {
       throw new Error("icon response exceeds the size limit");
     }
 
-    const blob = await readLimitedIconBlob(resp, contentType);
+    const blob = await readLimitedImageBlob(
+      resp,
+      contentType,
+      MAX_REMOTE_ICON_BYTES,
+      "icon"
+    );
     const iconBytes = new Uint8Array(await blob.arrayBuffer());
     if (!isSupportedStaticIconBytes(iconBytes, contentType)) {
       throw new Error("unsupported or animated icon data");
@@ -771,11 +796,11 @@ function applyFallbackIcon(el) {
   el.style.backgroundColor = "rgba(128, 128, 128, 0.15)";
 }
 
-async function readLimitedIconBlob(response, contentType) {
+async function readLimitedImageBlob(response, contentType, maxBytes, label) {
   const reader = response.body?.getReader();
   if (!reader) {
     const blob = await response.blob();
-    if (!blob.size || blob.size > MAX_REMOTE_ICON_BYTES) throw new Error("icon exceeds the size limit");
+    if (!blob.size || blob.size > maxBytes) throw new Error(`${label} exceeds the size limit`);
     return blob;
   }
 
@@ -786,9 +811,9 @@ async function readLimitedIconBlob(response, contentType) {
       const { done, value } = await reader.read();
       if (done) break;
       totalBytes += value.byteLength;
-      if (totalBytes > MAX_REMOTE_ICON_BYTES) {
+      if (totalBytes > maxBytes) {
         await reader.cancel();
-        throw new Error("icon exceeds the size limit");
+        throw new Error(`${label} exceeds the size limit`);
       }
       chunks.push(value);
     }
@@ -796,7 +821,7 @@ async function readLimitedIconBlob(response, contentType) {
     reader.releaseLock();
   }
 
-  if (!totalBytes) throw new Error("empty icon response");
+  if (!totalBytes) throw new Error(`empty ${label} response`);
   return new Blob(chunks, { type: contentType });
 }
 
@@ -859,27 +884,11 @@ function isValidIconCacheEntry(url, entry) {
 }
 
 function iconEntryByteSize(entry) {
-  const payload = typeof entry?.dataUrl === "string" ? entry.dataUrl.split(",", 2)[1] || "" : "";
-  const estimatedBytes = Math.floor((payload.length * 3) / 4);
-  const recordedBytes = Number.isFinite(entry?.byteSize) && entry.byteSize >= 0
-    ? entry.byteSize
-    : 0;
-  return Math.max(estimatedBytes, recordedBytes);
+  return cachedDataUrlByteSize(entry);
 }
 
 function enforceIconCacheLimit() {
-  const entries = Object.entries(state.iconCache)
-    .sort(([, a], [, b]) => a.cachedAt - b.cachedAt);
-  let totalBytes = entries.reduce((total, [, entry]) => total + iconEntryByteSize(entry), 0);
-  let changed = false;
-
-  while (entries.length > MAX_ICON_CACHE_ENTRIES || totalBytes > MAX_ICON_CACHE_BYTES) {
-    const [url, entry] = entries.shift();
-    totalBytes -= iconEntryByteSize(entry);
-    delete state.iconCache[url];
-    changed = true;
-  }
-  return changed;
+  return enforceDataUrlCacheLimit(state.iconCache, MAX_ICON_CACHE_ENTRIES, MAX_ICON_CACHE_BYTES);
 }
 
 function scheduleIconCacheSave() {
@@ -1050,6 +1059,9 @@ function applySettings() {
     } else if (val === "url") {
       const url = bgUrlInput.value.trim();
       state.settings.bgVal = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? url : "";
+      setBackgroundStatus(url && !state.settings.bgVal
+        ? "Enter a valid HTTP or HTTPS background URL."
+        : "");
     } else if (val === "upload") {
       state.settings.bgVal = state.settings.bgVal && state.settings.bgVal.startsWith("data:") ? state.settings.bgVal : "";
     } else {
@@ -1082,6 +1094,9 @@ function applySettings() {
     if (state.settings.bgType === "url") {
       const url = bgUrlInput.value.trim();
       state.settings.bgVal = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? url : "";
+      setBackgroundStatus(url && !state.settings.bgVal
+        ? "Enter a valid HTTP or HTTPS background URL."
+        : "");
       renderBackground();
       await saveSettings();
     }
@@ -1094,7 +1109,9 @@ function applySettings() {
       if (!file) return;
 
       if (!BACKGROUND_UPLOAD_TYPES.has(file.type) || file.size > MAX_BACKGROUND_UPLOAD_BYTES) {
-        alert("Unsupported or oversized background. Please use a static PNG, JPEG, or WebP under 3.5 MB.");
+        const message = `Unsupported or oversized background. Please use a static PNG, JPEG, or WebP no larger than ${formatByteLimit(MAX_BACKGROUND_UPLOAD_BYTES)}.`;
+        setBackgroundStatus(message);
+        alert(message);
         bgUploadInput.value = "";
         return;
       }
@@ -1103,16 +1120,35 @@ function applySettings() {
       reader.onload = async () => {
         const image = String(reader.result || "");
         if (!isSafeImageDataUrl(image)) {
-          alert("Unsupported background image. Please use a static PNG, JPEG, or WebP.");
+          const message = "Unsupported background image. Please use a static PNG, JPEG, or WebP.";
+          setBackgroundStatus(message);
+          alert(message);
           bgUploadInput.value = "";
           return;
         }
+        setBackgroundStatus("Decoding background…", "loading");
+        try {
+          state.preloadedBackground = {
+            dataUrl: image,
+            image: await decodeBackgroundSource(image)
+          };
+          state.backgroundPreloadError = "";
+        } catch {
+          const message = "Chromium could not decode the selected background image.";
+          setBackgroundStatus(message);
+          alert(message);
+          bgUploadInput.value = "";
+          return;
+        }
+        setBackgroundStatus("");
         state.settings.bgVal = image;
         renderBackground();
         await saveSettings();
       };
       reader.onerror = () => {
-        alert("Failed to read image file.");
+        const message = "Lia could not read the selected background image.";
+        setBackgroundStatus(message);
+        alert(message);
       };
       reader.readAsDataURL(file);
     }
@@ -1127,9 +1163,20 @@ function updateBackgroundSettingsUI() {
   document.getElementById("bgUploadOptions").hidden = type !== "upload";
 }
 
+function setBackgroundStatus(message, tone = "error") {
+  const status = document.getElementById("bgStatus");
+  if (!status) return;
+  status.textContent = message;
+  status.dataset.tone = tone;
+  status.hidden = !message;
+}
+
 function renderBackground() {
   const { bgType, bgVal, bgTexture } = state.settings;
   const backgroundRequestId = ++state.backgroundValidationRequestId;
+  state.backgroundFetchController?.abort();
+  state.backgroundFetchController = null;
+  releaseBackgroundObjectUrl();
 
   // Reset body background styles
   document.body.style.backgroundColor = "";
@@ -1143,16 +1190,21 @@ function renderBackground() {
 
   // Apply new background based on type
   if (bgType === "solid") {
+    setBackgroundStatus("");
     document.body.style.backgroundColor = bgVal || "#f7f8fb";
   } else if (bgType === "url") {
-    if (bgVal) void validateAndApplyRemoteBackground(bgVal, backgroundRequestId);
+    if (bgVal) applyRemoteBackground(bgVal, backgroundRequestId);
   } else if (bgType === "upload") {
     if (bgVal) {
-      document.body.style.backgroundImage = `url("${cssUrl(bgVal)}")`;
-      document.body.style.backgroundSize = "cover";
-      document.body.style.backgroundPosition = "center";
-      document.body.style.backgroundAttachment = "fixed";
+      if (state.preloadedBackground?.dataUrl === bgVal) {
+        state.backgroundDecodedImage = state.preloadedBackground.image;
+        state.preloadedBackground = null;
+      }
+      setBackgroundStatus(state.backgroundPreloadError);
+      applyBackgroundImage(bgVal);
     }
+  } else {
+    setBackgroundStatus("");
   }
 
   // Textures can be applied on Default and Solid backgrounds
@@ -1161,23 +1213,366 @@ function renderBackground() {
   }
 }
 
-async function validateAndApplyRemoteBackground(imageUrl, requestId) {
-  try {
-    const response = await fetch(imageUrl);
-    if (!response.ok) return;
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (!isSupportedStaticBackgroundBytes(bytes)) return;
-    if (requestId !== state.backgroundValidationRequestId
-        || state.settings.bgType !== "url"
-        || state.settings.bgVal !== imageUrl) return;
+function applyBackgroundImage(imageUrl) {
+  document.body.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
+  document.body.style.backgroundSize = "cover";
+  document.body.style.backgroundPosition = "center";
+  document.body.style.backgroundAttachment = "fixed";
+}
 
-    document.body.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
-    document.body.style.backgroundSize = "cover";
-    document.body.style.backgroundPosition = "center";
-    document.body.style.backgroundAttachment = "fixed";
-  } catch {
-    // Leave the background unset when its bytes cannot be verified as static.
+function applyRemoteBackground(imageUrl, requestId) {
+  const cacheKey = backgroundCacheKey(imageUrl);
+  if (state.preloadedBackground?.cacheKey === cacheKey) {
+    const decodedBackground = state.preloadedBackground;
+    state.preloadedBackground = null;
+    applyDecodedBackground(decodedBackground, imageUrl, requestId);
+    return;
   }
+  const cached = state.backgroundCache[cacheKey];
+  if (cached) {
+    setBackgroundStatus("Loading cached background…", "loading");
+    void applyCachedBackground(imageUrl, cacheKey, requestId);
+    return;
+  }
+  setBackgroundStatus("Loading and caching background…", "loading");
+  void refreshBackgroundCache(imageUrl, cacheKey, requestId);
+}
+
+async function preloadActiveBackground() {
+  if (state.settings.bgType === "upload" && state.settings.bgVal) {
+    try {
+      state.preloadedBackground = {
+        dataUrl: state.settings.bgVal,
+        image: await decodeBackgroundSource(state.settings.bgVal)
+      };
+      state.backgroundPreloadError = "";
+    } catch {
+      state.backgroundPreloadError = "Chromium could not decode the stored background image.";
+    }
+    return;
+  }
+  if (state.settings.bgType !== "url" || !state.settings.bgVal) return;
+  const cacheKey = backgroundCacheKey(state.settings.bgVal);
+  if (!state.backgroundCache[cacheKey]) return;
+  try {
+    const responseCache = await getBackgroundResponseCache();
+    const response = await responseCache?.match(cacheKey);
+    if (!response) throw new Error("cached background data is missing");
+    const blob = await response.blob();
+    if (!blob.size || blob.size > MAX_REMOTE_BACKGROUND_BYTES
+        || !BACKGROUND_UPLOAD_TYPES.has(blob.type)) {
+      throw new Error("cached background data is invalid");
+    }
+    state.preloadedBackground = {
+      cacheKey,
+      ...await decodeBackgroundBlob(blob)
+    };
+  } catch {
+    delete state.backgroundCache[cacheKey];
+    scheduleBackgroundCacheSave();
+    const responseCache = await getBackgroundResponseCache();
+    await responseCache?.delete(cacheKey);
+  }
+}
+
+async function applyCachedBackground(imageUrl, cacheKey, requestId) {
+  try {
+    const responseCache = await getBackgroundResponseCache();
+    const response = await responseCache?.match(cacheKey);
+    if (!response) throw new Error("cached background data is missing");
+    const blob = await response.blob();
+    if (!blob.size || blob.size > MAX_REMOTE_BACKGROUND_BYTES
+        || !BACKGROUND_UPLOAD_TYPES.has(blob.type)) {
+      throw new Error("cached background data is invalid");
+    }
+    await decodeAndApplyBackgroundBlob(blob, imageUrl, requestId);
+  } catch {
+    delete state.backgroundCache[cacheKey];
+    scheduleBackgroundCacheSave();
+    if (requestId === state.backgroundValidationRequestId
+        && state.settings.bgType === "url"
+        && state.settings.bgVal === imageUrl) {
+      setBackgroundStatus("The cached copy was unavailable. Downloading it again…", "loading");
+      void refreshBackgroundCache(imageUrl, cacheKey, requestId);
+    }
+  }
+}
+
+async function refreshBackgroundCache(imageUrl, cacheKey, requestId) {
+  const controller = new AbortController();
+  state.backgroundFetchController = controller;
+  const timeoutId = setTimeout(() => controller.abort(), BACKGROUND_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(imageUrl, { cache: "reload", signal: controller.signal });
+    if (!response.ok) throw new Error(`The background URL returned HTTP ${response.status}.`);
+
+    const contentLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > MAX_REMOTE_BACKGROUND_BYTES) {
+      throw new Error(`The background is larger than ${formatByteLimit(MAX_REMOTE_BACKGROUND_BYTES)}.`);
+    }
+    const blob = await readLimitedImageBlob(
+      response,
+      "",
+      MAX_REMOTE_BACKGROUND_BYTES,
+      "background"
+    );
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const contentType = staticBackgroundContentType(bytes);
+    if (!contentType) {
+      throw new Error("The background must be a static PNG, JPEG, or WebP image.");
+    }
+    const validatedBlob = new Blob([bytes], { type: contentType });
+    const decodedBackground = await decodeBackgroundBlob(validatedBlob);
+
+    let cacheWarning = "";
+    const responseCache = await getBackgroundResponseCache();
+    if (responseCache) {
+      try {
+        await responseCache.put(cacheKey, new Response(validatedBlob, {
+          headers: { "content-type": contentType }
+        }));
+        state.backgroundCache[cacheKey] = {
+          cachedAt: Date.now(),
+          byteSize: validatedBlob.size,
+          contentType
+        };
+        const evictedUrls = enforceBackgroundCacheLimit();
+        await deleteBackgroundResponses(evictedUrls);
+        scheduleBackgroundCacheSave();
+      } catch (error) {
+        console.warn("Unable to persist background cache", error);
+        cacheWarning = "Background loaded, but Lia could not cache it for future tabs.";
+      }
+    } else {
+      cacheWarning = "Background loaded, but persistent caching is unavailable in this browser context.";
+    }
+
+    if (requestId === state.backgroundValidationRequestId
+        && state.settings.bgType === "url"
+        && state.settings.bgVal === imageUrl) {
+      applyDecodedBackground(decodedBackground, imageUrl, requestId);
+      setBackgroundStatus(cacheWarning);
+    } else {
+      URL.revokeObjectURL(decodedBackground.objectUrl);
+    }
+  } catch (error) {
+    const requestIsCurrent = requestId === state.backgroundValidationRequestId
+      && state.settings.bgType === "url"
+      && state.settings.bgVal === imageUrl;
+    if (requestIsCurrent && !state.backgroundCache[cacheKey]) {
+      const message = error?.name === "AbortError"
+        ? "The background took too long to load. Check the URL and try again."
+        : backgroundLoadErrorMessage(error);
+      setBackgroundStatus(message);
+    }
+    if (error?.name !== "AbortError") {
+      console.warn("Unable to cache background image", error);
+    }
+  } finally {
+    clearTimeout(timeoutId);
+    if (state.backgroundFetchController === controller) state.backgroundFetchController = null;
+  }
+}
+
+async function decodeAndApplyBackgroundBlob(blob, imageUrl, requestId) {
+  if (requestId !== state.backgroundValidationRequestId
+      || state.settings.bgType !== "url"
+      || state.settings.bgVal !== imageUrl) return;
+  const decodedBackground = await decodeBackgroundBlob(blob);
+  applyDecodedBackground(decodedBackground, imageUrl, requestId);
+}
+
+async function decodeBackgroundBlob(blob) {
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const image = await decodeBackgroundSource(objectUrl);
+    return { objectUrl, image };
+  } catch {
+    URL.revokeObjectURL(objectUrl);
+    throw new Error("Chromium could not decode the background image.");
+  }
+}
+
+async function decodeBackgroundSource(imageUrl) {
+  const image = new Image();
+  image.src = imageUrl;
+  if (typeof image.decode === "function") {
+    await image.decode();
+  } else {
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = reject;
+    });
+  }
+  return image;
+}
+
+function applyDecodedBackground(decodedBackground, imageUrl, requestId) {
+  if (requestId !== state.backgroundValidationRequestId
+      || state.settings.bgType !== "url"
+      || state.settings.bgVal !== imageUrl) {
+    URL.revokeObjectURL(decodedBackground.objectUrl);
+    return;
+  }
+  releaseBackgroundObjectUrl();
+  state.backgroundObjectUrl = decodedBackground.objectUrl;
+  state.backgroundDecodedImage = decodedBackground.image;
+  setBackgroundStatus("");
+  applyBackgroundImage(decodedBackground.objectUrl);
+}
+
+function releaseBackgroundObjectUrl() {
+  if (state.backgroundObjectUrl) URL.revokeObjectURL(state.backgroundObjectUrl);
+  state.backgroundObjectUrl = "";
+  state.backgroundDecodedImage = null;
+}
+
+function backgroundLoadErrorMessage(error) {
+  const message = error instanceof Error ? error.message : "";
+  if (message === "background exceeds the size limit") {
+    return `The background is larger than ${formatByteLimit(MAX_REMOTE_BACKGROUND_BYTES)}.`;
+  }
+  if (message === "empty background response") {
+    return "The background URL returned an empty response.";
+  }
+  return message || "Lia could not load the background image. Check the URL and try again.";
+}
+
+async function loadBackgroundCache() {
+  state.backgroundResponseCachePromise = globalThis.caches?.open
+    ? globalThis.caches.open(BACKGROUND_RESPONSE_CACHE_NAME).catch((error) => {
+      console.warn("Unable to open persistent background cache", error);
+      return null;
+    })
+    : Promise.resolve(null);
+  const raw = await storageGet(BACKGROUND_CACHE_KEY);
+  state.backgroundCache = {};
+  let changed = false;
+  if (raw && typeof raw === "object") {
+    for (const [url, entry] of Object.entries(raw)) {
+      if (isValidBackgroundCacheEntry(url, entry)) state.backgroundCache[url] = entry;
+      else changed = true;
+    }
+  }
+  const evictedUrls = enforceBackgroundCacheLimit();
+  if (evictedUrls.length) {
+    changed = true;
+    void deleteBackgroundResponses(evictedUrls).catch((error) => {
+      console.warn("Unable to evict background cache entries", error);
+    });
+  }
+  if (changed) scheduleBackgroundCacheSave();
+  scheduleBackgroundCacheMaintenance();
+}
+
+function scheduleBackgroundCacheMaintenance() {
+  const runMaintenance = () => {
+    void reconcileBackgroundCache().catch((error) => {
+      console.warn("Unable to reconcile background cache", error);
+    });
+    void storageRemove(LEGACY_BACKGROUND_CACHE_KEY).catch((error) => {
+      console.warn("Unable to remove legacy background cache", error);
+    });
+  };
+  if (globalThis.requestIdleCallback) {
+    globalThis.requestIdleCallback(runMaintenance, { timeout: 5_000 });
+  } else {
+    setTimeout(runMaintenance, 2_000);
+  }
+}
+
+async function getBackgroundResponseCache() {
+  if (state.backgroundResponseCache) return state.backgroundResponseCache;
+  state.backgroundResponseCache = await state.backgroundResponseCachePromise;
+  return state.backgroundResponseCache;
+}
+
+async function reconcileBackgroundCache() {
+  const responseCache = await getBackgroundResponseCache();
+  if (!responseCache) return;
+  const cachedRequests = await responseCache.keys();
+  const cachedUrls = new Set(cachedRequests.map((request) => request.url));
+  let changed = false;
+  for (const url of Object.keys(state.backgroundCache)) {
+    if (!cachedUrls.has(url)) {
+      delete state.backgroundCache[url];
+      changed = true;
+    }
+  }
+  for (const request of cachedRequests) {
+    if (!state.backgroundCache[request.url]) await responseCache.delete(request);
+  }
+  if (changed) scheduleBackgroundCacheSave();
+}
+
+function isValidBackgroundCacheEntry(url, entry) {
+  return isHttpUrl(url)
+    && entry
+    && Number.isFinite(entry.cachedAt)
+    && Number.isFinite(entry.byteSize)
+    && entry.byteSize > 0
+    && entry.byteSize <= MAX_REMOTE_BACKGROUND_BYTES
+    && BACKGROUND_UPLOAD_TYPES.has(entry.contentType);
+}
+
+function backgroundEntryByteSize(entry) {
+  return Number.isFinite(entry?.byteSize) && entry.byteSize > 0 ? entry.byteSize : 0;
+}
+
+function cachedDataUrlByteSize(entry) {
+  const payload = typeof entry?.dataUrl === "string" ? entry.dataUrl.split(",", 2)[1] || "" : "";
+  const estimatedBytes = Math.floor((payload.length * 3) / 4);
+  const recordedBytes = Number.isFinite(entry?.byteSize) && entry.byteSize >= 0
+    ? entry.byteSize
+    : 0;
+  return Math.max(estimatedBytes, recordedBytes);
+}
+
+function enforceBackgroundCacheLimit() {
+  const entries = Object.entries(state.backgroundCache)
+    .sort(([, a], [, b]) => a.cachedAt - b.cachedAt);
+  let totalBytes = entries.reduce((total, [, entry]) => total + backgroundEntryByteSize(entry), 0);
+  const evictedUrls = [];
+  while (entries.length > MAX_BACKGROUND_CACHE_ENTRIES || totalBytes > MAX_BACKGROUND_CACHE_BYTES) {
+    const [url, entry] = entries.shift();
+    totalBytes -= backgroundEntryByteSize(entry);
+    delete state.backgroundCache[url];
+    evictedUrls.push(url);
+  }
+  return evictedUrls;
+}
+
+async function deleteBackgroundResponses(urls) {
+  if (!urls.length) return;
+  const responseCache = await getBackgroundResponseCache();
+  if (!responseCache) return;
+  await Promise.all(urls.map((url) => responseCache.delete(url)));
+}
+
+function backgroundCacheKey(imageUrl) {
+  const url = new URL(imageUrl);
+  url.hash = "";
+  return url.href;
+}
+
+function enforceDataUrlCacheLimit(cache, maxEntries, maxBytes) {
+  const entries = Object.entries(cache).sort(([, a], [, b]) => a.cachedAt - b.cachedAt);
+  let totalBytes = entries.reduce((total, [, entry]) => total + cachedDataUrlByteSize(entry), 0);
+  let changed = false;
+  while (entries.length > maxEntries || totalBytes > maxBytes) {
+    const [url, entry] = entries.shift();
+    totalBytes -= cachedDataUrlByteSize(entry);
+    delete cache[url];
+    changed = true;
+  }
+  return changed;
+}
+
+function scheduleBackgroundCacheSave() {
+  clearTimeout(state.backgroundCacheSaveTimer);
+  state.backgroundCacheSaveTimer = setTimeout(() => {
+    storageSet(BACKGROUND_CACHE_KEY, state.backgroundCache);
+  }, 250);
 }
 
 async function updateGridDimension(dimension, input) {
@@ -3118,6 +3513,13 @@ function isSupportedStaticBackgroundBytes(bytes, contentType = "") {
   if (contentType === "image/jpeg") return isJpeg(bytes);
   if (contentType === "image/webp") return isStaticWebp(bytes);
   return false;
+}
+
+function staticBackgroundContentType(bytes) {
+  if (isStaticPng(bytes)) return "image/png";
+  if (isJpeg(bytes)) return "image/jpeg";
+  if (isStaticWebp(bytes)) return "image/webp";
+  return "";
 }
 
 function isStaticPng(bytes) {

@@ -806,6 +806,18 @@ input[type="color"] {
   padding-left: 12px;
 }
 
+.settings-background-status {
+  margin: 4px 0 0 12px;
+  color: #c43d3d;
+  font-size: 0.76rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.settings-background-status[data-tone="loading"] {
+  color: var(--muted);
+}
+
 /* Select element styling in settings */
 .settings-select {
   width: 130px !important;

@@ -22,12 +22,12 @@ A Manifest V3 new tab extension for Chromium-based browsers. Replaces the new ta
 
 Uploaded icons are capped at 750 KB and support static PNG, JPEG, WebP, and ICO formats. Animated PNG and WebP icons are rejected; GIF, AVIF, and SVG icons are not supported. Combined uploaded backgrounds and icons are capped at 24 MB; imported JSON files and the complete saved profile collection are each capped at 40 MB so malformed imports or accumulated embedded images cannot exhaust browser storage.
 
-Uploaded image backgrounds support static PNG, JPEG, and WebP files up to 3.5 MB. Animated PNG and WebP uploads are rejected; GIF and AVIF uploads are not supported.
+Uploaded and remote image backgrounds support static PNG, JPEG, and WebP files up to 10 MB. Remote backgrounds are persisted as binary responses in Cache Storage, while browser-local storage retains only lightweight cache metadata. The active background—cached or uploaded—is decoded and kept alive before the grid's first render; cached shortcut icons are also restored before that render to avoid visible placeholder transitions. Cache reconciliation and legacy cleanup stay off the initial-render path. Cached backgrounds remain available offline without automatic refreshes. The background cache retains up to five entries and 50 MB. Animated PNG and WebP backgrounds are rejected; GIF and AVIF backgrounds are not supported. Background-loading failures are reported in Background settings instead of failing silently.
 
 ## Permissions and privacy
 
-Lia stores shortcuts, profiles, settings, uploaded images, and its favicon cache in browser-local extension storage. It does not include analytics or tracking code.
+Lia stores shortcuts, profiles, settings, uploaded images, and its icon and background caches in browser-local extension storage. It does not include analytics or tracking code.
 
-The extension requests `storage` to save this data, `contextMenus` to provide **Add to Lia** on pages and links, and `tabs` so that command can use the current tab's title when needed. `unlimitedStorage` allows locally uploaded background images and icons to be retained.
+The extension requests `storage` to save this data, `contextMenus` to provide **Add to Lia** on pages and links, and `tabs` so that command can use the current tab's title when needed. `unlimitedStorage` allows locally uploaded images and validated remote-image caches to be retained.
 
 Lia also requests HTTP/S host access because it retrieves favicons and, when adding a shortcut through the two-step flow, may request the supplied site's page to suggest its title. Default favicons are retrieved through Google's favicon service (`google.com/s2/favicons`). Custom icon URLs and image-background URLs are requested directly from the URL entered by the user. These requests reveal the requested URL to the relevant site or image host; they are not used for tracking.
