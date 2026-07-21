@@ -20,7 +20,7 @@ const MAX_TILE_ICON_DATA_URL_LENGTH = Math.ceil(MAX_TILE_ICON_UPLOAD_BYTES / 3) 
 const MAX_BACKGROUND_UPLOAD_BYTES = 3_500_000;
 // A base64 data URL expands binary data by roughly 4/3, plus its MIME prefix.
 const MAX_BACKGROUND_DATA_URL_LENGTH = Math.ceil(MAX_BACKGROUND_UPLOAD_BYTES / 3) * 4
-  + "data:image/avif;base64,".length;
+  + "data:image/webp;base64,".length;
 const MAX_CONCURRENT_ICON_FETCHES = 4;
 const ICON_FETCH_TIMEOUT_MS = 10_000;
 const TITLE_FETCH_TIMEOUT_MS = 5_000;
@@ -33,9 +33,6 @@ const SUPPORTED_ICON_TYPES = new Set([
   "image/png",
   "image/jpeg",
   "image/webp",
-  "image/gif",
-  "image/avif",
-  "image/svg+xml",
   "image/x-icon",
   "image/vnd.microsoft.icon"
 ]);
@@ -58,9 +55,7 @@ const BACKGROUND_TEXTURES = new Set(["none", "grid", "dots", "hstripes", "vstrip
 const BACKGROUND_UPLOAD_TYPES = new Set([
   "image/png",
   "image/jpeg",
-  "image/webp",
-  "image/gif",
-  "image/avif"
+  "image/webp"
 ]);
 
 const fallbackTiles = [
@@ -101,7 +96,8 @@ const state = {
   pendingIconUrls: new Set(),
   activeIconFetches: 0,
   iconCacheSaveTimer: 0,
-  failedIconUrlsSaveTimer: 0
+  failedIconUrlsSaveTimer: 0,
+  backgroundValidationRequestId: 0
 };
 const scheduleSettingsSave = debounce(() => {
   void saveSettings();
@@ -732,6 +728,10 @@ async function refreshIconCache(imageUrl) {
     }
 
     const blob = await readLimitedIconBlob(resp, contentType);
+    const iconBytes = new Uint8Array(await blob.arrayBuffer());
+    if (!isSupportedStaticIconBytes(iconBytes, contentType)) {
+      throw new Error("unsupported or animated icon data");
+    }
 
     const dataUrl = await new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -853,7 +853,7 @@ function isValidIconCacheEntry(url, entry) {
   return isHttpUrl(url)
     && entry
     && typeof entry.dataUrl === "string"
-    && /^data:image\/(png|jpeg|webp|gif|avif|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,/i.test(entry.dataUrl)
+    && isSafeTileImageDataUrl(entry.dataUrl)
     && Number.isFinite(entry.cachedAt)
     && iconEntryByteSize(entry) <= MAX_REMOTE_ICON_BYTES;
 }
@@ -1094,7 +1094,7 @@ function applySettings() {
       if (!file) return;
 
       if (!BACKGROUND_UPLOAD_TYPES.has(file.type) || file.size > MAX_BACKGROUND_UPLOAD_BYTES) {
-        alert("Unsupported or oversized background. Please use PNG, JPEG, WebP, GIF, or AVIF under 3.5 MB.");
+        alert("Unsupported or oversized background. Please use a static PNG, JPEG, or WebP under 3.5 MB.");
         bgUploadInput.value = "";
         return;
       }
@@ -1103,7 +1103,7 @@ function applySettings() {
       reader.onload = async () => {
         const image = String(reader.result || "");
         if (!isSafeImageDataUrl(image)) {
-          alert("Unsupported background image. Please use PNG, JPEG, WebP, GIF, or AVIF.");
+          alert("Unsupported background image. Please use a static PNG, JPEG, or WebP.");
           bgUploadInput.value = "";
           return;
         }
@@ -1129,6 +1129,7 @@ function updateBackgroundSettingsUI() {
 
 function renderBackground() {
   const { bgType, bgVal, bgTexture } = state.settings;
+  const backgroundRequestId = ++state.backgroundValidationRequestId;
 
   // Reset body background styles
   document.body.style.backgroundColor = "";
@@ -1144,12 +1145,7 @@ function renderBackground() {
   if (bgType === "solid") {
     document.body.style.backgroundColor = bgVal || "#f7f8fb";
   } else if (bgType === "url") {
-    if (bgVal) {
-      document.body.style.backgroundImage = `url("${cssUrl(bgVal)}")`;
-      document.body.style.backgroundSize = "cover";
-      document.body.style.backgroundPosition = "center";
-      document.body.style.backgroundAttachment = "fixed";
-    }
+    if (bgVal) void validateAndApplyRemoteBackground(bgVal, backgroundRequestId);
   } else if (bgType === "upload") {
     if (bgVal) {
       document.body.style.backgroundImage = `url("${cssUrl(bgVal)}")`;
@@ -1162,6 +1158,25 @@ function renderBackground() {
   // Textures can be applied on Default and Solid backgrounds
   if ((bgType === "default" || bgType === "solid") && bgTexture && bgTexture !== "none") {
     document.body.classList.add(`bg-texture-${bgTexture}`);
+  }
+}
+
+async function validateAndApplyRemoteBackground(imageUrl, requestId) {
+  try {
+    const response = await fetch(imageUrl);
+    if (!response.ok) return;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!isSupportedStaticBackgroundBytes(bytes)) return;
+    if (requestId !== state.backgroundValidationRequestId
+        || state.settings.bgType !== "url"
+        || state.settings.bgVal !== imageUrl) return;
+
+    document.body.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
+    document.body.style.backgroundSize = "cover";
+    document.body.style.backgroundPosition = "center";
+    document.body.style.backgroundAttachment = "fixed";
+  } catch {
+    // Leave the background unset when its bytes cannot be verified as static.
   }
 }
 
@@ -3065,15 +3080,147 @@ function normalizeTileImage(value) {
 }
 
 function isSafeTileImageDataUrl(value) {
-  return typeof value === "string"
-    && value.length <= MAX_TILE_ICON_DATA_URL_LENGTH
-    && /^data:image\/(png|jpeg|webp|gif|avif|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[a-z\d+/=]+$/i.test(value);
+  if (typeof value !== "string" || value.length > MAX_TILE_ICON_DATA_URL_LENGTH) return false;
+  const match = /^data:(image\/(?:png|jpeg|webp|x-icon|vnd\.microsoft\.icon));base64,([a-z\d+/=]+)$/i.exec(value);
+  if (!match) return false;
+
+  try {
+    const binary = atob(match[2]);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    return isSupportedStaticIconBytes(bytes, match[1].toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Verifies the encoded format and rejects the animation features supported by
+ * PNG and WebP. GIF and AVIF are intentionally absent from the icon allowlist
+ * because distinguishing every animated variant safely would require broader
+ * container parsing. SVG is excluded because it is active vector content, not
+ * a bounded static raster image.
+ */
+function isSupportedStaticIconBytes(bytes, contentType) {
+  if (!(bytes instanceof Uint8Array)) return false;
+  if (contentType === "image/png") return isStaticPng(bytes);
+  if (contentType === "image/jpeg") return isJpeg(bytes);
+  if (contentType === "image/webp") return isStaticWebp(bytes);
+  if (contentType === "image/x-icon" || contentType === "image/vnd.microsoft.icon") {
+    return isIco(bytes);
+  }
+  return false;
+}
+
+function isSupportedStaticBackgroundBytes(bytes, contentType = "") {
+  if (!(bytes instanceof Uint8Array)) return false;
+  if (!contentType) return isStaticPng(bytes) || isJpeg(bytes) || isStaticWebp(bytes);
+  if (contentType === "image/png") return isStaticPng(bytes);
+  if (contentType === "image/jpeg") return isJpeg(bytes);
+  if (contentType === "image/webp") return isStaticWebp(bytes);
+  return false;
+}
+
+function isStaticPng(bytes) {
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (bytes.length < 20 || !signature.every((byte, index) => bytes[index] === byte)) return false;
+
+  let offset = 8;
+  let sawHeader = false;
+  while (offset + 12 <= bytes.length) {
+    const length = readUint32BigEndian(bytes, offset);
+    const chunkEnd = offset + 12 + length;
+    if (!Number.isSafeInteger(chunkEnd) || chunkEnd > bytes.length) return false;
+    const type = asciiBytes(bytes, offset + 4, 4);
+    if (!sawHeader) {
+      if (type !== "IHDR" || length !== 13) return false;
+      sawHeader = true;
+    }
+    if (type === "acTL" || type === "fcTL" || type === "fdAT") return false;
+    if (type === "IEND") return sawHeader && length === 0;
+    offset = chunkEnd;
+  }
+  return false;
+}
+
+function isStaticWebp(bytes) {
+  if (bytes.length < 20
+      || asciiBytes(bytes, 0, 4) !== "RIFF"
+      || asciiBytes(bytes, 8, 4) !== "WEBP") return false;
+
+  const declaredEnd = readUint32LittleEndian(bytes, 4) + 8;
+  if (!Number.isSafeInteger(declaredEnd) || declaredEnd > bytes.length || declaredEnd < 20) return false;
+  let offset = 12;
+  let sawImageChunk = false;
+  while (offset + 8 <= declaredEnd) {
+    const type = asciiBytes(bytes, offset, 4);
+    const length = readUint32LittleEndian(bytes, offset + 4);
+    const chunkEnd = offset + 8 + length;
+    if (!Number.isSafeInteger(chunkEnd) || chunkEnd > declaredEnd) return false;
+    if (type === "ANIM" || type === "ANMF") return false;
+    if (type === "VP8X") {
+      if (length < 10 || (bytes[offset + 8] & 0x02) !== 0) return false;
+      sawImageChunk = true;
+    } else if (type === "VP8 " || type === "VP8L") {
+      sawImageChunk = true;
+    }
+    offset = chunkEnd + (length % 2);
+  }
+  return sawImageChunk && offset === declaredEnd;
+}
+
+function isJpeg(bytes) {
+  return bytes.length >= 4
+    && bytes[0] === 0xff
+    && bytes[1] === 0xd8
+    && bytes[bytes.length - 2] === 0xff
+    && bytes[bytes.length - 1] === 0xd9;
+}
+
+function isIco(bytes) {
+  if (bytes.length < 22) return false;
+  const imageCount = bytes[4] | (bytes[5] << 8);
+  return bytes[0] === 0
+    && bytes[1] === 0
+    && bytes[2] === 1
+    && bytes[3] === 0
+    && imageCount > 0
+    && 6 + imageCount * 16 <= bytes.length;
+}
+
+function readUint32BigEndian(bytes, offset) {
+  return ((bytes[offset] * 0x1000000)
+    + (bytes[offset + 1] << 16)
+    + (bytes[offset + 2] << 8)
+    + bytes[offset + 3]) >>> 0;
+}
+
+function readUint32LittleEndian(bytes, offset) {
+  return (bytes[offset]
+    + (bytes[offset + 1] << 8)
+    + (bytes[offset + 2] << 16)
+    + (bytes[offset + 3] * 0x1000000)) >>> 0;
+}
+
+function asciiBytes(bytes, offset, length) {
+  let result = "";
+  for (let index = 0; index < length; index += 1) {
+    result += String.fromCharCode(bytes[offset + index]);
+  }
+  return result;
 }
 
 function isSafeImageDataUrl(value) {
-  return typeof value === "string"
-    && value.length <= MAX_BACKGROUND_DATA_URL_LENGTH
-    && /^data:image\/(png|jpeg|webp|gif|avif);base64,[a-z\d+/=]+$/i.test(value);
+  if (typeof value !== "string" || value.length > MAX_BACKGROUND_DATA_URL_LENGTH) return false;
+  const match = /^data:(image\/(?:png|jpeg|webp));base64,([a-z\d+/=]+)$/i.exec(value);
+  if (!match) return false;
+
+  try {
+    const binary = atob(match[2]);
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    return isSupportedStaticBackgroundBytes(bytes, match[1].toLowerCase());
+  } catch {
+    return false;
+  }
 }
 
 async function showPendingNotice() {
