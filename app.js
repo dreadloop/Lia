@@ -13,12 +13,21 @@ const FAILED_ICON_URLS_TTL = 30 * 24 * 60 * 60 * 1000;
 const MAX_REMOTE_ICON_BYTES = 512 * 1024;
 const MAX_TITLE_RESPONSE_BYTES = 256 * 1024;
 const MAX_SHORTCUT_TITLE_LENGTH = 48;
+const MAX_SHORTCUT_URL_LENGTH = 2048;
+const MAX_ICON_URL_LENGTH = 2048;
+const MAX_TILE_ICON_UPLOAD_BYTES = 750_000;
+const MAX_TILE_ICON_DATA_URL_LENGTH = Math.ceil(MAX_TILE_ICON_UPLOAD_BYTES / 3) * 4 + 64;
 const MAX_BACKGROUND_UPLOAD_BYTES = 3_500_000;
 // A base64 data URL expands binary data by roughly 4/3, plus its MIME prefix.
 const MAX_BACKGROUND_DATA_URL_LENGTH = Math.ceil(MAX_BACKGROUND_UPLOAD_BYTES / 3) * 4
   + "data:image/avif;base64,".length;
 const MAX_CONCURRENT_ICON_FETCHES = 4;
 const ICON_FETCH_TIMEOUT_MS = 10_000;
+const MAX_IMPORT_FILE_BYTES = 40 * 1024 * 1024;
+const MAX_PROFILES_STORAGE_BYTES = 40 * 1024 * 1024;
+const MAX_RECOVERY_BACKUP_BYTES = 8 * 1024 * 1024;
+const MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH = 24 * 1024 * 1024;
+const MAX_STORED_ID_LENGTH = 128;
 const SUPPORTED_ICON_TYPES = new Set([
   "image/png",
   "image/jpeg",
@@ -152,6 +161,11 @@ let pendingAddProcessing = null;
 document.body.append(settingsMenu, profilesMenu);
 
 addEventListener("unhandledrejection", (event) => {
+  if (event.reason?.name === "DataLimitError") {
+    event.preventDefault();
+    alert(event.reason.message);
+    return;
+  }
   if (event.reason?.name !== "StorageError") return;
   event.preventDefault();
   reportStorageError(event.reason);
@@ -310,7 +324,7 @@ async function init() {
           const rawActiveProfileId = changes[ACTIVE_PROFILE_KEY]
             ? changes[ACTIVE_PROFILE_KEY].newValue
             : state.activeProfileId;
-          const repaired = await applyStoredProfilesState(rawProfiles, rawActiveProfileId);
+          const recovery = await applyStoredProfilesState(rawProfiles, rawActiveProfileId);
           await ensureDefaultProfile();
           state.tiles = await loadTiles();
           await loadSettings();
@@ -320,7 +334,7 @@ async function init() {
           updateGridLayout();
           renderTiles();
           renderProfilesMenu();
-          if (repaired) reportProfileRecovery();
+          if (recovery) reportProfileRecovery(recovery.backupPreserved);
         }
         if (changes[PENDING_ADD_REQUESTS_KEY]) {
           processPendingAddRequests();
@@ -360,7 +374,10 @@ function sanitizeSettings(raw) {
 
   if (bgType === "solid" && /^#[\da-f]{6}$/i.test(source.bgVal)) {
     bgVal = source.bgVal;
-  } else if (bgType === "url" && isHttpUrl(source.bgVal)) {
+  } else if (bgType === "url"
+      && typeof source.bgVal === "string"
+      && source.bgVal.length <= MAX_SHORTCUT_URL_LENGTH
+      && isHttpUrl(source.bgVal)) {
     bgVal = source.bgVal;
   } else if (bgType === "upload" && isSafeImageDataUrl(source.bgVal)) {
     bgVal = source.bgVal;
@@ -381,7 +398,9 @@ function sanitizeSettings(raw) {
 async function saveSettings() {
   const profile = state.profiles.find((p) => p.id === state.activeProfileId);
   if (profile) {
-    profile.settings = { ...state.settings };
+    const settings = { ...state.settings };
+    assertActiveProfileWithinStorageLimit({ settings });
+    profile.settings = settings;
     await saveProfiles();
   }
 }
@@ -551,9 +570,13 @@ async function drainPendingAddRequests() {
 function isPendingAddRequest(request) {
   return request
     && typeof request.id === "string"
+    && request.id.length <= MAX_STORED_ID_LENGTH
     && typeof request.title === "string"
+    && request.title.length <= MAX_SHORTCUT_TITLE_LENGTH
     && typeof request.url === "string"
-    && (typeof request.profileId === "string" || request.profileId === null);
+    && request.url.length <= MAX_SHORTCUT_URL_LENGTH
+    && ((typeof request.profileId === "string" && request.profileId.length <= MAX_STORED_ID_LENGTH)
+      || request.profileId === null);
 }
 
 function findOpenPositionForProfile(tiles, settings) {
@@ -579,6 +602,7 @@ async function acknowledgePendingAddRequests(ids) {
 async function saveTiles(tiles = state.tiles) {
   const profile = state.profiles.find((p) => p.id === state.activeProfileId);
   if (profile) {
+    assertActiveProfileWithinStorageLimit({ tiles });
     profile.tiles = tiles;
     await saveProfiles();
   }
@@ -1022,7 +1046,7 @@ function applySettings() {
       state.settings.bgVal = bgColorInput.value || "#f7f8fb";
     } else if (val === "url") {
       const url = bgUrlInput.value.trim();
-      state.settings.bgVal = isHttpUrl(url) ? url : "";
+      state.settings.bgVal = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? url : "";
     } else if (val === "upload") {
       state.settings.bgVal = state.settings.bgVal && state.settings.bgVal.startsWith("data:") ? state.settings.bgVal : "";
     } else {
@@ -1054,7 +1078,7 @@ function applySettings() {
   bgUrlInput.addEventListener("input", debounce(async () => {
     if (state.settings.bgType === "url") {
       const url = bgUrlInput.value.trim();
-      state.settings.bgVal = isHttpUrl(url) ? url : "";
+      state.settings.bgVal = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? url : "";
       renderBackground();
       await saveSettings();
     }
@@ -1303,6 +1327,9 @@ function downloadExport(payload, filename) {
 async function handleImportFile(file) {
   if (!file || !importKind) return;
   try {
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      throw new Error(`Import files must be ${formatByteLimit(MAX_IMPORT_FILE_BYTES)} or smaller.`);
+    }
     const payload = JSON.parse(await file.text());
     if (importKind === "config") {
       const config = validateConfigExport(payload);
@@ -1320,6 +1347,7 @@ async function handleImportFile(file) {
       profile.id = crypto.randomUUID();
       profile.name = uniqueProfileName(profile.name);
       profile.tiles = profile.tiles.map((tile) => ({ ...tile, id: crypto.randomUUID() }));
+      assertProfilesWithinStorageLimit([...state.profiles, profile]);
       state.profiles.push(profile);
       await saveProfiles();
       renderProfilesMenu();
@@ -1343,22 +1371,59 @@ function sanitizeImportedProfile(raw) {
   if (!raw || typeof raw !== "object" || typeof raw.name !== "string" || !raw.name.trim()) {
     throw new Error("The export file contains an invalid profile.");
   }
-  const tiles = Array.isArray(raw.tiles) ? raw.tiles : null;
-  if (!tiles || !tiles.every(isTile)) throw new Error("The export file contains invalid shortcuts.");
   const settings = sanitizeSettings(raw.settings);
+  const tiles = Array.isArray(raw.tiles) ? raw.tiles : null;
+  if (!tiles) throw new Error("The export file contains invalid shortcuts.");
   if (!gridCanFitTiles(settings.columns, settings.rows, tiles)) {
     throw new Error("The export file has more shortcuts than its grid can hold.");
   }
+  const tileIds = new Set();
+  const occupiedPositions = new Set();
+  const sanitizedTiles = tiles.map((tile) => sanitizeImportedTile(
+    tile,
+    settings,
+    tileIds,
+    occupiedPositions
+  ));
+  const rawId = typeof raw.id === "string" ? raw.id.trim() : "";
   return {
-    id: typeof raw.id === "string" ? raw.id : crypto.randomUUID(),
+    id: rawId && rawId.length <= MAX_STORED_ID_LENGTH ? rawId : crypto.randomUUID(),
     name: raw.name.trim().slice(0, 32),
-    tiles: tiles.map((tile) => ({
-      ...tile,
-      title: tile.title.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH),
-      image: typeof tile.image === "string" ? tile.image : ""
-    })),
+    tiles: sanitizedTiles,
     settings
   };
+}
+
+function sanitizeImportedTile(rawTile, settings, tileIds, occupiedPositions) {
+  if (!isTile(rawTile)) throw new Error("The export file contains invalid shortcuts.");
+  const id = rawTile.id.trim();
+  const title = rawTile.title.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH);
+  const url = normalizeUrl(rawTile.url);
+  if (!id || tileIds.has(id) || !title || !isSupportedShortcutUrl(url)) {
+    throw new Error("The export file contains invalid shortcuts.");
+  }
+  if (rawTile.x < 0 || rawTile.x >= settings.columns || rawTile.y < 0 || rawTile.y >= settings.rows) {
+    throw new Error("The export file contains shortcut positions outside its grid.");
+  }
+  const position = positionKey(rawTile.x, rawTile.y);
+  if (occupiedPositions.has(position)) {
+    throw new Error("The export file contains overlapping shortcut positions.");
+  }
+  tileIds.add(id);
+  occupiedPositions.add(position);
+  const tile = {
+    id,
+    title,
+    url,
+    image: normalizeTileImage(rawTile.image),
+    x: rawTile.x,
+    y: rawTile.y
+  };
+  if (typeof rawTile.pendingAddRequestId === "string"
+      && rawTile.pendingAddRequestId.length <= MAX_STORED_ID_LENGTH) {
+    tile.pendingAddRequestId = rawTile.pendingAddRequestId;
+  }
+  return tile;
 }
 
 function validateConfigExport(payload) {
@@ -1373,6 +1438,7 @@ function validateConfigExport(payload) {
   const activeProfileId = profiles.some((profile) => profile.id === payload.activeProfileId)
     ? payload.activeProfileId
     : profiles[0].id;
+  assertProfilesWithinStorageLimit(profiles);
   return { profiles, activeProfileId, profilesEnabled: payload.profilesEnabled === true };
 }
 
@@ -1460,37 +1526,49 @@ async function loadProfilesState() {
 
   const rawProfiles = await storageGet(PROFILES_LIST_KEY);
   const rawActiveProfileId = await storageGet(ACTIVE_PROFILE_KEY);
-  const repaired = await applyStoredProfilesState(rawProfiles, rawActiveProfileId);
-  if (repaired) reportProfileRecovery();
+  const recovery = await applyStoredProfilesState(rawProfiles, rawActiveProfileId);
+  if (recovery) reportProfileRecovery(recovery.backupPreserved);
 }
 
 async function applyStoredProfilesState(rawProfiles, rawActiveProfileId) {
   const recovered = recoverStoredProfiles(rawProfiles, rawActiveProfileId);
   state.profiles = recovered.profiles;
   state.activeProfileId = recovered.activeProfileId;
-  if (!recovered.repaired) return false;
+  if (!recovered.repaired) return null;
 
-  // Preserve the original values before replacing them so recovery never
-  // silently destroys the only copy of malformed data.
+  // Preserve the original values before replacing them when doing so will not
+  // duplicate an already-dangerous payload.
+  const backupPreserved = storedValueFitsWithinBytes(
+    [rawProfiles ?? null, rawActiveProfileId ?? null],
+    MAX_RECOVERY_BACKUP_BYTES
+  );
   await storageSet(CORRUPT_PROFILES_BACKUP_KEY, {
     recoveredAt: new Date().toISOString(),
-    profiles: rawProfiles ?? null,
-    activeProfileId: rawActiveProfileId ?? null
+    profiles: backupPreserved ? (rawProfiles ?? null) : null,
+    activeProfileId: backupPreserved ? (rawActiveProfileId ?? null) : null,
+    omittedBecauseOversized: !backupPreserved
   });
   if (state.profiles.length) await saveProfiles();
-  return true;
+  return { backupPreserved };
 }
 
 function recoverStoredProfiles(rawProfiles, rawActiveProfileId) {
   const sourceProfiles = Array.isArray(rawProfiles) ? rawProfiles : [];
   const profiles = [];
   const profileIds = new Set();
+  const embeddedImageBudget = { remaining: MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH };
 
   for (const rawProfile of sourceProfiles) {
     if (profiles.length >= MAX_PROFILES) break;
-    const profile = sanitizeStoredProfile(rawProfile, profileIds, profiles.length);
+    const profile = sanitizeStoredProfile(
+      rawProfile,
+      profileIds,
+      profiles.length,
+      embeddedImageBudget
+    );
     if (profile) profiles.push(profile);
   }
+  trimRecoveredProfilesToStorageLimit(profiles);
 
   const activeProfileId = typeof rawActiveProfileId === "string"
     && profiles.some((profile) => profile.id === rawActiveProfileId)
@@ -1528,26 +1606,33 @@ function storedProfileMatches(rawProfile, profile) {
   });
 }
 
-function sanitizeStoredProfile(rawProfile, profileIds, profileIndex) {
+function sanitizeStoredProfile(rawProfile, profileIds, profileIndex, embeddedImageBudget) {
   if (!rawProfile || typeof rawProfile !== "object" || Array.isArray(rawProfile)) return null;
 
   let id = typeof rawProfile.id === "string" ? rawProfile.id.trim() : "";
-  if (!id || profileIds.has(id)) id = crypto.randomUUID();
+  if (!id || id.length > MAX_STORED_ID_LENGTH || profileIds.has(id)) id = crypto.randomUUID();
   profileIds.add(id);
 
-  const settings = sanitizeSettings(rawProfile.settings);
+  let settings = sanitizeSettings(rawProfile.settings);
+  if (settings.bgType === "upload") {
+    if (settings.bgVal.length > embeddedImageBudget.remaining) {
+      settings = { ...settings, bgType: "default", bgVal: "" };
+    } else {
+      embeddedImageBudget.remaining -= settings.bgVal.length;
+    }
+  }
   const name = typeof rawProfile.name === "string" && rawProfile.name.trim()
     ? rawProfile.name.trim().slice(0, 32)
     : `Profile ${profileIndex + 1}`;
   return {
     id,
     name,
-    tiles: sanitizeStoredTiles(rawProfile.tiles, settings),
+    tiles: sanitizeStoredTiles(rawProfile.tiles, settings, embeddedImageBudget),
     settings
   };
 }
 
-function sanitizeStoredTiles(rawTiles, settings) {
+function sanitizeStoredTiles(rawTiles, settings, embeddedImageBudget) {
   if (!Array.isArray(rawTiles)) return [];
 
   const tiles = [];
@@ -1556,7 +1641,7 @@ function sanitizeStoredTiles(rawTiles, settings) {
   const capacity = settings.columns * settings.rows;
 
   for (const rawTile of rawTiles) {
-    if (tiles.length >= capacity || !isTile(rawTile)) continue;
+    if (tiles.length >= capacity || !isStoredTileShape(rawTile)) continue;
     const url = normalizeUrl(rawTile.url);
     const parsedUrl = parseUrl(url);
     if (!parsedUrl || !/^(https?|file|chrome):$/.test(parsedUrl.protocol)) continue;
@@ -1574,16 +1659,27 @@ function sanitizeStoredTiles(rawTiles, settings) {
     }
     occupied.add(positionKey(x, y));
 
+    let image = "";
+    if (typeof rawTile.image === "string" && rawTile.image.startsWith("data:")) {
+      if (rawTile.image.length <= embeddedImageBudget.remaining
+          && isSafeTileImageDataUrl(rawTile.image)) {
+        image = rawTile.image;
+        embeddedImageBudget.remaining -= image.length;
+      }
+    } else if (isValidTileImage(rawTile.image)) {
+      image = rawTile.image || "";
+    }
     const tile = {
       id,
       title: rawTile.title.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH)
         || titleFromUrl(parsedUrl),
       url,
-      image: typeof rawTile.image === "string" ? rawTile.image : "",
+      image,
       x,
       y
     };
-    if (typeof rawTile.pendingAddRequestId === "string") {
+    if (typeof rawTile.pendingAddRequestId === "string"
+        && rawTile.pendingAddRequestId.length <= MAX_STORED_ID_LENGTH) {
       tile.pendingAddRequestId = rawTile.pendingAddRequestId;
     }
     tiles.push(tile);
@@ -1600,19 +1696,113 @@ function findStoredTilePosition(occupied, settings) {
   return null;
 }
 
+function trimRecoveredProfilesToStorageLimit(profiles) {
+  if (profilesStorageBytes(profiles) <= MAX_PROFILES_STORAGE_BYTES) return;
+
+  for (const profile of profiles) {
+    for (const tile of profile.tiles) tile.image = "";
+  }
+  if (profilesStorageBytes(profiles) <= MAX_PROFILES_STORAGE_BYTES) return;
+
+  for (const profile of profiles) {
+    if (profile.settings.bgType === "upload") {
+      profile.settings = { ...profile.settings, bgType: "default", bgVal: "" };
+    }
+  }
+  if (profilesStorageBytes(profiles) <= MAX_PROFILES_STORAGE_BYTES) return;
+
+  // URLs and object overhead are bounded individually, so reaching this path
+  // requires a maximally adversarial payload. Retain the profiles and settings
+  // while dropping shortcuts rather than allowing startup to fail again.
+  for (const profile of profiles) profile.tiles = [];
+}
+
+function storedValueFitsWithinBytes(value, limit) {
+  let estimatedBytes = 0;
+  const pending = [value];
+  const seen = new WeakSet();
+  while (pending.length) {
+    const current = pending.pop();
+    if (typeof current === "string") estimatedBytes += current.length * 3 + 2;
+    else if (current == null || typeof current === "boolean") estimatedBytes += 5;
+    else if (typeof current === "number") estimatedBytes += 24;
+    else if (typeof current === "object") {
+      if (seen.has(current)) return false;
+      seen.add(current);
+      for (const [key, child] of Object.entries(current)) {
+        estimatedBytes += key.length * 3 + 4;
+        pending.push(child);
+      }
+    }
+    if (estimatedBytes > limit) return false;
+  }
+  return true;
+}
+
 let profileRecoveryReported = false;
 
-function reportProfileRecovery() {
+function reportProfileRecovery(backupPreserved) {
   if (profileRecoveryReported) return;
   profileRecoveryReported = true;
-  alert("Lia found damaged profile data and repaired what it could. The original data was preserved in browser storage as a recovery backup.");
+  alert(backupPreserved
+    ? "Lia found damaged profile data and repaired what it could. The original data was preserved in browser storage as a recovery backup."
+    : "Lia found oversized or damaged profile data and repaired what it could. The original data was too large to duplicate safely.");
 }
 
 async function saveProfiles() {
+  assertProfilesWithinStorageLimit(state.profiles);
   await storageSetItems({
     [PROFILES_LIST_KEY]: state.profiles,
     [ACTIVE_PROFILE_KEY]: state.activeProfileId
   });
+}
+
+function assertActiveProfileWithinStorageLimit(updates) {
+  const profiles = state.profiles.map((profile) => profile.id === state.activeProfileId
+    ? { ...profile, ...updates }
+    : profile);
+  assertProfilesWithinStorageLimit(profiles);
+}
+
+function assertProfilesWithinStorageLimit(profiles) {
+  assertEmbeddedImagesWithinStorageLimit(profiles);
+  const bytes = profilesStorageBytes(profiles);
+  if (bytes <= MAX_PROFILES_STORAGE_BYTES) return;
+  const error = new Error(
+    `This change would exceed Lia's ${formatByteLimit(MAX_PROFILES_STORAGE_BYTES)} profile storage limit. Remove uploaded images or other shortcuts and try again.`
+  );
+  error.name = "DataLimitError";
+  throw error;
+}
+
+function assertEmbeddedImagesWithinStorageLimit(profiles) {
+  let totalLength = 0;
+  for (const profile of profiles) {
+    const background = profile?.settings?.bgVal;
+    if (profile?.settings?.bgType === "upload" && typeof background === "string") {
+      totalLength += background.length;
+    }
+    for (const tile of Array.isArray(profile?.tiles) ? profile.tiles : []) {
+      if (typeof tile.image === "string" && tile.image.startsWith("data:")) {
+        totalLength += tile.image.length;
+      }
+    }
+    if (totalLength > MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH) break;
+  }
+  if (totalLength <= MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH) return;
+  const error = new Error(
+    `This change would exceed Lia's ${formatByteLimit(MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH)} combined uploaded-image limit. Remove uploaded backgrounds or icons and try again.`
+  );
+  error.name = "DataLimitError";
+  throw error;
+}
+
+function profilesStorageBytes(profiles) {
+  return new Blob([JSON.stringify(profiles)]).size;
+}
+
+function formatByteLimit(bytes) {
+  return `${Math.round(bytes / (1024 * 1024))} MB`;
 }
 
 /** Create the first profile when no valid profile storage exists. */
@@ -1919,6 +2109,7 @@ async function handleAddProfile() {
     settings: createDefaultSettings()
   };
 
+  assertProfilesWithinStorageLimit([...state.profiles, newProfile]);
   state.profiles.push(newProfile);
   await switchProfile(newProfile.id);
 }
@@ -2004,6 +2195,9 @@ async function handleDuplicateProfile(profileId) {
 
   // Insert the copy right after its source in the list
   const sourceIdx = state.profiles.indexOf(source);
+  const nextProfiles = [...state.profiles];
+  nextProfiles.splice(sourceIdx + 1, 0, copy);
+  assertProfilesWithinStorageLimit(nextProfiles);
   state.profiles.splice(sourceIdx + 1, 0, copy);
 
   await switchProfile(copy.id);
@@ -2142,6 +2336,10 @@ urlPromptForm?.addEventListener("submit", (e) => {
   const raw = urlPromptInput.value.trim();
   if (!raw) return;
   const url = normalizeUrl(raw);
+  if (!isSupportedShortcutUrl(url)) {
+    alert(`Shortcut URLs must be valid and no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
+    return;
+  }
   closeUrlPrompt();
 
   const parsedUrl = parseUrl(url);
@@ -2250,6 +2448,10 @@ async function handleSave(event) {
 
   if (selectedSource === "url") {
     image = fields.image.value.trim();
+    if (image && !isValidTileImage(image)) {
+      alert(`Icon URLs must be valid HTTP(S) URLs no longer than ${MAX_ICON_URL_LENGTH} characters.`);
+      return;
+    }
   } else if (selectedSource === "upload") {
     const uploadedImage = await readUploadedImage(fields.file.files?.[0]);
     if (uploadedImage) {
@@ -2260,6 +2462,10 @@ async function handleSave(event) {
   }
 
   const tileUrl = normalizeUrl(fields.url.value.trim());
+  if (!isSupportedShortcutUrl(tileUrl)) {
+    alert(`Shortcut URLs must be valid HTTP(S), file, or chrome URLs no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
+    return;
+  }
 
   if (!image && tileUrl) {
     try {
@@ -2293,6 +2499,11 @@ async function handleSave(event) {
   };
 
   if (!tile.title || !tile.url) return;
+
+  const nextTiles = existing
+    ? state.tiles.map((candidate) => candidate.id === existing.id ? tile : candidate)
+    : [...state.tiles, tile];
+  assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
 
   if (existing) {
     Object.assign(existing, tile);
@@ -2332,6 +2543,7 @@ async function handleDuplicate() {
     y: nextPosition.y
   };
 
+  assertActiveProfileWithinStorageLimit({ tiles: [...state.tiles, duplicate] });
   state.tiles.push(duplicate);
   await saveTiles();
   updateGridLayout();
@@ -2383,7 +2595,7 @@ async function handleBulkAdd(event) {
     const parsed = parseUrl(url);
     const position = findAvailablePositionInSet(occupied);
 
-    if (!parsed || !position) {
+    if (!isSupportedShortcutUrl(url) || !parsed || !position) {
       skipped.push(rawUrl);
       continue;
     }
@@ -2393,6 +2605,7 @@ async function handleBulkAdd(event) {
   }
 
   if (additions.length > 0) {
+    assertActiveProfileWithinStorageLimit({ tiles: [...state.tiles, ...additions] });
     state.tiles.push(...additions);
     await saveTiles();
     updateGridLayout();
@@ -2539,13 +2752,16 @@ function readUploadedImage(file) {
       return;
     }
 
-    if (!SUPPORTED_ICON_TYPES.has(file.type) || file.size > 750_000) {
+    if (!SUPPORTED_ICON_TYPES.has(file.type) || file.size > MAX_TILE_ICON_UPLOAD_BYTES) {
       resolve("");
       return;
     }
 
     const reader = new FileReader();
-    reader.addEventListener("load", () => resolve(String(reader.result || "")), { once: true });
+    reader.addEventListener("load", () => {
+      const image = String(reader.result || "");
+      resolve(isSafeTileImageDataUrl(image) ? image : "");
+    }, { once: true });
     reader.addEventListener("error", () => resolve(""), { once: true });
     reader.readAsDataURL(file);
   });
@@ -2647,11 +2863,25 @@ function isTile(tile) {
   return (
     tile &&
     typeof tile.id === "string" &&
+    tile.id.length <= MAX_STORED_ID_LENGTH &&
     typeof tile.title === "string" &&
-    typeof tile.url === "string" &&
-    Number.isFinite(tile.x) &&
-    Number.isFinite(tile.y)
+    tile.title.length <= MAX_SHORTCUT_TITLE_LENGTH &&
+    isSupportedShortcutUrl(tile.url) &&
+    isValidTileImage(tile.image) &&
+    Number.isInteger(tile.x) &&
+    Number.isInteger(tile.y)
   );
+}
+
+function isStoredTileShape(tile) {
+  return tile
+    && typeof tile.id === "string"
+    && tile.id.length <= MAX_STORED_ID_LENGTH
+    && typeof tile.title === "string"
+    && tile.title.length <= MAX_SHORTCUT_TITLE_LENGTH
+    && isSupportedShortcutUrl(tile.url)
+    && Number.isInteger(tile.x)
+    && Number.isInteger(tile.y);
 }
 
 function normalizeTilePositions(tiles) {
@@ -2715,6 +2945,31 @@ function isHttpUrl(value) {
   } catch {
     return false;
   }
+}
+
+function isSupportedShortcutUrl(value) {
+  if (typeof value !== "string" || !value || value.length > MAX_SHORTCUT_URL_LENGTH) return false;
+  const parsedUrl = parseUrl(value);
+  return Boolean(parsedUrl && /^(https?|file|chrome):$/.test(parsedUrl.protocol));
+}
+
+function isValidTileImage(value) {
+  if (value == null || value === "") return true;
+  if (typeof value !== "string") return false;
+  if (value.startsWith("data:")) return isSafeTileImageDataUrl(value);
+  return value.length <= MAX_ICON_URL_LENGTH && isHttpUrl(value);
+}
+
+function normalizeTileImage(value) {
+  const image = typeof value === "string" ? value.trim() : "";
+  if (isValidTileImage(image)) return image;
+  throw new Error("The export file contains an invalid or oversized shortcut image.");
+}
+
+function isSafeTileImageDataUrl(value) {
+  return typeof value === "string"
+    && value.length <= MAX_TILE_ICON_DATA_URL_LENGTH
+    && /^data:image\/(png|jpeg|webp|gif|avif|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[a-z\d+/=]+$/i.test(value);
 }
 
 function isSafeImageDataUrl(value) {

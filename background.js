@@ -1,5 +1,7 @@
 const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
 const PENDING_ADD_REQUESTS_KEY = "liaPendingAddRequests:v1";
+const MAX_SHORTCUT_URL_LENGTH = 2048;
+const MAX_SHORTCUT_TITLE_LENGTH = 48;
 let pendingAddQueueOperation = Promise.resolve();
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -16,12 +18,12 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== "add-to-lia") return;
 
   const url = info.linkUrl || info.pageUrl || tab?.url;
-  if (!url) return;
+  if (!url || url.length > MAX_SHORTCUT_URL_LENGTH) return;
 
   const data = await chrome.storage.local.get(ACTIVE_PROFILE_KEY);
   await enqueuePendingAddRequest({
     id: crypto.randomUUID(),
-    title: tab?.title || "New Shortcut",
+    title: (tab?.title || "New Shortcut").slice(0, MAX_SHORTCUT_TITLE_LENGTH),
     url,
     profileId: typeof data[ACTIVE_PROFILE_KEY] === "string" ? data[ACTIVE_PROFILE_KEY] : null
   });

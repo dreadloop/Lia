@@ -89,7 +89,7 @@
                     <div class="settings-background-options" id="bgUrlOptions" hidden>
                       <label class="settings-config-field">
                         <span>Image URL</span>
-                        <input id="bgUrlInput" type="url" placeholder="https://example.com/bg.jpg" class="settings-text-input">
+                        <input id="bgUrlInput" type="url" maxlength="2048" placeholder="https://example.com/bg.jpg" class="settings-text-input">
                       </label>
                     </div>
                     <div class="settings-background-options" id="bgUploadOptions" hidden>
@@ -152,7 +152,7 @@
         </div>
         <label>
           <span>Website URL</span>
-          <input id="urlPromptInput" name="url" type="text" autocomplete="url"
+          <input id="urlPromptInput" name="url" type="text" autocomplete="url" maxlength="2048"
                  placeholder="example.com" required>
         </label>
         <menu class="dialog-actions">
@@ -192,7 +192,7 @@
 
         <label>
           <span>Link</span>
-          <input id="tileUrl" name="url" autocomplete="url" placeholder="https://example.com" required>
+          <input id="tileUrl" name="url" autocomplete="url" maxlength="2048" placeholder="https://example.com" required>
         </label>
 
         <div class="image-source-selection">
@@ -216,7 +216,7 @@
         <div id="imageInputUrlContainer" class="image-input-container">
           <label>
             <span>Icon image URL</span>
-            <input id="tileImage" name="image" autocomplete="off" placeholder="https://example.com/icon.png">
+            <input id="tileImage" name="image" autocomplete="off" maxlength="2048" placeholder="https://example.com/icon.png">
           </label>
         </div>
 
@@ -255,7 +255,7 @@
 
         <label>
           <span>URLs</span>
-          <textarea id="bulkUrlsInput" rows="9" placeholder="https://example.com&#10;github.com&#10;developer.mozilla.org"></textarea>
+          <textarea id="bulkUrlsInput" rows="9" maxlength="1280625" placeholder="https://example.com&#10;github.com&#10;developer.mozilla.org"></textarea>
         </label>
 
         <menu class="dialog-actions">
@@ -304,7 +304,7 @@
       <input id="importFileInput" type="file" accept="application/json,.json" hidden>
       <button class="import-dropzone" id="importDropzone" type="button">
         <span id="importDropzoneMessage">Drop a configuration file here or click to select a file...</span>
-        <small>JSON files only</small>
+        <small>JSON files only, up to 40 MB</small>
       </button>
     </dialog>
 

@@ -20,7 +20,7 @@ A Manifest V3 new tab extension for Chromium-based browsers. Replaces the new ta
 - No build step, external scripts, or trackers.
 - `localStorage` fallback when previewing `newtab.html` directly in a browser.
 
-Uploaded icons are capped at 750 KB and support PNG, JPEG, WebP, GIF, AVIF, SVG, and ICO formats so the extension remains responsive and storage-friendly.
+Uploaded icons are capped at 750 KB and support PNG, JPEG, WebP, GIF, AVIF, SVG, and ICO formats. Combined uploaded backgrounds and icons are capped at 24 MB; imported JSON files and the complete saved profile collection are each capped at 40 MB so malformed imports or accumulated embedded images cannot exhaust browser storage.
 
 ## Permissions and privacy
 
