@@ -1,6 +1,7 @@
 const PROFILES_ENABLED_KEY = "liaProfilesEnabled:v1";
 const PROFILES_LIST_KEY = "liaProfilesList:v1";
 const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
+const CORRUPT_PROFILES_BACKUP_KEY = "liaCorruptProfilesBackup:v1";
 const ICON_CACHE_KEY = "liaIconCache:v1";
 const FAILED_ICON_URLS_KEY = "liaFailedIconUrls:v1";
 const PENDING_NOTICE_KEY = "liaPendingNotice:v1";
@@ -302,8 +303,15 @@ async function init() {
             renderProfilesMenu();
           }
         }
-        if (changes[ACTIVE_PROFILE_KEY]) {
-          state.activeProfileId = changes[ACTIVE_PROFILE_KEY].newValue;
+        if (changes[ACTIVE_PROFILE_KEY] || changes[PROFILES_LIST_KEY]) {
+          const rawProfiles = changes[PROFILES_LIST_KEY]
+            ? changes[PROFILES_LIST_KEY].newValue
+            : state.profiles;
+          const rawActiveProfileId = changes[ACTIVE_PROFILE_KEY]
+            ? changes[ACTIVE_PROFILE_KEY].newValue
+            : state.activeProfileId;
+          const repaired = await applyStoredProfilesState(rawProfiles, rawActiveProfileId);
+          await ensureDefaultProfile();
           state.tiles = await loadTiles();
           await loadSettings();
           syncSettingsToUI();
@@ -312,17 +320,7 @@ async function init() {
           updateGridLayout();
           renderTiles();
           renderProfilesMenu();
-        }
-        if (changes[PROFILES_LIST_KEY]) {
-          state.profiles = changes[PROFILES_LIST_KEY].newValue || [];
-          state.tiles = await loadTiles();
-          await loadSettings();
-          syncSettingsToUI();
-          updateBackgroundSettingsUI();
-          renderBackground();
-          updateGridLayout();
-          renderTiles();
-          renderProfilesMenu();
+          if (repaired) reportProfileRecovery();
         }
         if (changes[PENDING_ADD_REQUESTS_KEY]) {
           processPendingAddRequests();
@@ -1460,13 +1458,154 @@ async function loadProfilesState() {
   const enabled = await storageGet(PROFILES_ENABLED_KEY);
   state.profilesEnabled = enabled === true;
 
-  const profiles = await storageGet(PROFILES_LIST_KEY);
-  state.profiles = Array.isArray(profiles) ? profiles : [];
+  const rawProfiles = await storageGet(PROFILES_LIST_KEY);
+  const rawActiveProfileId = await storageGet(ACTIVE_PROFILE_KEY);
+  const repaired = await applyStoredProfilesState(rawProfiles, rawActiveProfileId);
+  if (repaired) reportProfileRecovery();
+}
 
-  const activeId = await storageGet(ACTIVE_PROFILE_KEY);
-  // Validate the stored active ID still exists
-  const match = state.profiles.find((p) => p.id === activeId);
-  state.activeProfileId = match ? activeId : (state.profiles[0]?.id || null);
+async function applyStoredProfilesState(rawProfiles, rawActiveProfileId) {
+  const recovered = recoverStoredProfiles(rawProfiles, rawActiveProfileId);
+  state.profiles = recovered.profiles;
+  state.activeProfileId = recovered.activeProfileId;
+  if (!recovered.repaired) return false;
+
+  // Preserve the original values before replacing them so recovery never
+  // silently destroys the only copy of malformed data.
+  await storageSet(CORRUPT_PROFILES_BACKUP_KEY, {
+    recoveredAt: new Date().toISOString(),
+    profiles: rawProfiles ?? null,
+    activeProfileId: rawActiveProfileId ?? null
+  });
+  if (state.profiles.length) await saveProfiles();
+  return true;
+}
+
+function recoverStoredProfiles(rawProfiles, rawActiveProfileId) {
+  const sourceProfiles = Array.isArray(rawProfiles) ? rawProfiles : [];
+  const profiles = [];
+  const profileIds = new Set();
+
+  for (const rawProfile of sourceProfiles) {
+    if (profiles.length >= MAX_PROFILES) break;
+    const profile = sanitizeStoredProfile(rawProfile, profileIds, profiles.length);
+    if (profile) profiles.push(profile);
+  }
+
+  const activeProfileId = typeof rawActiveProfileId === "string"
+    && profiles.some((profile) => profile.id === rawActiveProfileId)
+    ? rawActiveProfileId
+    : (profiles[0]?.id || null);
+  const hadStoredState = rawProfiles != null || rawActiveProfileId != null;
+  const repaired = hadStoredState && (
+    !storedProfilesMatch(rawProfiles, profiles)
+    || rawActiveProfileId !== activeProfileId
+  );
+  return { profiles, activeProfileId, repaired };
+}
+
+function storedProfilesMatch(rawProfiles, profiles) {
+  if (!Array.isArray(rawProfiles) || rawProfiles.length !== profiles.length) return false;
+  return profiles.every((profile, index) => storedProfileMatches(rawProfiles[index], profile));
+}
+
+function storedProfileMatches(rawProfile, profile) {
+  if (!rawProfile || typeof rawProfile !== "object" || Array.isArray(rawProfile)) return false;
+  if (rawProfile.id !== profile.id || rawProfile.name !== profile.name) return false;
+  const rawSettings = rawProfile.settings;
+  if (!rawSettings || typeof rawSettings !== "object" || Array.isArray(rawSettings)) return false;
+  if (!Object.keys(profile.settings).every((key) => rawSettings[key] === profile.settings[key])) return false;
+  if (!Array.isArray(rawProfile.tiles) || rawProfile.tiles.length !== profile.tiles.length) return false;
+  return profile.tiles.every((tile, index) => {
+    const rawTile = rawProfile.tiles[index];
+    return rawTile?.id === tile.id
+      && rawTile.title === tile.title
+      && rawTile.url === tile.url
+      && rawTile.image === tile.image
+      && rawTile.x === tile.x
+      && rawTile.y === tile.y
+      && rawTile.pendingAddRequestId === tile.pendingAddRequestId;
+  });
+}
+
+function sanitizeStoredProfile(rawProfile, profileIds, profileIndex) {
+  if (!rawProfile || typeof rawProfile !== "object" || Array.isArray(rawProfile)) return null;
+
+  let id = typeof rawProfile.id === "string" ? rawProfile.id.trim() : "";
+  if (!id || profileIds.has(id)) id = crypto.randomUUID();
+  profileIds.add(id);
+
+  const settings = sanitizeSettings(rawProfile.settings);
+  const name = typeof rawProfile.name === "string" && rawProfile.name.trim()
+    ? rawProfile.name.trim().slice(0, 32)
+    : `Profile ${profileIndex + 1}`;
+  return {
+    id,
+    name,
+    tiles: sanitizeStoredTiles(rawProfile.tiles, settings),
+    settings
+  };
+}
+
+function sanitizeStoredTiles(rawTiles, settings) {
+  if (!Array.isArray(rawTiles)) return [];
+
+  const tiles = [];
+  const tileIds = new Set();
+  const occupied = new Set();
+  const capacity = settings.columns * settings.rows;
+
+  for (const rawTile of rawTiles) {
+    if (tiles.length >= capacity || !isTile(rawTile)) continue;
+    const url = normalizeUrl(rawTile.url);
+    const parsedUrl = parseUrl(url);
+    if (!parsedUrl || !/^(https?|file|chrome):$/.test(parsedUrl.protocol)) continue;
+
+    let id = rawTile.id.trim();
+    if (!id || tileIds.has(id)) id = crypto.randomUUID();
+    tileIds.add(id);
+
+    let x = clamp(Math.trunc(rawTile.x), 0, settings.columns - 1);
+    let y = clamp(Math.trunc(rawTile.y), 0, settings.rows - 1);
+    if (occupied.has(positionKey(x, y))) {
+      const position = findStoredTilePosition(occupied, settings);
+      if (!position) continue;
+      ({ x, y } = position);
+    }
+    occupied.add(positionKey(x, y));
+
+    const tile = {
+      id,
+      title: rawTile.title.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH)
+        || titleFromUrl(parsedUrl),
+      url,
+      image: typeof rawTile.image === "string" ? rawTile.image : "",
+      x,
+      y
+    };
+    if (typeof rawTile.pendingAddRequestId === "string") {
+      tile.pendingAddRequestId = rawTile.pendingAddRequestId;
+    }
+    tiles.push(tile);
+  }
+  return tiles;
+}
+
+function findStoredTilePosition(occupied, settings) {
+  for (let y = 0; y < settings.rows; y += 1) {
+    for (let x = 0; x < settings.columns; x += 1) {
+      if (!occupied.has(positionKey(x, y))) return { x, y };
+    }
+  }
+  return null;
+}
+
+let profileRecoveryReported = false;
+
+function reportProfileRecovery() {
+  if (profileRecoveryReported) return;
+  profileRecoveryReported = true;
+  alert("Lia found damaged profile data and repaired what it could. The original data was preserved in browser storage as a recovery backup.");
 }
 
 async function saveProfiles() {
