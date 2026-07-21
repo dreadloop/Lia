@@ -150,7 +150,19 @@ let pendingAddProcessing = null;
 // document level so their glass can blur the page itself, not just the bar.
 document.body.append(settingsMenu, profilesMenu);
 
-init();
+addEventListener("unhandledrejection", (event) => {
+  if (event.reason?.name !== "StorageError") return;
+  event.preventDefault();
+  reportStorageError(event.reason);
+});
+
+init().catch((error) => {
+  if (error?.name === "StorageError") {
+    reportStorageError(error);
+    return;
+  }
+  console.error("Failed to initialize Lia", error);
+});
 
 async function init() {
   await loadProfilesState();
@@ -377,38 +389,82 @@ async function saveSettings() {
 }
 
 function storageGet(key) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     if (!globalThis.chrome?.storage?.local) {
       resolve(JSON.parse(localStorage.getItem(key) || "null"));
       return;
     }
 
-    chrome.storage.local.get(key, (result) => resolve(result[key] ?? null));
+    chrome.storage.local.get(key, (result) => {
+      const error = chromeStorageError("read from");
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve(result[key] ?? null);
+    });
   });
 }
 
 function storageSet(key, value) {
-  return new Promise((resolve) => {
+  return storageSetItems({ [key]: value });
+}
+
+function storageSetItems(items) {
+  return new Promise((resolve, reject) => {
     if (!globalThis.chrome?.storage?.local) {
-      localStorage.setItem(key, JSON.stringify(value));
+      for (const [key, value] of Object.entries(items)) {
+        localStorage.setItem(key, JSON.stringify(value));
+      }
       resolve();
       return;
     }
 
-    chrome.storage.local.set({ [key]: value }, resolve);
+    chrome.storage.local.set(items, () => {
+      const error = chromeStorageError("write to");
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve();
+    });
   });
 }
 
 function storageRemove(key) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     if (!globalThis.chrome?.storage?.local) {
       localStorage.removeItem(key);
       resolve();
       return;
     }
 
-    chrome.storage.local.remove(key, resolve);
+    chrome.storage.local.remove(key, () => {
+      const error = chromeStorageError("remove data from");
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve();
+    });
   });
+}
+
+function chromeStorageError(operation) {
+  const lastError = globalThis.chrome?.runtime?.lastError;
+  if (!lastError) return null;
+  const error = new Error(`Failed to ${operation} Chrome storage: ${lastError.message || "Unknown error"}`);
+  error.name = "StorageError";
+  return error;
+}
+
+let storageErrorReported = false;
+
+function reportStorageError(error) {
+  console.error(error);
+  if (storageErrorReported) return;
+  storageErrorReported = true;
+  alert("Lia could not access browser storage. Saved data may be unavailable and recent changes may not be saved. Reload the page and try again.");
 }
 
 /**
@@ -1401,25 +1457,23 @@ function syncSettingsToUI() {
 // ── Profiles ──────────────────────────────────────────────────────────────
 
 async function loadProfilesState() {
-  try {
-    const enabled = await storageGet(PROFILES_ENABLED_KEY);
-    state.profilesEnabled = enabled === true;
+  const enabled = await storageGet(PROFILES_ENABLED_KEY);
+  state.profilesEnabled = enabled === true;
 
-    const profiles = await storageGet(PROFILES_LIST_KEY);
-    state.profiles = Array.isArray(profiles) ? profiles : [];
+  const profiles = await storageGet(PROFILES_LIST_KEY);
+  state.profiles = Array.isArray(profiles) ? profiles : [];
 
-    const activeId = await storageGet(ACTIVE_PROFILE_KEY);
-    // Validate the stored active ID still exists
-    const match = state.profiles.find((p) => p.id === activeId);
-    state.activeProfileId = match ? activeId : (state.profiles[0]?.id || null);
-  } catch (e) {
-    console.error(e);
-  }
+  const activeId = await storageGet(ACTIVE_PROFILE_KEY);
+  // Validate the stored active ID still exists
+  const match = state.profiles.find((p) => p.id === activeId);
+  state.activeProfileId = match ? activeId : (state.profiles[0]?.id || null);
 }
 
 async function saveProfiles() {
-  await storageSet(PROFILES_LIST_KEY, state.profiles);
-  await storageSet(ACTIVE_PROFILE_KEY, state.activeProfileId);
+  await storageSetItems({
+    [PROFILES_LIST_KEY]: state.profiles,
+    [ACTIVE_PROFILE_KEY]: state.activeProfileId
+  });
 }
 
 /** Create the first profile when no valid profile storage exists. */
