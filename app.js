@@ -23,6 +23,7 @@ const MAX_BACKGROUND_DATA_URL_LENGTH = Math.ceil(MAX_BACKGROUND_UPLOAD_BYTES / 3
   + "data:image/avif;base64,".length;
 const MAX_CONCURRENT_ICON_FETCHES = 4;
 const ICON_FETCH_TIMEOUT_MS = 10_000;
+const TITLE_FETCH_TIMEOUT_MS = 5_000;
 const MAX_IMPORT_FILE_BYTES = 40 * 1024 * 1024;
 const MAX_PROFILES_STORAGE_BYTES = 40 * 1024 * 1024;
 const MAX_RECOVERY_BACKUP_BYTES = 8 * 1024 * 1024;
@@ -2650,7 +2651,7 @@ dialog.addEventListener("close", () => {
   requestAnimationFrame(() => triggerButton?.blur());
 });
 
-function startTitleAutofill(url, parsedUrl) {
+async function startTitleAutofill(url, parsedUrl) {
   const loadingOverlay = document.getElementById("dialogLoadingOverlay");
   if (!parsedUrl || !/^https?:$/.test(parsedUrl.protocol)) {
     if (loadingOverlay) loadingOverlay.hidden = true;
@@ -2659,31 +2660,73 @@ function startTitleAutofill(url, parsedUrl) {
   }
 
   const requestId = ++titleFetchRequestId;
-  const controller = new AbortController();
-  titleFetchController = controller;
-  const timeoutId = setTimeout(() => controller.abort(), 4000);
   if (loadingOverlay) loadingOverlay.hidden = false;
 
-  fetch(url, { signal: controller.signal })
-    .then((response) => {
+  try {
+    const existingTabTitle = await findExactOpenTabTitle(url);
+    if (!titleRequestIsCurrent(requestId, url)) return;
+    if (existingTabTitle) {
+      fields.title.value = existingTabTitle;
+      return;
+    }
+
+    const controller = new AbortController();
+    titleFetchController = controller;
+    const timeoutId = setTimeout(() => controller.abort(), TITLE_FETCH_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, {
+        headers: { Accept: "text/html,application/xhtml+xml" },
+        signal: controller.signal
+      });
       if (!response.ok) throw new Error(`Title lookup failed with status ${response.status}`);
-      return readLimitedResponseText(response, MAX_TITLE_RESPONSE_BYTES);
-    })
-    .then((html) => {
-      if (requestId !== titleFetchRequestId || !dialog.open || fields.url.value !== url) return;
-      const match = html.match(/<title[^>]*>([^<]{1,200})<\/title>/i);
-      if (match?.[1]) fields.title.value = match[1].trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH);
-    })
-    .catch((error) => {
-      if (error.name !== "AbortError") console.warn("Autofill fetch failed", error);
-    })
-    .finally(() => {
+      if (!isHtmlResponse(response)) throw new Error("Title lookup did not return HTML");
+      const title = await readTitleFromResponse(response, MAX_TITLE_RESPONSE_BYTES);
+      if (title && titleRequestIsCurrent(requestId, url)) fields.title.value = title;
+    } finally {
       clearTimeout(timeoutId);
-      if (requestId !== titleFetchRequestId) return;
-      titleFetchController = null;
-      if (loadingOverlay) loadingOverlay.hidden = true;
-      updateFaviconPreview();
-    });
+    }
+  } catch (error) {
+    if (error.name !== "AbortError") console.warn("Autofill fetch failed", error);
+  } finally {
+    if (requestId !== titleFetchRequestId) return;
+    titleFetchController = null;
+    if (loadingOverlay) loadingOverlay.hidden = true;
+    updateFaviconPreview();
+  }
+}
+
+function titleRequestIsCurrent(requestId, url) {
+  return requestId === titleFetchRequestId && dialog.open && fields.url.value === url;
+}
+
+async function findExactOpenTabTitle(url) {
+  if (!globalThis.chrome?.tabs?.query) return "";
+  const targetUrl = canonicalUrl(url);
+  if (!targetUrl) return "";
+  try {
+    const tabs = await chrome.tabs.query({});
+    const match = tabs.find((tab) => tab.status === "complete"
+      && canonicalUrl(tab.url) === targetUrl
+      && typeof tab.title === "string"
+      && tab.title.trim());
+    return match ? normalizeFetchedTitle(match.title) : "";
+  } catch (error) {
+    console.warn("Open-tab title lookup failed", error);
+    return "";
+  }
+}
+
+function canonicalUrl(value) {
+  try {
+    return new URL(value).href;
+  } catch {
+    return "";
+  }
+}
+
+function isHtmlResponse(response) {
+  const contentType = response.headers.get("content-type") || "";
+  return /^(text\/html|application\/xhtml\+xml)(?:;|$)/i.test(contentType.trim());
 }
 
 function cancelTitleFetch() {
@@ -2694,32 +2737,90 @@ function cancelTitleFetch() {
   if (loadingOverlay) loadingOverlay.hidden = true;
 }
 
-async function readLimitedResponseText(response, maxBytes) {
+async function readTitleFromResponse(response, maxBytes) {
   const reader = response.body?.getReader();
-  if (!reader) {
-    const text = await response.text();
-    if (new Blob([text]).size > maxBytes) throw new Error("Title lookup response is too large");
-    return text;
-  }
+  if (!reader) throw new Error("Title lookup response could not be streamed");
 
-  const decoder = new TextDecoder();
+  const decoder = createResponseTextDecoder(response);
   let totalBytes = 0;
-  let text = "";
+  let html = "";
+  let closedTitleChecked = false;
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
-      totalBytes += value.byteLength;
-      if (totalBytes > maxBytes) {
-        await reader.cancel();
-        throw new Error("Title lookup response is too large");
+      if (done) {
+        html += decoder.decode();
+        break;
       }
-      text += decoder.decode(value, { stream: true });
+
+      const remainingBytes = maxBytes - totalBytes;
+      const bytes = value.byteLength > remainingBytes
+        ? value.subarray(0, remainingBytes)
+        : value;
+      totalBytes += bytes.byteLength;
+      html += decoder.decode(bytes, { stream: totalBytes < maxBytes });
+
+      let completeTitle = "";
+      if (!closedTitleChecked && /<\/title\s*>/i.test(html)) {
+        closedTitleChecked = true;
+        completeTitle = extractTitleMetadata(html);
+      }
+      if (completeTitle || /<\/head\s*>/i.test(html)) {
+        await cancelResponseReader(reader);
+        html += decoder.decode();
+        return completeTitle || extractTitleMetadata(html);
+      }
+
+      if (totalBytes >= maxBytes) {
+        await cancelResponseReader(reader);
+        html += decoder.decode();
+        break;
+      }
     }
   } finally {
     reader.releaseLock();
   }
-  return text + decoder.decode();
+  return extractTitleMetadata(html);
+}
+
+async function cancelResponseReader(reader) {
+  try {
+    await reader.cancel();
+  } catch {
+    // A timeout or completed connection may close the stream first. The title
+    // already collected remains usable.
+  }
+}
+
+function createResponseTextDecoder(response) {
+  const contentType = response.headers.get("content-type") || "";
+  const charset = contentType.match(/charset\s*=\s*["']?([^;\s"']+)/i)?.[1] || "utf-8";
+  try {
+    return new TextDecoder(charset);
+  } catch {
+    return new TextDecoder();
+  }
+}
+
+function extractTitleMetadata(html) {
+  const document = new DOMParser().parseFromString(html, "text/html");
+  const title = normalizeFetchedTitle(document.querySelector("title")?.textContent);
+  if (title) return title;
+
+  for (const meta of document.querySelectorAll("meta")) {
+    const key = (meta.getAttribute("property") || meta.getAttribute("name") || "").toLowerCase();
+    if (key === "og:title" || key === "twitter:title") {
+      const content = normalizeFetchedTitle(meta.getAttribute("content"));
+      if (content) return content;
+    }
+  }
+  return "";
+}
+
+function normalizeFetchedTitle(value) {
+  return typeof value === "string"
+    ? value.replace(/\s+/g, " ").trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH)
+    : "";
 }
 
 function findTile(id) {
