@@ -13,19 +13,12 @@ const MAX_REMOTE_ICON_BYTES = 512 * 1024;
 const MAX_TITLE_RESPONSE_BYTES = 256 * 1024;
 const MAX_SHORTCUT_TITLE_LENGTH = 48;
 const MAX_BACKGROUND_UPLOAD_BYTES = 3_500_000;
+// A base64 data URL expands binary data by roughly 4/3, plus its MIME prefix.
+const MAX_BACKGROUND_DATA_URL_LENGTH = Math.ceil(MAX_BACKGROUND_UPLOAD_BYTES / 3) * 4
+  + "data:image/avif;base64,".length;
 const MAX_CONCURRENT_ICON_FETCHES = 4;
 const ICON_FETCH_TIMEOUT_MS = 10_000;
 const SUPPORTED_ICON_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/gif",
-  "image/avif",
-  "image/svg+xml",
-  "image/x-icon",
-  "image/vnd.microsoft.icon"
-]);
-const SUPPORTED_UPLOADED_ICON_TYPES = new Set([
   "image/png",
   "image/jpeg",
   "image/webp",
@@ -48,6 +41,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   iconSize: 64,
   labelSize: 12
 });
+const createDefaultSettings = () => ({ ...DEFAULT_SETTINGS });
 const BACKGROUND_TYPES = new Set(["default", "solid", "url", "upload"]);
 const BACKGROUND_TEXTURES = new Set(["none", "grid", "dots", "hstripes", "vstripes", "plaid"]);
 const BACKGROUND_UPLOAD_TYPES = new Set([
@@ -79,7 +73,7 @@ const fallbackTiles = [
 
 const state = {
   tiles: [],
-  settings: { ...DEFAULT_SETTINGS },
+  settings: createDefaultSettings(),
   layout: {
     cell: 76,
     gap: 8
@@ -98,6 +92,9 @@ const state = {
   iconCacheSaveTimer: 0,
   failedIconUrlsSaveTimer: 0
 };
+const scheduleSettingsSave = debounce(() => {
+  void saveSettings();
+}, 200);
 
 const grid = document.querySelector("#grid");
 const boardWrap = document.querySelector(".board-wrap");
@@ -927,22 +924,22 @@ function applySettings() {
   iconSizeSlider.value = state.settings.iconSize ?? 64;
   iconSizeValue.textContent = iconSizeSlider.value;
   applyIconSize();
-  iconSizeSlider.addEventListener("input", async () => {
+  iconSizeSlider.addEventListener("input", () => {
     state.settings.iconSize = parseInt(iconSizeSlider.value, 10);
     iconSizeValue.textContent = iconSizeSlider.value;
     applyIconSize();
-    await saveSettings();
+    scheduleSettingsSave();
   });
 
   // Label size slider
   labelSizeSlider.value = state.settings.labelSize ?? 12;
   labelSizeValue.textContent = labelSizeSlider.value;
   applyLabelSize();
-  labelSizeSlider.addEventListener("input", async () => {
+  labelSizeSlider.addEventListener("input", () => {
     state.settings.labelSize = parseInt(labelSizeSlider.value, 10);
     labelSizeValue.textContent = labelSizeSlider.value;
     applyLabelSize();
-    await saveSettings();
+    scheduleSettingsSave();
   });
 
   // Background Settings DOM Elements
@@ -1430,7 +1427,7 @@ async function ensureDefaultProfile() {
   if (state.profiles.length > 0) return;
 
   const existingTiles = fallbackTiles.map((tile) => ({ ...tile }));
-  const existingSettings = { ...DEFAULT_SETTINGS };
+  const existingSettings = createDefaultSettings();
 
   const defaultProfile = {
     id: crypto.randomUUID(),
@@ -1566,11 +1563,11 @@ function renderProfilesMenu() {
       });
       actions.append(deleteBtn);
 
-      const dragHandle = document.createElement("span");
+      const dragHandle = document.createElement("button");
       dragHandle.className = "profile-drag-handle";
+      dragHandle.type = "button";
       dragHandle.draggable = true;
       dragHandle.setAttribute("aria-label", `Drag ${profile.name} to reorder profiles`);
-      dragHandle.setAttribute("role", "img");
       dragHandle.title = "Drag to reorder";
       dragHandle.innerHTML = `<svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 3h.01M11 3h.01M5 8h.01M11 8h.01M5 13h.01M11 13h.01"/></svg>`;
       dragHandle.addEventListener("dragstart", (event) => {
@@ -1700,10 +1697,7 @@ async function switchProfile(profileId) {
 
   // Apply the destination profile's settings FIRST so grid bounds
   // (columns/rows) are correct before normalizeTilePositions runs.
-  state.settings = {
-    showLabels: true, columns: 12, rows: 6,
-    bgType: "default", bgVal: "", bgTexture: "none", iconSize: 64, labelSize: 12
-  };
+  state.settings = createDefaultSettings();
   if (newProfile.settings) mergeSettings(newProfile.settings);
 
   // Now the grid layout CSS vars reflect the new profile's constraints.
@@ -1729,10 +1723,7 @@ async function handleAddProfile() {
     id: crypto.randomUUID(),
     name: `Profile ${state.profiles.length + 1}`,
     tiles: [],
-    settings: {
-      showLabels: true, columns: 12, rows: 6,
-      bgType: "default", bgVal: "", bgTexture: "none", iconSize: 64, labelSize: 12
-    }
+    settings: createDefaultSettings()
   };
 
   state.profiles.push(newProfile);
@@ -1762,10 +1753,7 @@ async function handleDeleteProfile(profileId) {
 
     // Apply destination settings FIRST so grid bounds are correct
     // before normalizeTilePositions runs (mirrors switchProfile fix).
-    state.settings = {
-      showLabels: true, columns: 12, rows: 6,
-      bgType: "default", bgVal: "", bgTexture: "none", iconSize: 64, labelSize: 12
-    };
+    state.settings = createDefaultSettings();
     if (fallback.settings) mergeSettings(fallback.settings);
     updateGridLayout();
 
@@ -2358,7 +2346,7 @@ function readUploadedImage(file) {
       return;
     }
 
-    if (!SUPPORTED_UPLOADED_ICON_TYPES.has(file.type) || file.size > 750_000) {
+    if (!SUPPORTED_ICON_TYPES.has(file.type) || file.size > 750_000) {
       resolve("");
       return;
     }
@@ -2538,7 +2526,7 @@ function isHttpUrl(value) {
 
 function isSafeImageDataUrl(value) {
   return typeof value === "string"
-    && value.length <= 5_000_000
+    && value.length <= MAX_BACKGROUND_DATA_URL_LENGTH
     && /^data:image\/(png|jpeg|webp|gif|avif);base64,[a-z\d+/=]+$/i.test(value);
 }
 
