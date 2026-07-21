@@ -624,7 +624,8 @@ function renderTiles() {
     element.querySelector(".tile-title").textContent = tile.title;
 
     if (tile.image) {
-      // Apply immediately from cache (or fall back to URL)
+      // Apply immediately from cache or use the local fallback while a remote
+      // icon is fetched and validated.
       applyIconToElement(icon, tile.image);
     } else {
       icon.style.backgroundImage = `url("globe.svg")`;
@@ -644,10 +645,19 @@ function renderTiles() {
  * @param {string} imageUrl - The image URL to cache/display
  */
 function applyIconToElement(el, imageUrl) {
-  // Only cache external http/https URLs (not data URIs which are already inline)
+  // Inline uploads are already bounded and validated before reaching here.
   if (!imageUrl.startsWith("http://") && !imageUrl.startsWith("https://")) {
-    el.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
-    el.style.backgroundColor = "transparent";
+    if (isSafeTileImageDataUrl(imageUrl)) {
+      delete el.dataset.remoteIconUrl;
+      el.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
+      el.style.backgroundColor = "transparent";
+    } else {
+      applyFallbackIcon(el);
+    }
+    return;
+  }
+  if (!isValidTileImage(imageUrl)) {
+    applyFallbackIcon(el);
     return;
   }
 
@@ -656,6 +666,7 @@ function applyIconToElement(el, imageUrl) {
 
   if (cached) {
     // Always render the cached version immediately
+    el.dataset.remoteIconUrl = imageUrl;
     el.style.backgroundImage = `url("${cached.dataUrl}")`;
     el.style.backgroundColor = "transparent";
 
@@ -664,17 +675,12 @@ function applyIconToElement(el, imageUrl) {
       queueIconRefresh(imageUrl);
     }
   } else {
-    // Nothing in cache yet – show the raw URL optimistically while we fetch
-    if (state.failedIconUrls.has(imageUrl)) {
-      applyFallbackIcon(el);
-      // Retry in the background. The local fallback remains visible unless
-      // the website has since made a valid favicon available.
-      queueIconRefresh(imageUrl);
-    } else {
-      el.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
-      el.style.backgroundColor = "transparent";
-      queueIconRefresh(imageUrl);
-    }
+    // Never assign an unvalidated remote URL to CSS: doing so would trigger a
+    // second browser-managed request outside the queue, timeout, and size/MIME
+    // checks. Keep the local fallback visible until the controlled fetch wins.
+    applyFallbackIcon(el);
+    el.dataset.remoteIconUrl = imageUrl;
+    queueIconRefresh(imageUrl);
   }
 }
 
@@ -740,13 +746,11 @@ async function refreshIconCache(imageUrl) {
     enforceIconCacheLimit();
     scheduleIconCacheSave();
 
-    // Update any visible tiles using this URL right now
-    document.querySelectorAll(".icon-art").forEach((el) => {
-      const tile = state.tiles.find(
-        (t) => t.image === imageUrl && el.closest(".tile")?.dataset.id === t.id
-      );
-      if (tile) {
+    // Update any visible tile or editor preview waiting on this URL.
+    document.querySelectorAll("[data-remote-icon-url]").forEach((el) => {
+      if (el.dataset.remoteIconUrl === imageUrl) {
         el.style.backgroundImage = `url("${dataUrl}")`;
+        el.style.backgroundColor = "transparent";
       }
     });
   } catch {
@@ -754,16 +758,14 @@ async function refreshIconCache(imageUrl) {
     if (state.iconCache[imageUrl]) return;
     state.failedIconUrls.add(imageUrl);
     scheduleFailedIconUrlsSave();
-    document.querySelectorAll(".icon-art").forEach((el) => {
-      const tile = state.tiles.find(
-        (t) => t.image === imageUrl && el.closest(".tile")?.dataset.id === t.id
-      );
-      if (tile) applyFallbackIcon(el);
+    document.querySelectorAll("[data-remote-icon-url]").forEach((el) => {
+      if (el.dataset.remoteIconUrl === imageUrl) applyFallbackIcon(el);
     });
   }
 }
 
 function applyFallbackIcon(el) {
+  delete el.dataset.remoteIconUrl;
   el.style.backgroundImage = 'url("globe.svg")';
   el.style.backgroundColor = "rgba(128, 128, 128, 0.15)";
 }
@@ -2430,13 +2432,8 @@ async function updateFaviconPreview() {
     }
   }
 
-  if (imageSrc) {
-    previewEl.style.backgroundImage = `url("${cssUrl(imageSrc)}")`;
-    previewEl.style.backgroundColor = "transparent";
-  } else {
-    previewEl.style.backgroundImage = `url("globe.svg")`;
-    previewEl.style.backgroundColor = "rgba(128, 128, 128, 0.15)";
-  }
+  if (imageSrc) applyIconToElement(previewEl, imageSrc);
+  else applyFallbackIcon(previewEl);
 }
 
 async function handleSave(event) {
