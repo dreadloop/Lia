@@ -53,6 +53,7 @@ const SUPPORTED_ICON_TYPES = new Set([
   "image/vnd.microsoft.icon"
 ]);
 const MAX_PROFILES = 5;
+const LOCAL_STORAGE_CHANGE_TTL_MS = 10_000;
 const EXPORT_FORMAT = "lia-export";
 const EXPORT_VERSION = 1;
 const DEFAULT_SETTINGS = Object.freeze({
@@ -119,6 +120,7 @@ const state = {
   iconCacheSaveTimer: 0,
   failedIconUrlsSaveTimer: 0,
   backgroundValidationRequestId: 0,
+  backgroundPreloadRequestId: 0,
   backgroundCacheSaveTimer: 0,
   backgroundFetchController: null,
   backgroundResponseCache: null,
@@ -186,6 +188,10 @@ let draggedProfileId = null;
 let importKind = null;
 let editorTriggerButton = null;
 let pendingAddProcessing = null;
+let profileSwitchRequestId = 0;
+let profileSwitchStorageOperation = Promise.resolve();
+let storageChangeProcessing = Promise.resolve();
+const expectedLocalStorageChanges = new Map();
 
 // A backdrop-filtered ancestor becomes a backdrop root. Keep the flyouts at
 // document level so their glass can blur the page itself, not just the bar.
@@ -223,7 +229,6 @@ async function init() {
     loadFailedIconUrls()
   ]);
   pruneIconCache(); // fire-and-forget cleanup
-  updateGridLayout();
   applySettings();
   renderTiles();
   addButton.addEventListener("click", openUrlPrompt);
@@ -344,38 +349,16 @@ async function init() {
   boardWrap.addEventListener("pointercancel", stopPan);
 
   if (globalThis.chrome?.storage?.onChanged) {
-    chrome.storage.onChanged.addListener(async (changes, namespace) => {
-      if (namespace === "local") {
-        if (changes[PROFILES_ENABLED_KEY]) {
-          state.profilesEnabled = changes[PROFILES_ENABLED_KEY].newValue === true;
-          updateProfilesVisibility();
-          if (state.profilesEnabled) {
-            renderProfilesMenu();
-          }
-        }
-        const activeRecordKey = state.activeProfileId ? profileRecordKey(state.activeProfileId) : "";
-        const profileStateChanged = changes[ACTIVE_PROFILE_KEY]
-          || changes[PROFILES_INDEX_KEY]
-          || (activeRecordKey && changes[activeRecordKey]);
-        if (profileStateChanged) {
-          await loadProfilesState({ allowLegacyMigration: false });
-          await ensureDefaultProfile();
-          state.tiles = await loadTiles();
-          await loadSettings();
-          releaseProfileAssetObjectUrls();
-          releaseInactiveIconObjectUrls();
-          await Promise.all([preloadActiveIcons(), preloadActiveBackground()]);
-          syncSettingsToUI();
-          updateBackgroundSettingsUI();
-          renderBackground();
-          updateGridLayout();
-          renderTiles();
-          renderProfilesMenu();
-        }
-        if (changes[PENDING_ADD_REQUESTS_KEY]) {
-          processPendingAddRequests();
-        }
-      }
+    // Startup migrations can write before this page begins listening. They
+    // cannot trigger this listener, so do not leave their expectations around.
+    expectedLocalStorageChanges.clear();
+    chrome.storage.onChanged.addListener((changes, namespace) => {
+      if (namespace !== "local") return;
+      const externalChanges = filterExpectedLocalStorageChanges(changes);
+      if (!Object.keys(externalChanges).length) return;
+      storageChangeProcessing = storageChangeProcessing
+        .then(() => processExternalStorageChanges(externalChanges))
+        .catch(reportStorageChangeError);
     });
   }
   await processPendingAddRequests();
@@ -483,9 +466,11 @@ function storageSetItems(items) {
       return;
     }
 
+    const expectations = trackExpectedLocalStorageChanges(items);
     chrome.storage.local.set(items, () => {
       const error = chromeStorageError("write to");
       if (error) {
+        discardExpectedLocalStorageChanges(expectations);
         reject(error);
         return;
       }
@@ -506,15 +491,107 @@ function storageRemoveItems(keys) {
       return;
     }
 
+    const expectations = trackExpectedLocalStorageRemovals(keys);
     chrome.storage.local.remove(keys, () => {
       const error = chromeStorageError("remove data from");
       if (error) {
+        discardExpectedLocalStorageChanges(expectations);
         reject(error);
         return;
       }
       resolve();
     });
   });
+}
+
+function trackExpectedLocalStorageChanges(items) {
+  return Object.entries(items).map(([key, value]) => (
+    trackExpectedLocalStorageChange(key, value)
+  ));
+}
+
+function trackExpectedLocalStorageRemovals(keys) {
+  return keys.map((key) => trackExpectedLocalStorageChange(key, undefined));
+}
+
+function trackExpectedLocalStorageChange(key, newValue) {
+  const now = Date.now();
+  const queue = (expectedLocalStorageChanges.get(key) || [])
+    .filter((expectation) => expectation.expiresAt > now);
+  const expectation = {
+    fingerprint: storageValueFingerprint(newValue),
+    expiresAt: now + LOCAL_STORAGE_CHANGE_TTL_MS
+  };
+  queue.push(expectation);
+  // Bound memory even if a browser does not emit change events for identical
+  // writes (for example, repeated slider values).
+  expectedLocalStorageChanges.set(key, queue.slice(-25));
+  return { key, expectation };
+}
+
+function discardExpectedLocalStorageChanges(records) {
+  for (const { key, expectation } of records) {
+    const queue = expectedLocalStorageChanges.get(key);
+    if (!queue) continue;
+    const remaining = queue.filter((candidate) => candidate !== expectation);
+    if (remaining.length) expectedLocalStorageChanges.set(key, remaining);
+    else expectedLocalStorageChanges.delete(key);
+  }
+}
+
+function filterExpectedLocalStorageChanges(changes) {
+  const externalChanges = {};
+  const now = Date.now();
+  for (const [key, change] of Object.entries(changes)) {
+    const queue = (expectedLocalStorageChanges.get(key) || [])
+      .filter((expectation) => expectation.expiresAt > now);
+    const fingerprint = storageValueFingerprint(change.newValue);
+    const expectedIndex = queue.findIndex((expectation) => expectation.fingerprint === fingerprint);
+    if (expectedIndex === -1) {
+      externalChanges[key] = change;
+    } else {
+      queue.splice(expectedIndex, 1);
+    }
+    if (queue.length) expectedLocalStorageChanges.set(key, queue);
+    else expectedLocalStorageChanges.delete(key);
+  }
+  return externalChanges;
+}
+
+function storageValueFingerprint(value) {
+  return value === undefined ? "removed" : `value:${JSON.stringify(value)}`;
+}
+
+async function processExternalStorageChanges(changes) {
+  if (changes[PROFILES_ENABLED_KEY]) {
+    state.profilesEnabled = changes[PROFILES_ENABLED_KEY].newValue === true;
+    updateProfilesVisibility();
+    if (state.profilesEnabled) renderProfilesMenu();
+  }
+
+  const activeRecordKey = state.activeProfileId ? profileRecordKey(state.activeProfileId) : "";
+  const profileStateChanged = changes[ACTIVE_PROFILE_KEY]
+    || changes[PROFILES_INDEX_KEY]
+    || (activeRecordKey && changes[activeRecordKey]);
+  if (profileStateChanged) {
+    await loadProfilesState({ allowLegacyMigration: false });
+    await ensureDefaultProfile();
+    if (state.activeProfile) {
+      const destination = prepareProfileView(state.activeProfile);
+      await Promise.all([
+        preloadActiveIcons(destination.tiles),
+        preloadActiveBackground(destination.settings)
+      ]);
+      await commitProfileView(state.activeProfile, destination);
+    }
+  }
+
+  if (changes[PENDING_ADD_REQUESTS_KEY]) await processPendingAddRequests();
+}
+
+function reportStorageChangeError(error) {
+  if (error?.name === "StorageError") reportStorageError(error);
+  else console.error("Failed to synchronize Lia storage changes", error);
 }
 
 function chromeStorageError(operation) {
@@ -655,6 +732,16 @@ function releaseProfileAssetObjectUrls() {
   for (const objectUrl of state.profileAssetObjectUrls.values()) URL.revokeObjectURL(objectUrl);
   state.profileAssetObjectUrls.clear();
   state.profileAssetObjectUrlPromises.clear();
+}
+
+function releaseInactiveProfileAssetObjectUrls(settings = state.settings, tiles = state.tiles) {
+  const activeRefs = new Set(tiles.map((tile) => tile.image).filter(isProfileAssetRef));
+  if (isProfileAssetRef(settings.bgVal)) activeRefs.add(settings.bgVal);
+  for (const [ref, objectUrl] of state.profileAssetObjectUrls) {
+    if (activeRefs.has(ref)) continue;
+    URL.revokeObjectURL(objectUrl);
+    state.profileAssetObjectUrls.delete(ref);
+  }
 }
 
 async function externalizeProfilesAssets(profiles) {
@@ -1212,11 +1299,11 @@ async function reconcileIconCache() {
   if (changed) scheduleIconCacheSave();
 }
 
-async function preloadActiveIcons() {
-  const remoteUrls = new Set(state.tiles
+async function preloadActiveIcons(tiles = state.tiles) {
+  const remoteUrls = new Set(tiles
     .map((tile) => tile.image)
     .filter((url) => isHttpUrl(url) && state.iconCache[url]));
-  const uploadedRefs = new Set(state.tiles
+  const uploadedRefs = new Set(tiles
     .map((tile) => tile.image)
     .filter(isProfileAssetRef));
   await Promise.allSettled([
@@ -1486,7 +1573,7 @@ function applySettings() {
   // Icon size slider
   iconSizeSlider.value = state.settings.iconSize ?? 64;
   iconSizeValue.textContent = iconSizeSlider.value;
-  applyIconSize();
+  applyIconSize({ render: false });
   iconSizeSlider.addEventListener("input", () => {
     state.settings.iconSize = parseInt(iconSizeSlider.value, 10);
     iconSizeValue.textContent = iconSizeSlider.value;
@@ -1734,29 +1821,39 @@ function applyRemoteBackground(imageUrl, requestId) {
   void refreshBackgroundCache(imageUrl, cacheKey, requestId);
 }
 
-async function preloadActiveBackground() {
+async function preloadActiveBackground(settings = state.settings) {
+  const preloadRequestId = ++state.backgroundPreloadRequestId;
   releasePreloadedBackground();
-  if (state.settings.bgType === "upload" && state.settings.bgVal) {
+  if (settings.bgType === "upload" && settings.bgVal) {
     try {
-      if (isProfileAssetRef(state.settings.bgVal)) {
+      if (isProfileAssetRef(settings.bgVal)) {
+        const decoded = await decodeBackgroundBlob(await readProfileAssetBlob(settings.bgVal));
+        if (preloadRequestId !== state.backgroundPreloadRequestId) {
+          URL.revokeObjectURL(decoded.objectUrl);
+          return;
+        }
         state.preloadedBackground = {
-          assetRef: state.settings.bgVal,
-          ...await decodeBackgroundBlob(await readProfileAssetBlob(state.settings.bgVal))
+          assetRef: settings.bgVal,
+          ...decoded
         };
       } else {
+        const image = await decodeBackgroundSource(settings.bgVal);
+        if (preloadRequestId !== state.backgroundPreloadRequestId) return;
         state.preloadedBackground = {
-          dataUrl: state.settings.bgVal,
-          image: await decodeBackgroundSource(state.settings.bgVal)
+          dataUrl: settings.bgVal,
+          image
         };
       }
       state.backgroundPreloadError = "";
     } catch {
-      state.backgroundPreloadError = "Chromium could not decode the stored background image.";
+      if (preloadRequestId === state.backgroundPreloadRequestId) {
+        state.backgroundPreloadError = "Chromium could not decode the stored background image.";
+      }
     }
     return;
   }
-  if (state.settings.bgType !== "url" || !state.settings.bgVal) return;
-  const cacheKey = backgroundCacheKey(state.settings.bgVal);
+  if (settings.bgType !== "url" || !settings.bgVal) return;
+  const cacheKey = backgroundCacheKey(settings.bgVal);
   if (!state.backgroundCache[cacheKey]) return;
   try {
     const responseCache = await getBackgroundResponseCache();
@@ -1767,11 +1864,17 @@ async function preloadActiveBackground() {
         || !BACKGROUND_UPLOAD_TYPES.has(blob.type)) {
       throw new Error("cached background data is invalid");
     }
+    const decoded = await decodeBackgroundBlob(blob);
+    if (preloadRequestId !== state.backgroundPreloadRequestId) {
+      URL.revokeObjectURL(decoded.objectUrl);
+      return;
+    }
     state.preloadedBackground = {
       cacheKey,
-      ...await decodeBackgroundBlob(blob)
+      ...decoded
     };
   } catch {
+    if (preloadRequestId !== state.backgroundPreloadRequestId) return;
     delete state.backgroundCache[cacheKey];
     scheduleBackgroundCacheSave();
     const responseCache = await getBackgroundResponseCache();
@@ -2474,7 +2577,6 @@ function syncSettingsToUI() {
     if (labelSizeValue) labelSizeValue.textContent = labelSizeSlider.value;
   }
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
-  applyIconSize();
   applyLabelSize();
 }
 
@@ -2914,7 +3016,10 @@ async function saveProfileRecord(profile, options) {
   return saveProfileRecords([profile], options);
 }
 
-async function saveProfileRecords(profiles, { includeActiveProfile = false } = {}) {
+async function saveProfileRecords(profiles, {
+  includeActiveProfile = false,
+  activeProfileId = state.activeProfileId
+} = {}) {
   const previousSummaries = state.profiles;
   state.profiles = [...state.profiles];
   const items = {};
@@ -2930,14 +3035,17 @@ async function saveProfileRecords(profiles, { includeActiveProfile = false } = {
     throw error;
   }
   items[PROFILES_INDEX_KEY] = profileIndexValue();
-  if (includeActiveProfile) items[ACTIVE_PROFILE_KEY] = state.activeProfileId;
+  if (includeActiveProfile) items[ACTIVE_PROFILE_KEY] = activeProfileId;
   if (Object.keys(items).length) await storageSetItems(items);
 }
 
-async function saveProfilesIndex({ includeActiveProfile = false } = {}) {
+async function saveProfilesIndex({
+  includeActiveProfile = false,
+  activeProfileId = state.activeProfileId
+} = {}) {
   assertProfileSummariesWithinStorageLimit(state.profiles);
   const items = { [PROFILES_INDEX_KEY]: profileIndexValue() };
-  if (includeActiveProfile) items[ACTIVE_PROFILE_KEY] = state.activeProfileId;
+  if (includeActiveProfile) items[ACTIVE_PROFILE_KEY] = activeProfileId;
   await storageSetItems(items);
 }
 
@@ -3294,8 +3402,10 @@ function startInlineRename(row, profile) {
 
 async function switchProfile(profileId, { persistProfiles = [] } = {}) {
   if (profileId === state.activeProfileId) return;
+  const switchRequestId = ++profileSwitchRequestId;
 
-  // Persist current profile state before switching
+  // Keep the currently rendered profile untouched while the destination is
+  // loaded, persisted, and preloaded off-screen.
   const currentProfile = state.activeProfile;
   if (currentProfile) {
     currentProfile.tiles = [...state.tiles];
@@ -3306,41 +3416,63 @@ async function switchProfile(profileId, { persistProfiles = [] } = {}) {
   // passed in directly so they do not need a storage round-trip.
   const newProfile = persistProfiles.find((profile) => profile.id === profileId)
     || await loadProfileRecord(profileId);
-  if (!newProfile) return;
-
-  state.activeProfileId = profileId;
-  state.activeProfile = newProfile;
-
-  // Apply the destination profile's settings FIRST so grid bounds
-  // (columns/rows) are correct before normalizeTilePositions runs.
-  state.settings = createDefaultSettings();
-  if (newProfile.settings) mergeSettings(newProfile.settings);
-
-  // Now the grid layout CSS vars reflect the new profile's constraints.
-  updateGridLayout();
-
-  // Normalize tile positions against the correct (new) grid bounds.
-  state.tiles = normalizeTilePositions((newProfile.tiles || []).filter(isTile));
+  if (!newProfile || switchRequestId !== profileSwitchRequestId) return;
+  const destination = prepareProfileView(newProfile);
 
   const changedProfiles = [...new Map(
     [currentProfile, ...persistProfiles].filter(Boolean).map((profile) => [profile.id, profile])
   ).values()];
-  if (changedProfiles.length) {
-    await saveProfileRecords(changedProfiles, { includeActiveProfile: true });
-  } else {
-    await saveProfilesIndex({ includeActiveProfile: true });
-  }
+  const persistence = profileSwitchStorageOperation.then(async () => {
+    if (switchRequestId !== profileSwitchRequestId) return false;
+    if (changedProfiles.length) {
+      await saveProfileRecords(changedProfiles, {
+        includeActiveProfile: true,
+        activeProfileId: profileId
+      });
+    } else {
+      await saveProfilesIndex({ includeActiveProfile: true, activeProfileId: profileId });
+    }
+    return switchRequestId === profileSwitchRequestId;
+  });
+  profileSwitchStorageOperation = persistence.catch(() => {});
+  if (!await persistence) return;
 
-  releaseProfileAssetObjectUrls();
-  releaseInactiveIconObjectUrls();
-  await Promise.all([preloadActiveIcons(), preloadActiveBackground()]);
+  await Promise.all([
+    preloadActiveIcons(destination.tiles),
+    preloadActiveBackground(destination.settings)
+  ]);
+  if (switchRequestId !== profileSwitchRequestId) return;
 
-  syncSettingsToUI();
-  updateBackgroundSettingsUI();
-  renderBackground();
-  renderTiles();
-  renderProfilesMenu();
-  closeProfilesMenu();
+  await commitProfileView(newProfile, destination, { closeMenu: true });
+}
+
+function prepareProfileView(profile) {
+  const settings = sanitizeSettings(profile.settings);
+  const bounds = { columns: settings.columns, rows: settings.rows };
+  const tiles = normalizeTilePositions((profile.tiles || []).filter(isTile), bounds);
+  return { settings, tiles };
+}
+
+function commitProfileView(profile, view, { closeMenu = false } = {}) {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      state.activeProfileId = profile.id;
+      state.activeProfile = profile;
+      state.settings = view.settings;
+      state.tiles = view.tiles;
+
+      releaseInactiveProfileAssetObjectUrls(view.settings, view.tiles);
+      releaseInactiveIconObjectUrls();
+      syncSettingsToUI();
+      updateBackgroundSettingsUI();
+      updateGridLayout();
+      renderBackground();
+      renderTiles();
+      renderProfilesMenu();
+      if (closeMenu) closeProfilesMenu();
+      resolve();
+    });
+  });
 }
 
 async function handleAddProfile() {
@@ -3375,38 +3507,33 @@ async function handleDeleteProfile(profileId) {
   const idx = state.profiles.findIndex((p) => p.id === profileId);
   if (idx === -1) return;
 
-  state.profiles.splice(idx, 1);
+  const [deletedSummary] = state.profiles.splice(idx, 1);
 
   // If we're deleting the active profile, switch to the nearest one
   if (state.activeProfileId === profileId) {
+    profileSwitchRequestId += 1;
     const fallbackSummary = state.profiles[Math.max(0, idx - 1)];
     const fallback = await loadProfileRecord(fallbackSummary.id);
-    if (!fallback) return;
-    state.activeProfileId = fallback.id;
-    state.activeProfile = fallback;
-
-    // Apply destination settings FIRST so grid bounds are correct
-    // before normalizeTilePositions runs (mirrors switchProfile fix).
-    state.settings = createDefaultSettings();
-    if (fallback.settings) mergeSettings(fallback.settings);
-    updateGridLayout();
-
-    state.tiles = normalizeTilePositions((fallback.tiles || []).filter(isTile));
-
-    releaseProfileAssetObjectUrls();
-    releaseInactiveIconObjectUrls();
-    await Promise.all([preloadActiveIcons(), preloadActiveBackground()]);
-
-    syncSettingsToUI();
-    updateBackgroundSettingsUI();
-    renderBackground();
-    renderTiles();
+    if (!fallback) {
+      state.profiles.splice(idx, 0, deletedSummary);
+      return;
+    }
+    const destination = prepareProfileView(fallback);
+    await profileSwitchStorageOperation;
+    await saveProfilesIndex({ includeActiveProfile: true, activeProfileId: fallback.id });
+    await storageRemove(profileRecordKey(profileId));
+    await Promise.all([
+      preloadActiveIcons(destination.tiles),
+      preloadActiveBackground(destination.settings)
+    ]);
+    await commitProfileView(fallback, destination);
+  } else {
+    await saveProfilesIndex({ includeActiveProfile: true });
+    await storageRemove(profileRecordKey(profileId));
+    renderProfilesMenu();
   }
 
-  await saveProfilesIndex({ includeActiveProfile: true });
-  await storageRemove(profileRecordKey(profileId));
   scheduleProfileAssetCleanup();
-  renderProfilesMenu();
 }
 
 function openProfileDeleteDialog(profileId) {
@@ -4222,9 +4349,9 @@ function updateGridLayout() {
  * (--icon, --cell, state.layout) and re-rendering tile positions so the
  * whole shortcut — icon, label and surrounding space — scales together.
  */
-function applyIconSize() {
+function applyIconSize({ render = true } = {}) {
   updateGridLayout();
-  renderTiles();
+  if (render) renderTiles();
 }
 
 function applyLabelSize() {
@@ -4257,15 +4384,15 @@ function isStoredTileShape(tile) {
     && Number.isInteger(tile.y);
 }
 
-function normalizeTilePositions(tiles) {
+function normalizeTilePositions(tiles, bounds = gridBounds()) {
   const occupied = new Set();
-  const { columns, rows } = gridBounds();
+  const { columns, rows } = bounds;
   return tiles.map((tile) => {
     let x = clamp(tile.x, 0, columns - 1);
     let y = clamp(tile.y, 0, rows - 1);
 
     if (occupied.has(positionKey(x, y))) {
-      const open = findAvailablePositionInSet(occupied) || { x: 0, y: 0 };
+      const open = findAvailablePositionInSet(occupied, bounds) || { x: 0, y: 0 };
       x = open.x;
       y = open.y;
     }
@@ -4283,8 +4410,8 @@ function gridCanFitTiles(columns, rows, tiles = state.tiles) {
     && tiles.length <= columns * rows;
 }
 
-function findAvailablePositionInSet(occupied) {
-  const { columns, rows } = gridBounds();
+function findAvailablePositionInSet(occupied, bounds = gridBounds()) {
+  const { columns, rows } = bounds;
   for (let y = 0; y < rows; y += 1) {
     for (let x = 0; x < columns; x += 1) {
       if (!occupied.has(positionKey(x, y))) return { x, y };
