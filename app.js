@@ -1,6 +1,7 @@
 const PROFILES_ENABLED_KEY = "liaProfilesEnabled:v1";
 const LEGACY_PROFILES_LIST_KEY = "liaProfilesList:v1";
-const PROFILES_INDEX_KEY = "liaProfilesIndex:v2";
+const LEGACY_PROFILES_INDEX_KEY = "liaProfilesIndex:v2";
+const PROFILES_INDEX_KEY = "liaProfilesIndex:v3";
 const PROFILE_RECORD_KEY_PREFIX = "liaProfile:v2:";
 const PROFILE_ASSET_REF_PREFIX = "lia-asset:v1:";
 const PROFILE_ASSET_FALLBACK_KEY_PREFIX = "liaProfileAsset:v1:";
@@ -8,7 +9,9 @@ const PROFILE_ASSET_CACHE_NAME = "lia-profile-assets-v1";
 const PROFILE_ASSET_CACHE_URL_PREFIX = "https://lia-profile-assets.invalid/v1/";
 const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
 const CORRUPT_PROFILES_BACKUP_KEY = "liaCorruptProfilesBackup:v1";
-const ICON_CACHE_KEY = "liaIconCache:v1";
+const LEGACY_ICON_CACHE_KEY = "liaIconCache:v1";
+const ICON_CACHE_KEY = "liaIconCacheMetadata:v2";
+const ICON_RESPONSE_CACHE_NAME = "lia-icons-v2";
 const LEGACY_BACKGROUND_CACHE_KEY = "liaBackgroundCache:v1";
 const BACKGROUND_CACHE_KEY = "liaBackgroundCacheMetadata:v2";
 const BACKGROUND_RESPONSE_CACHE_NAME = "lia-backgrounds-v2";
@@ -103,7 +106,11 @@ const state = {
   profilesEnabled: false,
   profiles: [],
   activeProfileId: null,
+  activeProfile: null,
   iconCache: {},
+  transientIconObjectUrls: new Map(),
+  iconResponseCache: null,
+  iconResponseCachePromise: null,
   backgroundCache: {},
   failedIconUrls: new Set(),
   iconFetchQueue: [],
@@ -207,14 +214,15 @@ async function init() {
   await loadProfilesState();
   await ensureDefaultProfile();
   await loadSettings();
+  state.tiles = await loadTiles();
   const backgroundCacheLoad = loadBackgroundCache().then(preloadActiveBackground);
+  const iconCacheLoad = loadIconCache().then(preloadActiveIcons);
   await Promise.all([
-    loadIconCache(),
+    iconCacheLoad,
     backgroundCacheLoad,
     loadFailedIconUrls()
   ]);
   pruneIconCache(); // fire-and-forget cleanup
-  state.tiles = await loadTiles();
   updateGridLayout();
   applySettings();
   renderTiles();
@@ -345,14 +353,18 @@ async function init() {
             renderProfilesMenu();
           }
         }
+        const activeRecordKey = state.activeProfileId ? profileRecordKey(state.activeProfileId) : "";
         const profileStateChanged = changes[ACTIVE_PROFILE_KEY]
           || changes[PROFILES_INDEX_KEY]
-          || Object.keys(changes).some((key) => key.startsWith(PROFILE_RECORD_KEY_PREFIX));
+          || (activeRecordKey && changes[activeRecordKey]);
         if (profileStateChanged) {
           await loadProfilesState({ allowLegacyMigration: false });
           await ensureDefaultProfile();
           state.tiles = await loadTiles();
           await loadSettings();
+          releaseProfileAssetObjectUrls();
+          releaseInactiveIconObjectUrls();
+          await Promise.all([preloadActiveIcons(), preloadActiveBackground()]);
           syncSettingsToUI();
           updateBackgroundSettingsUI();
           renderBackground();
@@ -371,13 +383,13 @@ async function init() {
 }
 
 async function loadTiles() {
-  const profile = state.profiles.find((p) => p.id === state.activeProfileId);
+  const profile = state.activeProfile;
   return normalizeTilePositions((profile?.tiles || []).filter(isTile));
 }
 
 async function loadSettings() {
   try {
-    const profile = state.profiles.find((p) => p.id === state.activeProfileId);
+    const profile = state.activeProfile;
     state.settings = sanitizeSettings(profile?.settings);
   } catch (e) {
     console.error(e);
@@ -421,7 +433,7 @@ function sanitizeSettings(raw) {
 }
 
 async function saveSettings() {
-  const profile = state.profiles.find((p) => p.id === state.activeProfileId);
+  const profile = state.activeProfile;
   if (profile) {
     const settings = { ...state.settings };
     assertActiveProfileWithinStorageLimit({ settings });
@@ -688,9 +700,10 @@ async function materializeProfileAssetsForExport(profile) {
   return copy;
 }
 
-function referencedProfileAssetRefs() {
+async function referencedProfileAssetRefs() {
   const refs = new Set();
-  for (const profile of state.profiles) {
+  const profiles = await loadAllProfileRecords();
+  for (const profile of profiles) {
     if (isProfileAssetRef(profile.settings?.bgVal)) refs.add(profile.settings.bgVal);
     for (const tile of profile.tiles || []) {
       if (isProfileAssetRef(tile.image)) refs.add(tile.image);
@@ -713,7 +726,7 @@ function scheduleProfileAssetCleanup() {
 }
 
 async function cleanupProfileAssets() {
-  const referencedRefs = referencedProfileAssetRefs();
+  const referencedRefs = await referencedProfileAssetRefs();
   const referencedUrls = new Set([...referencedRefs].map((ref) => (
     profileAssetRequestUrl(profileAssetId(ref))
   )));
@@ -742,7 +755,10 @@ async function cleanupProfileAssets() {
   }
 }
 
-addEventListener("pagehide", releaseProfileAssetObjectUrls);
+addEventListener("pagehide", () => {
+  releaseProfileAssetObjectUrls();
+  releaseAllIconObjectUrls();
+});
 
 /**
  * Applies context-menu additions from the background worker. The new-tab page
@@ -767,22 +783,28 @@ async function drainPendingAddRequests() {
     let activeProfileChanged = false;
     let gridWasFull = false;
     const changedProfiles = new Set();
+    const loadedProfiles = new Map();
 
     for (const request of requests) {
       if (!isPendingAddRequest(request)) continue;
       acknowledgedIds.push(request.id);
 
-      // An acknowledgement can fail after the profile save. Avoid adding the
-      // same queued request twice when it is retried.
-      if (state.profiles.some((profile) => Array.isArray(profile.tiles)
-        && profile.tiles.some((tile) => tile.pendingAddRequestId === request.id))) {
-        continue;
+      const requestedProfileId = state.profiles.some((candidate) => candidate.id === request.profileId)
+        ? request.profileId
+        : state.activeProfileId;
+      let profile = requestedProfileId === state.activeProfileId
+        ? state.activeProfile
+        : loadedProfiles.get(requestedProfileId);
+      if (!profile && requestedProfileId) {
+        profile = await loadProfileRecord(requestedProfileId);
+        if (profile) loadedProfiles.set(requestedProfileId, profile);
       }
-
-      const profile = state.profiles.find((candidate) => candidate.id === request.profileId)
-        || state.profiles.find((candidate) => candidate.id === state.activeProfileId);
       const parsedUrl = parseUrl(normalizeUrl(request.url));
       if (!profile || !parsedUrl) continue;
+
+      // An acknowledgement can fail after the profile save. Avoid adding the
+      // same queued request twice when it is retried.
+      if (profile.tiles.some((tile) => tile.pendingAddRequestId === request.id)) continue;
 
       const tiles = profile.id === state.activeProfileId
         ? state.tiles
@@ -862,7 +884,7 @@ async function acknowledgePendingAddRequests(ids) {
 }
 
 async function saveTiles(tiles = state.tiles) {
-  const profile = state.profiles.find((p) => p.id === state.activeProfileId);
+  const profile = state.activeProfile;
   if (profile) {
     assertActiveProfileWithinStorageLimit({ tiles });
     profile.tiles = tiles;
@@ -936,13 +958,27 @@ function applyIconToElement(el, imageUrl) {
   }
 
   const cached = state.iconCache[imageUrl];
+  const transientObjectUrl = state.transientIconObjectUrls.get(imageUrl);
   const now = Date.now();
 
-  if (cached) {
-    // Always render the cached version immediately
+  if (transientObjectUrl) {
     el.dataset.remoteIconUrl = imageUrl;
-    el.style.backgroundImage = `url("${cached.dataUrl}")`;
+    el.style.backgroundImage = `url("${cssUrl(transientObjectUrl)}")`;
     el.style.backgroundColor = "transparent";
+  } else if (cached) {
+    el.dataset.remoteIconUrl = imageUrl;
+    if (cached.objectUrl) {
+      el.style.backgroundImage = `url("${cssUrl(cached.objectUrl)}")`;
+      el.style.backgroundColor = "transparent";
+    } else {
+      applyFallbackIcon(el);
+      el.dataset.remoteIconUrl = imageUrl;
+      void preloadIconUrl(imageUrl).then(() => {
+        if (el.dataset.remoteIconUrl !== imageUrl || !state.iconCache[imageUrl]?.objectUrl) return;
+        el.style.backgroundImage = `url("${cssUrl(state.iconCache[imageUrl].objectUrl)}")`;
+        el.style.backgroundColor = "transparent";
+      });
+    }
 
     // Kick off a background refresh if the entry is stale
     if (now - cached.cachedAt > ICON_CACHE_TTL) {
@@ -1015,30 +1051,36 @@ async function refreshIconCache(imageUrl) {
       throw new Error("unsupported or animated icon data");
     }
 
-    const dataUrl = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-
-    const entry = { dataUrl, cachedAt: Date.now(), byteSize: blob.size };
+    const responseCache = await getIconResponseCache();
+    if (!responseCache) throw new Error("persistent icon caching is unavailable");
+    await responseCache.put(imageUrl, new Response(blob, {
+      headers: { "content-type": contentType }
+    }));
+    const previousObjectUrl = state.iconCache[imageUrl]?.objectUrl;
+    if (previousObjectUrl) URL.revokeObjectURL(previousObjectUrl);
+    const transientObjectUrl = state.transientIconObjectUrls.get(imageUrl);
+    if (transientObjectUrl) {
+      URL.revokeObjectURL(transientObjectUrl);
+      state.transientIconObjectUrls.delete(imageUrl);
+    }
+    const objectUrl = URL.createObjectURL(blob);
+    const entry = { cachedAt: Date.now(), byteSize: blob.size, contentType, objectUrl };
     state.iconCache[imageUrl] = entry;
     state.failedIconUrls.delete(imageUrl);
     scheduleFailedIconUrlsSave();
-    enforceIconCacheLimit();
+    await deleteIconResponses(enforceIconCacheLimit());
     scheduleIconCacheSave();
 
     // Update any visible tile or editor preview waiting on this URL.
     document.querySelectorAll("[data-remote-icon-url]").forEach((el) => {
       if (el.dataset.remoteIconUrl === imageUrl) {
-        el.style.backgroundImage = `url("${dataUrl}")`;
+        el.style.backgroundImage = `url("${cssUrl(objectUrl)}")`;
         el.style.backgroundColor = "transparent";
       }
     });
   } catch {
     // A previously cached icon remains useful when a refresh temporarily fails.
-    if (state.iconCache[imageUrl]) return;
+    if (state.iconCache[imageUrl] || state.transientIconObjectUrls.has(imageUrl)) return;
     state.failedIconUrls.add(imageUrl);
     scheduleFailedIconUrlsSave();
     document.querySelectorAll("[data-remote-icon-url]").forEach((el) => {
@@ -1083,9 +1125,17 @@ async function readLimitedImageBlob(response, contentType, maxBytes, label) {
   return new Blob(chunks, { type: contentType });
 }
 
-/** Loads valid cache entries from storage and drops malformed or oversized ones. */
+/** Loads lightweight icon metadata. Image bytes stay in Cache Storage until
+ * the active profile references them. */
 async function loadIconCache() {
-  const raw = await storageGet(ICON_CACHE_KEY);
+  state.iconResponseCachePromise = globalThis.caches?.open
+    ? globalThis.caches.open(ICON_RESPONSE_CACHE_NAME).catch((error) => {
+      console.warn("Unable to open persistent icon cache", error);
+      return null;
+    })
+    : Promise.resolve(null);
+  const stored = await storageGetItems([ICON_CACHE_KEY, LEGACY_ICON_CACHE_KEY]);
+  const raw = stored[ICON_CACHE_KEY];
   state.iconCache = {};
   let changed = false;
   if (raw && typeof raw === "object") {
@@ -1093,9 +1143,132 @@ async function loadIconCache() {
       if (isValidIconCacheEntry(url, entry)) state.iconCache[url] = entry;
       else changed = true;
     }
+  } else if (stored[LEGACY_ICON_CACHE_KEY] && typeof stored[LEGACY_ICON_CACHE_KEY] === "object") {
+    await migrateLegacyIconCache(stored[LEGACY_ICON_CACHE_KEY]);
+    changed = true;
   }
-  if (enforceIconCacheLimit()) changed = true;
+  const evictedUrls = enforceIconCacheLimit();
+  if (evictedUrls.length) {
+    changed = true;
+    await deleteIconResponses(evictedUrls);
+  }
   if (changed) scheduleIconCacheSave();
+  if (stored[LEGACY_ICON_CACHE_KEY] != null) await storageRemove(LEGACY_ICON_CACHE_KEY);
+  scheduleIconCacheMaintenance();
+}
+
+async function migrateLegacyIconCache(legacyCache) {
+  const responseCache = await getIconResponseCache();
+  if (!responseCache) return;
+  for (const [url, entry] of Object.entries(legacyCache)) {
+    if (!isValidLegacyIconCacheEntry(url, entry)) continue;
+    try {
+      const blob = dataUrlToBlob(entry.dataUrl);
+      await responseCache.put(url, new Response(blob, {
+        headers: { "content-type": blob.type }
+      }));
+      state.iconCache[url] = {
+        cachedAt: entry.cachedAt,
+        byteSize: blob.size,
+        contentType: blob.type
+      };
+    } catch {
+      // A bad legacy entry is simply discarded; icons are refetched on demand.
+    }
+  }
+}
+
+async function getIconResponseCache() {
+  if (state.iconResponseCache) return state.iconResponseCache;
+  state.iconResponseCache = await state.iconResponseCachePromise;
+  return state.iconResponseCache;
+}
+
+function scheduleIconCacheMaintenance() {
+  const run = () => {
+    void reconcileIconCache().catch((error) => {
+      console.warn("Unable to reconcile icon cache", error);
+    });
+  };
+  if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 5_000 });
+  else setTimeout(run, 2_000);
+}
+
+async function reconcileIconCache() {
+  const responseCache = await getIconResponseCache();
+  if (!responseCache) return;
+  const requests = await responseCache.keys();
+  const cachedUrls = new Set(requests.map((request) => request.url));
+  let changed = false;
+  for (const url of Object.keys(state.iconCache)) {
+    if (cachedUrls.has(url)) continue;
+    preserveOrRevokeEvictedIconObjectUrl(url, state.iconCache[url]);
+    delete state.iconCache[url];
+    changed = true;
+  }
+  await Promise.all(requests.map((request) => (
+    state.iconCache[request.url] ? undefined : responseCache.delete(request)
+  )));
+  if (changed) scheduleIconCacheSave();
+}
+
+async function preloadActiveIcons() {
+  const remoteUrls = new Set(state.tiles
+    .map((tile) => tile.image)
+    .filter((url) => isHttpUrl(url) && state.iconCache[url]));
+  const uploadedRefs = new Set(state.tiles
+    .map((tile) => tile.image)
+    .filter(isProfileAssetRef));
+  await Promise.allSettled([
+    ...[...remoteUrls].map(preloadIconUrl),
+    ...[...uploadedRefs].map(getProfileAssetObjectUrl)
+  ]);
+}
+
+async function preloadIconUrl(url) {
+  const entry = state.iconCache[url];
+  if (!entry || entry.objectUrl) return;
+  const responseCache = await getIconResponseCache();
+  const response = await responseCache?.match(url);
+  if (!response) {
+    delete state.iconCache[url];
+    scheduleIconCacheSave();
+    return;
+  }
+  const blob = await response.blob();
+  if (!blob.size || blob.size > MAX_REMOTE_ICON_BYTES || !SUPPORTED_ICON_TYPES.has(blob.type)) {
+    delete state.iconCache[url];
+    await responseCache.delete(url);
+    scheduleIconCacheSave();
+    return;
+  }
+  entry.objectUrl = URL.createObjectURL(blob);
+}
+
+function activeRemoteIconUrls() {
+  return new Set(state.tiles.map((tile) => tile.image).filter(isHttpUrl));
+}
+
+function releaseInactiveIconObjectUrls() {
+  const activeUrls = activeRemoteIconUrls();
+  for (const [url, entry] of Object.entries(state.iconCache)) {
+    if (!entry.objectUrl || activeUrls.has(url)) continue;
+    URL.revokeObjectURL(entry.objectUrl);
+    delete entry.objectUrl;
+  }
+  for (const [url, objectUrl] of state.transientIconObjectUrls) {
+    if (activeUrls.has(url)) continue;
+    URL.revokeObjectURL(objectUrl);
+    state.transientIconObjectUrls.delete(url);
+  }
+}
+
+function releaseAllIconObjectUrls() {
+  for (const entry of Object.values(state.iconCache)) {
+    if (entry.objectUrl) URL.revokeObjectURL(entry.objectUrl);
+  }
+  for (const objectUrl of state.transientIconObjectUrls.values()) URL.revokeObjectURL(objectUrl);
+  state.transientIconObjectUrls.clear();
 }
 
 /** Restores URLs whose favicon fetch previously failed so they can use the
@@ -1126,7 +1299,9 @@ async function pruneIconCache() {
   for (const [url, entry] of Object.entries(state.iconCache)) {
     if (now - entry.cachedAt > ICON_CACHE_TTL * 2) {
       delete state.iconCache[url];
+      preserveOrRevokeEvictedIconObjectUrl(url, entry);
       changed = true;
+      void deleteIconResponses([url]);
     }
   }
   if (changed) scheduleIconCacheSave();
@@ -1135,24 +1310,64 @@ async function pruneIconCache() {
 function isValidIconCacheEntry(url, entry) {
   return isHttpUrl(url)
     && entry
-    && typeof entry.dataUrl === "string"
-    && isSafeTileImageDataUrl(entry.dataUrl)
     && Number.isFinite(entry.cachedAt)
-    && iconEntryByteSize(entry) <= MAX_REMOTE_ICON_BYTES;
+    && Number.isFinite(entry.byteSize)
+    && entry.byteSize > 0
+    && entry.byteSize <= MAX_REMOTE_ICON_BYTES
+    && SUPPORTED_ICON_TYPES.has(entry.contentType);
 }
 
 function iconEntryByteSize(entry) {
-  return cachedDataUrlByteSize(entry);
+  return Number.isFinite(entry?.byteSize) && entry.byteSize > 0 ? entry.byteSize : 0;
 }
 
 function enforceIconCacheLimit() {
-  return enforceDataUrlCacheLimit(state.iconCache, MAX_ICON_CACHE_ENTRIES, MAX_ICON_CACHE_BYTES);
+  const entries = Object.entries(state.iconCache).sort(([, a], [, b]) => a.cachedAt - b.cachedAt);
+  let totalBytes = entries.reduce((total, [, entry]) => total + iconEntryByteSize(entry), 0);
+  const evictedUrls = [];
+  while (entries.length > MAX_ICON_CACHE_ENTRIES || totalBytes > MAX_ICON_CACHE_BYTES) {
+    const [url, entry] = entries.shift();
+    totalBytes -= iconEntryByteSize(entry);
+    preserveOrRevokeEvictedIconObjectUrl(url, entry);
+    delete state.iconCache[url];
+    evictedUrls.push(url);
+  }
+  return evictedUrls;
+}
+
+function preserveOrRevokeEvictedIconObjectUrl(url, entry) {
+  if (!entry.objectUrl) return;
+  if (activeRemoteIconUrls().has(url)) {
+    state.transientIconObjectUrls.set(url, entry.objectUrl);
+  } else {
+    URL.revokeObjectURL(entry.objectUrl);
+  }
+}
+
+async function deleteIconResponses(urls) {
+  if (!urls.length) return;
+  const responseCache = await getIconResponseCache();
+  await Promise.all(urls.map((url) => responseCache?.delete(url)));
+}
+
+function isValidLegacyIconCacheEntry(url, entry) {
+  return isHttpUrl(url)
+    && entry
+    && typeof entry.dataUrl === "string"
+    && isSafeTileImageDataUrl(entry.dataUrl)
+    && Number.isFinite(entry.cachedAt)
+    && cachedDataUrlByteSize(entry) <= MAX_REMOTE_ICON_BYTES;
 }
 
 function scheduleIconCacheSave() {
   clearTimeout(state.iconCacheSaveTimer);
   state.iconCacheSaveTimer = setTimeout(() => {
-    storageSet(ICON_CACHE_KEY, state.iconCache);
+    const metadata = Object.fromEntries(Object.entries(state.iconCache).map(([url, entry]) => [url, {
+      cachedAt: entry.cachedAt,
+      byteSize: entry.byteSize,
+      contentType: entry.contentType
+    }]));
+    storageSet(ICON_CACHE_KEY, metadata);
   }, 250);
 }
 
@@ -1520,6 +1735,7 @@ function applyRemoteBackground(imageUrl, requestId) {
 }
 
 async function preloadActiveBackground() {
+  releasePreloadedBackground();
   if (state.settings.bgType === "upload" && state.settings.bgVal) {
     try {
       if (isProfileAssetRef(state.settings.bgVal)) {
@@ -1561,6 +1777,13 @@ async function preloadActiveBackground() {
     const responseCache = await getBackgroundResponseCache();
     await responseCache?.delete(cacheKey);
   }
+}
+
+function releasePreloadedBackground() {
+  if (state.preloadedBackground?.objectUrl) {
+    URL.revokeObjectURL(state.preloadedBackground.objectUrl);
+  }
+  state.preloadedBackground = null;
 }
 
 async function loadAndApplyUploadedBackground(assetRef, requestId) {
@@ -1866,19 +2089,6 @@ function backgroundCacheKey(imageUrl) {
   return url.href;
 }
 
-function enforceDataUrlCacheLimit(cache, maxEntries, maxBytes) {
-  const entries = Object.entries(cache).sort(([, a], [, b]) => a.cachedAt - b.cachedAt);
-  let totalBytes = entries.reduce((total, [, entry]) => total + cachedDataUrlByteSize(entry), 0);
-  let changed = false;
-  while (entries.length > maxEntries || totalBytes > maxBytes) {
-    const [url, entry] = entries.shift();
-    totalBytes -= cachedDataUrlByteSize(entry);
-    delete cache[url];
-    changed = true;
-  }
-  return changed;
-}
-
 function scheduleBackgroundCacheSave() {
   clearTimeout(state.backgroundCacheSaveTimer);
   state.backgroundCacheSaveTimer = setTimeout(() => {
@@ -2014,7 +2224,8 @@ function closeImportDialog() {
 
 async function exportConfig() {
   try {
-    const profiles = await Promise.all(state.profiles.map(materializeProfileAssetsForExport));
+    const storedProfiles = await loadAllProfileRecords();
+    const profiles = await Promise.all(storedProfiles.map(materializeProfileAssetsForExport));
     const payload = {
       format: EXPORT_FORMAT,
       version: EXPORT_VERSION,
@@ -2032,7 +2243,7 @@ async function exportConfig() {
 }
 
 async function exportProfile() {
-  const profile = state.profiles.find((candidate) => candidate.id === state.activeProfileId);
+  const profile = state.activeProfile;
   if (!profile) return;
   try {
     downloadExport({
@@ -2080,10 +2291,11 @@ async function handleImportFile(file) {
       profile.id = crypto.randomUUID();
       profile.name = uniqueProfileName(profile.name);
       profile.tiles = profile.tiles.map((tile) => ({ ...tile, id: crypto.randomUUID() }));
-      assertProfilesWithinStorageLimit([...state.profiles, profile]);
+      const storedProfiles = await loadAllProfileRecords();
+      assertProfilesWithinStorageLimit([...storedProfiles, profile]);
       await externalizeProfilesAssets([profile]);
-      state.profiles.push(profile);
-      await saveProfileRecordsAndIndex([profile]);
+      updateProfileSummary(profile);
+      await saveProfileRecord(profile);
       renderProfilesMenu();
       alert(`Profile “${profile.name}” imported successfully.`);
     }
@@ -2190,13 +2402,14 @@ function validateProfileExport(payload) {
 async function applyImportedConfig(config) {
   const previousProfileIds = state.profiles.map((profile) => profile.id);
   await externalizeProfilesAssets(config.profiles);
-  state.profiles = config.profiles;
   state.activeProfileId = config.activeProfileId;
+  state.activeProfile = config.profiles.find((profile) => profile.id === state.activeProfileId) || null;
+  state.profiles = config.profiles.map(profileSummaryFromRecord);
   state.profilesEnabled = config.profilesEnabled;
-  state.settings = sanitizeSettings(state.profiles.find((profile) => profile.id === state.activeProfileId)?.settings);
+  state.settings = sanitizeSettings(state.activeProfile?.settings);
   state.tiles = await loadTiles();
   await storageSet(PROFILES_ENABLED_KEY, state.profilesEnabled);
-  await saveAllProfileRecords();
+  await saveAllProfileRecords(config.profiles);
   const staleProfileKeys = previousProfileIds
     .filter((id) => !state.profiles.some((profile) => profile.id === id))
     .map(profileRecordKey);
@@ -2272,46 +2485,93 @@ async function loadProfilesState({ allowLegacyMigration = true } = {}) {
     PROFILES_ENABLED_KEY,
     PROFILES_INDEX_KEY,
     ACTIVE_PROFILE_KEY,
-    ...(allowLegacyMigration ? [LEGACY_PROFILES_LIST_KEY] : [])
+    ...(allowLegacyMigration ? [LEGACY_PROFILES_INDEX_KEY, LEGACY_PROFILES_LIST_KEY] : [])
   ]);
   state.profilesEnabled = base[PROFILES_ENABLED_KEY] === true;
   const rawActiveProfileId = base[ACTIVE_PROFILE_KEY] ?? null;
   const index = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
 
   if (index.length) {
-    const records = await storageGetItems(index.map((entry) => profileRecordKey(entry.id)));
-    const rawProfiles = index
+    if (!profilesIndexIsComplete(base[PROFILES_INDEX_KEY], index)) {
+      await recoverIndexedProfiles(index, rawActiveProfileId);
+      return;
+    }
+    state.activeProfile = null;
+    state.profiles = index;
+    state.activeProfileId = index.some((entry) => entry.id === rawActiveProfileId)
+      ? rawActiveProfileId
+      : index[0].id;
+    state.activeProfile = await loadProfileRecord(state.activeProfileId);
+    if (!state.activeProfile) {
+      await recoverIndexedProfiles(index, rawActiveProfileId);
+      return;
+    }
+    const activeSummary = profileSummaryFromRecord(state.activeProfile);
+    const summaryIndex = state.profiles.findIndex((entry) => entry.id === state.activeProfileId);
+    const indexChanged = !profileSummariesMatch(state.profiles[summaryIndex], activeSummary)
+      || state.activeProfileId !== rawActiveProfileId;
+    state.profiles[summaryIndex] = activeSummary;
+    if (profilesContainInlineAssets([state.activeProfile])) {
+      await externalizeProfilesAssets([state.activeProfile]);
+      await saveProfileRecord(state.activeProfile, { includeActiveProfile: indexChanged });
+      scheduleProfileAssetCleanup();
+    } else if (indexChanged) {
+      await saveProfilesIndex({ includeActiveProfile: true });
+    }
+    return;
+  }
+
+  const legacyIndex = allowLegacyMigration
+    ? normalizeLegacyProfilesIndex(base[LEGACY_PROFILES_INDEX_KEY])
+    : [];
+  if (legacyIndex.length) {
+    const records = await storageGetItems(legacyIndex.map((entry) => profileRecordKey(entry.id)));
+    const rawProfiles = legacyIndex
       .map((entry) => records[profileRecordKey(entry.id)])
       .filter((profile) => profile != null);
-    const recovery = await applyStoredProfilesState(rawProfiles, rawActiveProfileId);
-    const containedInlineAssets = profilesContainInlineAssets(state.profiles);
-    if (containedInlineAssets) await externalizeProfilesAssets(state.profiles);
-    if (recovery || rawProfiles.length !== index.length || containedInlineAssets) {
-      await saveAllProfileRecords();
-    }
-    if (containedInlineAssets) scheduleProfileAssetCleanup();
-    if (recovery) reportProfileRecovery(recovery.backupPreserved);
+    await migrateProfilesToLightweightIndex(rawProfiles, rawActiveProfileId);
+    await storageRemove(LEGACY_PROFILES_INDEX_KEY);
     return;
   }
 
   const legacyProfiles = allowLegacyMigration ? base[LEGACY_PROFILES_LIST_KEY] : null;
   if (legacyProfiles != null) {
-    const recovery = await applyStoredProfilesState(legacyProfiles, rawActiveProfileId);
-    if (state.profiles.length) {
-      await externalizeProfilesAssets(state.profiles);
-      await saveAllProfileRecords();
-    }
+    await migrateProfilesToLightweightIndex(legacyProfiles, rawActiveProfileId);
     await storageRemove(LEGACY_PROFILES_LIST_KEY);
-    scheduleProfileAssetCleanup();
-    if (recovery) reportProfileRecovery(recovery.backupPreserved);
     return;
   }
 
   state.profiles = [];
   state.activeProfileId = null;
+  state.activeProfile = null;
 }
 
 function normalizeProfilesIndex(rawIndex) {
+  if (!Array.isArray(rawIndex)) return [];
+  const entries = [];
+  const ids = new Set();
+  for (const entry of rawIndex) {
+    const id = entry?.id;
+    if (typeof id !== "string" || !id || id.length > MAX_STORED_ID_LENGTH || ids.has(id)) continue;
+    const name = typeof entry.name === "string" && entry.name.trim()
+      ? entry.name.trim().slice(0, 32)
+      : `Profile ${entries.length + 1}`;
+    const metadataBytes = Number.isFinite(entry.metadataBytes)
+      && entry.metadataBytes >= 0
+      && entry.metadataBytes <= MAX_PROFILES_STORAGE_BYTES
+      ? Math.trunc(entry.metadataBytes)
+      : 0;
+    const assetRefs = Array.isArray(entry.assetRefs)
+      ? [...new Set(entry.assetRefs.filter(isProfileAssetRef))].slice(0, 626)
+      : [];
+    ids.add(id);
+    entries.push({ id, name, metadataBytes, assetRefs });
+    if (entries.length >= MAX_PROFILES) break;
+  }
+  return entries;
+}
+
+function normalizeLegacyProfilesIndex(rawIndex) {
   if (!Array.isArray(rawIndex)) return [];
   const entries = [];
   const ids = new Set();
@@ -2325,21 +2585,43 @@ function normalizeProfilesIndex(rawIndex) {
   return entries;
 }
 
-function profilesContainInlineAssets(profiles) {
-  return profiles.some((profile) => (
-    (profile.settings?.bgType === "upload" && profile.settings.bgVal?.startsWith("data:"))
-    || profile.tiles?.some((tile) => tile.image?.startsWith("data:"))
-  ));
+function profilesIndexIsComplete(rawIndex, normalizedIndex) {
+  return Array.isArray(rawIndex)
+    && rawIndex.length === normalizedIndex.length
+    && rawIndex.every((entry) => entry
+      && typeof entry.id === "string"
+      && typeof entry.name === "string"
+      && entry.name.trim().length > 0
+      && Number.isFinite(entry.metadataBytes)
+      && entry.metadataBytes > 0
+      && entry.metadataBytes <= MAX_PROFILES_STORAGE_BYTES
+      && Array.isArray(entry.assetRefs)
+      && entry.assetRefs.every(isProfileAssetRef));
 }
 
-async function applyStoredProfilesState(rawProfiles, rawActiveProfileId) {
+async function migrateProfilesToLightweightIndex(rawProfiles, rawActiveProfileId) {
   const recovered = recoverStoredProfiles(rawProfiles, rawActiveProfileId);
-  state.profiles = recovered.profiles;
+  const recovery = recovered.repaired
+    ? await preserveCorruptProfilesBackup(rawProfiles, rawActiveProfileId)
+    : null;
+  await externalizeProfilesAssets(recovered.profiles);
   state.activeProfileId = recovered.activeProfileId;
-  if (!recovered.repaired) return null;
+  state.activeProfile = recovered.profiles.find((profile) => profile.id === state.activeProfileId) || null;
+  state.profiles = recovered.profiles.map(profileSummaryFromRecord);
+  if (recovered.profiles.length) await saveAllProfileRecords(recovered.profiles);
+  scheduleProfileAssetCleanup();
+  if (recovery) reportProfileRecovery(recovery.backupPreserved);
+}
 
-  // Preserve the original values before replacing them when doing so will not
-  // duplicate an already-dangerous payload.
+async function recoverIndexedProfiles(index, rawActiveProfileId) {
+  const records = await storageGetItems(index.map((entry) => profileRecordKey(entry.id)));
+  const rawProfiles = index
+    .map((entry) => records[profileRecordKey(entry.id)])
+    .filter((profile) => profile != null);
+  await migrateProfilesToLightweightIndex(rawProfiles, rawActiveProfileId);
+}
+
+async function preserveCorruptProfilesBackup(rawProfiles, rawActiveProfileId) {
   const backupPreserved = storedValueFitsWithinBytes(
     [rawProfiles ?? null, rawActiveProfileId ?? null],
     MAX_RECOVERY_BACKUP_BYTES
@@ -2351,6 +2633,13 @@ async function applyStoredProfilesState(rawProfiles, rawActiveProfileId) {
     omittedBecauseOversized: !backupPreserved
   });
   return { backupPreserved };
+}
+
+function profilesContainInlineAssets(profiles) {
+  return profiles.some((profile) => (
+    (profile.settings?.bgType === "upload" && profile.settings.bgVal?.startsWith("data:"))
+    || profile.tiles?.some((tile) => tile.image?.startsWith("data:"))
+  ));
 }
 
 function recoverStoredProfiles(rawProfiles, rawActiveProfileId) {
@@ -2551,7 +2840,65 @@ function reportProfileRecovery(backupPreserved) {
 }
 
 function profileIndexValue() {
-  return state.profiles.map((profile) => ({ id: profile.id, name: profile.name }));
+  return state.profiles.map((profile) => ({
+    id: profile.id,
+    name: profile.name,
+    metadataBytes: profile.metadataBytes,
+    assetRefs: [...profile.assetRefs]
+  }));
+}
+
+function profileSummaryFromRecord(profile) {
+  const assetRefs = new Set();
+  if (isProfileAssetRef(profile.settings?.bgVal)) assetRefs.add(profile.settings.bgVal);
+  for (const tile of profile.tiles || []) {
+    if (isProfileAssetRef(tile.image)) assetRefs.add(tile.image);
+  }
+  return {
+    id: profile.id,
+    name: profile.name,
+    metadataBytes: new Blob([JSON.stringify(profile)]).size,
+    assetRefs: [...assetRefs]
+  };
+}
+
+function profileSummariesMatch(left, right) {
+  return left?.id === right?.id
+    && left.name === right.name
+    && left.metadataBytes === right.metadataBytes
+    && left.assetRefs.length === right.assetRefs.length
+    && left.assetRefs.every((ref, index) => ref === right.assetRefs[index]);
+}
+
+function updateProfileSummary(profile) {
+  const summary = profileSummaryFromRecord(profile);
+  const index = state.profiles.findIndex((entry) => entry.id === profile.id);
+  if (index === -1) state.profiles.push(summary);
+  else state.profiles[index] = summary;
+  return summary;
+}
+
+async function loadProfileRecord(profileId) {
+  if (state.activeProfile?.id === profileId) return state.activeProfile;
+  const rawProfile = await storageGet(profileRecordKey(profileId));
+  if (!rawProfile) return null;
+  const profileIndex = Math.max(0, state.profiles.findIndex((entry) => entry.id === profileId));
+  const profile = sanitizeStoredProfile(
+    rawProfile,
+    new Set(),
+    profileIndex,
+    { remaining: MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH }
+  );
+  if (!profile) return null;
+  profile.id = profileId;
+  return profile;
+}
+
+async function loadAllProfileRecords() {
+  return Promise.all(state.profiles.map(async (summary) => {
+    if (summary.id === state.activeProfileId && state.activeProfile) return state.activeProfile;
+    return loadProfileRecord(summary.id);
+  })).then((profiles) => profiles.filter(Boolean));
 }
 
 function assertProfileHasNoInlineAssets(profile) {
@@ -2563,44 +2910,45 @@ function assertProfileHasNoInlineAssets(profile) {
   }
 }
 
-async function saveProfileRecord(profile) {
-  return saveProfileRecords([profile]);
+async function saveProfileRecord(profile, options) {
+  return saveProfileRecords([profile], options);
 }
 
-async function saveProfileRecords(profiles) {
-  assertProfilesWithinStorageLimit(state.profiles);
+async function saveProfileRecords(profiles, { includeActiveProfile = false } = {}) {
+  const previousSummaries = state.profiles;
+  state.profiles = [...state.profiles];
   const items = {};
-  for (const profile of profiles) {
-    assertProfileHasNoInlineAssets(profile);
-    items[profileRecordKey(profile.id)] = profile;
+  try {
+    for (const profile of profiles) {
+      assertProfileHasNoInlineAssets(profile);
+      updateProfileSummary(profile);
+      items[profileRecordKey(profile.id)] = profile;
+    }
+    assertProfileSummariesWithinStorageLimit(state.profiles);
+  } catch (error) {
+    state.profiles = previousSummaries;
+    throw error;
   }
+  items[PROFILES_INDEX_KEY] = profileIndexValue();
+  if (includeActiveProfile) items[ACTIVE_PROFILE_KEY] = state.activeProfileId;
   if (Object.keys(items).length) await storageSetItems(items);
 }
 
-async function saveProfileRecordsAndIndex(profiles, { includeActiveProfile = false } = {}) {
-  assertProfilesWithinStorageLimit(state.profiles);
-  const items = { [PROFILES_INDEX_KEY]: profileIndexValue() };
-  if (includeActiveProfile) items[ACTIVE_PROFILE_KEY] = state.activeProfileId;
-  for (const profile of profiles) {
-    assertProfileHasNoInlineAssets(profile);
-    items[profileRecordKey(profile.id)] = profile;
-  }
-  await storageSetItems(items);
-}
-
 async function saveProfilesIndex({ includeActiveProfile = false } = {}) {
+  assertProfileSummariesWithinStorageLimit(state.profiles);
   const items = { [PROFILES_INDEX_KEY]: profileIndexValue() };
   if (includeActiveProfile) items[ACTIVE_PROFILE_KEY] = state.activeProfileId;
   await storageSetItems(items);
 }
 
-async function saveAllProfileRecords() {
-  assertProfilesWithinStorageLimit(state.profiles);
+async function saveAllProfileRecords(profiles) {
+  assertProfilesWithinStorageLimit(profiles);
+  state.profiles = profiles.map(profileSummaryFromRecord);
   const items = {
     [PROFILES_INDEX_KEY]: profileIndexValue(),
     [ACTIVE_PROFILE_KEY]: state.activeProfileId
   };
-  for (const profile of state.profiles) {
+  for (const profile of profiles) {
     assertProfileHasNoInlineAssets(profile);
     items[profileRecordKey(profile.id)] = profile;
   }
@@ -2608,10 +2956,33 @@ async function saveAllProfileRecords() {
 }
 
 function assertActiveProfileWithinStorageLimit(updates) {
-  const profiles = state.profiles.map((profile) => profile.id === state.activeProfileId
-    ? { ...profile, ...updates }
-    : profile);
-  assertProfilesWithinStorageLimit(profiles);
+  if (!state.activeProfile) return;
+  const updated = { ...state.activeProfile, ...updates };
+  const summaries = state.profiles.map((summary) => summary.id === state.activeProfileId
+    ? profileSummaryFromRecord(updated)
+    : summary);
+  assertProfileSummariesWithinStorageLimit(summaries);
+}
+
+function assertProfileSummariesWithinStorageLimit(summaries) {
+  const metadataBytes = summaries.reduce((total, summary) => total + summary.metadataBytes, 0);
+  if (metadataBytes > MAX_PROFILES_STORAGE_BYTES) {
+    const error = new Error(
+      `This change would exceed Lia's ${formatByteLimit(MAX_PROFILES_STORAGE_BYTES)} profile storage limit. Remove uploaded images or other shortcuts and try again.`
+    );
+    error.name = "DataLimitError";
+    throw error;
+  }
+  const assetRefs = new Set(summaries.flatMap((summary) => summary.assetRefs));
+  const dataLength = [...assetRefs].reduce((total, ref) => (
+    total + Math.ceil(profileAssetByteSize(ref) / 3) * 4 + 64
+  ), 0);
+  if (dataLength <= MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH) return;
+  const error = new Error(
+    `This change would exceed Lia's ${formatByteLimit(MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH)} combined uploaded-image limit. Remove uploaded backgrounds or icons and try again.`
+  );
+  error.name = "DataLimitError";
+  throw error;
 }
 
 function assertProfilesWithinStorageLimit(profiles) {
@@ -2679,9 +3050,10 @@ async function ensureDefaultProfile() {
 
   state.profiles = [defaultProfile];
   state.activeProfileId = defaultProfile.id;
+  state.activeProfile = defaultProfile;
   state.tiles = normalizeTilePositions(existingTiles);
   state.settings = { ...existingSettings };
-  await saveAllProfileRecords();
+  await saveAllProfileRecords([defaultProfile]);
   renderProfilesMenu();
 }
 
@@ -2920,21 +3292,24 @@ function startInlineRename(row, profile) {
   input.select();
 }
 
-async function switchProfile(profileId, { persistProfiles = [], persistIndex = false } = {}) {
+async function switchProfile(profileId, { persistProfiles = [] } = {}) {
   if (profileId === state.activeProfileId) return;
 
   // Persist current profile state before switching
-  const currentProfile = state.profiles.find((p) => p.id === state.activeProfileId);
+  const currentProfile = state.activeProfile;
   if (currentProfile) {
     currentProfile.tiles = [...state.tiles];
     currentProfile.settings = { ...state.settings };
   }
 
-  // Load new profile
-  const newProfile = state.profiles.find((p) => p.id === profileId);
+  // Load only the destination record. Newly created/duplicated profiles are
+  // passed in directly so they do not need a storage round-trip.
+  const newProfile = persistProfiles.find((profile) => profile.id === profileId)
+    || await loadProfileRecord(profileId);
   if (!newProfile) return;
 
   state.activeProfileId = profileId;
+  state.activeProfile = newProfile;
 
   // Apply the destination profile's settings FIRST so grid bounds
   // (columns/rows) are correct before normalizeTilePositions runs.
@@ -2947,17 +3322,18 @@ async function switchProfile(profileId, { persistProfiles = [], persistIndex = f
   // Normalize tile positions against the correct (new) grid bounds.
   state.tiles = normalizeTilePositions((newProfile.tiles || []).filter(isTile));
 
-  const switchItems = { [ACTIVE_PROFILE_KEY]: state.activeProfileId };
-  if (persistIndex) switchItems[PROFILES_INDEX_KEY] = profileIndexValue();
-  if (currentProfile) {
-    assertProfileHasNoInlineAssets(currentProfile);
-    switchItems[profileRecordKey(currentProfile.id)] = currentProfile;
+  const changedProfiles = [...new Map(
+    [currentProfile, ...persistProfiles].filter(Boolean).map((profile) => [profile.id, profile])
+  ).values()];
+  if (changedProfiles.length) {
+    await saveProfileRecords(changedProfiles, { includeActiveProfile: true });
+  } else {
+    await saveProfilesIndex({ includeActiveProfile: true });
   }
-  for (const profile of persistProfiles) {
-    assertProfileHasNoInlineAssets(profile);
-    switchItems[profileRecordKey(profile.id)] = profile;
-  }
-  await storageSetItems(switchItems);
+
+  releaseProfileAssetObjectUrls();
+  releaseInactiveIconObjectUrls();
+  await Promise.all([preloadActiveIcons(), preloadActiveBackground()]);
 
   syncSettingsToUI();
   updateBackgroundSettingsUI();
@@ -2977,16 +3353,19 @@ async function handleAddProfile() {
     settings: createDefaultSettings()
   };
 
-  assertProfilesWithinStorageLimit([...state.profiles, newProfile]);
-  state.profiles.push(newProfile);
-  await switchProfile(newProfile.id, { persistProfiles: [newProfile], persistIndex: true });
+  const newSummary = profileSummaryFromRecord(newProfile);
+  assertProfileSummariesWithinStorageLimit([...state.profiles, newSummary]);
+  state.profiles.push(newSummary);
+  await switchProfile(newProfile.id, { persistProfiles: [newProfile] });
 }
 
 async function renameProfile(profileId, newName) {
-  const profile = state.profiles.find((p) => p.id === profileId);
+  const profile = profileId === state.activeProfileId
+    ? state.activeProfile
+    : await loadProfileRecord(profileId);
   if (!profile) return;
   profile.name = newName.slice(0, 32) || profile.name;
-  await saveProfileRecordsAndIndex([profile]);
+  await saveProfileRecord(profile);
   renderProfilesMenu();
 }
 
@@ -3000,8 +3379,11 @@ async function handleDeleteProfile(profileId) {
 
   // If we're deleting the active profile, switch to the nearest one
   if (state.activeProfileId === profileId) {
-    const fallback = state.profiles[Math.max(0, idx - 1)];
+    const fallbackSummary = state.profiles[Math.max(0, idx - 1)];
+    const fallback = await loadProfileRecord(fallbackSummary.id);
+    if (!fallback) return;
     state.activeProfileId = fallback.id;
+    state.activeProfile = fallback;
 
     // Apply destination settings FIRST so grid bounds are correct
     // before normalizeTilePositions runs (mirrors switchProfile fix).
@@ -3010,6 +3392,10 @@ async function handleDeleteProfile(profileId) {
     updateGridLayout();
 
     state.tiles = normalizeTilePositions((fallback.tiles || []).filter(isTile));
+
+    releaseProfileAssetObjectUrls();
+    releaseInactiveIconObjectUrls();
+    await Promise.all([preloadActiveIcons(), preloadActiveBackground()]);
 
     syncSettingsToUI();
     updateBackgroundSettingsUI();
@@ -3046,7 +3432,9 @@ async function confirmProfileDeletion() {
 async function handleDuplicateProfile(profileId) {
   if (state.profiles.length >= MAX_PROFILES) return;
 
-  const source = state.profiles.find((p) => p.id === profileId);
+  const source = profileId === state.activeProfileId
+    ? state.activeProfile
+    : await loadProfileRecord(profileId);
   if (!source) return;
 
   // If duplicating the active profile, snapshot the live state first
@@ -3064,13 +3452,14 @@ async function handleDuplicateProfile(profileId) {
   };
 
   // Insert the copy right after its source in the list
-  const sourceIdx = state.profiles.indexOf(source);
+  const sourceIdx = state.profiles.findIndex((profile) => profile.id === source.id);
+  const copySummary = profileSummaryFromRecord(copy);
   const nextProfiles = [...state.profiles];
-  nextProfiles.splice(sourceIdx + 1, 0, copy);
-  assertProfilesWithinStorageLimit(nextProfiles);
-  state.profiles.splice(sourceIdx + 1, 0, copy);
+  nextProfiles.splice(sourceIdx + 1, 0, copySummary);
+  assertProfileSummariesWithinStorageLimit(nextProfiles);
+  state.profiles.splice(sourceIdx + 1, 0, copySummary);
 
-  await switchProfile(copy.id, { persistProfiles: [copy], persistIndex: true });
+  await switchProfile(copy.id, { persistProfiles: [copy] });
 }
 
 function handleDocumentClick(event) {
