@@ -1,5 +1,11 @@
 const PROFILES_ENABLED_KEY = "liaProfilesEnabled:v1";
-const PROFILES_LIST_KEY = "liaProfilesList:v1";
+const LEGACY_PROFILES_LIST_KEY = "liaProfilesList:v1";
+const PROFILES_INDEX_KEY = "liaProfilesIndex:v2";
+const PROFILE_RECORD_KEY_PREFIX = "liaProfile:v2:";
+const PROFILE_ASSET_REF_PREFIX = "lia-asset:v1:";
+const PROFILE_ASSET_FALLBACK_KEY_PREFIX = "liaProfileAsset:v1:";
+const PROFILE_ASSET_CACHE_NAME = "lia-profile-assets-v1";
+const PROFILE_ASSET_CACHE_URL_PREFIX = "https://lia-profile-assets.invalid/v1/";
 const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
 const CORRUPT_PROFILES_BACKUP_KEY = "liaCorruptProfilesBackup:v1";
 const ICON_CACHE_KEY = "liaIconCache:v1";
@@ -113,7 +119,12 @@ const state = {
   backgroundObjectUrl: "",
   backgroundDecodedImage: null,
   preloadedBackground: null,
-  backgroundPreloadError: ""
+  backgroundPreloadError: "",
+  profileAssetCache: null,
+  profileAssetCachePromise: null,
+  profileAssetObjectUrls: new Map(),
+  profileAssetObjectUrlPromises: new Map(),
+  profileAssetCleanupScheduled: false
 };
 const scheduleSettingsSave = debounce(() => {
   void saveSettings();
@@ -334,14 +345,11 @@ async function init() {
             renderProfilesMenu();
           }
         }
-        if (changes[ACTIVE_PROFILE_KEY] || changes[PROFILES_LIST_KEY]) {
-          const rawProfiles = changes[PROFILES_LIST_KEY]
-            ? changes[PROFILES_LIST_KEY].newValue
-            : state.profiles;
-          const rawActiveProfileId = changes[ACTIVE_PROFILE_KEY]
-            ? changes[ACTIVE_PROFILE_KEY].newValue
-            : state.activeProfileId;
-          const recovery = await applyStoredProfilesState(rawProfiles, rawActiveProfileId);
+        const profileStateChanged = changes[ACTIVE_PROFILE_KEY]
+          || changes[PROFILES_INDEX_KEY]
+          || Object.keys(changes).some((key) => key.startsWith(PROFILE_RECORD_KEY_PREFIX));
+        if (profileStateChanged) {
+          await loadProfilesState({ allowLegacyMigration: false });
           await ensureDefaultProfile();
           state.tiles = await loadTiles();
           await loadSettings();
@@ -351,7 +359,6 @@ async function init() {
           updateGridLayout();
           renderTiles();
           renderProfilesMenu();
-          if (recovery) reportProfileRecovery(recovery.backupPreserved);
         }
         if (changes[PENDING_ADD_REQUESTS_KEY]) {
           processPendingAddRequests();
@@ -396,7 +403,8 @@ function sanitizeSettings(raw) {
       && source.bgVal.length <= MAX_SHORTCUT_URL_LENGTH
       && isHttpUrl(source.bgVal)) {
     bgVal = source.bgVal;
-  } else if (bgType === "upload" && isSafeImageDataUrl(source.bgVal)) {
+  } else if (bgType === "upload"
+      && (isProfileAssetRef(source.bgVal) || isSafeImageDataUrl(source.bgVal))) {
     bgVal = source.bgVal;
   }
 
@@ -418,24 +426,33 @@ async function saveSettings() {
     const settings = { ...state.settings };
     assertActiveProfileWithinStorageLimit({ settings });
     profile.settings = settings;
-    await saveProfiles();
+    await saveProfileRecord(profile);
   }
 }
 
 function storageGet(key) {
+  return storageGetItems([key]).then((items) => items[key] ?? null);
+}
+
+function storageGetItems(keys) {
   return new Promise((resolve, reject) => {
     if (!globalThis.chrome?.storage?.local) {
-      resolve(JSON.parse(localStorage.getItem(key) || "null"));
+      const result = {};
+      for (const key of keys) {
+        const value = localStorage.getItem(key);
+        if (value !== null) result[key] = JSON.parse(value);
+      }
+      resolve(result);
       return;
     }
 
-    chrome.storage.local.get(key, (result) => {
+    chrome.storage.local.get(keys, (result) => {
       const error = chromeStorageError("read from");
       if (error) {
         reject(error);
         return;
       }
-      resolve(result[key] ?? null);
+      resolve(result);
     });
   });
 }
@@ -466,14 +483,18 @@ function storageSetItems(items) {
 }
 
 function storageRemove(key) {
+  return storageRemoveItems([key]);
+}
+
+function storageRemoveItems(keys) {
   return new Promise((resolve, reject) => {
     if (!globalThis.chrome?.storage?.local) {
-      localStorage.removeItem(key);
+      for (const key of keys) localStorage.removeItem(key);
       resolve();
       return;
     }
 
-    chrome.storage.local.remove(key, () => {
+    chrome.storage.local.remove(keys, () => {
       const error = chromeStorageError("remove data from");
       if (error) {
         reject(error);
@@ -501,6 +522,228 @@ function reportStorageError(error) {
   alert("Lia could not access browser storage. Saved data may be unavailable and recent changes may not be saved. Reload the page and try again.");
 }
 
+function profileRecordKey(profileId) {
+  return `${PROFILE_RECORD_KEY_PREFIX}${profileId}`;
+}
+
+function profileAssetRef(assetId, byteSize) {
+  return `${PROFILE_ASSET_REF_PREFIX}${assetId}:${byteSize}`;
+}
+
+function isProfileAssetRef(value) {
+  return typeof value === "string"
+    && /^lia-asset:v1:[\w-]{1,128}:\d{1,9}$/.test(value);
+}
+
+function profileAssetId(value) {
+  if (!isProfileAssetRef(value)) return "";
+  return value.slice(PROFILE_ASSET_REF_PREFIX.length, value.lastIndexOf(":"));
+}
+
+function profileAssetByteSize(value) {
+  if (!isProfileAssetRef(value)) return 0;
+  return Number(value.slice(value.lastIndexOf(":") + 1));
+}
+
+function profileAssetRequestUrl(assetId) {
+  // Cache Storage only accepts HTTP(S) request keys. The URL is an internal,
+  // never-fetched identifier scoped further by PROFILE_ASSET_CACHE_NAME.
+  return `${PROFILE_ASSET_CACHE_URL_PREFIX}${encodeURIComponent(assetId)}`;
+}
+
+async function getProfileAssetCache() {
+  if (state.profileAssetCache) return state.profileAssetCache;
+  if (!state.profileAssetCachePromise) {
+    state.profileAssetCachePromise = globalThis.caches?.open
+      ? globalThis.caches.open(PROFILE_ASSET_CACHE_NAME).catch((error) => {
+        console.warn("Unable to open the uploaded-image cache", error);
+        return null;
+      })
+      : Promise.resolve(null);
+  }
+  state.profileAssetCache = await state.profileAssetCachePromise;
+  return state.profileAssetCache;
+}
+
+function dataUrlToBlob(dataUrl) {
+  const match = /^data:(image\/(?:png|jpeg|webp|x-icon|vnd\.microsoft\.icon));base64,([a-z\d+/=]+)$/i.exec(dataUrl);
+  if (!match) throw new Error("Invalid uploaded image data.");
+  const binary = atob(match[2]);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type: match[1].toLowerCase() });
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => resolve(String(reader.result || "")), { once: true });
+    reader.addEventListener("error", reject, { once: true });
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function storeProfileAssetBlob(blob) {
+  const assetId = crypto.randomUUID();
+  const ref = profileAssetRef(assetId, blob.size);
+  const cache = await getProfileAssetCache();
+  if (cache) {
+    await cache.put(profileAssetRequestUrl(assetId), new Response(blob, {
+      headers: {
+        "content-type": blob.type,
+        "x-lia-byte-size": String(blob.size)
+      }
+    }));
+  } else {
+    await storageSet(`${PROFILE_ASSET_FALLBACK_KEY_PREFIX}${assetId}`, await blobToDataUrl(blob));
+  }
+  return ref;
+}
+
+async function storeProfileAssetDataUrl(dataUrl, kind) {
+  const valid = kind === "background"
+    ? isSafeImageDataUrl(dataUrl)
+    : isSafeTileImageDataUrl(dataUrl);
+  if (!valid) throw new Error(`Invalid uploaded ${kind} image.`);
+  return storeProfileAssetBlob(dataUrlToBlob(dataUrl));
+}
+
+async function readProfileAssetBlob(ref) {
+  const assetId = profileAssetId(ref);
+  if (!assetId) throw new Error("Invalid uploaded-image reference.");
+  const cache = await getProfileAssetCache();
+  if (cache) {
+    const response = await cache.match(profileAssetRequestUrl(assetId));
+    if (response) return response.blob();
+  }
+  const dataUrl = await storageGet(`${PROFILE_ASSET_FALLBACK_KEY_PREFIX}${assetId}`);
+  if (typeof dataUrl !== "string") throw new Error("Uploaded image data is missing.");
+  return dataUrlToBlob(dataUrl);
+}
+
+async function getProfileAssetObjectUrl(ref) {
+  const existing = state.profileAssetObjectUrls.get(ref);
+  if (existing) return existing;
+  const pending = state.profileAssetObjectUrlPromises.get(ref);
+  if (pending) return pending;
+  const load = readProfileAssetBlob(ref).then((blob) => {
+    const objectUrl = URL.createObjectURL(blob);
+    state.profileAssetObjectUrls.set(ref, objectUrl);
+    state.profileAssetObjectUrlPromises.delete(ref);
+    return objectUrl;
+  }).catch((error) => {
+    state.profileAssetObjectUrlPromises.delete(ref);
+    throw error;
+  });
+  state.profileAssetObjectUrlPromises.set(ref, load);
+  return load;
+}
+
+function releaseProfileAssetObjectUrls() {
+  for (const objectUrl of state.profileAssetObjectUrls.values()) URL.revokeObjectURL(objectUrl);
+  state.profileAssetObjectUrls.clear();
+  state.profileAssetObjectUrlPromises.clear();
+}
+
+async function externalizeProfilesAssets(profiles) {
+  const migrated = new Map();
+  for (const profile of profiles) {
+    if (profile.settings?.bgType === "upload" && profile.settings.bgVal?.startsWith("data:")) {
+      const dataUrl = profile.settings.bgVal;
+      let ref = migrated.get(dataUrl);
+      if (!ref) {
+        ref = await storeProfileAssetDataUrl(dataUrl, "background");
+        migrated.set(dataUrl, ref);
+      }
+      profile.settings = { ...profile.settings, bgVal: ref };
+    }
+    for (const tile of profile.tiles || []) {
+      if (!tile.image?.startsWith("data:")) continue;
+      const dataUrl = tile.image;
+      let ref = migrated.get(dataUrl);
+      if (!ref) {
+        ref = await storeProfileAssetDataUrl(dataUrl, "icon");
+        migrated.set(dataUrl, ref);
+      }
+      tile.image = ref;
+    }
+  }
+  return profiles;
+}
+
+async function materializeProfileAssetsForExport(profile) {
+  const copy = {
+    ...profile,
+    settings: { ...profile.settings },
+    tiles: profile.tiles.map((tile) => ({ ...tile }))
+  };
+  if (copy.settings.bgType === "upload" && isProfileAssetRef(copy.settings.bgVal)) {
+    copy.settings.bgVal = await blobToDataUrl(await readProfileAssetBlob(copy.settings.bgVal));
+  }
+  await Promise.all(copy.tiles.map(async (tile) => {
+    if (isProfileAssetRef(tile.image)) {
+      tile.image = await blobToDataUrl(await readProfileAssetBlob(tile.image));
+    }
+  }));
+  return copy;
+}
+
+function referencedProfileAssetRefs() {
+  const refs = new Set();
+  for (const profile of state.profiles) {
+    if (isProfileAssetRef(profile.settings?.bgVal)) refs.add(profile.settings.bgVal);
+    for (const tile of profile.tiles || []) {
+      if (isProfileAssetRef(tile.image)) refs.add(tile.image);
+    }
+  }
+  return refs;
+}
+
+function scheduleProfileAssetCleanup() {
+  if (state.profileAssetCleanupScheduled) return;
+  state.profileAssetCleanupScheduled = true;
+  const run = () => {
+    state.profileAssetCleanupScheduled = false;
+    void cleanupProfileAssets().catch((error) => {
+      console.warn("Unable to clean up unused uploaded images", error);
+    });
+  };
+  if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 5_000 });
+  else setTimeout(run, 1_000);
+}
+
+async function cleanupProfileAssets() {
+  const referencedRefs = referencedProfileAssetRefs();
+  const referencedUrls = new Set([...referencedRefs].map((ref) => (
+    profileAssetRequestUrl(profileAssetId(ref))
+  )));
+  const cache = await getProfileAssetCache();
+  if (cache) {
+    const requests = await cache.keys();
+    await Promise.all(requests.map(async (request) => {
+      if (referencedUrls.has(request.url)) return;
+      await cache.delete(request);
+    }));
+  } else if (!globalThis.chrome?.storage?.local) {
+    const staleKeys = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key?.startsWith(PROFILE_ASSET_FALLBACK_KEY_PREFIX)) continue;
+      const assetId = key.slice(PROFILE_ASSET_FALLBACK_KEY_PREFIX.length);
+      if (![...referencedRefs].some((ref) => profileAssetId(ref) === assetId)) staleKeys.push(key);
+    }
+    await storageRemoveItems(staleKeys);
+  }
+
+  for (const [ref, objectUrl] of state.profileAssetObjectUrls) {
+    if (referencedRefs.has(ref)) continue;
+    URL.revokeObjectURL(objectUrl);
+    state.profileAssetObjectUrls.delete(ref);
+  }
+}
+
+addEventListener("pagehide", releaseProfileAssetObjectUrls);
+
 /**
  * Applies context-menu additions from the background worker. The new-tab page
  * is deliberately the only context that writes profile data, preventing a
@@ -523,6 +766,7 @@ async function drainPendingAddRequests() {
     const acknowledgedIds = [];
     let activeProfileChanged = false;
     let gridWasFull = false;
+    const changedProfiles = new Set();
 
     for (const request of requests) {
       if (!isPendingAddRequest(request)) continue;
@@ -555,6 +799,7 @@ async function drainPendingAddRequests() {
         pendingAddRequestId: request.id
       });
       profile.tiles = tiles;
+      changedProfiles.add(profile);
       if (profile.id === state.activeProfileId) {
         state.tiles = tiles;
         activeProfileChanged = true;
@@ -562,7 +807,7 @@ async function drainPendingAddRequests() {
     }
 
     if (acknowledgedIds.length) {
-      await saveProfiles();
+      await saveProfileRecords([...changedProfiles]);
       if (activeProfileChanged) {
         updateGridLayout();
         renderTiles();
@@ -621,7 +866,7 @@ async function saveTiles(tiles = state.tiles) {
   if (profile) {
     assertActiveProfileWithinStorageLimit({ tiles });
     profile.tiles = tiles;
-    await saveProfiles();
+    await saveProfileRecord(profile);
   }
 }
 
@@ -662,6 +907,18 @@ function renderTiles() {
  * @param {string} imageUrl - The image URL to cache/display
  */
 function applyIconToElement(el, imageUrl) {
+  if (isProfileAssetRef(imageUrl)) {
+    applyFallbackIcon(el);
+    el.dataset.profileAssetRef = imageUrl;
+    void getProfileAssetObjectUrl(imageUrl).then((objectUrl) => {
+      if (el.dataset.profileAssetRef !== imageUrl) return;
+      el.style.backgroundImage = `url("${cssUrl(objectUrl)}")`;
+      el.style.backgroundColor = "transparent";
+    }).catch(() => {
+      if (el.dataset.profileAssetRef === imageUrl) applyFallbackIcon(el);
+    });
+    return;
+  }
   // Inline uploads are already bounded and validated before reaching here.
   if (!imageUrl.startsWith("http://") && !imageUrl.startsWith("https://")) {
     if (isSafeTileImageDataUrl(imageUrl)) {
@@ -792,6 +1049,7 @@ async function refreshIconCache(imageUrl) {
 
 function applyFallbackIcon(el) {
   delete el.dataset.remoteIconUrl;
+  delete el.dataset.profileAssetRef;
   el.style.backgroundImage = 'url("globe.svg")';
   el.style.backgroundColor = "rgba(128, 128, 128, 0.15)";
 }
@@ -1052,6 +1310,7 @@ function applySettings() {
   // Background Type change
   bgTypeSelect.addEventListener("change", async () => {
     const val = bgTypeSelect.value;
+    const previousBackground = state.settings.bgVal;
     state.settings.bgType = val;
 
     if (val === "solid") {
@@ -1063,7 +1322,10 @@ function applySettings() {
         ? "Enter a valid HTTP or HTTPS background URL."
         : "");
     } else if (val === "upload") {
-      state.settings.bgVal = state.settings.bgVal && state.settings.bgVal.startsWith("data:") ? state.settings.bgVal : "";
+      state.settings.bgVal = isProfileAssetRef(state.settings.bgVal)
+        || state.settings.bgVal?.startsWith("data:")
+        ? state.settings.bgVal
+        : "";
     } else {
       state.settings.bgVal = "";
     }
@@ -1071,6 +1333,9 @@ function applySettings() {
     updateBackgroundSettingsUI();
     renderBackground();
     await saveSettings();
+    if (isProfileAssetRef(previousBackground) && previousBackground !== state.settings.bgVal) {
+      scheduleProfileAssetCleanup();
+    }
   });
 
   // Color picker change
@@ -1116,10 +1381,10 @@ function applySettings() {
         return;
       }
 
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const image = String(reader.result || "");
-        if (!isSafeImageDataUrl(image)) {
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const contentType = staticBackgroundContentType(bytes);
+        if (!contentType) {
           const message = "Unsupported background image. Please use a static PNG, JPEG, or WebP.";
           setBackgroundStatus(message);
           alert(message);
@@ -1127,30 +1392,39 @@ function applySettings() {
           return;
         }
         setBackgroundStatus("Decoding background…", "loading");
+        const blob = new Blob([bytes], { type: contentType });
+        const decoded = await decodeBackgroundBlob(blob);
         try {
+          const assetRef = await storeProfileAssetBlob(blob);
           state.preloadedBackground = {
-            dataUrl: image,
-            image: await decodeBackgroundSource(image)
+            assetRef,
+            ...decoded
           };
+          const previousAsset = state.settings.bgVal;
+          state.settings.bgVal = assetRef;
           state.backgroundPreloadError = "";
-        } catch {
+          setBackgroundStatus("");
+          renderBackground();
+          await saveSettings();
+          if (isProfileAssetRef(previousAsset) && previousAsset !== assetRef) {
+            scheduleProfileAssetCleanup();
+          }
+        } catch (error) {
+          URL.revokeObjectURL(decoded.objectUrl);
+          throw error;
+        }
+      } catch (error) {
+        if (error?.message === "Chromium could not decode the background image.") {
           const message = "Chromium could not decode the selected background image.";
           setBackgroundStatus(message);
           alert(message);
           bgUploadInput.value = "";
           return;
         }
-        setBackgroundStatus("");
-        state.settings.bgVal = image;
-        renderBackground();
-        await saveSettings();
-      };
-      reader.onerror = () => {
         const message = "Lia could not read the selected background image.";
         setBackgroundStatus(message);
         alert(message);
-      };
-      reader.readAsDataURL(file);
+      }
     }
   });
 }
@@ -1196,12 +1470,19 @@ function renderBackground() {
     if (bgVal) applyRemoteBackground(bgVal, backgroundRequestId);
   } else if (bgType === "upload") {
     if (bgVal) {
-      if (state.preloadedBackground?.dataUrl === bgVal) {
+      if (state.preloadedBackground?.assetRef === bgVal) {
+        state.backgroundObjectUrl = state.preloadedBackground.objectUrl;
         state.backgroundDecodedImage = state.preloadedBackground.image;
         state.preloadedBackground = null;
+        setBackgroundStatus(state.backgroundPreloadError);
+        applyBackgroundImage(state.backgroundObjectUrl);
+      } else if (isProfileAssetRef(bgVal)) {
+        setBackgroundStatus("Loading uploaded background…", "loading");
+        void loadAndApplyUploadedBackground(bgVal, backgroundRequestId);
+      } else {
+        setBackgroundStatus(state.backgroundPreloadError);
+        applyBackgroundImage(bgVal);
       }
-      setBackgroundStatus(state.backgroundPreloadError);
-      applyBackgroundImage(bgVal);
     }
   } else {
     setBackgroundStatus("");
@@ -1241,10 +1522,17 @@ function applyRemoteBackground(imageUrl, requestId) {
 async function preloadActiveBackground() {
   if (state.settings.bgType === "upload" && state.settings.bgVal) {
     try {
-      state.preloadedBackground = {
-        dataUrl: state.settings.bgVal,
-        image: await decodeBackgroundSource(state.settings.bgVal)
-      };
+      if (isProfileAssetRef(state.settings.bgVal)) {
+        state.preloadedBackground = {
+          assetRef: state.settings.bgVal,
+          ...await decodeBackgroundBlob(await readProfileAssetBlob(state.settings.bgVal))
+        };
+      } else {
+        state.preloadedBackground = {
+          dataUrl: state.settings.bgVal,
+          image: await decodeBackgroundSource(state.settings.bgVal)
+        };
+      }
       state.backgroundPreloadError = "";
     } catch {
       state.backgroundPreloadError = "Chromium could not decode the stored background image.";
@@ -1272,6 +1560,29 @@ async function preloadActiveBackground() {
     scheduleBackgroundCacheSave();
     const responseCache = await getBackgroundResponseCache();
     await responseCache?.delete(cacheKey);
+  }
+}
+
+async function loadAndApplyUploadedBackground(assetRef, requestId) {
+  try {
+    const decoded = await decodeBackgroundBlob(await readProfileAssetBlob(assetRef));
+    if (requestId !== state.backgroundValidationRequestId
+        || state.settings.bgType !== "upload"
+        || state.settings.bgVal !== assetRef) {
+      URL.revokeObjectURL(decoded.objectUrl);
+      return;
+    }
+    releaseBackgroundObjectUrl();
+    state.backgroundObjectUrl = decoded.objectUrl;
+    state.backgroundDecodedImage = decoded.image;
+    setBackgroundStatus("");
+    applyBackgroundImage(decoded.objectUrl);
+  } catch {
+    if (requestId === state.backgroundValidationRequestId
+        && state.settings.bgType === "upload"
+        && state.settings.bgVal === assetRef) {
+      setBackgroundStatus("The uploaded background is unavailable.");
+    }
   }
 }
 
@@ -1701,31 +2012,40 @@ function closeImportDialog() {
   importDropzone.classList.remove("is-dragging");
 }
 
-function exportConfig() {
-  const payload = {
-    format: EXPORT_FORMAT,
-    version: EXPORT_VERSION,
-    type: "config",
-    exportedAt: new Date().toISOString(),
-    profilesEnabled: state.profilesEnabled,
-    activeProfileId: state.activeProfileId,
-    profiles: state.profiles
-  };
-  downloadExport(payload, "lia-configuration.json");
-  closeDataDialog();
+async function exportConfig() {
+  try {
+    const profiles = await Promise.all(state.profiles.map(materializeProfileAssetsForExport));
+    const payload = {
+      format: EXPORT_FORMAT,
+      version: EXPORT_VERSION,
+      type: "config",
+      exportedAt: new Date().toISOString(),
+      profilesEnabled: state.profilesEnabled,
+      activeProfileId: state.activeProfileId,
+      profiles
+    };
+    downloadExport(payload, "lia-configuration.json");
+    closeDataDialog();
+  } catch {
+    alert("Lia could not read one or more uploaded images for export.");
+  }
 }
 
-function exportProfile() {
+async function exportProfile() {
   const profile = state.profiles.find((candidate) => candidate.id === state.activeProfileId);
   if (!profile) return;
-  downloadExport({
-    format: EXPORT_FORMAT,
-    version: EXPORT_VERSION,
-    type: "profile",
-    exportedAt: new Date().toISOString(),
-    profile
-  }, `${safeFileName(profile.name)}-lia-profile.json`);
-  closeDataDialog();
+  try {
+    downloadExport({
+      format: EXPORT_FORMAT,
+      version: EXPORT_VERSION,
+      type: "profile",
+      exportedAt: new Date().toISOString(),
+      profile: await materializeProfileAssetsForExport(profile)
+    }, `${safeFileName(profile.name)}-lia-profile.json`);
+    closeDataDialog();
+  } catch {
+    alert("Lia could not read one or more uploaded images for export.");
+  }
 }
 
 function downloadExport(payload, filename) {
@@ -1761,13 +2081,15 @@ async function handleImportFile(file) {
       profile.name = uniqueProfileName(profile.name);
       profile.tiles = profile.tiles.map((tile) => ({ ...tile, id: crypto.randomUUID() }));
       assertProfilesWithinStorageLimit([...state.profiles, profile]);
+      await externalizeProfilesAssets([profile]);
       state.profiles.push(profile);
-      await saveProfiles();
+      await saveProfileRecordsAndIndex([profile]);
       renderProfilesMenu();
       alert(`Profile “${profile.name}” imported successfully.`);
     }
     closeImportDialog();
   } catch (error) {
+    scheduleProfileAssetCleanup();
     alert(error instanceof Error ? error.message : "The selected file could not be imported.");
   } finally {
     importFileInput.value = "";
@@ -1783,6 +2105,9 @@ function validateExportHeader(payload, type) {
 function sanitizeImportedProfile(raw) {
   if (!raw || typeof raw !== "object" || typeof raw.name !== "string" || !raw.name.trim()) {
     throw new Error("The export file contains an invalid profile.");
+  }
+  if (raw.settings?.bgType === "upload" && !isSafeImageDataUrl(raw.settings.bgVal)) {
+    throw new Error("The export file contains an invalid uploaded background.");
   }
   const settings = sanitizeSettings(raw.settings);
   const tiles = Array.isArray(raw.tiles) ? raw.tiles : null;
@@ -1808,7 +2133,9 @@ function sanitizeImportedProfile(raw) {
 }
 
 function sanitizeImportedTile(rawTile, settings, tileIds, occupiedPositions) {
-  if (!isTile(rawTile)) throw new Error("The export file contains invalid shortcuts.");
+  if (!isTile(rawTile) || isProfileAssetRef(rawTile.image)) {
+    throw new Error("The export file contains invalid shortcuts.");
+  }
   const id = rawTile.id.trim();
   const title = rawTile.title.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH);
   const url = normalizeUrl(rawTile.url);
@@ -1861,13 +2188,20 @@ function validateProfileExport(payload) {
 }
 
 async function applyImportedConfig(config) {
+  const previousProfileIds = state.profiles.map((profile) => profile.id);
+  await externalizeProfilesAssets(config.profiles);
   state.profiles = config.profiles;
   state.activeProfileId = config.activeProfileId;
   state.profilesEnabled = config.profilesEnabled;
   state.settings = sanitizeSettings(state.profiles.find((profile) => profile.id === state.activeProfileId)?.settings);
   state.tiles = await loadTiles();
   await storageSet(PROFILES_ENABLED_KEY, state.profilesEnabled);
-  await saveProfiles();
+  await saveAllProfileRecords();
+  const staleProfileKeys = previousProfileIds
+    .filter((id) => !state.profiles.some((profile) => profile.id === id))
+    .map(profileRecordKey);
+  if (staleProfileKeys.length) await storageRemoveItems(staleProfileKeys);
+  scheduleProfileAssetCleanup();
   enableProfilesToggle.checked = state.profilesEnabled;
   updateProfilesVisibility();
   syncSettingsToUI();
@@ -1933,14 +2267,69 @@ function syncSettingsToUI() {
 
 // ── Profiles ──────────────────────────────────────────────────────────────
 
-async function loadProfilesState() {
-  const enabled = await storageGet(PROFILES_ENABLED_KEY);
-  state.profilesEnabled = enabled === true;
+async function loadProfilesState({ allowLegacyMigration = true } = {}) {
+  const base = await storageGetItems([
+    PROFILES_ENABLED_KEY,
+    PROFILES_INDEX_KEY,
+    ACTIVE_PROFILE_KEY,
+    ...(allowLegacyMigration ? [LEGACY_PROFILES_LIST_KEY] : [])
+  ]);
+  state.profilesEnabled = base[PROFILES_ENABLED_KEY] === true;
+  const rawActiveProfileId = base[ACTIVE_PROFILE_KEY] ?? null;
+  const index = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
 
-  const rawProfiles = await storageGet(PROFILES_LIST_KEY);
-  const rawActiveProfileId = await storageGet(ACTIVE_PROFILE_KEY);
-  const recovery = await applyStoredProfilesState(rawProfiles, rawActiveProfileId);
-  if (recovery) reportProfileRecovery(recovery.backupPreserved);
+  if (index.length) {
+    const records = await storageGetItems(index.map((entry) => profileRecordKey(entry.id)));
+    const rawProfiles = index
+      .map((entry) => records[profileRecordKey(entry.id)])
+      .filter((profile) => profile != null);
+    const recovery = await applyStoredProfilesState(rawProfiles, rawActiveProfileId);
+    const containedInlineAssets = profilesContainInlineAssets(state.profiles);
+    if (containedInlineAssets) await externalizeProfilesAssets(state.profiles);
+    if (recovery || rawProfiles.length !== index.length || containedInlineAssets) {
+      await saveAllProfileRecords();
+    }
+    if (containedInlineAssets) scheduleProfileAssetCleanup();
+    if (recovery) reportProfileRecovery(recovery.backupPreserved);
+    return;
+  }
+
+  const legacyProfiles = allowLegacyMigration ? base[LEGACY_PROFILES_LIST_KEY] : null;
+  if (legacyProfiles != null) {
+    const recovery = await applyStoredProfilesState(legacyProfiles, rawActiveProfileId);
+    if (state.profiles.length) {
+      await externalizeProfilesAssets(state.profiles);
+      await saveAllProfileRecords();
+    }
+    await storageRemove(LEGACY_PROFILES_LIST_KEY);
+    scheduleProfileAssetCleanup();
+    if (recovery) reportProfileRecovery(recovery.backupPreserved);
+    return;
+  }
+
+  state.profiles = [];
+  state.activeProfileId = null;
+}
+
+function normalizeProfilesIndex(rawIndex) {
+  if (!Array.isArray(rawIndex)) return [];
+  const entries = [];
+  const ids = new Set();
+  for (const entry of rawIndex) {
+    const id = typeof entry === "string" ? entry : entry?.id;
+    if (typeof id !== "string" || !id || id.length > MAX_STORED_ID_LENGTH || ids.has(id)) continue;
+    ids.add(id);
+    entries.push({ id });
+    if (entries.length >= MAX_PROFILES) break;
+  }
+  return entries;
+}
+
+function profilesContainInlineAssets(profiles) {
+  return profiles.some((profile) => (
+    (profile.settings?.bgType === "upload" && profile.settings.bgVal?.startsWith("data:"))
+    || profile.tiles?.some((tile) => tile.image?.startsWith("data:"))
+  ));
 }
 
 async function applyStoredProfilesState(rawProfiles, rawActiveProfileId) {
@@ -1961,7 +2350,6 @@ async function applyStoredProfilesState(rawProfiles, rawActiveProfileId) {
     activeProfileId: backupPreserved ? (rawActiveProfileId ?? null) : null,
     omittedBecauseOversized: !backupPreserved
   });
-  if (state.profiles.length) await saveProfiles();
   return { backupPreserved };
 }
 
@@ -2028,9 +2416,9 @@ function sanitizeStoredProfile(rawProfile, profileIds, profileIndex, embeddedIma
 
   let settings = sanitizeSettings(rawProfile.settings);
   if (settings.bgType === "upload") {
-    if (settings.bgVal.length > embeddedImageBudget.remaining) {
+    if (settings.bgVal.startsWith("data:") && settings.bgVal.length > embeddedImageBudget.remaining) {
       settings = { ...settings, bgType: "default", bgVal: "" };
-    } else {
+    } else if (settings.bgVal.startsWith("data:")) {
       embeddedImageBudget.remaining -= settings.bgVal.length;
     }
   }
@@ -2162,12 +2550,61 @@ function reportProfileRecovery(backupPreserved) {
     : "Lia found oversized or damaged profile data and repaired what it could. The original data was too large to duplicate safely.");
 }
 
-async function saveProfiles() {
+function profileIndexValue() {
+  return state.profiles.map((profile) => ({ id: profile.id, name: profile.name }));
+}
+
+function assertProfileHasNoInlineAssets(profile) {
+  if (profile.settings?.bgType === "upload" && profile.settings.bgVal?.startsWith("data:")) {
+    throw new Error("Uploaded backgrounds must be stored outside profile metadata.");
+  }
+  if (profile.tiles?.some((tile) => tile.image?.startsWith("data:"))) {
+    throw new Error("Uploaded icons must be stored outside profile metadata.");
+  }
+}
+
+async function saveProfileRecord(profile) {
+  return saveProfileRecords([profile]);
+}
+
+async function saveProfileRecords(profiles) {
   assertProfilesWithinStorageLimit(state.profiles);
-  await storageSetItems({
-    [PROFILES_LIST_KEY]: state.profiles,
+  const items = {};
+  for (const profile of profiles) {
+    assertProfileHasNoInlineAssets(profile);
+    items[profileRecordKey(profile.id)] = profile;
+  }
+  if (Object.keys(items).length) await storageSetItems(items);
+}
+
+async function saveProfileRecordsAndIndex(profiles, { includeActiveProfile = false } = {}) {
+  assertProfilesWithinStorageLimit(state.profiles);
+  const items = { [PROFILES_INDEX_KEY]: profileIndexValue() };
+  if (includeActiveProfile) items[ACTIVE_PROFILE_KEY] = state.activeProfileId;
+  for (const profile of profiles) {
+    assertProfileHasNoInlineAssets(profile);
+    items[profileRecordKey(profile.id)] = profile;
+  }
+  await storageSetItems(items);
+}
+
+async function saveProfilesIndex({ includeActiveProfile = false } = {}) {
+  const items = { [PROFILES_INDEX_KEY]: profileIndexValue() };
+  if (includeActiveProfile) items[ACTIVE_PROFILE_KEY] = state.activeProfileId;
+  await storageSetItems(items);
+}
+
+async function saveAllProfileRecords() {
+  assertProfilesWithinStorageLimit(state.profiles);
+  const items = {
+    [PROFILES_INDEX_KEY]: profileIndexValue(),
     [ACTIVE_PROFILE_KEY]: state.activeProfileId
-  });
+  };
+  for (const profile of state.profiles) {
+    assertProfileHasNoInlineAssets(profile);
+    items[profileRecordKey(profile.id)] = profile;
+  }
+  await storageSetItems(items);
 }
 
 function assertActiveProfileWithinStorageLimit(updates) {
@@ -2190,14 +2627,22 @@ function assertProfilesWithinStorageLimit(profiles) {
 
 function assertEmbeddedImagesWithinStorageLimit(profiles) {
   let totalLength = 0;
+  const countedAssets = new Set();
   for (const profile of profiles) {
     const background = profile?.settings?.bgVal;
-    if (profile?.settings?.bgType === "upload" && typeof background === "string") {
+    if (profile?.settings?.bgType === "upload" && background?.startsWith("data:")) {
       totalLength += background.length;
+    } else if (profile?.settings?.bgType === "upload" && isProfileAssetRef(background)
+        && !countedAssets.has(background)) {
+      countedAssets.add(background);
+      totalLength += Math.ceil(profileAssetByteSize(background) / 3) * 4 + 64;
     }
     for (const tile of Array.isArray(profile?.tiles) ? profile.tiles : []) {
       if (typeof tile.image === "string" && tile.image.startsWith("data:")) {
         totalLength += tile.image.length;
+      } else if (isProfileAssetRef(tile.image) && !countedAssets.has(tile.image)) {
+        countedAssets.add(tile.image);
+        totalLength += Math.ceil(profileAssetByteSize(tile.image) / 3) * 4 + 64;
       }
     }
     if (totalLength > MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH) break;
@@ -2236,7 +2681,7 @@ async function ensureDefaultProfile() {
   state.activeProfileId = defaultProfile.id;
   state.tiles = normalizeTilePositions(existingTiles);
   state.settings = { ...existingSettings };
-  await saveProfiles();
+  await saveAllProfileRecords();
   renderProfilesMenu();
 }
 
@@ -2415,7 +2860,7 @@ async function reorderProfiles(draggedProfileId, targetProfileId) {
   // the source shifts the target left, so this naturally places the source
   // after the target; upward moves place it before the target.
   state.profiles.splice(targetIndex, 0, draggedProfile);
-  await saveProfiles();
+  await saveProfilesIndex();
   renderProfilesMenu();
 }
 
@@ -2475,7 +2920,7 @@ function startInlineRename(row, profile) {
   input.select();
 }
 
-async function switchProfile(profileId) {
+async function switchProfile(profileId, { persistProfiles = [], persistIndex = false } = {}) {
   if (profileId === state.activeProfileId) return;
 
   // Persist current profile state before switching
@@ -2502,7 +2947,17 @@ async function switchProfile(profileId) {
   // Normalize tile positions against the correct (new) grid bounds.
   state.tiles = normalizeTilePositions((newProfile.tiles || []).filter(isTile));
 
-  await saveProfiles();
+  const switchItems = { [ACTIVE_PROFILE_KEY]: state.activeProfileId };
+  if (persistIndex) switchItems[PROFILES_INDEX_KEY] = profileIndexValue();
+  if (currentProfile) {
+    assertProfileHasNoInlineAssets(currentProfile);
+    switchItems[profileRecordKey(currentProfile.id)] = currentProfile;
+  }
+  for (const profile of persistProfiles) {
+    assertProfileHasNoInlineAssets(profile);
+    switchItems[profileRecordKey(profile.id)] = profile;
+  }
+  await storageSetItems(switchItems);
 
   syncSettingsToUI();
   updateBackgroundSettingsUI();
@@ -2524,14 +2979,14 @@ async function handleAddProfile() {
 
   assertProfilesWithinStorageLimit([...state.profiles, newProfile]);
   state.profiles.push(newProfile);
-  await switchProfile(newProfile.id);
+  await switchProfile(newProfile.id, { persistProfiles: [newProfile], persistIndex: true });
 }
 
 async function renameProfile(profileId, newName) {
   const profile = state.profiles.find((p) => p.id === profileId);
   if (!profile) return;
   profile.name = newName.slice(0, 32) || profile.name;
-  await saveProfiles();
+  await saveProfileRecordsAndIndex([profile]);
   renderProfilesMenu();
 }
 
@@ -2562,7 +3017,9 @@ async function handleDeleteProfile(profileId) {
     renderTiles();
   }
 
-  await saveProfiles();
+  await saveProfilesIndex({ includeActiveProfile: true });
+  await storageRemove(profileRecordKey(profileId));
+  scheduleProfileAssetCleanup();
   renderProfilesMenu();
 }
 
@@ -2613,7 +3070,7 @@ async function handleDuplicateProfile(profileId) {
   assertProfilesWithinStorageLimit(nextProfiles);
   state.profiles.splice(sourceIdx + 1, 0, copy);
 
-  await switchProfile(copy.id);
+  await switchProfile(copy.id, { persistProfiles: [copy], persistIndex: true });
 }
 
 function handleDocumentClick(event) {
@@ -2690,7 +3147,8 @@ function openEditor(tile = null) {
   fields.id.value = tile?.id || "";
   fields.title.value = tile?.title || "";
   fields.url.value = tile?.url || "";
-  fields.image.value = tile?.image?.startsWith("data:") ? "" : tile?.image || "";
+  const hasUploadedImage = tile?.image?.startsWith("data:") || isProfileAssetRef(tile?.image);
+  fields.image.value = hasUploadedImage ? "" : tile?.image || "";
   fields.file.value = "";
   form.dataset.x = String(tile?.x ?? nextPosition.x);
   form.dataset.y = String(tile?.y ?? nextPosition.y);
@@ -2698,8 +3156,8 @@ function openEditor(tile = null) {
   duplicateButton.hidden = !tile?.id;
 
   // Initialize icon source selection
-  const isUpload = tile?.image?.startsWith("data:");
-  const isCustomUrl = tile?.image && !tile.image.startsWith("data:") && !tile.image.includes("google.com/s2/favicons");
+  const isUpload = hasUploadedImage;
+  const isCustomUrl = tile?.image && !isUpload && !tile.image.includes("google.com/s2/favicons");
   
   if (isUpload) {
     document.getElementById("sourceUpload").checked = true;
@@ -2828,7 +3286,7 @@ async function updateFaviconPreview() {
       imageSrc = await readUploadedImage(fields.file.files[0]);
     } else {
       const existing = findTile(fields.id.value);
-      if (existing?.image?.startsWith("data:")) {
+      if (existing?.image?.startsWith("data:") || isProfileAssetRef(existing?.image)) {
         imageSrc = existing.image;
       }
     }
@@ -2851,20 +3309,21 @@ async function handleSave(event) {
   event.preventDefault();
 
   const existing = findTile(fields.id.value);
+  const previousImage = existing?.image || "";
   const selectedSource = document.querySelector('input[name="imageSource"]:checked').value;
   let image = "";
 
   if (selectedSource === "url") {
     image = fields.image.value.trim();
-    if (image && !isValidTileImage(image)) {
+    if (image && (image.length > MAX_ICON_URL_LENGTH || !isHttpUrl(image))) {
       alert(`Icon URLs must be valid HTTP(S) URLs no longer than ${MAX_ICON_URL_LENGTH} characters.`);
       return;
     }
   } else if (selectedSource === "upload") {
-    const uploadedImage = await readUploadedImage(fields.file.files?.[0]);
+    const uploadedImage = await persistUploadedIcon(fields.file.files?.[0]);
     if (uploadedImage) {
       image = uploadedImage;
-    } else if (existing?.image?.startsWith("data:")) {
+    } else if (existing?.image?.startsWith("data:") || isProfileAssetRef(existing?.image)) {
       image = existing.image;
     }
   }
@@ -2920,6 +3379,7 @@ async function handleSave(event) {
   }
 
   await saveTiles();
+  if (isProfileAssetRef(previousImage) && previousImage !== image) scheduleProfileAssetCleanup();
   updateGridLayout();
   renderTiles();
   closeEditor();
@@ -2927,8 +3387,10 @@ async function handleSave(event) {
 
 async function handleDelete() {
   const id = fields.id.value;
+  const deleted = findTile(id);
   state.tiles = state.tiles.filter((tile) => tile.id !== id);
   await saveTiles();
+  if (isProfileAssetRef(deleted?.image)) scheduleProfileAssetCleanup();
   updateGridLayout();
   renderTiles();
   closeEditor();
@@ -3275,6 +3737,20 @@ function readUploadedImage(file) {
   });
 }
 
+async function persistUploadedIcon(file) {
+  if (!file || !SUPPORTED_ICON_TYPES.has(file.type) || file.size > MAX_TILE_ICON_UPLOAD_BYTES) {
+    return "";
+  }
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const contentType = file.type.toLowerCase();
+    if (!isSupportedStaticIconBytes(bytes, contentType)) return "";
+    return await storeProfileAssetBlob(new Blob([bytes], { type: contentType }));
+  } catch {
+    return "";
+  }
+}
+
 function normalizeUrl(value) {
   const trimmed = String(value || "").trim();
   if (!trimmed) return "";
@@ -3464,6 +3940,7 @@ function isSupportedShortcutUrl(value) {
 function isValidTileImage(value) {
   if (value == null || value === "") return true;
   if (typeof value !== "string") return false;
+  if (isProfileAssetRef(value)) return true;
   if (value.startsWith("data:")) return isSafeTileImageDataUrl(value);
   return value.length <= MAX_ICON_URL_LENGTH && isHttpUrl(value);
 }

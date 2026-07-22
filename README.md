@@ -26,7 +26,7 @@ Uploaded and remote image backgrounds support static PNG, JPEG, and WebP files u
 
 ## Permissions and privacy
 
-Lia stores shortcuts, profiles, settings, uploaded images, and its icon and background caches in browser-local extension storage. It does not include analytics or tracking code.
+Lia stores shortcuts, profiles, settings, uploaded images, and its icon and background caches in browser-local extension storage. Profile ordering is kept in a lightweight index, each profile is stored as an independently writable record, and uploaded image bytes live in a dedicated Cache Storage cache referenced by opaque asset IDs. Existing installations migrate from the original combined profile record automatically; configuration and profile exports remain self-contained by embedding the referenced images in the exported JSON. Lia does not include analytics or tracking code.
 
 The extension requests `storage` to save this data, `contextMenus` to provide **Add to Lia** on pages and links, and `tabs` so that command can use the current tab's title when needed. `unlimitedStorage` allows locally uploaded images and validated remote-image caches to be retained.
 
