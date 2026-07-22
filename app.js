@@ -142,6 +142,8 @@ const scheduleSettingsSave = debounce(() => {
 const grid = document.querySelector("#grid");
 const boardWrap = document.querySelector(".board-wrap");
 const template = document.querySelector("#tileTemplate");
+const tileElements = new Map();
+const renderedTileStates = new Map();
 const dialog = document.querySelector("#tileDialog");
 const form = document.querySelector("#tileForm");
 const addButton = document.querySelector("#addTileButton");
@@ -979,34 +981,86 @@ async function saveTiles(tiles = state.tiles) {
   }
 }
 
+/**
+ * Reconciles the grid by tile ID. Existing shortcuts retain their DOM nodes,
+ * decoded images, focus state, and event delegation; only changed fields are
+ * patched, new nodes are inserted, and missing nodes are removed.
+ */
 function renderTiles() {
-  const fragment = document.createDocumentFragment();
+  const activeIds = new Set(state.tiles.map((tile) => tile.id));
 
-  for (const tile of state.tiles) {
-    const element = template.content.firstElementChild.cloneNode(true);
-    const link = element.querySelector(".tile-link");
-    const icon = element.querySelector(".icon-art");
-
-    element.dataset.id = tile.id;
-    positionTile(element, tile.x, tile.y);
-
-    link.href = normalizeUrl(tile.url);
-    link.title = tile.title;
-    element.querySelector(".tile-title").textContent = tile.title;
-
-    if (tile.image) {
-      // Apply immediately from cache or use the local fallback while a remote
-      // icon is fetched and validated.
-      applyIconToElement(icon, tile.image);
-    } else {
-      icon.style.backgroundImage = `url("globe.svg")`;
-      icon.style.backgroundColor = "rgba(128, 128, 128, 0.15)";
-    }
-
-    fragment.append(element);
+  for (const [id, element] of tileElements) {
+    if (activeIds.has(id)) continue;
+    element.remove();
+    tileElements.delete(id);
+    renderedTileStates.delete(id);
   }
 
-  grid.replaceChildren(fragment);
+  let nextElement = grid.firstElementChild;
+  for (const tile of state.tiles) {
+    const element = renderTile(tile);
+    if (element !== nextElement) grid.insertBefore(element, nextElement);
+    nextElement = element.nextElementSibling;
+  }
+}
+
+function renderTile(tile) {
+  let element = tileElements.get(tile.id);
+  if (!element || element.parentElement !== grid) {
+    element = template.content.firstElementChild.cloneNode(true);
+    element.dataset.id = tile.id;
+    tileElements.set(tile.id, element);
+    renderedTileStates.delete(tile.id);
+  }
+
+  const previous = renderedTileStates.get(tile.id);
+  const link = element.querySelector(".tile-link");
+
+  if (!previous || previous.url !== tile.url) link.href = normalizeUrl(tile.url);
+  if (!previous || previous.title !== tile.title) {
+    link.title = tile.title;
+    element.querySelector(".tile-title").textContent = tile.title;
+  }
+  if (!previous || previous.image !== tile.image) {
+    const icon = element.querySelector(".icon-art");
+    if (tile.image) applyIconToElement(icon, tile.image);
+    else applyFallbackIcon(icon);
+  }
+
+  const { cell, gap } = gridMetrics();
+  const pixelX = tile.x * (cell + gap);
+  const pixelY = tile.y * (cell + gap);
+  if (!previous || previous.pixelX !== pixelX || previous.pixelY !== pixelY) {
+    positionTilePixels(element, pixelX, pixelY);
+  }
+
+  renderedTileStates.set(tile.id, {
+    title: tile.title,
+    url: tile.url,
+    image: tile.image,
+    pixelX,
+    pixelY
+  });
+  return element;
+}
+
+function renderChangedTiles(tiles) {
+  const additions = document.createDocumentFragment();
+  for (const tile of tiles) {
+    const element = renderTile(tile);
+    if (element.parentElement !== grid) additions.append(element);
+  }
+  if (additions.childNodes.length) grid.append(additions);
+}
+
+function removeRenderedTile(id) {
+  tileElements.get(id)?.remove();
+  tileElements.delete(id);
+  renderedTileStates.delete(id);
+}
+
+function repositionTiles() {
+  for (const tile of state.tiles) renderTile(tile);
 }
 
 /**
@@ -1016,6 +1070,10 @@ function renderTiles() {
  * @param {string} imageUrl - The image URL to cache/display
  */
 function applyIconToElement(el, imageUrl) {
+  // Invalidate async work for a previously rendered source before reusing the
+  // icon element for a changed tile.
+  delete el.dataset.remoteIconUrl;
+  delete el.dataset.profileAssetRef;
   if (isProfileAssetRef(imageUrl)) {
     applyFallbackIcon(el);
     el.dataset.profileAssetRef = imageUrl;
@@ -1466,12 +1524,6 @@ function scheduleFailedIconUrlsSave() {
   }, 250);
 }
 
-function positionTile(element, x, y) {
-  const { cell, gap } = gridMetrics();
-  element.style.setProperty("--tile-x", `${x * (cell + gap)}px`);
-  element.style.setProperty("--tile-y", `${y * (cell + gap)}px`);
-}
-
 function positionTilePixels(element, x, y) {
   element.style.setProperty("--tile-x", `${x}px`);
   element.style.setProperty("--tile-y", `${y}px`);
@@ -1552,7 +1604,6 @@ function applySettings() {
   showLabelsToggle.addEventListener("change", async () => {
     state.settings.showLabels = showLabelsToggle.checked;
     document.body.classList.toggle("hide-labels", !state.settings.showLabels);
-    renderTiles();
     await saveSettings();
   });
 
@@ -3618,12 +3669,12 @@ async function handlePointerUp(event) {
   if (drag.start.moved) {
     event.preventDefault();
     state.suppressNextClick = true;
-    dropTile(tile, tileElement, start, dx, dy);
+    dropTile(tile, start, dx, dy);
     await saveTiles();
   }
 }
 
-function dropTile(tile, tileElement, start, dx, dy) {
+function dropTile(tile, start, dx, dy) {
   const { cell, gap } = gridMetrics();
   const { columns, rows } = gridBounds();
   const stride = cell + gap;
@@ -3636,21 +3687,15 @@ function dropTile(tile, tileElement, start, dx, dy) {
   if (occupant) {
     occupant.x = start.tileX;
     occupant.y = start.tileY;
-    positionTileById(occupant.id);
+    renderTile(occupant);
   }
 
   tile.x = targetX;
   tile.y = targetY;
-  positionTile(tileElement, tile.x, tile.y);
+  renderTile(tile);
   
   // Recalculate grid bounds if tile was dragged outside current bounds
   updateGridLayout();
-}
-
-function positionTileById(id) {
-  const tile = findTile(id);
-  const element = grid.querySelector(`[data-id="${CSS.escape(id)}"]`);
-  if (tile && element) positionTile(element, tile.x, tile.y);
 }
 
 function openEditor(tile = null) {
@@ -3897,7 +3942,7 @@ async function handleSave(event) {
   await saveTiles();
   if (isProfileAssetRef(previousImage) && previousImage !== image) scheduleProfileAssetCleanup();
   updateGridLayout();
-  renderTiles();
+  renderChangedTiles([existing || tile]);
   closeEditor();
 }
 
@@ -3908,7 +3953,7 @@ async function handleDelete() {
   await saveTiles();
   if (isProfileAssetRef(deleted?.image)) scheduleProfileAssetCleanup();
   updateGridLayout();
-  renderTiles();
+  removeRenderedTile(id);
   closeEditor();
 }
 
@@ -3933,7 +3978,7 @@ async function handleDuplicate() {
   state.tiles.push(duplicate);
   await saveTiles();
   updateGridLayout();
-  renderTiles();
+  renderChangedTiles([duplicate]);
   closeEditor();
 }
 
@@ -3995,7 +4040,7 @@ async function handleBulkAdd(event) {
     state.tiles.push(...additions);
     await saveTiles();
     updateGridLayout();
-    renderTiles();
+    renderChangedTiles(additions);
   }
 
   closeBulkAddDialog();
@@ -4312,7 +4357,7 @@ function gridMetrics() {
 
 function handleResize() {
   updateGridLayout();
-  renderTiles();
+  repositionTiles();
 }
 
 function gridBounds() {
@@ -4346,12 +4391,12 @@ function updateGridLayout() {
 
 /**
  * Applies the current iconSize setting by recalculating the full grid layout
- * (--icon, --cell, state.layout) and re-rendering tile positions so the
- * whole shortcut — icon, label and surrounding space — scales together.
+ * (--icon, --cell, state.layout) and updating only tile transforms. The tile
+ * nodes and their already-decoded images remain untouched.
  */
 function applyIconSize({ render = true } = {}) {
   updateGridLayout();
-  if (render) renderTiles();
+  if (render) repositionTiles();
 }
 
 function applyLabelSize() {
