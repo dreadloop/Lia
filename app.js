@@ -71,6 +71,9 @@ const DEFAULT_SETTINGS = Object.freeze({
   iconSize: 64,
   labelSize: 12
 });
+const ICON_SIZE_MIN = 50;
+const ICON_SIZE_MAX = 200;
+const ICON_SIZE_SLIDER_STEP = 5;
 const createDefaultSettings = () => ({ ...DEFAULT_SETTINGS });
 const BACKGROUND_TYPES = new Set(["default", "solid", "url", "upload"]);
 const BACKGROUND_TEXTURES = new Set(["none", "grid", "dots", "hstripes", "vstripes", "plaid"]);
@@ -422,7 +425,7 @@ function sanitizeSettings(raw) {
     bgType,
     bgVal,
     bgTexture,
-    iconSize: clampInteger(source.iconSize, 32, 96, DEFAULT_SETTINGS.iconSize),
+    iconSize: clampInteger(source.iconSize, ICON_SIZE_MIN, ICON_SIZE_MAX, DEFAULT_SETTINGS.iconSize),
     labelSize: clampInteger(source.labelSize, 10, 20, DEFAULT_SETTINGS.labelSize)
   };
 }
@@ -1774,13 +1777,18 @@ function applySettings() {
   });
   rowsInput.addEventListener("change", () => updateGridDimension("rows", rowsInput));
 
-  // Icon size slider
-  iconSizeSlider.value = state.settings.iconSize ?? 64;
-  iconSizeValue.textContent = iconSizeSlider.value;
+  // Icon size slider snaps to 5px steps, including from older custom values.
+  const syncIconSizeControls = () => {
+    const iconSize = state.settings.iconSize ?? DEFAULT_SETTINGS.iconSize;
+    iconSizeSlider.value = snapIconSizeToSliderStep(iconSize);
+    iconSizeValue.textContent = iconSize;
+  };
+
+  syncIconSizeControls();
   applyIconSize({ render: false });
   iconSizeSlider.addEventListener("input", () => {
-    state.settings.iconSize = parseInt(iconSizeSlider.value, 10);
-    iconSizeValue.textContent = iconSizeSlider.value;
+    state.settings.iconSize = snapIconSizeToSliderStep(iconSizeSlider.value);
+    syncIconSizeControls();
     applyIconSize();
     scheduleSettingsSave();
   });
@@ -2773,8 +2781,9 @@ function syncSettingsToUI() {
   if (bgTextureSelect) bgTextureSelect.value = state.settings.bgTexture;
   if (bgUrlInput) bgUrlInput.value = state.settings.bgType === "url" ? state.settings.bgVal : "";
   if (iconSizeSlider) {
-    iconSizeSlider.value = state.settings.iconSize ?? 64;
-    if (iconSizeValue) iconSizeValue.textContent = iconSizeSlider.value;
+    const iconSize = state.settings.iconSize ?? DEFAULT_SETTINGS.iconSize;
+    iconSizeSlider.value = snapIconSizeToSliderStep(iconSize);
+    if (iconSizeValue) iconSizeValue.textContent = iconSize;
   }
   if (labelSizeSlider) {
     labelSizeSlider.value = state.settings.labelSize ?? 12;
@@ -4634,6 +4643,12 @@ function clampInteger(value, min, max, fallback) {
   const numeric = Number(value);
   if (!Number.isInteger(numeric)) return fallback;
   return clamp(numeric, min, max);
+}
+
+function snapIconSizeToSliderStep(value) {
+  const iconSize = clampInteger(value, ICON_SIZE_MIN, ICON_SIZE_MAX, DEFAULT_SETTINGS.iconSize);
+  const stepOffset = Math.round((iconSize - ICON_SIZE_MIN) / ICON_SIZE_SLIDER_STEP);
+  return ICON_SIZE_MIN + stepOffset * ICON_SIZE_SLIDER_STEP;
 }
 
 function isHttpUrl(value) {
