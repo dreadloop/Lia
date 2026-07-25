@@ -5,6 +5,7 @@ const PROFILES_INDEX_KEY = "liaProfilesIndex:v3";
 const PROFILE_RECORD_KEY_PREFIX = "liaProfile:v2:";
 const PROFILE_ASSET_REF_PREFIX = "lia-asset:v1:";
 const PROFILE_ASSET_FALLBACK_KEY_PREFIX = "liaProfileAsset:v1:";
+const PROFILE_ASSET_DURABILITY_KEY = "liaProfileAssetDurability:v1";
 const PROFILE_ASSET_CACHE_NAME = "lia-profile-assets-v1";
 const PROFILE_ASSET_CACHE_URL_PREFIX = "https://lia-profile-assets.invalid/v1/";
 const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
@@ -23,7 +24,7 @@ const MAX_ICON_CACHE_ENTRIES = 150;
 const MAX_ICON_CACHE_BYTES = 10 * 1024 * 1024;
 const MAX_BACKGROUND_CACHE_ENTRIES = 5;
 const MAX_BACKGROUND_CACHE_BYTES = 50 * 1024 * 1024;
-const FAILED_ICON_URLS_TTL = 30 * 24 * 60 * 60 * 1000;
+const FAILED_ICON_URLS_TTL = 24 * 60 * 60 * 1000;
 const MAX_REMOTE_ICON_BYTES = 512 * 1024;
 const MAX_TITLE_RESPONSE_BYTES = 256 * 1024;
 const MAX_SHORTCUT_TITLE_LENGTH = 48;
@@ -56,6 +57,10 @@ const MAX_PROFILES = 5;
 const LOCAL_STORAGE_CHANGE_TTL_MS = 10_000;
 const EXPORT_FORMAT = "lia-export";
 const EXPORT_VERSION = 1;
+const {
+  selectIconEvictions,
+  selectUnreferencedAssetRefs
+} = globalThis.LiaCachePolicy;
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
   columns: 12,
@@ -113,11 +118,12 @@ const state = {
   iconResponseCache: null,
   iconResponseCachePromise: null,
   backgroundCache: {},
-  failedIconUrls: new Set(),
+  failedIconUrls: new Map(),
   iconFetchQueue: [],
   pendingIconUrls: new Set(),
   activeIconFetches: 0,
   iconCacheSaveTimer: 0,
+  iconCacheMaintenanceScheduled: false,
   failedIconUrlsSaveTimer: 0,
   backgroundValidationRequestId: 0,
   backgroundPreloadRequestId: 0,
@@ -133,7 +139,9 @@ const state = {
   profileAssetCachePromise: null,
   profileAssetObjectUrls: new Map(),
   profileAssetObjectUrlPromises: new Map(),
-  profileAssetCleanupScheduled: false
+  profileAssetCleanupScheduled: false,
+  profileAssetCleanupCandidates: new Set(),
+  profileAssetDurabilityAuditScheduled: false
 };
 const scheduleSettingsSave = debounce(() => {
   void saveSettings();
@@ -224,15 +232,17 @@ async function init() {
   await loadSettings();
   state.tiles = await loadTiles();
   const backgroundCacheLoad = loadBackgroundCache().then(preloadActiveBackground);
-  const iconCacheLoad = loadIconCache().then(preloadActiveIcons);
+  const iconCacheLoad = Promise.all([
+    loadIconCache(),
+    loadFailedIconUrls()
+  ]).then(() => preloadActiveIcons());
   await Promise.all([
     iconCacheLoad,
-    backgroundCacheLoad,
-    loadFailedIconUrls()
+    backgroundCacheLoad
   ]);
-  pruneIconCache(); // fire-and-forget cleanup
   applySettings();
   renderTiles();
+  scheduleProfileAssetDurabilityAudit();
   addButton.addEventListener("click", openUrlPrompt);
   form.addEventListener("submit", handleSave);
   let dialogMouseDownTarget = null;
@@ -561,7 +571,11 @@ function filterExpectedLocalStorageChanges(changes) {
 }
 
 function storageValueFingerprint(value) {
-  return value === undefined ? "removed" : `value:${JSON.stringify(value)}`;
+  if (value === undefined) return "removed";
+  if (typeof value === "string" && value.length > 4_096) {
+    return `large-string:${value.length}:${value.slice(0, 64)}:${value.slice(-64)}`;
+  }
+  return `value:${JSON.stringify(value)}`;
 }
 
 async function processExternalStorageChanges(changes) {
@@ -642,6 +656,10 @@ function profileAssetRequestUrl(assetId) {
   return `${PROFILE_ASSET_CACHE_URL_PREFIX}${encodeURIComponent(assetId)}`;
 }
 
+function profileAssetStorageKey(assetId) {
+  return `${PROFILE_ASSET_FALLBACK_KEY_PREFIX}${assetId}`;
+}
+
 async function getProfileAssetCache() {
   if (state.profileAssetCache) return state.profileAssetCache;
   if (!state.profileAssetCachePromise) {
@@ -677,18 +695,31 @@ function blobToDataUrl(blob) {
 async function storeProfileAssetBlob(blob) {
   const assetId = crypto.randomUUID();
   const ref = profileAssetRef(assetId, blob.size);
+  // User uploads are authoritative extension data. Cache Storage is only a
+  // read-through acceleration layer and must never be the sole copy.
+  await storageSet(profileAssetStorageKey(assetId), await blobToDataUrl(blob));
   const cache = await getProfileAssetCache();
   if (cache) {
-    await cache.put(profileAssetRequestUrl(assetId), new Response(blob, {
-      headers: {
-        "content-type": blob.type,
-        "x-lia-byte-size": String(blob.size)
-      }
-    }));
-  } else {
-    await storageSet(`${PROFILE_ASSET_FALLBACK_KEY_PREFIX}${assetId}`, await blobToDataUrl(blob));
+    try {
+      await cacheProfileAssetBlob(cache, assetId, blob);
+    } catch (error) {
+      console.warn("Unable to cache an uploaded image; the durable copy is intact", error);
+    }
   }
   return ref;
+}
+
+function cacheProfileAssetBlob(cache, assetId, blob) {
+  return cache.put(profileAssetRequestUrl(assetId), new Response(blob, {
+    headers: {
+      "content-type": blob.type,
+      "x-lia-byte-size": String(blob.size)
+    }
+  }));
+}
+
+function profileAssetBlobMatchesRef(blob, ref) {
+  return blob.size > 0 && blob.size === profileAssetByteSize(ref);
 }
 
 async function storeProfileAssetDataUrl(dataUrl, kind) {
@@ -705,11 +736,21 @@ async function readProfileAssetBlob(ref) {
   const cache = await getProfileAssetCache();
   if (cache) {
     const response = await cache.match(profileAssetRequestUrl(assetId));
-    if (response) return response.blob();
+    if (response) {
+      const blob = await response.blob();
+      if (profileAssetBlobMatchesRef(blob, ref)) return blob;
+    }
   }
-  const dataUrl = await storageGet(`${PROFILE_ASSET_FALLBACK_KEY_PREFIX}${assetId}`);
+  const dataUrl = await storageGet(profileAssetStorageKey(assetId));
   if (typeof dataUrl !== "string") throw new Error("Uploaded image data is missing.");
-  return dataUrlToBlob(dataUrl);
+  const blob = dataUrlToBlob(dataUrl);
+  if (!profileAssetBlobMatchesRef(blob, ref)) throw new Error("Uploaded image data is invalid.");
+  if (cache) {
+    void cacheProfileAssetBlob(cache, assetId, blob).catch((error) => {
+      console.warn("Unable to restore an uploaded image cache entry", error);
+    });
+  }
+  return blob;
 }
 
 async function getProfileAssetObjectUrl(ref) {
@@ -801,12 +842,71 @@ async function referencedProfileAssetRefs() {
   return refs;
 }
 
-function scheduleProfileAssetCleanup() {
+function scheduleProfileAssetDurabilityAudit() {
+  if (state.profileAssetDurabilityAuditScheduled) return;
+  state.profileAssetDurabilityAuditScheduled = true;
+  const run = () => {
+    state.profileAssetDurabilityAuditScheduled = false;
+    void runProfileAssetDurabilityAudit().catch((error) => {
+      console.warn("Unable to verify durable uploaded-image copies", error);
+    });
+  };
+  if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 10_000 });
+  else setTimeout(run, 2_000);
+}
+
+async function runProfileAssetDurabilityAudit() {
+  if (await storageGet(PROFILE_ASSET_DURABILITY_KEY) === true) return;
+  if (await ensureReferencedProfileAssetsDurable()) {
+    await storageSet(PROFILE_ASSET_DURABILITY_KEY, true);
+  }
+}
+
+async function ensureReferencedProfileAssetsDurable() {
+  const refs = await referencedProfileAssetRefs();
+  let complete = true;
+  for (const ref of refs) {
+    const assetId = profileAssetId(ref);
+    const storageKey = profileAssetStorageKey(assetId);
+    const durableData = await storageGet(storageKey);
+    if (typeof durableData === "string") {
+      try {
+        if (profileAssetBlobMatchesRef(dataUrlToBlob(durableData), ref)) continue;
+      } catch {
+        // Repair an invalid durable copy from the validated cache copy below.
+      }
+    }
+    const cache = await getProfileAssetCache();
+    const response = await cache?.match(profileAssetRequestUrl(assetId));
+    if (!response) {
+      console.warn("An uploaded image referenced by a profile is missing", ref);
+      complete = false;
+      continue;
+    }
+    const blob = await response.blob();
+    if (!profileAssetBlobMatchesRef(blob, ref)) {
+      console.warn("An uploaded image referenced by a profile is invalid", ref);
+      complete = false;
+      continue;
+    }
+    await storageSet(storageKey, await blobToDataUrl(blob));
+  }
+  return complete;
+}
+
+function scheduleProfileAssetCleanup(candidateRefs) {
+  const candidates = typeof candidateRefs === "string" ? [candidateRefs] : candidateRefs;
+  for (const ref of candidates || []) {
+    if (isProfileAssetRef(ref)) state.profileAssetCleanupCandidates.add(ref);
+  }
+  if (!state.profileAssetCleanupCandidates.size) return;
   if (state.profileAssetCleanupScheduled) return;
   state.profileAssetCleanupScheduled = true;
   const run = () => {
     state.profileAssetCleanupScheduled = false;
-    void cleanupProfileAssets().catch((error) => {
+    const pendingCandidates = [...state.profileAssetCleanupCandidates];
+    state.profileAssetCleanupCandidates.clear();
+    void cleanupProfileAssets(pendingCandidates).catch((error) => {
       console.warn("Unable to clean up unused uploaded images", error);
     });
   };
@@ -814,31 +914,28 @@ function scheduleProfileAssetCleanup() {
   else setTimeout(run, 1_000);
 }
 
-async function cleanupProfileAssets() {
+async function cleanupProfileAssets(candidateRefs) {
   const referencedRefs = await referencedProfileAssetRefs();
-  const referencedUrls = new Set([...referencedRefs].map((ref) => (
-    profileAssetRequestUrl(profileAssetId(ref))
-  )));
+  const removableRefs = selectUnreferencedAssetRefs(candidateRefs, referencedRefs);
+  if (!removableRefs.length) return;
+  // Re-read immediately before deletion so a concurrent Lia tab that restored
+  // a reference during this idle task cannot lose its underlying upload.
+  const confirmedRefs = selectUnreferencedAssetRefs(
+    removableRefs,
+    await referencedProfileAssetRefs()
+  );
+  if (!confirmedRefs.length) return;
   const cache = await getProfileAssetCache();
   if (cache) {
-    const requests = await cache.keys();
-    await Promise.all(requests.map(async (request) => {
-      if (referencedUrls.has(request.url)) return;
-      await cache.delete(request);
-    }));
-  } else if (!globalThis.chrome?.storage?.local) {
-    const staleKeys = [];
-    for (let index = 0; index < localStorage.length; index += 1) {
-      const key = localStorage.key(index);
-      if (!key?.startsWith(PROFILE_ASSET_FALLBACK_KEY_PREFIX)) continue;
-      const assetId = key.slice(PROFILE_ASSET_FALLBACK_KEY_PREFIX.length);
-      if (![...referencedRefs].some((ref) => profileAssetId(ref) === assetId)) staleKeys.push(key);
-    }
-    await storageRemoveItems(staleKeys);
+    await Promise.all(confirmedRefs.map((ref) => (
+      cache.delete(profileAssetRequestUrl(profileAssetId(ref)))
+    )));
   }
+  await storageRemoveItems(confirmedRefs.map((ref) => profileAssetStorageKey(profileAssetId(ref))));
 
-  for (const [ref, objectUrl] of state.profileAssetObjectUrls) {
-    if (referencedRefs.has(ref)) continue;
+  for (const ref of confirmedRefs) {
+    const objectUrl = state.profileAssetObjectUrls.get(ref);
+    if (!objectUrl) continue;
     URL.revokeObjectURL(objectUrl);
     state.profileAssetObjectUrls.delete(ref);
   }
@@ -1126,7 +1223,7 @@ function applyIconToElement(el, imageUrl) {
     }
 
     // Kick off a background refresh if the entry is stale
-    if (now - cached.cachedAt > ICON_CACHE_TTL) {
+    if (now - cached.cachedAt > ICON_CACHE_TTL && !state.failedIconUrls.has(imageUrl)) {
       queueIconRefresh(imageUrl);
     }
   } else {
@@ -1143,6 +1240,7 @@ function applyIconToElement(el, imageUrl) {
  * Queues an icon download so a large shortcut grid cannot flood the network.
  */
 function queueIconRefresh(imageUrl) {
+  if (state.failedIconUrls.has(imageUrl)) return;
   if (state.pendingIconUrls.has(imageUrl)) return;
   state.pendingIconUrls.add(imageUrl);
   state.iconFetchQueue.push(imageUrl);
@@ -1166,6 +1264,7 @@ function processIconFetchQueue() {
 
 /** Downloads, validates, and caches a single remote icon. */
 async function refreshIconCache(imageUrl) {
+  let replacementObjectUrl = "";
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), ICON_FETCH_TIMEOUT_MS);
@@ -1195,6 +1294,7 @@ async function refreshIconCache(imageUrl) {
     if (!isSupportedStaticIconBytes(iconBytes, contentType)) {
       throw new Error("unsupported or animated icon data");
     }
+    replacementObjectUrl = await decodeIconBlob(blob);
 
     const responseCache = await getIconResponseCache();
     if (!responseCache) throw new Error("persistent icon caching is unavailable");
@@ -1202,36 +1302,61 @@ async function refreshIconCache(imageUrl) {
       headers: { "content-type": contentType }
     }));
     const previousObjectUrl = state.iconCache[imageUrl]?.objectUrl;
-    if (previousObjectUrl) URL.revokeObjectURL(previousObjectUrl);
     const transientObjectUrl = state.transientIconObjectUrls.get(imageUrl);
-    if (transientObjectUrl) {
-      URL.revokeObjectURL(transientObjectUrl);
-      state.transientIconObjectUrls.delete(imageUrl);
-    }
-    const objectUrl = URL.createObjectURL(blob);
-    const entry = { cachedAt: Date.now(), byteSize: blob.size, contentType, objectUrl };
+    state.transientIconObjectUrls.delete(imageUrl);
+    const entry = {
+      cachedAt: Date.now(),
+      byteSize: blob.size,
+      contentType,
+      objectUrl: replacementObjectUrl
+    };
     state.iconCache[imageUrl] = entry;
     state.failedIconUrls.delete(imageUrl);
     scheduleFailedIconUrlsSave();
-    await deleteIconResponses(enforceIconCacheLimit());
     scheduleIconCacheSave();
 
-    // Update any visible tile or editor preview waiting on this URL.
+    // Commit the replacement only after it has downloaded, validated, decoded,
+    // and reached persistent cache storage.
     document.querySelectorAll("[data-remote-icon-url]").forEach((el) => {
       if (el.dataset.remoteIconUrl === imageUrl) {
-        el.style.backgroundImage = `url("${cssUrl(objectUrl)}")`;
+        el.style.backgroundImage = `url("${cssUrl(replacementObjectUrl)}")`;
         el.style.backgroundColor = "transparent";
       }
     });
+    revokeObjectUrlsAfterPaint([previousObjectUrl, transientObjectUrl]);
+    replacementObjectUrl = "";
+    scheduleIconCacheMaintenance();
   } catch {
+    if (replacementObjectUrl) URL.revokeObjectURL(replacementObjectUrl);
+    state.failedIconUrls.set(imageUrl, Date.now());
+    scheduleFailedIconUrlsSave();
     // A previously cached icon remains useful when a refresh temporarily fails.
     if (state.iconCache[imageUrl] || state.transientIconObjectUrls.has(imageUrl)) return;
-    state.failedIconUrls.add(imageUrl);
-    scheduleFailedIconUrlsSave();
     document.querySelectorAll("[data-remote-icon-url]").forEach((el) => {
       if (el.dataset.remoteIconUrl === imageUrl) applyFallbackIcon(el);
     });
   }
+}
+
+async function decodeIconBlob(blob) {
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    await decodeBackgroundSource(objectUrl);
+    return objectUrl;
+  } catch {
+    URL.revokeObjectURL(objectUrl);
+    throw new Error("Chromium could not decode the icon image.");
+  }
+}
+
+function revokeObjectUrlsAfterPaint(objectUrls) {
+  const urls = [...new Set(objectUrls.filter(Boolean))];
+  if (!urls.length) return;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      for (const objectUrl of urls) URL.revokeObjectURL(objectUrl);
+    });
+  });
 }
 
 function applyFallbackIcon(el) {
@@ -1292,11 +1417,6 @@ async function loadIconCache() {
     await migrateLegacyIconCache(stored[LEGACY_ICON_CACHE_KEY]);
     changed = true;
   }
-  const evictedUrls = enforceIconCacheLimit();
-  if (evictedUrls.length) {
-    changed = true;
-    await deleteIconResponses(evictedUrls);
-  }
   if (changed) scheduleIconCacheSave();
   if (stored[LEGACY_ICON_CACHE_KEY] != null) await storageRemove(LEGACY_ICON_CACHE_KEY);
   scheduleIconCacheMaintenance();
@@ -1330,10 +1450,15 @@ async function getIconResponseCache() {
 }
 
 function scheduleIconCacheMaintenance() {
+  if (state.iconCacheMaintenanceScheduled) return;
+  state.iconCacheMaintenanceScheduled = true;
   const run = () => {
-    void reconcileIconCache().catch((error) => {
-      console.warn("Unable to reconcile icon cache", error);
-    });
+    state.iconCacheMaintenanceScheduled = false;
+    void reconcileIconCache()
+      .then(trimUnreferencedIconCache)
+      .catch((error) => {
+        console.warn("Unable to reconcile icon cache", error);
+      });
   };
   if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 5_000 });
   else setTimeout(run, 2_000);
@@ -1341,20 +1466,39 @@ function scheduleIconCacheMaintenance() {
 
 async function reconcileIconCache() {
   const responseCache = await getIconResponseCache();
-  if (!responseCache) return;
+  if (!responseCache) return new Set();
   const requests = await responseCache.keys();
   const cachedUrls = new Set(requests.map((request) => request.url));
+  const referencedUrls = await referencedRemoteIconUrls();
   let changed = false;
   for (const url of Object.keys(state.iconCache)) {
     if (cachedUrls.has(url)) continue;
     preserveOrRevokeEvictedIconObjectUrl(url, state.iconCache[url]);
     delete state.iconCache[url];
     changed = true;
+    if (referencedUrls.has(url)) queueIconRefresh(url);
   }
-  await Promise.all(requests.map((request) => (
-    state.iconCache[request.url] ? undefined : responseCache.delete(request)
-  )));
+  for (const request of requests) {
+    if (state.iconCache[request.url]) continue;
+    const response = await responseCache.match(request);
+    const blob = await response?.blob();
+    const contentType = blob?.type;
+    if (!blob?.size
+        || blob.size > MAX_REMOTE_ICON_BYTES
+        || !SUPPORTED_ICON_TYPES.has(contentType)
+        || !isSupportedStaticIconBytes(new Uint8Array(await blob.arrayBuffer()), contentType)) {
+      await responseCache.delete(request);
+      continue;
+    }
+    state.iconCache[request.url] = {
+      cachedAt: 0,
+      byteSize: blob.size,
+      contentType
+    };
+    changed = true;
+  }
   if (changed) scheduleIconCacheSave();
+  return referencedUrls;
 }
 
 async function preloadActiveIcons(tiles = state.tiles) {
@@ -1372,22 +1516,37 @@ async function preloadActiveIcons(tiles = state.tiles) {
 
 async function preloadIconUrl(url) {
   const entry = state.iconCache[url];
-  if (!entry || entry.objectUrl) return;
+  if (!entry || entry.objectUrl) return Boolean(entry?.objectUrl);
   const responseCache = await getIconResponseCache();
   const response = await responseCache?.match(url);
   if (!response) {
     delete state.iconCache[url];
     scheduleIconCacheSave();
-    return;
+    queueIconRefresh(url);
+    return false;
   }
   const blob = await response.blob();
-  if (!blob.size || blob.size > MAX_REMOTE_ICON_BYTES || !SUPPORTED_ICON_TYPES.has(blob.type)) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (!blob.size
+      || blob.size > MAX_REMOTE_ICON_BYTES
+      || !SUPPORTED_ICON_TYPES.has(blob.type)
+      || !isSupportedStaticIconBytes(bytes, blob.type)) {
     delete state.iconCache[url];
     await responseCache.delete(url);
     scheduleIconCacheSave();
-    return;
+    queueIconRefresh(url);
+    return false;
   }
-  entry.objectUrl = URL.createObjectURL(blob);
+  try {
+    entry.objectUrl = await decodeIconBlob(blob);
+    return true;
+  } catch {
+    delete state.iconCache[url];
+    await responseCache.delete(url);
+    scheduleIconCacheSave();
+    queueIconRefresh(url);
+    return false;
+  }
 }
 
 function activeRemoteIconUrls() {
@@ -1426,7 +1585,7 @@ async function loadFailedIconUrls() {
   if (Array.isArray(raw)) {
     for (const entry of raw) {
       if (Array.isArray(entry) && isHttpUrl(entry[0]) && Number.isFinite(entry[1]) && now - entry[1] <= FAILED_ICON_URLS_TTL) {
-        state.failedIconUrls.add(entry[0]);
+        state.failedIconUrls.set(entry[0], entry[1]);
       } else {
         changed = true;
       }
@@ -1435,21 +1594,6 @@ async function loadFailedIconUrls() {
     changed = true;
   }
   if (changed) scheduleFailedIconUrlsSave();
-}
-
-/** Removes expired cache entries to keep storage tidy. */
-async function pruneIconCache() {
-  const now = Date.now();
-  let changed = false;
-  for (const [url, entry] of Object.entries(state.iconCache)) {
-    if (now - entry.cachedAt > ICON_CACHE_TTL * 2) {
-      delete state.iconCache[url];
-      preserveOrRevokeEvictedIconObjectUrl(url, entry);
-      changed = true;
-      void deleteIconResponses([url]);
-    }
-  }
-  if (changed) scheduleIconCacheSave();
 }
 
 function isValidIconCacheEntry(url, entry) {
@@ -1462,22 +1606,31 @@ function isValidIconCacheEntry(url, entry) {
     && SUPPORTED_ICON_TYPES.has(entry.contentType);
 }
 
-function iconEntryByteSize(entry) {
-  return Number.isFinite(entry?.byteSize) && entry.byteSize > 0 ? entry.byteSize : 0;
+async function referencedRemoteIconUrls() {
+  const profiles = await loadAllProfileRecords();
+  return new Set(profiles.flatMap((profile) => (
+    (profile.tiles || []).map((tile) => tile.image).filter(isHttpUrl)
+  )));
 }
 
-function enforceIconCacheLimit() {
-  const entries = Object.entries(state.iconCache).sort(([, a], [, b]) => a.cachedAt - b.cachedAt);
-  let totalBytes = entries.reduce((total, [, entry]) => total + iconEntryByteSize(entry), 0);
-  const evictedUrls = [];
-  while (entries.length > MAX_ICON_CACHE_ENTRIES || totalBytes > MAX_ICON_CACHE_BYTES) {
-    const [url, entry] = entries.shift();
-    totalBytes -= iconEntryByteSize(entry);
+async function trimUnreferencedIconCache() {
+  // Resolve references immediately before eviction; profile state may have
+  // changed while reconciliation inspected the response cache.
+  const protectedUrls = await referencedRemoteIconUrls();
+  const evictedUrls = selectIconEvictions(
+    state.iconCache,
+    protectedUrls,
+    MAX_ICON_CACHE_ENTRIES,
+    MAX_ICON_CACHE_BYTES
+  );
+  for (const url of evictedUrls) {
+    const entry = state.iconCache[url];
     preserveOrRevokeEvictedIconObjectUrl(url, entry);
     delete state.iconCache[url];
-    evictedUrls.push(url);
   }
-  return evictedUrls;
+  if (!evictedUrls.length) return;
+  await deleteIconResponses(evictedUrls);
+  scheduleIconCacheSave();
 }
 
 function preserveOrRevokeEvictedIconObjectUrl(url, entry) {
@@ -1519,7 +1672,7 @@ function scheduleIconCacheSave() {
 function scheduleFailedIconUrlsSave() {
   clearTimeout(state.failedIconUrlsSaveTimer);
   state.failedIconUrlsSaveTimer = setTimeout(() => {
-    const failed = [...state.failedIconUrls].slice(-MAX_ICON_CACHE_ENTRIES).map((url) => [url, Date.now()]);
+    const failed = [...state.failedIconUrls.entries()].slice(-MAX_ICON_CACHE_ENTRIES);
     storageSet(FAILED_ICON_URLS_KEY, failed);
   }, 250);
 }
@@ -1687,7 +1840,7 @@ function applySettings() {
     renderBackground();
     await saveSettings();
     if (isProfileAssetRef(previousBackground) && previousBackground !== state.settings.bgVal) {
-      scheduleProfileAssetCleanup();
+      scheduleProfileAssetCleanup(previousBackground);
     }
   });
 
@@ -1760,7 +1913,7 @@ function applySettings() {
           renderBackground();
           await saveSettings();
           if (isProfileAssetRef(previousAsset) && previousAsset !== assetRef) {
-            scheduleProfileAssetCleanup();
+            scheduleProfileAssetCleanup(previousAsset);
           }
         } catch (error) {
           URL.revokeObjectURL(decoded.objectUrl);
@@ -2455,7 +2608,6 @@ async function handleImportFile(file) {
     }
     closeImportDialog();
   } catch (error) {
-    scheduleProfileAssetCleanup();
     alert(error instanceof Error ? error.message : "The selected file could not be imported.");
   } finally {
     importFileInput.value = "";
@@ -2555,6 +2707,7 @@ function validateProfileExport(payload) {
 
 async function applyImportedConfig(config) {
   const previousProfileIds = state.profiles.map((profile) => profile.id);
+  const previousAssetRefs = state.profiles.flatMap((profile) => profile.assetRefs);
   await externalizeProfilesAssets(config.profiles);
   state.activeProfileId = config.activeProfileId;
   state.activeProfile = config.profiles.find((profile) => profile.id === state.activeProfileId) || null;
@@ -2568,7 +2721,7 @@ async function applyImportedConfig(config) {
     .filter((id) => !state.profiles.some((profile) => profile.id === id))
     .map(profileRecordKey);
   if (staleProfileKeys.length) await storageRemoveItems(staleProfileKeys);
-  scheduleProfileAssetCleanup();
+  scheduleProfileAssetCleanup(previousAssetRefs);
   enableProfilesToggle.checked = state.profilesEnabled;
   updateProfilesVisibility();
   syncSettingsToUI();
@@ -2667,7 +2820,6 @@ async function loadProfilesState({ allowLegacyMigration = true } = {}) {
     if (profilesContainInlineAssets([state.activeProfile])) {
       await externalizeProfilesAssets([state.activeProfile]);
       await saveProfileRecord(state.activeProfile, { includeActiveProfile: indexChanged });
-      scheduleProfileAssetCleanup();
     } else if (indexChanged) {
       await saveProfilesIndex({ includeActiveProfile: true });
     }
@@ -2762,7 +2914,6 @@ async function migrateProfilesToLightweightIndex(rawProfiles, rawActiveProfileId
   state.activeProfile = recovered.profiles.find((profile) => profile.id === state.activeProfileId) || null;
   state.profiles = recovered.profiles.map(profileSummaryFromRecord);
   if (recovered.profiles.length) await saveAllProfileRecords(recovered.profiles);
-  scheduleProfileAssetCleanup();
   if (recovery) reportProfileRecovery(recovery.backupPreserved);
 }
 
@@ -3584,7 +3735,7 @@ async function handleDeleteProfile(profileId) {
     renderProfilesMenu();
   }
 
-  scheduleProfileAssetCleanup();
+  scheduleProfileAssetCleanup(deletedSummary.assetRefs);
 }
 
 function openProfileDeleteDialog(profileId) {
@@ -3940,7 +4091,9 @@ async function handleSave(event) {
   }
 
   await saveTiles();
-  if (isProfileAssetRef(previousImage) && previousImage !== image) scheduleProfileAssetCleanup();
+  if (isProfileAssetRef(previousImage) && previousImage !== image) {
+    scheduleProfileAssetCleanup(previousImage);
+  }
   updateGridLayout();
   renderChangedTiles([existing || tile]);
   closeEditor();
@@ -3951,7 +4104,7 @@ async function handleDelete() {
   const deleted = findTile(id);
   state.tiles = state.tiles.filter((tile) => tile.id !== id);
   await saveTiles();
-  if (isProfileAssetRef(deleted?.image)) scheduleProfileAssetCleanup();
+  if (isProfileAssetRef(deleted?.image)) scheduleProfileAssetCleanup(deleted.image);
   updateGridLayout();
   removeRenderedTile(id);
   closeEditor();

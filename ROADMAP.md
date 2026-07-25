@@ -7,5 +7,6 @@ These are planned or conceptualized improvements. They are not implemented yet.
 - Add a hot bar with keyboard shortcuts.
 - Support profile switching with keyboard shortcuts.
 - Ensure shortcut labels remain legible on light and custom backgrounds with adaptive text contrast.
+- Define appropriate pixel-dimension constraints for icons and backgrounds, then normalize oversized images when they enter Lia to reduce decoding time and memory usage.
 - Add shortcut folders.
 - Add optional cloud sync.
