@@ -1104,7 +1104,7 @@ function renderTiles() {
   }
 }
 
-function renderTile(tile) {
+function renderTile(tile, { forcePosition = false } = {}) {
   let element = tileElements.get(tile.id);
   if (!element || element.parentElement !== grid) {
     element = template.content.firstElementChild.cloneNode(true);
@@ -1130,7 +1130,7 @@ function renderTile(tile) {
   const { cell, gap } = gridMetrics();
   const pixelX = tile.x * (cell + gap);
   const pixelY = tile.y * (cell + gap);
-  if (!previous || previous.pixelX !== pixelX || previous.pixelY !== pixelY) {
+  if (forcePosition || !previous || previous.pixelX !== pixelX || previous.pixelY !== pixelY) {
     positionTilePixels(element, pixelX, pixelY);
   }
 
@@ -1725,7 +1725,7 @@ function handlePointerDown(event) {
   state.dragging = { tile, tileElement, start };
   document.addEventListener("pointermove", handlePointerMove);
   document.addEventListener("pointerup", handlePointerUp);
-  document.addEventListener("pointercancel", handlePointerUp);
+  document.addEventListener("pointercancel", handlePointerCancel);
 }
 
 function handlePointerMove(event) {
@@ -3815,31 +3815,59 @@ async function handlePointerUp(event) {
   const drag = state.dragging;
   if (!drag) return;
 
-  document.removeEventListener("pointermove", handlePointerMove);
-  document.removeEventListener("pointerup", handlePointerUp);
-  document.removeEventListener("pointercancel", handlePointerUp);
-
-  const { tile, tileElement, start } = drag;
+  stopTileDrag();
+  const { tile, start } = drag;
   const dx = (event.clientX - start.pointerX) / state.zoom;
   const dy = (event.clientY - start.pointerY) / state.zoom;
-
-  drag.tileElement.classList.remove("dragging");
-  state.dragging = null;
 
   if (drag.start.moved) {
     event.preventDefault();
     state.suppressNextClick = true;
-    dropTile(tile, start, dx, dy);
-    await saveTiles();
+    if (dropTile(tile, start, dx, dy)) await saveTiles();
   }
+}
+
+function handlePointerCancel() {
+  const drag = state.dragging;
+  if (!drag) return;
+
+  stopTileDrag();
+  if (drag.start.moved) {
+    renderTile(drag.tile, { forcePosition: true });
+  }
+}
+
+function stopTileDrag() {
+  const drag = state.dragging;
+  if (!drag) return;
+
+  document.removeEventListener("pointermove", handlePointerMove);
+  document.removeEventListener("pointerup", handlePointerUp);
+  document.removeEventListener("pointercancel", handlePointerCancel);
+  drag.tileElement.classList.remove("dragging");
+  state.dragging = null;
 }
 
 function dropTile(tile, start, dx, dy) {
   const { cell, gap } = gridMetrics();
   const { columns, rows } = gridBounds();
   const stride = cell + gap;
-  const targetX = clamp(Math.round((start.pixelX + dx) / stride), 0, columns - 1);
-  const targetY = clamp(Math.round((start.pixelY + dy) / stride), 0, rows - 1);
+  const pixelX = start.pixelX + dx;
+  const pixelY = start.pixelY + dy;
+  const isInsideGrid = (
+    pixelX >= 0
+    && pixelX <= (columns - 1) * stride
+    && pixelY >= 0
+    && pixelY <= (rows - 1) * stride
+  );
+
+  if (!isInsideGrid) {
+    renderTile(tile, { forcePosition: true });
+    return false;
+  }
+
+  const targetX = Math.round(pixelX / stride);
+  const targetY = Math.round(pixelY / stride);
   const occupant = state.tiles.find((candidate) => {
     return candidate.id !== tile.id && candidate.x === targetX && candidate.y === targetY;
   });
@@ -3852,10 +3880,10 @@ function dropTile(tile, start, dx, dy) {
 
   tile.x = targetX;
   tile.y = targetY;
-  renderTile(tile);
-  
-  // Recalculate grid bounds if tile was dragged outside current bounds
-  updateGridLayout();
+  // The element was positioned freely during the drag. Force the final grid
+  // transform even when rounding returns it to its original cell.
+  renderTile(tile, { forcePosition: true });
+  return targetX !== start.tileX || targetY !== start.tileY;
 }
 
 function openEditor(tile = null) {
