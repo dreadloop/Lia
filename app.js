@@ -414,10 +414,6 @@ async function loadSettings() {
   }
 }
 
-function mergeSettings(s) {
-  state.settings = sanitizeSettings({ ...state.settings, ...s });
-}
-
 function sanitizeSettings(raw) {
   const source = raw && typeof raw === "object" ? raw : {};
   const bgType = BACKGROUND_TYPES.has(source.bgType) ? source.bgType : DEFAULT_SETTINGS.bgType;
@@ -3732,7 +3728,6 @@ function startInlineRename(row, profile) {
 
   // Replace name button actions with save/cancel
   const actions = row.querySelector(".profile-row-actions");
-  const originalActions = actions.innerHTML;
   actions.innerHTML = "";
 
   const saveBtn = document.createElement("button");
@@ -4255,7 +4250,7 @@ async function handleSave(event) {
     try {
       const hostname = new URL(tileUrl).hostname;
       image = `https://www.google.com/s2/favicons?domain=${hostname}&sz=128`;
-    } catch (e) {
+    } catch {
       // Invalid URL
     }
   }

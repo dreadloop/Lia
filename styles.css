@@ -138,12 +138,6 @@ button {
   flex: 0 0 auto;
 }
 
-.top-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 /* Keep the controls out of view until their final startup layout is known. */
 h2 {
   margin: 0;
@@ -788,15 +782,6 @@ input[type="color"] {
   border: 0;
   border-top: 1px solid var(--line);
   margin: 6px -12px;
-}
-
-.settings-title {
-  font-size: 0.72rem;
-  font-weight: 800;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  margin-top: 2px;
 }
 
 .settings-background-options:not([hidden]) {
