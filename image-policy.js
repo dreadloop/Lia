@@ -1,0 +1,230 @@
+(function initializeLiaImagePolicy(root, factory) {
+  const policy = factory();
+  if (typeof module === "object" && module.exports) module.exports = policy;
+  else root.LiaImagePolicy = policy;
+}(typeof globalThis === "object" ? globalThis : this, () => {
+  const JPEG_START_OF_FRAME_MARKERS = new Set([
+    0xc0, 0xc1, 0xc2, 0xc3,
+    0xc5, 0xc6, 0xc7,
+    0xc9, 0xca, 0xcb,
+    0xcd, 0xce, 0xcf
+  ]);
+
+  function imageDimensionsWithinLimit(bytes, contentType, limits) {
+    if (!(bytes instanceof Uint8Array)
+        || !Number.isInteger(limits?.maxDimension)
+        || !Number.isInteger(limits?.maxPixels)
+        || limits.maxDimension < 1
+        || limits.maxPixels < 1) return false;
+
+    const dimensions = readRasterDimensions(bytes, contentType);
+    return dimensions.length > 0 && dimensions.every(({ width, height }) => (
+      Number.isInteger(width)
+      && Number.isInteger(height)
+      && width > 0
+      && height > 0
+      && width <= limits.maxDimension
+      && height <= limits.maxDimension
+      && width <= Math.floor(limits.maxPixels / height)
+    ));
+  }
+
+  function readRasterDimensions(bytes, contentType) {
+    const normalizedType = String(contentType || "").toLowerCase();
+    if (normalizedType === "image/png") return compactDimensions(readPngDimensions(bytes));
+    if (normalizedType === "image/jpeg") return compactDimensions(readJpegDimensions(bytes));
+    if (normalizedType === "image/webp") return compactDimensions(readWebpDimensions(bytes));
+    if (normalizedType === "image/x-icon" || normalizedType === "image/vnd.microsoft.icon") {
+      return readIcoDimensions(bytes);
+    }
+    return [];
+  }
+
+  function compactDimensions(dimensions) {
+    return dimensions ? [dimensions] : [];
+  }
+
+  function readPngDimensions(bytes) {
+    const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+    if (bytes.length < 24
+        || !signature.every((byte, index) => bytes[index] === byte)
+        || asciiBytes(bytes, 12, 4) !== "IHDR") return null;
+    return {
+      width: readUint32BigEndian(bytes, 16),
+      height: readUint32BigEndian(bytes, 20)
+    };
+  }
+
+  function readJpegDimensions(bytes) {
+    if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+    let offset = 2;
+    while (offset + 1 < bytes.length) {
+      if (bytes[offset] !== 0xff) return null;
+      while (offset < bytes.length && bytes[offset] === 0xff) offset += 1;
+      if (offset >= bytes.length) return null;
+
+      const marker = bytes[offset];
+      offset += 1;
+      if (marker === 0xd9 || marker === 0xda) return null;
+      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) continue;
+      if (offset + 2 > bytes.length) return null;
+
+      const segmentLength = readUint16BigEndian(bytes, offset);
+      if (segmentLength < 2 || offset + segmentLength > bytes.length) return null;
+      if (JPEG_START_OF_FRAME_MARKERS.has(marker)) {
+        if (segmentLength < 7) return null;
+        return {
+          height: readUint16BigEndian(bytes, offset + 3),
+          width: readUint16BigEndian(bytes, offset + 5)
+        };
+      }
+      offset += segmentLength;
+    }
+    return null;
+  }
+
+  function readWebpDimensions(bytes) {
+    if (bytes.length < 20
+        || asciiBytes(bytes, 0, 4) !== "RIFF"
+        || asciiBytes(bytes, 8, 4) !== "WEBP") return null;
+    const declaredEnd = readUint32LittleEndian(bytes, 4) + 8;
+    if (!Number.isSafeInteger(declaredEnd) || declaredEnd > bytes.length || declaredEnd < 20) {
+      return null;
+    }
+
+    let offset = 12;
+    while (offset + 8 <= declaredEnd) {
+      const type = asciiBytes(bytes, offset, 4);
+      const length = readUint32LittleEndian(bytes, offset + 4);
+      const dataOffset = offset + 8;
+      const chunkEnd = dataOffset + length;
+      if (!Number.isSafeInteger(chunkEnd) || chunkEnd > declaredEnd) return null;
+
+      if (type === "VP8X" && length >= 10) {
+        return {
+          width: readUint24LittleEndian(bytes, dataOffset + 4) + 1,
+          height: readUint24LittleEndian(bytes, dataOffset + 7) + 1
+        };
+      }
+      if (type === "VP8 " && length >= 10
+          && bytes[dataOffset + 3] === 0x9d
+          && bytes[dataOffset + 4] === 0x01
+          && bytes[dataOffset + 5] === 0x2a) {
+        return {
+          width: readUint16LittleEndian(bytes, dataOffset + 6) & 0x3fff,
+          height: readUint16LittleEndian(bytes, dataOffset + 8) & 0x3fff
+        };
+      }
+      if (type === "VP8L" && length >= 5 && bytes[dataOffset] === 0x2f) {
+        const bits1 = bytes[dataOffset + 1];
+        const bits2 = bytes[dataOffset + 2];
+        const bits3 = bytes[dataOffset + 3];
+        const bits4 = bytes[dataOffset + 4];
+        return {
+          width: 1 + bits1 + ((bits2 & 0x3f) << 8),
+          height: 1 + (bits2 >> 6) + (bits3 << 2) + ((bits4 & 0x0f) << 10)
+        };
+      }
+      offset = chunkEnd + (length % 2);
+    }
+    return null;
+  }
+
+  function readIcoDimensions(bytes) {
+    if (bytes.length < 22
+        || bytes[0] !== 0
+        || bytes[1] !== 0
+        || bytes[2] !== 1
+        || bytes[3] !== 0) return [];
+    const imageCount = readUint16LittleEndian(bytes, 4);
+    if (!imageCount || 6 + imageCount * 16 > bytes.length) return [];
+
+    const dimensions = [];
+    for (let index = 0; index < imageCount; index += 1) {
+      const entryOffset = 6 + index * 16;
+      const dataSize = readUint32LittleEndian(bytes, entryOffset + 8);
+      const dataOffset = readUint32LittleEndian(bytes, entryOffset + 12);
+      const dataEnd = dataOffset + dataSize;
+      if (!dataSize
+          || !Number.isSafeInteger(dataEnd)
+          || dataOffset < 6 + imageCount * 16
+          || dataEnd > bytes.length) return [];
+
+      const payload = bytes.subarray(dataOffset, dataEnd);
+      const pngDimensions = readPngDimensions(payload);
+      if (pngDimensions) {
+        dimensions.push(pngDimensions);
+        continue;
+      }
+
+      const dibDimensions = readDibDimensions(payload);
+      dimensions.push(dibDimensions || {
+        width: bytes[entryOffset] || 256,
+        height: bytes[entryOffset + 1] || 256
+      });
+    }
+    return dimensions;
+  }
+
+  function readDibDimensions(bytes) {
+    if (bytes.length < 12) return null;
+    const headerSize = readUint32LittleEndian(bytes, 0);
+    if (headerSize === 12) {
+      return {
+        width: readUint16LittleEndian(bytes, 4),
+        height: Math.ceil(readUint16LittleEndian(bytes, 6) / 2)
+      };
+    }
+    if (headerSize < 40 || headerSize > bytes.length) return null;
+    return {
+      width: Math.abs(readInt32LittleEndian(bytes, 4)),
+      height: Math.ceil(Math.abs(readInt32LittleEndian(bytes, 8)) / 2)
+    };
+  }
+
+  function readUint16BigEndian(bytes, offset) {
+    return (bytes[offset] << 8) + bytes[offset + 1];
+  }
+
+  function readUint16LittleEndian(bytes, offset) {
+    return bytes[offset] + (bytes[offset + 1] << 8);
+  }
+
+  function readUint24LittleEndian(bytes, offset) {
+    return bytes[offset] + (bytes[offset + 1] << 8) + (bytes[offset + 2] << 16);
+  }
+
+  function readUint32BigEndian(bytes, offset) {
+    return ((bytes[offset] * 0x1000000)
+      + (bytes[offset + 1] << 16)
+      + (bytes[offset + 2] << 8)
+      + bytes[offset + 3]) >>> 0;
+  }
+
+  function readUint32LittleEndian(bytes, offset) {
+    return (bytes[offset]
+      + (bytes[offset + 1] << 8)
+      + (bytes[offset + 2] << 16)
+      + (bytes[offset + 3] * 0x1000000)) >>> 0;
+  }
+
+  function readInt32LittleEndian(bytes, offset) {
+    return (bytes[offset]
+      | (bytes[offset + 1] << 8)
+      | (bytes[offset + 2] << 16)
+      | (bytes[offset + 3] << 24));
+  }
+
+  function asciiBytes(bytes, offset, length) {
+    let result = "";
+    for (let index = 0; index < length; index += 1) {
+      result += String.fromCharCode(bytes[offset + index]);
+    }
+    return result;
+  }
+
+  return Object.freeze({
+    imageDimensionsWithinLimit,
+    readRasterDimensions
+  });
+}));

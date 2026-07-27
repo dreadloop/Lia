@@ -26,6 +26,16 @@ const MAX_BACKGROUND_CACHE_ENTRIES = 5;
 const MAX_BACKGROUND_CACHE_BYTES = 50 * 1024 * 1024;
 const FAILED_ICON_URLS_TTL = 24 * 60 * 60 * 1000;
 const MAX_REMOTE_ICON_BYTES = 512 * 1024;
+const ICON_DECODE_LIMITS = Object.freeze({
+  // This is a pre-decode safety boundary, not the stored icon size. Sources
+  // inside it can be decoded once and normalized to ICON_OUTPUT_LIMITS.
+  maxDimension: 4_096,
+  maxPixels: 4_000_000
+});
+const ICON_OUTPUT_LIMITS = Object.freeze({
+  maxDimension: 1_000,
+  maxPixels: 1_000_000
+});
 const MAX_TITLE_RESPONSE_BYTES = 256 * 1024;
 const MAX_SHORTCUT_TITLE_LENGTH = 48;
 const MAX_SHORTCUT_URL_LENGTH = 2048;
@@ -34,6 +44,12 @@ const MAX_TILE_ICON_UPLOAD_BYTES = 750_000;
 const MAX_TILE_ICON_DATA_URL_LENGTH = Math.ceil(MAX_TILE_ICON_UPLOAD_BYTES / 3) * 4 + 64;
 const MAX_BACKGROUND_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_REMOTE_BACKGROUND_BYTES = MAX_BACKGROUND_UPLOAD_BYTES;
+const BACKGROUND_DIMENSION_LIMITS = Object.freeze({
+  // Standard 8K UHD (7680 × 4320) remains comfortably supported. The
+  // independent side limit also permits high-resolution panoramic images.
+  maxDimension: 16_384,
+  maxPixels: 40_000_000
+});
 // A base64 data URL expands binary data by roughly 4/3, plus its MIME prefix.
 const MAX_BACKGROUND_DATA_URL_LENGTH = Math.ceil(MAX_BACKGROUND_UPLOAD_BYTES / 3) * 4
   + "data:image/webp;base64,".length;
@@ -61,6 +77,10 @@ const {
   selectIconEvictions,
   selectUnreferencedAssetRefs
 } = globalThis.LiaCachePolicy;
+const {
+  imageDimensionsWithinLimit,
+  readRasterDimensions
+} = globalThis.LiaImagePolicy;
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
   columns: 12,
@@ -730,7 +750,15 @@ async function storeProfileAssetDataUrl(dataUrl, kind) {
     ? isSafeImageDataUrl(dataUrl)
     : isSafeTileImageDataUrl(dataUrl);
   if (!valid) throw new Error(`Invalid uploaded ${kind} image.`);
-  return storeProfileAssetBlob(dataUrlToBlob(dataUrl));
+  const blob = dataUrlToBlob(dataUrl);
+  if (kind !== "icon") return storeProfileAssetBlob(blob);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return storeProfileAssetBlob(await normalizeIconBlob(
+    blob,
+    bytes,
+    blob.type,
+    MAX_TILE_ICON_UPLOAD_BYTES
+  ));
 }
 
 async function readProfileAssetBlob(ref) {
@@ -761,8 +789,18 @@ async function getProfileAssetObjectUrl(ref) {
   if (existing) return existing;
   const pending = state.profileAssetObjectUrlPromises.get(ref);
   if (pending) return pending;
-  const load = readProfileAssetBlob(ref).then((blob) => {
-    const objectUrl = URL.createObjectURL(blob);
+  const load = readProfileAssetBlob(ref).then(async (blob) => {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (!isSupportedStaticIconBytes(bytes, blob.type)) {
+      throw new Error("The stored icon is unsupported or exceeds Lia's pixel-dimension limit.");
+    }
+    const normalizedBlob = await normalizeIconBlob(
+      blob,
+      bytes,
+      blob.type,
+      MAX_TILE_ICON_UPLOAD_BYTES
+    );
+    const objectUrl = URL.createObjectURL(normalizedBlob);
     state.profileAssetObjectUrls.set(ref, objectUrl);
     state.profileAssetObjectUrlPromises.delete(ref);
     return objectUrl;
@@ -1287,22 +1325,29 @@ async function refreshIconCache(imageUrl) {
       throw new Error("icon response exceeds the size limit");
     }
 
-    const blob = await readLimitedImageBlob(
+    const downloadedBlob = await readLimitedImageBlob(
       resp,
       contentType,
       MAX_REMOTE_ICON_BYTES,
       "icon"
     );
-    const iconBytes = new Uint8Array(await blob.arrayBuffer());
+    const iconBytes = new Uint8Array(await downloadedBlob.arrayBuffer());
     if (!isSupportedStaticIconBytes(iconBytes, contentType)) {
       throw new Error("unsupported or animated icon data");
     }
+    const blob = await normalizeIconBlob(
+      downloadedBlob,
+      iconBytes,
+      contentType,
+      MAX_REMOTE_ICON_BYTES
+    );
+    const normalizedContentType = blob.type || contentType;
     replacementObjectUrl = await decodeIconBlob(blob);
 
     const responseCache = await getIconResponseCache();
     if (!responseCache) throw new Error("persistent icon caching is unavailable");
     await responseCache.put(imageUrl, new Response(blob, {
-      headers: { "content-type": contentType }
+      headers: { "content-type": normalizedContentType }
     }));
     const previousObjectUrl = state.iconCache[imageUrl]?.objectUrl;
     const transientObjectUrl = state.transientIconObjectUrls.get(imageUrl);
@@ -1310,7 +1355,7 @@ async function refreshIconCache(imageUrl) {
     const entry = {
       cachedAt: Date.now(),
       byteSize: blob.size,
-      contentType,
+      contentType: normalizedContentType,
       objectUrl: replacementObjectUrl
     };
     state.iconCache[imageUrl] = entry;
@@ -1350,6 +1395,86 @@ async function decodeIconBlob(blob) {
     URL.revokeObjectURL(objectUrl);
     throw new Error("Chromium could not decode the icon image.");
   }
+}
+
+async function normalizeIconBlob(blob, bytes, contentType, maxBytes) {
+  if (!isSupportedStaticIconFormat(bytes, contentType)) {
+    throw namedError("ImageResizeError", "Lia could not read the selected icon.");
+  }
+  if (!iconDimensionsAreSafeToDecode(bytes, contentType)) {
+    throw namedError(
+      "ImageDimensionError",
+      "The icon is too large to resize safely. Use an image under 4 megapixels with neither side longer than 4096 pixels."
+    );
+  }
+  if (iconDimensionsFitOutput(bytes, contentType)) return blob;
+
+  const dimensions = readRasterDimensions(bytes, contentType);
+  if (!dimensions.length) {
+    throw namedError("ImageResizeError", "Lia could not read the selected icon.");
+  }
+
+  const sourceUrl = URL.createObjectURL(blob);
+  try {
+    const image = await decodeBackgroundSource(sourceUrl);
+    const sourceWidth = image.naturalWidth || image.width;
+    const sourceHeight = image.naturalHeight || image.height;
+    if (!sourceWidth || !sourceHeight) {
+      throw new Error("The decoded icon has no dimensions.");
+    }
+
+    const scale = Math.min(
+      1,
+      ICON_OUTPUT_LIMITS.maxDimension / sourceWidth,
+      ICON_OUTPUT_LIMITS.maxDimension / sourceHeight,
+      Math.sqrt(ICON_OUTPUT_LIMITS.maxPixels / (sourceWidth * sourceHeight))
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+    canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas resizing is unavailable.");
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    const preferredType = contentType === "image/x-icon"
+      || contentType === "image/vnd.microsoft.icon"
+      ? "image/png"
+      : contentType;
+    const encodings = [
+      [preferredType, preferredType === "image/png" ? undefined : 0.94],
+      ["image/webp", 0.92],
+      ["image/webp", 0.82],
+      ["image/webp", 0.72]
+    ];
+    const tried = new Set();
+    for (const [outputType, quality] of encodings) {
+      const encodingKey = `${outputType}:${quality ?? "lossless"}`;
+      if (tried.has(encodingKey)) continue;
+      tried.add(encodingKey);
+      const resizedBlob = await canvasToBlob(canvas, outputType, quality);
+      if (resizedBlob?.size && resizedBlob.size <= maxBytes) return resizedBlob;
+    }
+    throw new Error("The resized icon still exceeds its storage limit.");
+  } catch {
+    throw namedError(
+      "ImageResizeError",
+      "Lia could not resize this icon. Try a smaller PNG, JPEG, WebP, or ICO image."
+    );
+  } finally {
+    URL.revokeObjectURL(sourceUrl);
+  }
+}
+
+function canvasToBlob(canvas, contentType, quality) {
+  return new Promise((resolve) => canvas.toBlob(resolve, contentType, quality));
+}
+
+function namedError(name, message) {
+  const error = new Error(message);
+  error.name = name;
+  return error;
 }
 
 function revokeObjectUrlsAfterPaint(objectUrls) {
@@ -1528,12 +1653,12 @@ async function preloadIconUrl(url) {
     queueIconRefresh(url);
     return false;
   }
-  const blob = await response.blob();
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  if (!blob.size
-      || blob.size > MAX_REMOTE_ICON_BYTES
-      || !SUPPORTED_ICON_TYPES.has(blob.type)
-      || !isSupportedStaticIconBytes(bytes, blob.type)) {
+  const cachedBlob = await response.blob();
+  const bytes = new Uint8Array(await cachedBlob.arrayBuffer());
+  if (!cachedBlob.size
+      || cachedBlob.size > MAX_REMOTE_ICON_BYTES
+      || !SUPPORTED_ICON_TYPES.has(cachedBlob.type)
+      || !isSupportedStaticIconBytes(bytes, cachedBlob.type)) {
     delete state.iconCache[url];
     await responseCache.delete(url);
     scheduleIconCacheSave();
@@ -1541,6 +1666,20 @@ async function preloadIconUrl(url) {
     return false;
   }
   try {
+    const blob = await normalizeIconBlob(
+      cachedBlob,
+      bytes,
+      cachedBlob.type,
+      MAX_REMOTE_ICON_BYTES
+    );
+    if (blob !== cachedBlob) {
+      await responseCache.put(url, new Response(blob, {
+        headers: { "content-type": blob.type }
+      }));
+      entry.byteSize = blob.size;
+      entry.contentType = blob.type;
+      scheduleIconCacheSave();
+    }
     entry.objectUrl = await decodeIconBlob(blob);
     return true;
   } catch {
@@ -1897,9 +2036,16 @@ function applySettings() {
 
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const contentType = staticBackgroundContentType(bytes);
+        const contentType = staticBackgroundFormatContentType(bytes);
         if (!contentType) {
           const message = "Unsupported background image. Please use a static PNG, JPEG, or WebP.";
+          setBackgroundStatus(message);
+          alert(message);
+          bgUploadInput.value = "";
+          return;
+        }
+        if (!backgroundDimensionsAreSafe(bytes, contentType)) {
+          const message = "The background has unusually large pixel dimensions. Please use an image no larger than 40 megapixels or 16,384 pixels on either side.";
           setBackgroundStatus(message);
           alert(message);
           bgUploadInput.value = "";
@@ -2039,7 +2185,9 @@ async function preloadActiveBackground(settings = state.settings) {
   if (settings.bgType === "upload" && settings.bgVal) {
     try {
       if (isProfileAssetRef(settings.bgVal)) {
-        const decoded = await decodeBackgroundBlob(await readProfileAssetBlob(settings.bgVal));
+        const blob = await readProfileAssetBlob(settings.bgVal);
+        await validateStoredBackgroundBlob(blob);
+        const decoded = await decodeBackgroundBlob(blob);
         if (preloadRequestId !== state.backgroundPreloadRequestId) {
           URL.revokeObjectURL(decoded.objectUrl);
           return;
@@ -2076,6 +2224,7 @@ async function preloadActiveBackground(settings = state.settings) {
         || !BACKGROUND_UPLOAD_TYPES.has(blob.type)) {
       throw new Error("cached background data is invalid");
     }
+    await validateStoredBackgroundBlob(blob);
     const decoded = await decodeBackgroundBlob(blob);
     if (preloadRequestId !== state.backgroundPreloadRequestId) {
       URL.revokeObjectURL(decoded.objectUrl);
@@ -2103,7 +2252,9 @@ function releasePreloadedBackground() {
 
 async function loadAndApplyUploadedBackground(assetRef, requestId) {
   try {
-    const decoded = await decodeBackgroundBlob(await readProfileAssetBlob(assetRef));
+    const blob = await readProfileAssetBlob(assetRef);
+    await validateStoredBackgroundBlob(blob);
+    const decoded = await decodeBackgroundBlob(blob);
     if (requestId !== state.backgroundValidationRequestId
         || state.settings.bgType !== "upload"
         || state.settings.bgVal !== assetRef) {
@@ -2134,6 +2285,7 @@ async function applyCachedBackground(imageUrl, cacheKey, requestId) {
         || !BACKGROUND_UPLOAD_TYPES.has(blob.type)) {
       throw new Error("cached background data is invalid");
     }
+    await validateStoredBackgroundBlob(blob);
     await decodeAndApplyBackgroundBlob(blob, imageUrl, requestId);
   } catch {
     delete state.backgroundCache[cacheKey];
@@ -2166,9 +2318,12 @@ async function refreshBackgroundCache(imageUrl, cacheKey, requestId) {
       "background"
     );
     const bytes = new Uint8Array(await blob.arrayBuffer());
-    const contentType = staticBackgroundContentType(bytes);
+    const contentType = staticBackgroundFormatContentType(bytes);
     if (!contentType) {
       throw new Error("The background must be a static PNG, JPEG, or WebP image.");
+    }
+    if (!backgroundDimensionsAreSafe(bytes, contentType)) {
+      throw new Error("The background exceeds Lia's pixel-dimension limit.");
     }
     const validatedBlob = new Blob([bytes], { type: contentType });
     const decodedBackground = await decodeBackgroundBlob(validatedBlob);
@@ -2239,6 +2394,13 @@ async function decodeBackgroundBlob(blob) {
   } catch {
     URL.revokeObjectURL(objectUrl);
     throw new Error("Chromium could not decode the background image.");
+  }
+}
+
+async function validateStoredBackgroundBlob(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (!isSupportedStaticBackgroundBytes(bytes, blob.type)) {
+    throw new Error("The stored background is unsupported or exceeds Lia's pixel-dimension limit.");
   }
 }
 
@@ -4069,7 +4231,13 @@ async function handleSave(event) {
       return;
     }
   } else if (selectedSource === "upload") {
-    const uploadedImage = await persistUploadedIcon(fields.file.files?.[0]);
+    let uploadedImage = "";
+    try {
+      uploadedImage = await persistUploadedIcon(fields.file.files?.[0]);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Lia could not read the selected icon.");
+      return;
+    }
     if (uploadedImage) {
       image = uploadedImage;
     } else if (existing?.image?.startsWith("data:") || isProfileAssetRef(existing?.image)) {
@@ -4495,9 +4663,16 @@ async function persistUploadedIcon(file) {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const contentType = file.type.toLowerCase();
-    if (!isSupportedStaticIconBytes(bytes, contentType)) return "";
-    return await storeProfileAssetBlob(new Blob([bytes], { type: contentType }));
-  } catch {
+    if (!isSupportedStaticIconFormat(bytes, contentType)) return "";
+    const normalizedBlob = await normalizeIconBlob(
+      new Blob([bytes], { type: contentType }),
+      bytes,
+      contentType,
+      MAX_TILE_ICON_UPLOAD_BYTES
+    );
+    return await storeProfileAssetBlob(normalizedBlob);
+  } catch (error) {
+    if (error?.name === "ImageDimensionError" || error?.name === "ImageResizeError") throw error;
     return "";
   }
 }
@@ -4730,6 +4905,11 @@ function isSafeTileImageDataUrl(value) {
  * a bounded static raster image.
  */
 function isSupportedStaticIconBytes(bytes, contentType) {
+  return isSupportedStaticIconFormat(bytes, contentType)
+    && iconDimensionsAreSafeToDecode(bytes, contentType);
+}
+
+function isSupportedStaticIconFormat(bytes, contentType) {
   if (!(bytes instanceof Uint8Array)) return false;
   if (contentType === "image/png") return isStaticPng(bytes);
   if (contentType === "image/jpeg") return isJpeg(bytes);
@@ -4742,18 +4922,36 @@ function isSupportedStaticIconBytes(bytes, contentType) {
 
 function isSupportedStaticBackgroundBytes(bytes, contentType = "") {
   if (!(bytes instanceof Uint8Array)) return false;
-  if (!contentType) return isStaticPng(bytes) || isJpeg(bytes) || isStaticWebp(bytes);
+  const detectedContentType = contentType || staticBackgroundFormatContentType(bytes);
+  return Boolean(detectedContentType)
+    && isSupportedStaticBackgroundFormat(bytes, detectedContentType)
+    && backgroundDimensionsAreSafe(bytes, detectedContentType);
+}
+
+function staticBackgroundFormatContentType(bytes) {
+  if (isStaticPng(bytes)) return "image/png";
+  if (isJpeg(bytes)) return "image/jpeg";
+  if (isStaticWebp(bytes)) return "image/webp";
+  return "";
+}
+
+function isSupportedStaticBackgroundFormat(bytes, contentType) {
   if (contentType === "image/png") return isStaticPng(bytes);
   if (contentType === "image/jpeg") return isJpeg(bytes);
   if (contentType === "image/webp") return isStaticWebp(bytes);
   return false;
 }
 
-function staticBackgroundContentType(bytes) {
-  if (isStaticPng(bytes)) return "image/png";
-  if (isJpeg(bytes)) return "image/jpeg";
-  if (isStaticWebp(bytes)) return "image/webp";
-  return "";
+function iconDimensionsAreSafeToDecode(bytes, contentType) {
+  return imageDimensionsWithinLimit(bytes, contentType, ICON_DECODE_LIMITS);
+}
+
+function iconDimensionsFitOutput(bytes, contentType) {
+  return imageDimensionsWithinLimit(bytes, contentType, ICON_OUTPUT_LIMITS);
+}
+
+function backgroundDimensionsAreSafe(bytes, contentType) {
+  return imageDimensionsWithinLimit(bytes, contentType, BACKGROUND_DIMENSION_LIMITS);
 }
 
 function isStaticPng(bytes) {

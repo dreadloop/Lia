@@ -2,7 +2,6 @@
 
 These are planned or conceptualized improvements. They are not implemented yet.
 
-- Display the active profile name in the toolbar.
 - Add a first-run onboarding experience.
 - Add a hot bar with keyboard shortcuts.
 - Support profile switching with keyboard shortcuts.
@@ -10,3 +9,9 @@ These are planned or conceptualized improvements. They are not implemented yet.
 - Define appropriate pixel-dimension constraints for icons and backgrounds, then normalize oversized images when they enter Lia to reduce decoding time and memory usage.
 - Add shortcut folders.
 - Add optional cloud sync.
+- Add search bar support with autohiding.
+- Support using LLM web apps from the browser, without APIs, via the search bar.
+- Make autohiding optional for the control bar and search bar.
+- Unify the design language.
+- **Long shot (unlikely):** Add minimal widget support.
+- **Long shot (unlikely):** Support LLM API use via the search bar.

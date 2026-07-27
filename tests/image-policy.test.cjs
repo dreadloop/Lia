@@ -1,0 +1,156 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  imageDimensionsWithinLimit,
+  readRasterDimensions
+} = require("../image-policy.js");
+
+const ICON_DECODE_LIMITS = {
+  maxDimension: 4096,
+  maxPixels: 4_000_000
+};
+const ICON_OUTPUT_LIMITS = {
+  maxDimension: 1000,
+  maxPixels: 1_000_000
+};
+const BACKGROUND_LIMITS = {
+  maxDimension: 16_384,
+  maxPixels: 40_000_000
+};
+
+function pngDimensions(width, height) {
+  const bytes = new Uint8Array(24);
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
+  bytes.set([73, 72, 68, 82], 12);
+  writeUint32BigEndian(bytes, 16, width);
+  writeUint32BigEndian(bytes, 20, height);
+  return bytes;
+}
+
+function jpegDimensions(width, height) {
+  return Uint8Array.from([
+    0xff, 0xd8,
+    0xff, 0xc0,
+    0x00, 0x11,
+    0x08,
+    (height >>> 8) & 0xff, height & 0xff,
+    (width >>> 8) & 0xff, width & 0xff,
+    0x03,
+    0x01, 0x11, 0x00,
+    0x02, 0x11, 0x00,
+    0x03, 0x11, 0x00,
+    0xff, 0xd9
+  ]);
+}
+
+function webpDimensions(width, height) {
+  const bytes = new Uint8Array(30);
+  bytes.set([82, 73, 70, 70], 0);
+  writeUint32LittleEndian(bytes, 4, 22);
+  bytes.set([87, 69, 66, 80], 8);
+  bytes.set([86, 80, 56, 88], 12);
+  writeUint32LittleEndian(bytes, 16, 10);
+  writeUint24LittleEndian(bytes, 24, width - 1);
+  writeUint24LittleEndian(bytes, 27, height - 1);
+  return bytes;
+}
+
+function icoWithPng(width, height) {
+  const png = pngDimensions(width, height);
+  const bytes = new Uint8Array(22 + png.length);
+  bytes.set([0, 0, 1, 0, 1, 0], 0);
+  bytes[6] = width >= 256 ? 0 : width;
+  bytes[7] = height >= 256 ? 0 : height;
+  writeUint32LittleEndian(bytes, 14, png.length);
+  writeUint32LittleEndian(bytes, 18, 22);
+  bytes.set(png, 22);
+  return bytes;
+}
+
+function writeUint24LittleEndian(bytes, offset, value) {
+  bytes[offset] = value & 0xff;
+  bytes[offset + 1] = (value >>> 8) & 0xff;
+  bytes[offset + 2] = (value >>> 16) & 0xff;
+}
+
+function writeUint32BigEndian(bytes, offset, value) {
+  bytes[offset] = (value >>> 24) & 0xff;
+  bytes[offset + 1] = (value >>> 16) & 0xff;
+  bytes[offset + 2] = (value >>> 8) & 0xff;
+  bytes[offset + 3] = value & 0xff;
+}
+
+function writeUint32LittleEndian(bytes, offset, value) {
+  bytes[offset] = value & 0xff;
+  bytes[offset + 1] = (value >>> 8) & 0xff;
+  bytes[offset + 2] = (value >>> 16) & 0xff;
+  bytes[offset + 3] = (value >>> 24) & 0xff;
+}
+
+test("icons at the stored-size ceiling do not need resizing", () => {
+  assert.equal(
+    imageDimensionsWithinLimit(pngDimensions(1000, 1000), "image/png", ICON_OUTPUT_LIMITS),
+    true
+  );
+});
+
+test("icons over the stored-size ceiling are selected for resizing", () => {
+  assert.equal(
+    imageDimensionsWithinLimit(pngDimensions(1001, 1000), "image/png", ICON_OUTPUT_LIMITS),
+    false
+  );
+});
+
+test("reasonably large icon sources remain eligible for resizing", () => {
+  assert.equal(
+    imageDimensionsWithinLimit(pngDimensions(2000, 2000), "image/png", ICON_DECODE_LIMITS),
+    true
+  );
+});
+
+test("absurd icon dimensions are rejected before decode", () => {
+  assert.equal(
+    imageDimensionsWithinLimit(pngDimensions(4097, 1024), "image/png", ICON_DECODE_LIMITS),
+    false
+  );
+});
+
+test("standard 8K backgrounds remain supported", () => {
+  assert.equal(
+    imageDimensionsWithinLimit(jpegDimensions(7680, 4320), "image/jpeg", BACKGROUND_LIMITS),
+    true
+  );
+});
+
+test("backgrounds exceeding the pixel budget are rejected", () => {
+  assert.equal(
+    imageDimensionsWithinLimit(webpDimensions(10_000, 5_000), "image/webp", BACKGROUND_LIMITS),
+    false
+  );
+});
+
+test("extreme panoramas exceeding the side limit are rejected", () => {
+  assert.equal(
+    imageDimensionsWithinLimit(webpDimensions(16_385, 1000), "image/webp", BACKGROUND_LIMITS),
+    false
+  );
+});
+
+test("embedded ICO image dimensions are inspected rather than trusting the directory", () => {
+  assert.equal(
+    imageDimensionsWithinLimit(icoWithPng(5000, 1000), "image/x-icon", ICON_DECODE_LIMITS),
+    false
+  );
+});
+
+test("PNG, JPEG, and WebP dimensions are read from their headers", () => {
+  assert.deepEqual(readRasterDimensions(pngDimensions(320, 240), "image/png"), [
+    { width: 320, height: 240 }
+  ]);
+  assert.deepEqual(readRasterDimensions(jpegDimensions(1920, 1080), "image/jpeg"), [
+    { width: 1920, height: 1080 }
+  ]);
+  assert.deepEqual(readRasterDimensions(webpDimensions(3840, 2160), "image/webp"), [
+    { width: 3840, height: 2160 }
+  ]);
+});
