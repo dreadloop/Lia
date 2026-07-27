@@ -37,31 +37,31 @@
               <section class="settings-section" aria-labelledby="appearanceSettingsTitle">
                 <h3 class="settings-section-title" id="appearanceSettingsTitle">Appearance</h3>
                 <div class="settings-row">
-                  <span>Show labels</span>
+                  <span id="showLabelsLabel">Show labels</span>
                   <label class="switch">
-                    <input id="showLabelsToggle" type="checkbox">
+                    <input id="showLabelsToggle" type="checkbox" aria-labelledby="showLabelsLabel">
                     <span class="slider"></span>
                   </label>
                 </div>
                 <div class="settings-row settings-row--slider">
-                  <span>Icon size</span>
+                  <span id="iconSizeLabel">Icon size</span>
                   <div class="settings-slider-group">
-                    <input id="iconSizeSlider" class="settings-range" type="range" min="50" max="200" step="5">
+                    <input id="iconSizeSlider" class="settings-range" type="range" min="50" max="200" step="5" aria-labelledby="iconSizeLabel">
                     <span id="iconSizeValue" class="settings-slider-value">64</span>
                   </div>
                 </div>
                 <div class="settings-row settings-row--slider">
-                  <span>Label size</span>
+                  <span id="labelSizeLabel">Label size</span>
                   <div class="settings-slider-group">
-                    <input id="labelSizeSlider" class="settings-range" type="range" min="10" max="20" step="1">
+                    <input id="labelSizeSlider" class="settings-range" type="range" min="10" max="20" step="1" aria-labelledby="labelSizeLabel">
                     <span id="labelSizeValue" class="settings-slider-value">12</span>
                   </div>
                 </div>
 
                 <div class="settings-background">
                   <div class="settings-row">
-                    <span>Background type</span>
-                    <select id="bgTypeSelect" class="settings-select">
+                    <span id="bgTypeLabel">Background type</span>
+                    <select id="bgTypeSelect" class="settings-select" aria-labelledby="bgTypeLabel">
                       <option value="default">Default</option>
                       <option value="solid">Solid Color</option>
                       <option value="url">Image URL</option>
@@ -71,12 +71,12 @@
                   <div class="settings-background-config" id="bgConfig">
                     <div class="settings-background-options" id="bgSolidOptions" hidden>
                       <div class="settings-row">
-                        <span>Color</span>
-                        <input id="bgColorInput" type="color" class="settings-color">
+                        <span id="bgColorLabel">Color</span>
+                        <input id="bgColorInput" type="color" class="settings-color" aria-labelledby="bgColorLabel">
                       </div>
                       <div class="settings-row">
-                        <span>Pattern</span>
-                        <select id="bgTextureSelect" class="settings-select">
+                        <span id="bgTextureLabel">Pattern</span>
+                        <select id="bgTextureSelect" class="settings-select" aria-labelledby="bgTextureLabel">
                           <option value="none">None</option>
                           <option value="grid">Grid</option>
                           <option value="dots">Dots</option>
@@ -106,16 +106,16 @@
               <section class="settings-section" aria-labelledby="layoutSettingsTitle">
                 <h3 class="settings-section-title" id="layoutSettingsTitle">Layout</h3>
                 <div class="settings-row settings-row--slider">
-                  <span>Columns</span>
+                  <span id="columnsLabel">Columns</span>
                   <div class="settings-slider-group">
-                    <input id="columnsInput" class="settings-range" type="range" min="1" max="25" step="1">
+                    <input id="columnsInput" class="settings-range" type="range" min="1" max="25" step="1" aria-labelledby="columnsLabel">
                     <span id="columnsValue" class="settings-slider-value">12</span>
                   </div>
                 </div>
                 <div class="settings-row settings-row--slider">
-                  <span>Rows</span>
+                  <span id="rowsLabel">Rows</span>
                   <div class="settings-slider-group">
-                    <input id="rowsInput" class="settings-range" type="range" min="1" max="25" step="1">
+                    <input id="rowsInput" class="settings-range" type="range" min="1" max="25" step="1" aria-labelledby="rowsLabel">
                     <span id="rowsValue" class="settings-slider-value">6</span>
                   </div>
                 </div>
@@ -124,9 +124,9 @@
               <section class="settings-section" aria-labelledby="systemSettingsTitle">
                 <h3 class="settings-section-title" id="systemSettingsTitle">System</h3>
                 <div class="settings-row">
-                  <span>Enable profiles</span>
+                  <span id="enableProfilesLabel">Enable profiles</span>
                   <label class="switch">
-                    <input id="enableProfilesToggle" type="checkbox">
+                    <input id="enableProfilesToggle" type="checkbox" aria-labelledby="enableProfilesLabel">
                     <span class="slider"></span>
                   </label>
                 </div>
