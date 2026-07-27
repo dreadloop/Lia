@@ -1927,6 +1927,8 @@ function applySettings() {
     applyIconSize();
     scheduleSettingsSave();
   });
+  iconSizeSlider.addEventListener("change", () => scheduleSettingsSave.flush());
+  iconSizeSlider.addEventListener("blur", () => scheduleSettingsSave.flush());
 
   // Label size slider
   labelSizeSlider.value = state.settings.labelSize ?? 12;
@@ -1938,6 +1940,8 @@ function applySettings() {
     applyLabelSize();
     scheduleSettingsSave();
   });
+  labelSizeSlider.addEventListener("change", () => scheduleSettingsSave.flush());
+  labelSizeSlider.addEventListener("blur", () => scheduleSettingsSave.flush());
 
   // Background Settings DOM Elements
   const bgTypeSelect = document.getElementById("bgTypeSelect");
@@ -1988,13 +1992,17 @@ function applySettings() {
   });
 
   // Color picker change
-  bgColorInput.addEventListener("input", debounce(async () => {
+  const updateSolidBackground = async () => {
     if (state.settings.bgType === "solid") {
       state.settings.bgVal = bgColorInput.value;
       renderBackground();
       await saveSettings();
     }
-  }, 50));
+  };
+  const scheduleSolidBackgroundUpdate = debounce(updateSolidBackground, 50);
+  bgColorInput.addEventListener("input", scheduleSolidBackgroundUpdate);
+  bgColorInput.addEventListener("change", () => scheduleSolidBackgroundUpdate.flush());
+  bgColorInput.addEventListener("blur", () => scheduleSolidBackgroundUpdate.flush());
 
   // Texture change
   bgTextureSelect.addEventListener("change", async () => {
@@ -2004,7 +2012,7 @@ function applySettings() {
   });
 
   // Custom URL change
-  bgUrlInput.addEventListener("input", debounce(async () => {
+  const updateRemoteBackground = async () => {
     if (state.settings.bgType === "url") {
       const url = bgUrlInput.value.trim();
       state.settings.bgVal = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? url : "";
@@ -2014,7 +2022,11 @@ function applySettings() {
       renderBackground();
       await saveSettings();
     }
-  }, 300));
+  };
+  const scheduleRemoteBackgroundUpdate = debounce(updateRemoteBackground, 300);
+  bgUrlInput.addEventListener("input", scheduleRemoteBackgroundUpdate);
+  bgUrlInput.addEventListener("change", () => scheduleRemoteBackgroundUpdate.flush());
+  bgUrlInput.addEventListener("blur", () => scheduleRemoteBackgroundUpdate.flush());
 
   // File Upload change
   bgUploadInput.addEventListener("change", async () => {
@@ -5061,8 +5073,37 @@ async function showPendingNotice() {
 
 function debounce(callback, delay) {
   let timeout = 0;
-  return (...args) => {
-    clearTimeout(timeout);
-    timeout = setTimeout(() => callback(...args), delay);
+  let pendingArgs = null;
+  let pendingThis;
+
+  const invoke = () => {
+    const args = pendingArgs;
+    const thisArg = pendingThis;
+    timeout = 0;
+    pendingArgs = null;
+    pendingThis = undefined;
+    return callback.apply(thisArg, args);
   };
+
+  const debounced = function (...args) {
+    pendingArgs = args;
+    pendingThis = this;
+    clearTimeout(timeout);
+    timeout = setTimeout(invoke, delay);
+  };
+
+  debounced.flush = () => {
+    if (!timeout) return undefined;
+    clearTimeout(timeout);
+    return invoke();
+  };
+
+  debounced.cancel = () => {
+    clearTimeout(timeout);
+    timeout = 0;
+    pendingArgs = null;
+    pendingThis = undefined;
+  };
+
+  return debounced;
 }
