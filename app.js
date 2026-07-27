@@ -85,6 +85,9 @@ const {
   isSupportedShortcutUrl: shortcutUrlIsSupported,
   normalizeShortcutUrl
 } = globalThis.LiaUrlPolicy;
+const {
+  persistThenCommit
+} = globalThis.LiaStateTransaction;
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
   columns: 12,
@@ -182,6 +185,7 @@ const renderedTileStates = new Map();
 const dialog = document.querySelector("#tileDialog");
 const form = document.querySelector("#tileForm");
 const addButton = document.querySelector("#addTileButton");
+const saveButton = document.querySelector("#saveTileButton");
 const deleteButton = document.querySelector("#deleteTileButton");
 const duplicateButton = document.querySelector("#duplicateTileButton");
 const settingsButton = document.querySelector("#settingsButton");
@@ -191,6 +195,7 @@ const bulkAddButton = document.querySelector("#bulkAddButton");
 const bulkAddDialog = document.querySelector("#bulkAddDialog");
 const bulkAddForm = document.querySelector("#bulkAddForm");
 const bulkUrlsInput = document.querySelector("#bulkUrlsInput");
+const bulkAddSubmitButton = document.querySelector("#bulkAddSubmitButton");
 const controlBar = document.querySelector("#controlBar");
 const profilesContainer = document.querySelector("#profilesContainer");
 const profilesButton = document.querySelector("#profilesButton");
@@ -227,6 +232,7 @@ let editorTriggerButton = null;
 let pendingAddProcessing = null;
 let profileSwitchRequestId = 0;
 let profileSwitchStorageOperation = Promise.resolve();
+let activeProfileSaveOperation = Promise.resolve();
 let storageChangeProcessing = Promise.resolve();
 const expectedLocalStorageChanges = new Map();
 
@@ -336,9 +342,15 @@ async function init() {
   // Profiles toggle
   enableProfilesToggle.checked = state.profilesEnabled;
   enableProfilesToggle.addEventListener("change", async () => {
-    state.profilesEnabled = enableProfilesToggle.checked;
-    await storageSet(PROFILES_ENABLED_KEY, state.profilesEnabled);
-    updateProfilesVisibility();
+    const enabled = enableProfilesToggle.checked;
+    try {
+      await storageSet(PROFILES_ENABLED_KEY, enabled);
+      state.profilesEnabled = enabled;
+      updateProfilesVisibility();
+    } catch (error) {
+      enableProfilesToggle.checked = state.profilesEnabled;
+      throw error;
+    }
   });
 
   // Profiles dropdown button
@@ -451,13 +463,42 @@ function sanitizeSettings(raw) {
 }
 
 async function saveSettings() {
-  const profile = state.activeProfile;
-  if (profile) {
-    const settings = { ...state.settings };
+  const settings = sanitizeSettings(state.settings);
+  const profileId = state.activeProfileId;
+  return enqueueActiveProfileSave(async () => {
+    const profile = state.activeProfile;
+    if (!profile || profile.id !== profileId) return;
+
+    const previousSettings = sanitizeSettings(profile.settings);
+    const nextProfile = { ...profile, settings };
     assertActiveProfileWithinStorageLimit({ settings });
-    profile.settings = settings;
-    await saveProfileRecord(profile);
-  }
+
+    try {
+      await saveProfileRecord(nextProfile);
+      state.activeProfile = nextProfile;
+    } catch (error) {
+      // Do not overwrite a newer preview that the user made while this write
+      // was pending. If this is still the failed preview, restore the last
+      // committed settings and their visible controls.
+      if (settingsSnapshotsMatch(state.settings, settings)) {
+        state.settings = previousSettings;
+        restoreCommittedSettingsPresentation();
+      }
+      throw error;
+    }
+  });
+}
+
+function settingsSnapshotsMatch(left, right) {
+  return Object.keys(DEFAULT_SETTINGS).every((key) => left?.[key] === right?.[key]);
+}
+
+function restoreCommittedSettingsPresentation() {
+  syncSettingsToUI();
+  updateBackgroundSettingsUI();
+  updateGridLayout();
+  renderBackground();
+  renderTiles();
 }
 
 function storageGet(key) {
@@ -1001,15 +1042,18 @@ function processPendingAddRequests() {
 }
 
 async function drainPendingAddRequests() {
+  return enqueueActiveProfileSave(drainPendingAddRequestsUnlocked);
+}
+
+async function drainPendingAddRequestsUnlocked() {
   while (true) {
     const rawRequests = await storageGet(PENDING_ADD_REQUESTS_KEY);
     const requests = Array.isArray(rawRequests) ? rawRequests : [];
     if (!requests.length) return;
 
     const acknowledgedIds = [];
-    let activeProfileChanged = false;
     let gridWasFull = false;
-    const changedProfiles = new Set();
+    const changedProfiles = new Map();
     const loadedProfiles = new Map();
 
     for (const request of requests) {
@@ -1019,9 +1063,10 @@ async function drainPendingAddRequests() {
       const requestedProfileId = state.profiles.some((candidate) => candidate.id === request.profileId)
         ? request.profileId
         : state.activeProfileId;
-      let profile = requestedProfileId === state.activeProfileId
-        ? state.activeProfile
-        : loadedProfiles.get(requestedProfileId);
+      let profile = changedProfiles.get(requestedProfileId)
+        || (requestedProfileId === state.activeProfileId
+          ? state.activeProfile
+          : loadedProfiles.get(requestedProfileId));
       if (!profile && requestedProfileId) {
         profile = await loadProfileRecord(requestedProfileId);
         if (profile) loadedProfiles.set(requestedProfileId, profile);
@@ -1043,22 +1088,22 @@ async function drainPendingAddRequests() {
         continue;
       }
 
-      tiles.push({
+      const nextTiles = [...tiles, {
         ...createTileFromUrl(parsedUrl, position),
         title: request.title.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH) || titleFromUrl(parsedUrl),
         pendingAddRequestId: request.id
-      });
-      profile.tiles = tiles;
-      changedProfiles.add(profile);
-      if (profile.id === state.activeProfileId) {
-        state.tiles = tiles;
-        activeProfileChanged = true;
-      }
+      }];
+      const nextProfile = { ...profile, tiles: nextTiles };
+      changedProfiles.set(profile.id, nextProfile);
+      loadedProfiles.set(profile.id, nextProfile);
     }
 
     if (acknowledgedIds.length) {
-      await saveProfileRecords([...changedProfiles]);
-      if (activeProfileChanged) {
+      await saveProfileRecords([...changedProfiles.values()]);
+      const activeProfile = changedProfiles.get(state.activeProfileId);
+      if (activeProfile) {
+        state.activeProfile = activeProfile;
+        state.tiles = activeProfile.tiles;
         updateGridLayout();
         renderTiles();
       }
@@ -1111,13 +1156,27 @@ async function acknowledgePendingAddRequests(ids) {
   }
 }
 
-async function saveTiles(tiles = state.tiles) {
-  const profile = state.activeProfile;
-  if (profile) {
-    assertActiveProfileWithinStorageLimit({ tiles });
-    profile.tiles = tiles;
-    await saveProfileRecord(profile);
+async function saveTiles(tiles) {
+  if (!Array.isArray(tiles)) {
+    throw new TypeError("A proposed shortcut list is required.");
   }
+
+  const profileId = state.activeProfileId;
+  return enqueueActiveProfileSave(async () => {
+    const profile = state.activeProfile;
+    if (!profile || profile.id !== profileId) return;
+    assertActiveProfileWithinStorageLimit({ tiles });
+    const nextProfile = { ...profile, tiles };
+    await saveProfileRecord(nextProfile);
+    state.activeProfile = nextProfile;
+    state.tiles = tiles;
+  });
+}
+
+function enqueueActiveProfileSave(save) {
+  const operation = activeProfileSaveOperation.then(save);
+  activeProfileSaveOperation = operation.catch(() => {});
+  return operation;
 }
 
 /**
@@ -2047,6 +2106,7 @@ function applySettings() {
         return;
       }
 
+      let storedAssetRef = "";
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const contentType = staticBackgroundFormatContentType(bytes);
@@ -2069,6 +2129,7 @@ function applySettings() {
         const decoded = await decodeBackgroundBlob(blob);
         try {
           const assetRef = await storeProfileAssetBlob(blob);
+          storedAssetRef = assetRef;
           state.preloadedBackground = {
             assetRef,
             ...decoded
@@ -2087,6 +2148,13 @@ function applySettings() {
           throw error;
         }
       } catch (error) {
+        if (storedAssetRef) scheduleProfileAssetCleanup(storedAssetRef);
+        if (state.preloadedBackground?.assetRef === storedAssetRef) {
+          state.preloadedBackground = null;
+        }
+        if (error?.name === "StorageError" || error?.name === "DataLimitError") {
+          throw error;
+        }
         if (error?.message === "Chromium could not decode the background image.") {
           const message = "Chromium could not decode the selected background image.";
           setBackgroundStatus(message);
@@ -2602,12 +2670,28 @@ async function updateGridDimension(dimension, input) {
     return;
   }
 
-  state.settings[dimension] = requested;
-  state.tiles = normalizeTilePositions(state.tiles);
-  updateGridLayout();
-  renderTiles();
-  await saveTiles();
-  await saveSettings();
+  const profileId = state.activeProfileId;
+
+  try {
+    await enqueueActiveProfileSave(async () => {
+      const profile = state.activeProfile;
+      if (!profile || profile.id !== profileId) return;
+      const settings = { ...state.settings, [dimension]: requested };
+      const tiles = normalizeTilePositions(state.tiles, { columns, rows });
+      const nextProfile = { ...profile, settings, tiles };
+      assertActiveProfileWithinStorageLimit({ settings, tiles });
+      await saveProfileRecord(nextProfile);
+      state.activeProfile = nextProfile;
+      state.settings = settings;
+      state.tiles = tiles;
+      updateGridLayout();
+      renderTiles();
+    });
+  } catch (error) {
+    input.value = previous;
+    if (valueLabel) valueLabel.textContent = previous;
+    throw error;
+  }
 }
 
 function toggleSettingsMenu() {
@@ -2784,8 +2868,12 @@ async function handleImportFile(file) {
       const storedProfiles = await loadAllProfileRecords();
       assertProfilesWithinStorageLimit([...storedProfiles, profile]);
       await externalizeProfilesAssets([profile]);
-      updateProfileSummary(profile);
-      await saveProfileRecord(profile);
+      try {
+        await saveProfileRecord(profile);
+      } catch (error) {
+        scheduleProfileAssetCleanup(profileSummaryFromRecord(profile).assetRefs);
+        throw error;
+      }
       renderProfilesMenu();
       alert(`Profile “${profile.name}” imported successfully.`);
     }
@@ -2892,18 +2980,33 @@ async function applyImportedConfig(config) {
   const previousProfileIds = state.profiles.map((profile) => profile.id);
   const previousAssetRefs = state.profiles.flatMap((profile) => profile.assetRefs);
   await externalizeProfilesAssets(config.profiles);
+  const nextActiveProfile = config.profiles.find((profile) => profile.id === config.activeProfileId) || null;
+  const nextView = prepareProfileView(nextActiveProfile);
+  try {
+    await saveAllProfileRecords(config.profiles, {
+      activeProfileId: config.activeProfileId,
+      additionalItems: { [PROFILES_ENABLED_KEY]: config.profilesEnabled }
+    });
+  } catch (error) {
+    scheduleProfileAssetCleanup(config.profiles.flatMap(
+      (profile) => profileSummaryFromRecord(profile).assetRefs
+    ));
+    throw error;
+  }
+
   state.activeProfileId = config.activeProfileId;
-  state.activeProfile = config.profiles.find((profile) => profile.id === state.activeProfileId) || null;
-  state.profiles = config.profiles.map(profileSummaryFromRecord);
+  state.activeProfile = nextActiveProfile;
   state.profilesEnabled = config.profilesEnabled;
-  state.settings = sanitizeSettings(state.activeProfile?.settings);
-  state.tiles = await loadTiles();
-  await storageSet(PROFILES_ENABLED_KEY, state.profilesEnabled);
-  await saveAllProfileRecords(config.profiles);
+  state.settings = nextView.settings;
+  state.tiles = nextView.tiles;
   const staleProfileKeys = previousProfileIds
     .filter((id) => !state.profiles.some((profile) => profile.id === id))
     .map(profileRecordKey);
-  if (staleProfileKeys.length) await storageRemoveItems(staleProfileKeys);
+  if (staleProfileKeys.length) {
+    storageRemoveItems(staleProfileKeys).catch((error) => {
+      console.error("Failed to remove unreferenced imported profile records", error);
+    });
+  }
   scheduleProfileAssetCleanup(previousAssetRefs);
   enableProfilesToggle.checked = state.profilesEnabled;
   updateProfilesVisibility();
@@ -3327,8 +3430,8 @@ function reportProfileRecovery(backupPreserved) {
     : "Lia found oversized or damaged profile data and repaired what it could. The original data was too large to duplicate safely.");
 }
 
-function profileIndexValue() {
-  return state.profiles.map((profile) => ({
+function profileIndexValue(profiles = state.profiles) {
+  return profiles.map((profile) => ({
     id: profile.id,
     name: profile.name,
     metadataBytes: profile.metadataBytes,
@@ -3358,12 +3461,15 @@ function profileSummariesMatch(left, right) {
     && left.assetRefs.every((ref, index) => ref === right.assetRefs[index]);
 }
 
-function updateProfileSummary(profile) {
-  const summary = profileSummaryFromRecord(profile);
-  const index = state.profiles.findIndex((entry) => entry.id === profile.id);
-  if (index === -1) state.profiles.push(summary);
-  else state.profiles[index] = summary;
-  return summary;
+function profileSummariesWithRecords(profiles, currentSummaries = state.profiles) {
+  const nextSummaries = [...currentSummaries];
+  for (const profile of profiles) {
+    const summary = profileSummaryFromRecord(profile);
+    const index = nextSummaries.findIndex((entry) => entry.id === profile.id);
+    if (index === -1) nextSummaries.push(summary);
+    else nextSummaries[index] = summary;
+  }
+  return nextSummaries;
 }
 
 async function loadProfileRecord(profileId) {
@@ -3404,49 +3510,69 @@ async function saveProfileRecord(profile, options) {
 
 async function saveProfileRecords(profiles, {
   includeActiveProfile = false,
-  activeProfileId = state.activeProfileId
+  activeProfileId = state.activeProfileId,
+  summaries = state.profiles
 } = {}) {
-  const previousSummaries = state.profiles;
-  state.profiles = [...state.profiles];
+  const nextSummaries = profileSummariesWithRecords(profiles, summaries);
   const items = {};
-  try {
-    for (const profile of profiles) {
-      assertProfileHasNoInlineAssets(profile);
-      updateProfileSummary(profile);
-      items[profileRecordKey(profile.id)] = profile;
-    }
-    assertProfileSummariesWithinStorageLimit(state.profiles);
-  } catch (error) {
-    state.profiles = previousSummaries;
-    throw error;
+  for (const profile of profiles) {
+    assertProfileHasNoInlineAssets(profile);
+    items[profileRecordKey(profile.id)] = profile;
   }
-  items[PROFILES_INDEX_KEY] = profileIndexValue();
+  assertProfileSummariesWithinStorageLimit(nextSummaries);
+  items[PROFILES_INDEX_KEY] = profileIndexValue(nextSummaries);
   if (includeActiveProfile) items[ACTIVE_PROFILE_KEY] = activeProfileId;
-  if (Object.keys(items).length) await storageSetItems(items);
+  await persistThenCommit(
+    { items, summaries: nextSummaries },
+    (candidate) => storageSetItems(candidate.items),
+    (candidate) => {
+      state.profiles = candidate.summaries;
+    }
+  );
+  return nextSummaries;
 }
 
 async function saveProfilesIndex({
   includeActiveProfile = false,
-  activeProfileId = state.activeProfileId
+  activeProfileId = state.activeProfileId,
+  summaries = state.profiles
 } = {}) {
-  assertProfileSummariesWithinStorageLimit(state.profiles);
-  const items = { [PROFILES_INDEX_KEY]: profileIndexValue() };
+  assertProfileSummariesWithinStorageLimit(summaries);
+  const items = { [PROFILES_INDEX_KEY]: profileIndexValue(summaries) };
   if (includeActiveProfile) items[ACTIVE_PROFILE_KEY] = activeProfileId;
-  await storageSetItems(items);
+  await persistThenCommit(
+    { items, summaries },
+    (candidate) => storageSetItems(candidate.items),
+    (candidate) => {
+      state.profiles = candidate.summaries;
+    }
+  );
+  return summaries;
 }
 
-async function saveAllProfileRecords(profiles) {
+async function saveAllProfileRecords(profiles, {
+  activeProfileId = state.activeProfileId,
+  additionalItems = {}
+} = {}) {
   assertProfilesWithinStorageLimit(profiles);
-  state.profiles = profiles.map(profileSummaryFromRecord);
+  const summaries = profiles.map(profileSummaryFromRecord);
   const items = {
-    [PROFILES_INDEX_KEY]: profileIndexValue(),
-    [ACTIVE_PROFILE_KEY]: state.activeProfileId
+    ...additionalItems,
+    [PROFILES_INDEX_KEY]: profileIndexValue(summaries),
+    [ACTIVE_PROFILE_KEY]: activeProfileId
   };
   for (const profile of profiles) {
     assertProfileHasNoInlineAssets(profile);
     items[profileRecordKey(profile.id)] = profile;
   }
-  await storageSetItems(items);
+  await persistThenCommit(
+    { items, summaries },
+    (candidate) => storageSetItems(candidate.items),
+    (candidate) => {
+      state.profiles = candidate.summaries;
+    }
+  );
+  return summaries;
 }
 
 function assertActiveProfileWithinStorageLimit(updates) {
@@ -3542,12 +3668,11 @@ async function ensureDefaultProfile() {
     settings: existingSettings
   };
 
-  state.profiles = [defaultProfile];
+  await saveAllProfileRecords([defaultProfile], { activeProfileId: defaultProfile.id });
   state.activeProfileId = defaultProfile.id;
   state.activeProfile = defaultProfile;
   state.tiles = normalizeTilePositions(existingTiles);
   state.settings = { ...existingSettings };
-  await saveAllProfileRecords([defaultProfile]);
   renderProfilesMenu();
 }
 
@@ -3717,16 +3842,18 @@ function renderProfilesMenu() {
 }
 
 async function reorderProfiles(draggedProfileId, targetProfileId) {
+  await activeProfileSaveOperation;
   const fromIndex = state.profiles.findIndex((profile) => profile.id === draggedProfileId);
   const targetIndex = state.profiles.findIndex((profile) => profile.id === targetProfileId);
   if (fromIndex === -1 || targetIndex === -1 || fromIndex === targetIndex) return;
 
-  const [draggedProfile] = state.profiles.splice(fromIndex, 1);
+  const nextProfiles = [...state.profiles];
+  const [draggedProfile] = nextProfiles.splice(fromIndex, 1);
   // Insert at the target's original index. When moving downward, removing
   // the source shifts the target left, so this naturally places the source
   // after the target; upward moves place it before the target.
-  state.profiles.splice(targetIndex, 0, draggedProfile);
-  await saveProfilesIndex();
+  nextProfiles.splice(targetIndex, 0, draggedProfile);
+  await saveProfilesIndex({ summaries: nextProfiles });
   renderProfilesMenu();
 }
 
@@ -3785,17 +3912,25 @@ function startInlineRename(row, profile) {
   input.select();
 }
 
-async function switchProfile(profileId, { persistProfiles = [] } = {}) {
+async function switchProfile(profileId, {
+  persistProfiles = [],
+  summaries = null
+} = {}) {
   if (profileId === state.activeProfileId) return;
   const switchRequestId = ++profileSwitchRequestId;
+  await activeProfileSaveOperation;
+  if (switchRequestId !== profileSwitchRequestId) return;
+  const targetSummaries = summaries || state.profiles;
 
   // Keep the currently rendered profile untouched while the destination is
   // loaded, persisted, and preloaded off-screen.
-  const currentProfile = state.activeProfile;
-  if (currentProfile) {
-    currentProfile.tiles = [...state.tiles];
-    currentProfile.settings = { ...state.settings };
-  }
+  const currentProfile = state.activeProfile
+    ? {
+        ...state.activeProfile,
+        tiles: [...state.tiles],
+        settings: { ...state.settings }
+      }
+    : null;
 
   // Load only the destination record. Newly created/duplicated profiles are
   // passed in directly so they do not need a storage round-trip.
@@ -3812,10 +3947,15 @@ async function switchProfile(profileId, { persistProfiles = [] } = {}) {
     if (changedProfiles.length) {
       await saveProfileRecords(changedProfiles, {
         includeActiveProfile: true,
-        activeProfileId: profileId
+        activeProfileId: profileId,
+        summaries: targetSummaries
       });
     } else {
-      await saveProfilesIndex({ includeActiveProfile: true, activeProfileId: profileId });
+      await saveProfilesIndex({
+        includeActiveProfile: true,
+        activeProfileId: profileId,
+        summaries: targetSummaries
+      });
     }
     return switchRequestId === profileSwitchRequestId;
   });
@@ -3861,6 +4001,7 @@ function commitProfileView(profile, view, { closeMenu = false } = {}) {
 }
 
 async function handleAddProfile() {
+  await activeProfileSaveOperation;
   if (state.profiles.length >= MAX_PROFILES) return;
 
   const newProfile = {
@@ -3871,50 +4012,65 @@ async function handleAddProfile() {
   };
 
   const newSummary = profileSummaryFromRecord(newProfile);
-  assertProfileSummariesWithinStorageLimit([...state.profiles, newSummary]);
-  state.profiles.push(newSummary);
-  await switchProfile(newProfile.id, { persistProfiles: [newProfile] });
+  const nextProfiles = [...state.profiles, newSummary];
+  assertProfileSummariesWithinStorageLimit(nextProfiles);
+  await switchProfile(newProfile.id, {
+    persistProfiles: [newProfile],
+    summaries: nextProfiles
+  });
 }
 
 async function renameProfile(profileId, newName) {
+  await activeProfileSaveOperation;
   const profile = profileId === state.activeProfileId
     ? state.activeProfile
     : await loadProfileRecord(profileId);
   if (!profile) return;
-  profile.name = newName.slice(0, 32) || profile.name;
-  await saveProfileRecord(profile);
+  const nextProfile = {
+    ...profile,
+    name: newName.slice(0, 32) || profile.name
+  };
+  await saveProfileRecord(nextProfile);
+  if (profileId === state.activeProfileId) state.activeProfile = nextProfile;
   renderProfilesMenu();
 }
 
 async function handleDeleteProfile(profileId) {
+  await activeProfileSaveOperation;
   if (state.profiles.length <= 1) return; // Cannot delete last profile
 
   const idx = state.profiles.findIndex((p) => p.id === profileId);
   if (idx === -1) return;
 
-  const [deletedSummary] = state.profiles.splice(idx, 1);
+  const deletedSummary = state.profiles[idx];
+  const nextProfiles = state.profiles.filter((profile) => profile.id !== profileId);
 
   // If we're deleting the active profile, switch to the nearest one
   if (state.activeProfileId === profileId) {
     profileSwitchRequestId += 1;
-    const fallbackSummary = state.profiles[Math.max(0, idx - 1)];
+    const fallbackSummary = nextProfiles[Math.max(0, idx - 1)];
     const fallback = await loadProfileRecord(fallbackSummary.id);
-    if (!fallback) {
-      state.profiles.splice(idx, 0, deletedSummary);
-      return;
-    }
+    if (!fallback) return;
     const destination = prepareProfileView(fallback);
     await profileSwitchStorageOperation;
-    await saveProfilesIndex({ includeActiveProfile: true, activeProfileId: fallback.id });
-    await storageRemove(profileRecordKey(profileId));
+    await saveProfilesIndex({
+      includeActiveProfile: true,
+      activeProfileId: fallback.id,
+      summaries: nextProfiles
+    });
+    storageRemove(profileRecordKey(profileId)).catch((error) => {
+      console.error("Failed to remove an unreferenced profile record", error);
+    });
     await Promise.all([
       preloadActiveIcons(destination.tiles),
       preloadActiveBackground(destination.settings)
     ]);
     await commitProfileView(fallback, destination);
   } else {
-    await saveProfilesIndex({ includeActiveProfile: true });
-    await storageRemove(profileRecordKey(profileId));
+    await saveProfilesIndex({ includeActiveProfile: true, summaries: nextProfiles });
+    storageRemove(profileRecordKey(profileId)).catch((error) => {
+      console.error("Failed to remove an unreferenced profile record", error);
+    });
     renderProfilesMenu();
   }
 
@@ -3937,24 +4093,28 @@ function closeProfileDeleteDialog() {
 
 async function confirmProfileDeletion() {
   const profileId = profileDeleteDialog.dataset.profileId;
-  closeProfileDeleteDialog();
-  if (profileId) await handleDeleteProfile(profileId);
+  if (!profileId || confirmProfileDeleteButton.disabled) return;
+  confirmProfileDeleteButton.disabled = true;
+  try {
+    await handleDeleteProfile(profileId);
+    closeProfileDeleteDialog();
+  } finally {
+    confirmProfileDeleteButton.disabled = false;
+  }
 }
 
 async function handleDuplicateProfile(profileId) {
+  await activeProfileSaveOperation;
   if (state.profiles.length >= MAX_PROFILES) return;
 
   const source = profileId === state.activeProfileId
-    ? state.activeProfile
+    ? {
+        ...state.activeProfile,
+        tiles: [...state.tiles],
+        settings: { ...state.settings }
+      }
     : await loadProfileRecord(profileId);
   if (!source) return;
-
-  // If duplicating the active profile, snapshot the live state first
-  // so any unsaved in-flight changes are captured.
-  if (profileId === state.activeProfileId) {
-    source.tiles = [...state.tiles];
-    source.settings = { ...state.settings };
-  }
 
   const copy = {
     id: crypto.randomUUID(),
@@ -3969,9 +4129,11 @@ async function handleDuplicateProfile(profileId) {
   const nextProfiles = [...state.profiles];
   nextProfiles.splice(sourceIdx + 1, 0, copySummary);
   assertProfileSummariesWithinStorageLimit(nextProfiles);
-  state.profiles.splice(sourceIdx + 1, 0, copySummary);
 
-  await switchProfile(copy.id, { persistProfiles: [copy] });
+  await switchProfile(copy.id, {
+    persistProfiles: [copy],
+    summaries: nextProfiles
+  });
 }
 
 function handleDocumentClick(event) {
@@ -3997,7 +4159,15 @@ async function handlePointerUp(event) {
   if (drag.start.moved) {
     event.preventDefault();
     state.suppressNextClick = true;
-    if (dropTile(tile, start, dx, dy)) await saveTiles();
+    const drop = prepareTileDrop(tile, start, dx, dy);
+    if (!drop) return;
+    try {
+      await saveTiles(drop.tiles);
+      renderChangedTiles(drop.changedTiles);
+    } catch (error) {
+      renderTile(tile, { forcePosition: true });
+      throw error;
+    }
   }
 }
 
@@ -4022,7 +4192,7 @@ function stopTileDrag() {
   state.dragging = null;
 }
 
-function dropTile(tile, start, dx, dy) {
+function prepareTileDrop(tile, start, dx, dy) {
   const { cell, gap } = gridMetrics();
   const { columns, rows } = gridBounds();
   const stride = cell + gap;
@@ -4037,27 +4207,33 @@ function dropTile(tile, start, dx, dy) {
 
   if (!isInsideGrid) {
     renderTile(tile, { forcePosition: true });
-    return false;
+    return null;
   }
 
   const targetX = Math.round(pixelX / stride);
   const targetY = Math.round(pixelY / stride);
+  if (targetX === start.tileX && targetY === start.tileY) {
+    renderTile(tile, { forcePosition: true });
+    return null;
+  }
   const occupant = state.tiles.find((candidate) => {
     return candidate.id !== tile.id && candidate.x === targetX && candidate.y === targetY;
   });
-
-  if (occupant) {
-    occupant.x = start.tileX;
-    occupant.y = start.tileY;
-    renderTile(occupant);
-  }
-
-  tile.x = targetX;
-  tile.y = targetY;
-  // The element was positioned freely during the drag. Force the final grid
-  // transform even when rounding returns it to its original cell.
-  renderTile(tile, { forcePosition: true });
-  return targetX !== start.tileX || targetY !== start.tileY;
+  const changedTiles = [];
+  const tiles = state.tiles.map((candidate) => {
+    if (candidate.id === tile.id) {
+      const moved = { ...candidate, x: targetX, y: targetY };
+      changedTiles.push(moved);
+      return moved;
+    }
+    if (candidate.id === occupant?.id) {
+      const swapped = { ...candidate, x: start.tileX, y: start.tileY };
+      changedTiles.push(swapped);
+      return swapped;
+    }
+    return candidate;
+  });
+  return { tiles, changedTiles };
 }
 
 function openEditor(tile = null) {
@@ -4230,9 +4406,30 @@ async function updateFaviconPreview() {
 
 async function handleSave(event) {
   event.preventDefault();
+  if (form.dataset.saving === "true") return;
 
   const existing = findTile(fields.id.value);
   const previousImage = existing?.image || "";
+  const tileUrl = normalizeUrl(fields.url.value.trim());
+  if (!isSupportedShortcutUrl(tileUrl)) {
+    alert(`Shortcut URLs must be valid HTTP or HTTPS URLs no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
+    return;
+  }
+  const title = fields.title.value.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH);
+  if (!title) return;
+  let position = {
+    x: Number(form.dataset.x || 0),
+    y: Number(form.dataset.y || 0)
+  };
+  if (!existing) {
+    const openPosition = findOpenPosition();
+    if (!openPosition) {
+      showGridFullMessage();
+      return;
+    }
+    position = openPosition;
+  }
+
   const selectedSource = document.querySelector('input[name="imageSource"]:checked').value;
   let image = "";
 
@@ -4257,12 +4454,6 @@ async function handleSave(event) {
     }
   }
 
-  const tileUrl = normalizeUrl(fields.url.value.trim());
-  if (!isSupportedShortcutUrl(tileUrl)) {
-    alert(`Shortcut URLs must be valid HTTP or HTTPS URLs no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
-    return;
-  }
-
   if (!image && tileUrl) {
     try {
       const hostname = new URL(tileUrl).hostname;
@@ -4272,62 +4463,56 @@ async function handleSave(event) {
     }
   }
 
-  let position = {
-    x: Number(form.dataset.x || 0),
-    y: Number(form.dataset.y || 0)
-  };
-
-  if (!existing) {
-    const openPosition = findOpenPosition();
-    if (!openPosition) {
-      showGridFullMessage();
-      return;
-    }
-    position = openPosition;
-  }
-
   const tile = {
     id: existing?.id || crypto.randomUUID(),
-    title: fields.title.value.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH),
+    title,
     url: tileUrl,
     image,
     ...position
   };
 
-  if (!tile.title || !tile.url) return;
-
   const nextTiles = existing
     ? state.tiles.map((candidate) => candidate.id === existing.id ? tile : candidate)
     : [...state.tiles, tile];
-  assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
 
-  if (existing) {
-    Object.assign(existing, tile);
-  } else {
-    state.tiles.push(tile);
+  setTileEditorSaving(true);
+  try {
+    await saveTiles(nextTiles);
+    if (isProfileAssetRef(previousImage) && previousImage !== image) {
+      scheduleProfileAssetCleanup(previousImage);
+    }
+    updateGridLayout();
+    renderChangedTiles([tile]);
+    closeEditor();
+  } catch (error) {
+    if (isProfileAssetRef(image) && image !== previousImage) {
+      scheduleProfileAssetCleanup(image);
+    }
+    throw error;
+  } finally {
+    setTileEditorSaving(false);
   }
-
-  await saveTiles();
-  if (isProfileAssetRef(previousImage) && previousImage !== image) {
-    scheduleProfileAssetCleanup(previousImage);
-  }
-  updateGridLayout();
-  renderChangedTiles([existing || tile]);
-  closeEditor();
 }
 
 async function handleDelete() {
+  if (form.dataset.saving === "true") return;
   const id = fields.id.value;
   const deleted = findTile(id);
-  state.tiles = state.tiles.filter((tile) => tile.id !== id);
-  await saveTiles();
-  if (isProfileAssetRef(deleted?.image)) scheduleProfileAssetCleanup(deleted.image);
-  updateGridLayout();
-  removeRenderedTile(id);
-  closeEditor();
+  const nextTiles = state.tiles.filter((tile) => tile.id !== id);
+  setTileEditorSaving(true);
+  try {
+    await saveTiles(nextTiles);
+    if (isProfileAssetRef(deleted?.image)) scheduleProfileAssetCleanup(deleted.image);
+    updateGridLayout();
+    removeRenderedTile(id);
+    closeEditor();
+  } finally {
+    setTileEditorSaving(false);
+  }
 }
 
 async function handleDuplicate() {
+  if (form.dataset.saving === "true") return;
   const original = findTile(fields.id.value);
   if (!original) return;
 
@@ -4344,12 +4529,24 @@ async function handleDuplicate() {
     y: nextPosition.y
   };
 
-  assertActiveProfileWithinStorageLimit({ tiles: [...state.tiles, duplicate] });
-  state.tiles.push(duplicate);
-  await saveTiles();
-  updateGridLayout();
-  renderChangedTiles([duplicate]);
-  closeEditor();
+  const nextTiles = [...state.tiles, duplicate];
+  assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
+  setTileEditorSaving(true);
+  try {
+    await saveTiles(nextTiles);
+    updateGridLayout();
+    renderChangedTiles([duplicate]);
+    closeEditor();
+  } finally {
+    setTileEditorSaving(false);
+  }
+}
+
+function setTileEditorSaving(saving) {
+  form.dataset.saving = String(saving);
+  saveButton.disabled = saving;
+  deleteButton.disabled = saving;
+  duplicateButton.disabled = saving;
 }
 
 function openBulkAddDialog() {
@@ -4379,6 +4576,7 @@ function closeBulkAddDialog() {
 
 async function handleBulkAdd(event) {
   event.preventDefault();
+  if (bulkAddSubmitButton.disabled) return;
 
   const urls = bulkUrlsInput.value
     .split(/\r?\n/)
@@ -4386,37 +4584,42 @@ async function handleBulkAdd(event) {
     .filter(Boolean);
 
   if (urls.length === 0) return;
+  bulkAddSubmitButton.disabled = true;
 
-  const occupied = new Set(state.tiles.map((tile) => positionKey(tile.x, tile.y)));
-  const additions = [];
-  const skipped = [];
+  try {
+    const occupied = new Set(state.tiles.map((tile) => positionKey(tile.x, tile.y)));
+    const additions = [];
+    const skipped = [];
 
-  for (const rawUrl of urls) {
-    const url = normalizeUrl(rawUrl);
-    const parsed = parseUrl(url);
-    const position = findAvailablePositionInSet(occupied);
+    for (const rawUrl of urls) {
+      const url = normalizeUrl(rawUrl);
+      const parsed = parseUrl(url);
+      const position = findAvailablePositionInSet(occupied);
 
-    if (!isSupportedShortcutUrl(url) || !parsed || !position) {
-      skipped.push(rawUrl);
-      continue;
+      if (!isSupportedShortcutUrl(url) || !parsed || !position) {
+        skipped.push(rawUrl);
+        continue;
+      }
+
+      occupied.add(positionKey(position.x, position.y));
+      additions.push(createTileFromUrl(parsed, position));
     }
 
-    occupied.add(positionKey(position.x, position.y));
-    additions.push(createTileFromUrl(parsed, position));
-  }
+    if (additions.length > 0) {
+      const nextTiles = [...state.tiles, ...additions];
+      assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
+      await saveTiles(nextTiles);
+      updateGridLayout();
+      renderChangedTiles(additions);
+    }
 
-  if (additions.length > 0) {
-    assertActiveProfileWithinStorageLimit({ tiles: [...state.tiles, ...additions] });
-    state.tiles.push(...additions);
-    await saveTiles();
-    updateGridLayout();
-    renderChangedTiles(additions);
-  }
+    closeBulkAddDialog();
 
-  closeBulkAddDialog();
-
-  if (skipped.length > 0) {
-    alert(`Skipped ${skipped.length} URL${skipped.length === 1 ? "" : "s"}. Check for invalid URLs or available grid space.`);
+    if (skipped.length > 0) {
+      alert(`Skipped ${skipped.length} URL${skipped.length === 1 ? "" : "s"}. Check for invalid URLs or available grid space.`);
+    }
+  } finally {
+    bulkAddSubmitButton.disabled = false;
   }
 }
 
@@ -4684,7 +4887,10 @@ async function persistUploadedIcon(file) {
     );
     return await storeProfileAssetBlob(normalizedBlob);
   } catch (error) {
-    if (error?.name === "ImageDimensionError" || error?.name === "ImageResizeError") throw error;
+    if (error?.name === "ImageDimensionError"
+        || error?.name === "ImageResizeError"
+        || error?.name === "StorageError"
+        || error?.name === "DataLimitError") throw error;
     return "";
   }
 }
