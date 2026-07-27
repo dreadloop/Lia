@@ -81,6 +81,10 @@ const {
   imageDimensionsWithinLimit,
   readRasterDimensions
 } = globalThis.LiaImagePolicy;
+const {
+  isSupportedShortcutUrl: shortcutUrlIsSupported,
+  normalizeShortcutUrl
+} = globalThis.LiaUrlPolicy;
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
   columns: 12,
@@ -1022,8 +1026,9 @@ async function drainPendingAddRequests() {
         profile = await loadProfileRecord(requestedProfileId);
         if (profile) loadedProfiles.set(requestedProfileId, profile);
       }
-      const parsedUrl = parseUrl(normalizeUrl(request.url));
-      if (!profile || !parsedUrl) continue;
+      const url = normalizeUrl(request.url);
+      const parsedUrl = parseUrl(url);
+      if (!profile || !parsedUrl || !isSupportedShortcutUrl(url)) continue;
 
       // An acknowledgement can fail after the profile save. Avoid adding the
       // same queued request twice when it is retried.
@@ -3217,7 +3222,7 @@ function sanitizeStoredTiles(rawTiles, settings, embeddedImageBudget) {
     if (tiles.length >= capacity || !isStoredTileShape(rawTile)) continue;
     const url = normalizeUrl(rawTile.url);
     const parsedUrl = parseUrl(url);
-    if (!parsedUrl || !/^(https?|file|chrome):$/.test(parsedUrl.protocol)) continue;
+    if (!parsedUrl || !isSupportedShortcutUrl(url)) continue;
 
     let id = rawTile.id.trim();
     if (!id || tileIds.has(id)) id = crypto.randomUUID();
@@ -4126,7 +4131,7 @@ urlPromptForm?.addEventListener("submit", (e) => {
   if (!raw) return;
   const url = normalizeUrl(raw);
   if (!isSupportedShortcutUrl(url)) {
-    alert(`Shortcut URLs must be valid and no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
+    alert(`Shortcut URLs must be valid HTTP or HTTPS URLs no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
     return;
   }
   closeUrlPrompt();
@@ -4254,7 +4259,7 @@ async function handleSave(event) {
 
   const tileUrl = normalizeUrl(fields.url.value.trim());
   if (!isSupportedShortcutUrl(tileUrl)) {
-    alert(`Shortcut URLs must be valid HTTP(S), file, or chrome URLs no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
+    alert(`Shortcut URLs must be valid HTTP or HTTPS URLs no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
     return;
   }
 
@@ -4685,10 +4690,7 @@ async function persistUploadedIcon(file) {
 }
 
 function normalizeUrl(value) {
-  const trimmed = String(value || "").trim();
-  if (!trimmed) return "";
-  if (/^(https?|file|chrome):\/\//i.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
+  return normalizeShortcutUrl(value);
 }
 
 function parseUrl(value) {
@@ -4871,9 +4873,7 @@ function isHttpUrl(value) {
 }
 
 function isSupportedShortcutUrl(value) {
-  if (typeof value !== "string" || !value || value.length > MAX_SHORTCUT_URL_LENGTH) return false;
-  const parsedUrl = parseUrl(value);
-  return Boolean(parsedUrl && /^(https?|file|chrome):$/.test(parsedUrl.protocol));
+  return shortcutUrlIsSupported(value, MAX_SHORTCUT_URL_LENGTH);
 }
 
 function isValidTileImage(value) {
