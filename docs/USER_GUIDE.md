@@ -1,0 +1,142 @@
+# Lia user guide
+
+Lia replaces the Chromium new-tab page with a local, customizable shortcut
+grid. All profiles and settings are saved in the browser profile where Lia is
+installed.
+
+## Add shortcuts
+
+Select **+**, enter a website, and select **Next**. Lia accepts full HTTP(S)
+URLs and bare hostnames; a bare hostname defaults to HTTPS. Other schemes,
+including browser-internal pages and local files, are rejected.
+
+The shortcut editor opens immediately. Lia starts with the hostname as the
+name, then may suggest a better title from an exactly matching open tab or the
+page's HTML. Typing in the name or URL field cancels that suggestion so Lia
+does not overwrite your edit.
+
+Choose one icon source:
+
+- **Default Favicon** requests the site's icon through Google's favicon
+  service.
+- **Custom URL** downloads an HTTP(S) image and keeps a validated local cache.
+- **Custom Upload** stores a processed copy as durable local extension data.
+
+Select **Save** to commit the shortcut.
+
+### Add many URLs
+
+In the first add dialog, select the bulk-add button, enter one URL per line,
+and submit. Valid URLs fill the first available grid cells. Lia reports entries
+it skipped because they were invalid or the grid was full. Bulk add uses
+hostname-derived titles and default favicons; edit individual shortcuts
+afterward when needed.
+
+### Add from a page or link
+
+Right-click an HTTP(S) page or link and choose **Add page to Lia** or
+**Add link to Lia**. The browser service worker queues the shortcut for the
+profile active at click time. Lia processes the queue in an open or subsequent
+new tab. If that profile no longer exists, the current profile is used.
+
+## Organize the grid
+
+- Drag a shortcut to an empty cell to move it.
+- Drag it onto another shortcut to swap their positions.
+- Drag empty board space to pan when the configured grid is larger than the
+  viewport.
+- Open the shortcut's three-dot control to edit, duplicate, or delete it.
+
+Settings allow 1–25 columns and 1–25 rows. Lia refuses a smaller grid that
+cannot hold all current shortcuts and refuses new shortcuts when no cell is
+available.
+
+## Customize appearance
+
+Open **Settings**:
+
+- Toggle shortcut labels.
+- Set icon size from 50–200 pixels in 5-pixel steps.
+- Set label size from 10–20 pixels.
+- Choose the default background, a solid color, a remote image URL, or an
+  uploaded image.
+- Apply grid, dot, stripe, or plaid patterns to default and solid backgrounds.
+
+Remote and uploaded backgrounds are validated before display. A failure or
+cache warning appears in Background settings.
+
+## Use profiles
+
+Turn on **Enable profiles** in Settings to show the profile switcher. This
+changes the visibility of the switcher; it does not delete existing profiles.
+
+Each profile has its own shortcuts, grid, icon and label settings, and
+background. The profile menu can:
+
+- switch profiles;
+- add a blank profile;
+- rename a profile;
+- duplicate a profile and its settings;
+- drag profiles into a new order;
+- delete a profile after confirmation.
+
+Lia supports one to five profiles and will not delete the last profile.
+Switches wait for the destination's stored images to be ready, then replace the
+complete view at once.
+
+## Back up and move data
+
+Open **Settings → Import / export data**.
+
+- **Export config** downloads every profile and indicates which profile is
+  active.
+- **Export profile** downloads only the active profile.
+- **Import config** validates the file, then asks before replacing all existing
+  Lia profiles, shortcuts, settings, and uploaded images.
+- **Import profile** adds a copy with new internal IDs and a unique name. It
+  does not replace the existing configuration.
+
+Exports use Lia JSON format version 2. Uploaded images are embedded once in a
+top-level asset table even if several shortcuts share one. Cached copies of
+remote images are not exported because they can be downloaded again.
+
+Keep exports private: they contain your shortcut URLs, profile names,
+preferences, and uploaded images. A full configuration import cannot be undone,
+so export a backup first.
+
+## Supported images and limits
+
+Uploaded and remote icons support static PNG, JPEG, WebP, and ICO. Uploaded
+icons may be normalized to fit storage limits. Backgrounds support static PNG,
+JPEG, and WebP and retain their original resolution. Animated PNG and WebP,
+plus GIF, AVIF, and SVG, are not supported.
+
+For the exact byte, pixel, profile, cache, and transfer ceilings, see
+[data and privacy](DATA_AND_PRIVACY.md#enforced-limits).
+
+## Troubleshooting
+
+### A shortcut or background does not load
+
+Check that its URL is reachable over HTTP or HTTPS and points directly to a
+supported image. Remote servers can reject cross-origin requests or return an
+HTML error page instead of an image. Lia retains the last valid cached remote
+icon when refresh fails; backgrounds report the failure in Settings.
+
+### The grid is full
+
+Increase rows or columns in Settings, or delete an existing shortcut.
+
+### Changes are not saved
+
+Reload the new tab. If Lia reports that browser storage is unavailable, check
+that the extension remains enabled and that the browser profile can store local
+extension data. Export a configuration backup before troubleshooting or
+reinstalling.
+
+### A local source preview behaves differently
+
+Opening `newtab.html` directly can exercise part of the interface using a
+`localStorage` fallback, but it does not reproduce extension permissions,
+context menus, extension storage events, or the full browser lifecycle. Load
+the unpacked extension for authoritative testing.

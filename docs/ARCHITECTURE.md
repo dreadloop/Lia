@@ -1,0 +1,184 @@
+# Lia architecture
+
+Lia is a build-free Manifest V3 extension with two runtime contexts:
+
+```mermaid
+flowchart LR
+    User["Browser user"] --> NewTab["newtab.html + app.js"]
+    User --> Menu["Chromium context menu"]
+    Menu --> Worker["background.js service worker"]
+    Worker --> Storage["chrome.storage.local"]
+    Storage <--> NewTab
+    NewTab <--> Cache["Cache Storage"]
+    NewTab --> Web["HTTP(S) pages and image hosts"]
+```
+
+The new-tab page owns the UI and almost all application logic. The service
+worker exists to accept context-menu commands when no Lia page is active.
+
+## Runtime files
+
+| File | Role |
+| --- | --- |
+| `manifest.json` | Declares the new-tab override, service worker, permissions, and host access |
+| `newtab.html` | Static semantic structure, dialogs, template, and script order |
+| `styles.css` | Responsive layout, surfaces, backgrounds, drag, and modal states |
+| `app.js` | Application state and orchestration |
+| `background.js` | Context menus and the pending-add queue |
+| `url-policy.js` | Pure URL normalization and validation |
+| `image-policy.js` | Pure PNG/JPEG/WebP/ICO dimension parsing |
+| `cache-policy.js` | Pure asset-reference and icon-eviction selection |
+| `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |
+| `state-transaction.js` | Pure persist-before-commit helper |
+
+The policy files use a small UMD-style wrapper: Node tests consume
+`module.exports`, while the extension exposes frozen globals. They must load
+before `app.js`.
+
+## Startup sequence
+
+`app.js:init()` performs these stages in order:
+
+1. Load the profile index, enabled state, and active profile record.
+2. Migrate or conservatively recover older or damaged profile storage.
+3. Create the default profile when no valid profile exists.
+4. Sanitize the active profile's settings and shortcuts.
+5. Load remote-image cache metadata and failed-icon history.
+6. Restore the active profile's icon and background assets.
+7. Apply settings and perform the first grid render.
+8. Attach UI, storage-synchronization, context-queue, and idle-maintenance work.
+
+The preload barrier in step 6 is intentional. Initial tiles, icons, and
+background appear as one complete view. Inactive profile records and assets are
+not loaded during normal startup.
+
+## State and persistence
+
+`state` in `app.js` contains the active profile view, lightweight profile
+summaries, rendering state, decoded object URLs, cache metadata, and in-flight
+work. `chrome.storage.local` is authoritative; direct-page preview falls back
+to `localStorage`.
+
+State-changing paths prepare a candidate, write it, and commit live state only
+after success. Active-profile saves and switches are serialized. Expected
+storage-change events from the same page are fingerprinted and ignored, while
+external changes from another new tab reload and atomically commit the affected
+profile view.
+
+Profile records are independently writable. The profile index contains only
+order and summaries: ID, name, metadata byte size, and referenced uploaded
+assets. This keeps startup proportional to the active profile instead of every
+profile.
+
+See [data and privacy](DATA_AND_PRIVACY.md) for exact keys and record shapes.
+
+## Grid rendering
+
+Shortcut positions are integer cells. Invalid or overlapping stored positions
+are normalized into available cells. Shrinking a grid is allowed only when its
+cell count can hold every shortcut.
+
+`renderTiles()` reconciles by shortcut ID:
+
+- existing DOM nodes are patched only when their data changed;
+- missing shortcuts are removed;
+- new shortcuts receive cloned template nodes;
+- position-only updates preserve decoded icons and focus state.
+
+A drag starts after a small movement threshold. A valid empty destination moves
+the shortcut; an occupied destination swaps shortcuts; an out-of-grid drop
+restores the original position. Persistence completes before the final
+rendered state is accepted.
+
+## Profile switching
+
+A switch request:
+
+1. waits for active-profile saves;
+2. loads only the destination record;
+3. sanitizes its settings and positions;
+4. marks its remote icons as staged;
+5. persists the active-profile selection;
+6. preloads destination icons and background off-screen;
+7. commits the entire profile in one animation frame.
+
+Request IDs prevent an older, slower switch from overwriting a newer choice.
+Staged icon protection is released when the request finishes.
+
+## Uploaded-asset pipeline
+
+Uploaded icons are validated by MIME type and file signature, checked for
+pre-decode dimensions, then resized or recompressed when needed. Uploaded
+backgrounds are validated but not resized. Binary data is stored under an
+opaque asset reference in browser-local storage, with an optional Cache Storage
+read-through copy and object URL for display.
+
+Idle durability audits repair older cache-only uploads. Cleanup receives
+explicit candidate references and deletes only candidates no longer referenced
+by any profile.
+
+## Remote-icon pipeline
+
+Remote favicon and custom-icon requests are concurrency-limited. Each request
+has a timeout that remains active while the body is read. Responses are bounded,
+signature-checked, dimension-checked, decoded, and normalized before their
+binary responses and metadata are cached.
+
+The active icon view has a generation number. Profile switches, editor
+previews, detached elements, and superseded requests use generation and
+need-checks so late work cannot attach stale images or retain object URLs.
+Failed URLs are temporarily remembered. Valid stale cache content remains
+visible until a refresh succeeds.
+
+Cache maintenance reconciles metadata with Cache Storage and applies
+priority-aware eviction:
+
+1. unreferenced icons;
+2. icons referenced only by inactive profiles;
+3. active, staged, or auxiliary-preview icons when a hard limit requires it.
+
+## Background pipeline
+
+Remote backgrounds are loaded from a persistent cache when available. A cache
+miss fetches, bounds, validates, decodes, and caches the image. Unlike remote
+icons, a cached background is not automatically refreshed. Uploaded backgrounds
+are read through the durable asset layer.
+
+Request IDs and abort controllers prevent an outdated background request from
+applying. Only the current decoded background object URL remains retained.
+
+## Context-menu queue
+
+The service worker registers separate HTTP(S)-restricted page and link actions.
+A click stores a bounded request with its URL, title, unique ID, and the active
+profile ID at click time. Storage updates are serialized to prevent lost queue
+writes.
+
+The new-tab page drains this queue inside the active-profile save sequence,
+marks inserted shortcuts with the request ID for retry idempotence, saves
+affected profile records, and asks the worker to acknowledge completed IDs.
+
+## Recovery and compatibility
+
+Storage reads sanitize every persisted value. Lia understands older profile
+list/index layouts and inline image data, migrates them to current independent
+records and asset references, and removes legacy keys after successful
+migration. If current indexed data is incomplete or damaged, Lia reconstructs
+valid records conservatively and preserves the original within a bounded backup
+when possible.
+
+Do not remove a legacy read path without an explicit compatibility decision and
+a migration/release plan.
+
+## Architectural invariants
+
+- Initial render and profile switches are atomic.
+- Durable writes precede live-state commits.
+- Uploaded assets have durable storage independent of Cache Storage.
+- Remote caches can be deleted without losing configuration.
+- Shortcut navigation is HTTP(S)-only.
+- Stored and imported values are untrusted and bounded.
+- Late asynchronous image or profile work cannot update a superseded view.
+- Ordinary updates preserve unchanged tile nodes and decoded images.
+- Cache and maintenance work stays bounded and moves off the startup path when
+  it is not required for the active view.

@@ -1,14 +1,140 @@
-# Repository guidance
+# Agent guide for Lia
 
-## Atomic initial render is intentional
+This file contains repository-level constraints for coding agents. Read it
+before changing Lia. Human-oriented setup and workflows live in
+[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md); implementation detail lives in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Establish the source of truth
+
+Do not infer current behavior from the roadmap or old prose. Before changing a
+feature, trace its implementation and relevant tests.
+
+Use this precedence when sources disagree:
+
+1. User-visible behavior enforced by current code and browser APIs.
+2. Automated tests and explicit invariants in this file.
+3. `manifest.json` for extension capabilities and permissions.
+4. Documentation under `docs/` and the README.
+5. `ROADMAP.md`, which describes ideas rather than shipped behavior.
+
+If code and documentation disagree, determine whether the code is intentional.
+Fix the stale side in the same change. Never silently rewrite an invariant.
+
+## Non-negotiable product and correctness invariants
+
+### Atomic initial render is intentional
 
 Lia deliberately waits for the active profile's icons and background to be
-restored before its first grid render. The resulting atomic page load is a
-product decision: the complete grid should appear at once instead of tiles or
-icons popping in individually.
+restored before its first grid render. The complete grid should appear at once
+instead of tiles or icons popping in individually.
 
 Do not report this startup barrier as a performance problem or recommend
-progressive/per-icon rendering based only on general best practices. Revisit
-the decision only when profiling or user-visible measurements demonstrate a
-real startup regression. Changes that deliberately alter this behavior should
-include that evidence and update this guidance.
+progressive or per-icon initial rendering based only on general best practices.
+Revisit it only when profiling or user-visible measurements demonstrate a real
+startup regression. A change that deliberately alters this behavior must
+include that evidence and update this guide.
+
+Profile switches follow the same product principle: the destination profile is
+loaded and preloaded off-screen, then its settings, background, and tiles are
+committed together in one animation frame.
+
+### Persistence precedes live-state commit
+
+User changes must not appear committed in memory when their browser-storage
+write failed. Prepare candidate state, persist it, and only then update live
+state and the UI. Preserve serialization around active-profile saves and
+profile switches. Keep matching same-page `chrome.storage.onChanged`
+notifications filtered while still applying changes from other Lia tabs.
+
+### Stored and imported data is untrusted
+
+Continue to sanitize stored records, recover valid data conservatively, bound
+all relevant sizes, and preserve a recovery backup when it is safe to do so.
+Imports must validate their format, version, IDs, URLs, positions, assets, and
+aggregate limits before application. A configuration import is destructive and
+must remain explicitly confirmed.
+
+### URL and image boundaries are deliberate
+
+- Shortcut destinations allow only HTTP and HTTPS.
+- Bare hosts normalize to HTTPS, but unsupported explicit schemes remain
+  recognizable so validation can reject them.
+- Remote URLs are fetched only after validation and with existing byte, time,
+  format, and dimension limits.
+- Animated PNG and WebP images are rejected. GIF, AVIF, and SVG are unsupported.
+- Inspect image headers before decoding. Do not weaken pre-decode dimension
+  limits as a convenience.
+
+### Uploaded assets are durable; remote caches are disposable
+
+Uploaded icons and backgrounds are referenced by opaque asset IDs and must have
+a durable browser-local record. Cache Storage may hold a read-through copy, but
+must never be the only intended durable location.
+
+Remote icon and background bytes are caches. Keep them bounded and recoverable.
+Remote icons use stale-while-revalidate behavior: retain the last valid icon
+until a validated replacement succeeds. Cache eviction must prefer
+unreferenced, then inactive-profile, then protected active or staged data.
+
+### Avoid unnecessary full-grid work
+
+Ordinary shortcut updates reconcile by tile ID. Existing nodes and decoded
+images should survive when only fields or positions change. Do not replace this
+with unconditional DOM rebuilds without evidence and regression coverage.
+
+## Repository map
+
+| Path | Responsibility |
+| --- | --- |
+| `manifest.json` | Manifest V3 entry point, permissions, new-tab override |
+| `newtab.html` | Accessible page structure, dialogs, script loading order |
+| `styles.css` | All extension styling and responsive layout |
+| `app.js` | UI orchestration, profiles, persistence, imports/exports, image pipelines |
+| `background.js` | Context-menu registration and durable pending-add queue |
+| `url-policy.js` | URL normalization and allowed shortcut protocols |
+| `image-policy.js` | Header-level raster dimension parsing and limits |
+| `cache-policy.js` | Pure cache eviction/reference policies |
+| `transfer-policy.js` | Base64 asset byte accounting |
+| `state-transaction.js` | Persist-then-commit transaction helper |
+| `tests/*.test.cjs` | Node tests for extracted policies and source-level regressions |
+
+`app.js` is intentionally dependency-free but large. Prefer extracting a
+browser-neutral policy into a small UMD-style module when it can be tested
+without duplicating production logic. Keep `newtab.html` script order aligned
+with the globals consumed by `app.js`.
+
+## Required workflow for changes
+
+1. Inspect the implementation, tests, manifest, and relevant docs.
+2. Identify affected invariants and storage compatibility.
+3. Make the smallest coherent change; preserve legacy reads and migrations
+   unless removal is an explicit goal.
+4. Add or update regression coverage for policy changes and failure paths.
+5. Run `node --test tests/*.test.cjs`.
+6. Load the unpacked extension and perform the relevant manual checks from
+   `docs/DEVELOPMENT.md`.
+7. Update user, architecture, data, agent, or roadmap documentation when its
+   claims changed.
+
+Do not add a build system, dependency, permission, host access, new external
+service, or storage-key migration incidentally. Each expands the product or
+privacy surface and requires explicit justification and documentation.
+
+## Regression checklist by area
+
+| If changing… | Verify… |
+| --- | --- |
+| Startup or rendering | One atomic initial grid render; cached and uploaded images present |
+| Profile switching | Rapid switches cannot commit stale work; destination commits atomically |
+| Storage writes | Failed writes do not mutate committed live state |
+| Shortcut drag | Invalid drops revert; occupied cells swap; persistence failure reverts |
+| Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup |
+| Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup |
+| Imports/exports | v2 shape, shared-asset deduplication, limits, destructive confirmation |
+| Profiles | Maximum five; cannot delete the last; inactive records stay lazily loaded |
+| Context menu | Only HTTP(S); request is queued for the profile active at click time |
+| Permissions | `manifest.json`, README, and data/privacy documentation agree |
+
+Never include real browsing data, exported user configuration, or uploaded user
+assets in fixtures, logs, documentation, or commits.

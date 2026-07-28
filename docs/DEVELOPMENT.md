@@ -1,0 +1,142 @@
+# Developing Lia
+
+Lia is intentionally a build-free browser extension. Edit the source files,
+reload the unpacked extension, and open a fresh tab.
+
+## Requirements
+
+- A current Chromium-based browser with Manifest V3 support.
+- Node.js with the built-in `node:test` runner for automated checks.
+- No package installation or build command.
+
+## Run locally
+
+1. Open the browser's extensions page.
+2. Enable Developer mode.
+3. Load this repository root as an unpacked extension.
+4. Open a new tab.
+5. After edits, reload Lia on the extensions page and use a fresh tab.
+
+Opening `newtab.html` directly is a limited layout/debug convenience. It uses a
+`localStorage` fallback but cannot accurately exercise the service worker,
+context menus, extension storage synchronization, or manifest permissions.
+
+## Automated tests
+
+Run the complete suite from the repository root:
+
+```sh
+node --test tests/*.test.cjs
+```
+
+The suite uses only Node's standard library. It covers:
+
+| Test file | Primary contract |
+| --- | --- |
+| `url-policy.test.cjs` | URL normalization and HTTP(S)-only navigation |
+| `image-policy.test.cjs` | Header parsing and pre-decode dimension limits |
+| `cache-policy.test.cjs` | Reference cleanup and priority-aware eviction |
+| `transfer-policy.test.cjs` | Decoded Base64 byte accounting |
+| `state-transaction.test.cjs` | Persist-before-commit behavior |
+| `background-context-menu.test.cjs` | Menu scope and pending request validation |
+| `icon-work.test.cjs` | Cancellation, generations, timeouts, and object URL lifetime |
+| `icon-pipeline.test.cjs` | Shared ceilings and cache-maintenance protections |
+| `import-export.test.cjs` | v2 asset deduplication, hydration, and transfer limits |
+
+Some tests execute pure modules. Others assert against production source to
+protect orchestration that is not yet separated from the DOM. When refactoring,
+prefer behavioral tests over matching incidental formatting, and never make a
+test pass by duplicating production policy in the fixture.
+
+## Manual smoke test
+
+Run the relevant subset after every change and the whole list before release:
+
+- Fresh install creates one **Default** profile with Chromium and MDN shortcuts.
+- Existing data loads with shortcuts, labels, icons, and background appearing
+  together on the first grid render.
+- Add a bare hostname and confirm it becomes HTTPS.
+- Add, edit, duplicate, delete, move, and swap shortcuts.
+- Try an unsupported scheme and a drop outside the grid; both are rejected
+  without corrupting the current state.
+- Bulk-add valid and invalid URLs and fill a grid to its limit.
+- Change every appearance and layout control, reload, and confirm persistence.
+- Exercise default, solid/pattern, remote, and uploaded backgrounds.
+- Enable profiles; add, rename, reorder, duplicate, rapidly switch, and delete.
+- Confirm the fifth profile is the maximum and the final profile cannot be
+  deleted.
+- Add both a page and a link through the context menu, including while another
+  profile was active.
+- Export and re-import one profile.
+- Export a full configuration, change data, import it, confirm the overwrite,
+  and compare the restored state.
+- Open two Lia tabs, change data in one, and confirm the other synchronizes.
+- Test remote images online, then open a new tab offline and confirm cached
+  content behaves as documented.
+- Inspect the browser console for uncaught errors and check keyboard focus,
+  Escape dismissal, labels, and status messages in dialogs.
+
+Use disposable browser-profile data for destructive import and recovery tests.
+
+## Change-impact guide
+
+| Area | Main implementation | Also inspect |
+| --- | --- | --- |
+| Manifest or permissions | `manifest.json` | `background.js`, data/privacy docs |
+| Page structure or accessibility | `newtab.html` | `styles.css`, DOM queries in `app.js` |
+| Shortcut CRUD and drag | `app.js` | URL/state tests, storage limits |
+| Profiles and migrations | `app.js` | import/export, storage sync, `AGENTS.md` |
+| Context-menu add | `background.js`, `app.js` | manifest and context-menu tests |
+| URL rules | `url-policy.js` | all entry points and URL tests |
+| Icons | `app.js`, `image-policy.js`, `cache-policy.js` | three icon/image test files |
+| Backgrounds | `app.js`, `image-policy.js` | cache/storage limits and manual offline test |
+| Imports/exports | `app.js`, `transfer-policy.js` | format docs and import/export tests |
+| Styling/layout | `styles.css`, `newtab.html` | responsive grid, panning, focus, dialogs |
+
+## Implementation conventions
+
+- Keep runtime code compatible with direct browser script loading; there is no
+  module bundler.
+- Keep pure policy modules usable from both Node and the extension.
+- Use browser APIs through the existing compatibility boundaries.
+- Treat storage, imported JSON, response headers, and remote bytes as untrusted.
+- Bound network reads before decoding and clean up abort controllers, readers,
+  timers, image bitmaps, and object URLs.
+- Do not mutate committed state before persistence succeeds.
+- Preserve active-profile lazy loading and atomic view commits.
+- Update existing tile DOM nodes instead of rebuilding the grid for ordinary
+  edits.
+- Preserve unrelated user data during cleanup and recovery.
+
+Read [AGENTS.md](../AGENTS.md) for the complete invariant list.
+
+## Adding or changing stored data
+
+Before changing a storage key or record:
+
+1. Define the new versioned key or shape.
+2. Keep a bounded, sanitizing read path for supported older data.
+3. Write current data only after validation/externalization succeeds.
+4. Do not remove legacy data until the new representation is durable.
+5. Add failure, corruption, oversize, and retry coverage.
+6. Update [data and privacy](DATA_AND_PRIVACY.md) and export compatibility when
+   applicable.
+
+Import/export versioning is separate from internal storage versioning. Bump the
+export version only with an explicit compatibility decision; current imports
+accept version 2 only.
+
+## Release checklist
+
+- Run all automated tests.
+- Complete the manual smoke test in Chrome or Edge.
+- Test upgrade behavior using a browser profile with existing Lia data.
+- Verify `manifest.json` version, permissions, icons, and file paths.
+- Verify a clean install and an unpacked-extension reload.
+- Export a configuration and validate profile/config round trips.
+- Review console output, focus behavior, error messages, offline cache behavior,
+  and storage failures.
+- Update README, user, architecture, data/privacy, agent, and roadmap documents
+  only where behavior changed.
+- Review the diff for generated exports, browsing data, uploaded assets,
+  temporary files, and unrelated changes.
