@@ -1,0 +1,234 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const appSource = fs.readFileSync(path.join(__dirname, "../app.js"), "utf8");
+
+function extractFunction(name) {
+  const start = appSource.indexOf(`function ${name}(`);
+  assert.notEqual(start, -1, `Expected app.js to define ${name}`);
+  const parametersStart = appSource.indexOf("(", start);
+  let parameterDepth = 0;
+  let bodyStart = -1;
+  for (let index = parametersStart; index < appSource.length; index += 1) {
+    if (appSource[index] === "(") parameterDepth += 1;
+    if (appSource[index] === ")") {
+      parameterDepth -= 1;
+      if (parameterDepth === 0) {
+        bodyStart = appSource.indexOf("{", index + 1);
+        break;
+      }
+    }
+  }
+  assert.notEqual(bodyStart, -1, `Could not find the body of ${name}`);
+  let depth = 0;
+  for (let index = bodyStart; index < appSource.length; index += 1) {
+    if (appSource[index] === "{") depth += 1;
+    if (appSource[index] === "}") depth -= 1;
+    if (depth === 0) return appSource.slice(start, index + 1);
+  }
+  throw new Error(`Could not extract ${name}`);
+}
+
+function loadIconWorkPolicy(state, elements = []) {
+  const context = {
+    state,
+    document: {
+      querySelectorAll: () => elements
+    },
+    isHttpUrl: (value) => /^https?:\/\//.test(value),
+    processIconFetchQueue: () => {
+      context.queueProcessed = true;
+    },
+    queueProcessed: false
+  };
+  vm.runInNewContext([
+    extractFunction("activateIconView"),
+    extractFunction("iconRequestIsCurrent"),
+    extractFunction("iconUrlIsNeeded"),
+    extractFunction("iconElementStillNeedsUrl"),
+    extractFunction("pruneObsoleteAuxiliaryIconWork"),
+    "this.policy = { activateIconView, iconRequestIsCurrent, iconUrlIsNeeded, iconElementStillNeedsUrl, pruneObsoleteAuxiliaryIconWork };"
+  ].join("\n"), context);
+  return context;
+}
+
+function request(url, generation, allowAuxiliary = false) {
+  const signal = { aborted: false };
+  return {
+    url,
+    generation,
+    allowAuxiliary,
+    obsolete: false,
+    controller: {
+      signal,
+      abort() {
+        signal.aborted = true;
+      }
+    }
+  };
+}
+
+test("changing icon views drops old queued work and aborts old active work", () => {
+  const oldQueued = request("https://old.example/icon.png", 4);
+  const sharedQueued = request("https://shared.example/icon.png", 4);
+  const oldActive = request("https://old.example/active.png", 4);
+  const sharedActive = request("https://shared.example/icon.png", 4);
+  const state = {
+    iconViewGeneration: 4,
+    iconPreloadRequestId: 8,
+    activeIconViewUrls: new Set(["https://old.example/icon.png"]),
+    iconFetchQueue: [oldQueued, sharedQueued],
+    activeIconRequests: new Map([
+      [oldActive.url, oldActive],
+      [sharedActive.url, sharedActive]
+    ]),
+    pendingIconUrls: new Set([
+      oldQueued.url,
+      sharedQueued.url,
+      oldActive.url
+    ])
+  };
+  const context = loadIconWorkPolicy(state);
+
+  context.policy.activateIconView([
+    { image: "https://shared.example/icon.png" },
+    { image: "https://new.example/icon.png" }
+  ]);
+
+  assert.equal(state.iconViewGeneration, 5);
+  assert.deepEqual(
+    Array.from(state.activeIconViewUrls),
+    ["https://shared.example/icon.png", "https://new.example/icon.png"]
+  );
+  assert.deepEqual(
+    state.iconFetchQueue.map((candidate) => candidate.url),
+    ["https://shared.example/icon.png"]
+  );
+  assert.equal(sharedQueued.generation, 5);
+  assert.equal(sharedActive.generation, 5);
+  assert.equal(sharedActive.controller.signal.aborted, false);
+  assert.equal(oldActive.obsolete, true);
+  assert.equal(oldActive.controller.signal.aborted, true);
+  assert.equal(context.queueProcessed, true);
+});
+
+test("late icon results are current only while their requested URL is needed", () => {
+  const state = {
+    iconViewGeneration: 2,
+    activeIconViewUrls: new Set(["https://active.example/icon.png"])
+  };
+  const context = loadIconWorkPolicy(state);
+  const active = request("https://active.example/icon.png", 2);
+  const stale = request("https://old.example/icon.png", 1);
+
+  assert.equal(context.policy.iconRequestIsCurrent(active), true);
+  assert.equal(context.policy.iconRequestIsCurrent(stale), false);
+  active.obsolete = true;
+  assert.equal(context.policy.iconRequestIsCurrent(active), false);
+});
+
+test("editor previews may finish without keeping inactive profile work alive", () => {
+  const previewUrl = "https://preview.example/icon.png";
+  const state = {
+    iconViewGeneration: 7,
+    activeIconViewUrls: new Set()
+  };
+  const preview = {
+    dataset: { remoteIconUrl: previewUrl },
+    closest: (selector) => selector === "dialog" ? { open: true } : null
+  };
+  const closedPreview = {
+    dataset: { remoteIconUrl: previewUrl },
+    closest: (selector) => selector === "dialog" ? { open: false } : null
+  };
+  const inactiveTile = {
+    dataset: { remoteIconUrl: previewUrl },
+    closest: () => ({})
+  };
+  const previewContext = loadIconWorkPolicy(state, [preview]);
+  const closedPreviewContext = loadIconWorkPolicy(state, [closedPreview]);
+  const tileContext = loadIconWorkPolicy(state, [inactiveTile]);
+
+  assert.equal(previewContext.policy.iconRequestIsCurrent(
+    request(previewUrl, 7, true)
+  ), true);
+  assert.equal(tileContext.policy.iconRequestIsCurrent(
+    request(previewUrl, 7, true)
+  ), false);
+  assert.equal(closedPreviewContext.policy.iconRequestIsCurrent(
+    request(previewUrl, 7, true)
+  ), false);
+});
+
+test("detached icon elements cannot retain a late decoded object URL", () => {
+  const iconUrl = "https://active.example/icon.png";
+  const state = {
+    iconViewGeneration: 2,
+    activeIconViewUrls: new Set([iconUrl])
+  };
+  const context = loadIconWorkPolicy(state);
+  const attached = {
+    isConnected: true,
+    dataset: { remoteIconUrl: iconUrl }
+  };
+  const detached = {
+    isConnected: false,
+    dataset: { remoteIconUrl: iconUrl }
+  };
+
+  assert.equal(context.policy.iconElementStillNeedsUrl(attached, iconUrl), true);
+  assert.equal(context.policy.iconElementStillNeedsUrl(detached, iconUrl), false);
+  attached.dataset.remoteIconUrl = "https://other.example/icon.png";
+  assert.equal(context.policy.iconElementStillNeedsUrl(attached, iconUrl), false);
+});
+
+test("closing an editor drops queued preview work and aborts its active request", () => {
+  const previewUrl = "https://preview.example/icon.png";
+  const queued = request(previewUrl, 3, true);
+  const active = request(previewUrl, 3, true);
+  const state = {
+    iconViewGeneration: 3,
+    activeIconViewUrls: new Set(),
+    iconFetchQueue: [queued],
+    activeIconRequests: new Map([[previewUrl, active]]),
+    pendingIconUrls: new Set([previewUrl])
+  };
+  const closedPreview = {
+    dataset: { remoteIconUrl: previewUrl },
+    closest: (selector) => selector === "dialog" ? { open: false } : null
+  };
+  const context = loadIconWorkPolicy(state, [closedPreview]);
+
+  context.policy.pruneObsoleteAuxiliaryIconWork();
+
+  assert.deepEqual(state.iconFetchQueue, []);
+  assert.equal(active.obsolete, true);
+  assert.equal(active.controller.signal.aborted, true);
+});
+
+test("the icon timeout remains active while the response body is consumed", () => {
+  const refreshSource = extractFunction("refreshIconCache");
+  const bodyRead = refreshSource.indexOf("await readLimitedImageBlob(");
+  const timeoutClear = refreshSource.indexOf("clearTimeout(timeoutId)");
+
+  assert.notEqual(bodyRead, -1);
+  assert.notEqual(timeoutClear, -1);
+  assert.ok(timeoutClear > bodyRead);
+});
+
+test("superseded profile preloads cannot retain late decoded icons", () => {
+  const preloadSource = extractFunction("preloadActiveIcons");
+  const switchSource = extractFunction("switchProfile");
+
+  assert.match(
+    preloadSource,
+    /preloadRequestId === state\.iconPreloadRequestId\s*&& viewStillCurrent\(\)/
+  );
+  assert.match(
+    switchSource,
+    /retainIf:\s*\(\) => switchRequestId === profileSwitchRequestId/
+  );
+});

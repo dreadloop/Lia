@@ -152,6 +152,10 @@ const state = {
   iconFetchQueue: [],
   pendingIconUrls: new Set(),
   activeIconFetches: 0,
+  activeIconRequests: new Map(),
+  iconViewGeneration: 0,
+  activeIconViewUrls: new Set(),
+  iconPreloadRequestId: 0,
   iconCacheSaveTimer: 0,
   iconCacheMaintenanceScheduled: false,
   failedIconUrlsSaveTimer: 0,
@@ -266,6 +270,7 @@ async function init() {
   await ensureDefaultProfile();
   await loadSettings();
   state.tiles = await loadTiles();
+  activateIconView(state.tiles);
   const backgroundCacheLoad = loadBackgroundCache().then(preloadActiveBackground);
   const iconCacheLoad = Promise.all([
     loadIconCache(),
@@ -1033,6 +1038,7 @@ async function cleanupProfileAssets(candidateRefs) {
 }
 
 addEventListener("pagehide", () => {
+  stopAllIconWork();
   releaseProfileAssetObjectUrls();
   releaseAllIconObjectUrls();
 });
@@ -1113,6 +1119,7 @@ async function drainPendingAddRequestsUnlocked() {
       if (activeProfile) {
         state.activeProfile = activeProfile;
         state.tiles = activeProfile.tiles;
+        activateIconView(state.tiles);
         updateGridLayout();
         renderTiles();
       }
@@ -1179,6 +1186,7 @@ async function saveTiles(tiles) {
     await saveProfileRecord(nextProfile);
     state.activeProfile = nextProfile;
     state.tiles = tiles;
+    activateIconView(state.tiles);
   });
 }
 
@@ -1277,10 +1285,15 @@ function repositionTiles() {
  * @param {string} imageUrl - The image URL to cache/display
  */
 function applyIconToElement(el, imageUrl) {
+  const allowAuxiliary = !el.closest(".tile");
+  const previousRemoteIconUrl = el.dataset.remoteIconUrl;
   // Invalidate async work for a previously rendered source before reusing the
   // icon element for a changed tile.
   delete el.dataset.remoteIconUrl;
   delete el.dataset.profileAssetRef;
+  if (allowAuxiliary && previousRemoteIconUrl) {
+    queueMicrotask(pruneObsoleteAuxiliaryIconWork);
+  }
   if (isProfileAssetRef(imageUrl)) {
     applyFallbackIcon(el);
     el.dataset.profileAssetRef = imageUrl;
@@ -1325,7 +1338,10 @@ function applyIconToElement(el, imageUrl) {
     } else {
       applyFallbackIcon(el);
       el.dataset.remoteIconUrl = imageUrl;
-      void preloadIconUrl(imageUrl).then(() => {
+      void preloadIconUrl(imageUrl, {
+        allowAuxiliary,
+        retainIf: () => iconElementStillNeedsUrl(el, imageUrl, allowAuxiliary)
+      }).then(() => {
         if (el.dataset.remoteIconUrl !== imageUrl || !state.iconCache[imageUrl]?.objectUrl) return;
         el.style.backgroundImage = `url("${cssUrl(state.iconCache[imageUrl].objectUrl)}")`;
         el.style.backgroundColor = "transparent";
@@ -1334,7 +1350,7 @@ function applyIconToElement(el, imageUrl) {
 
     // Kick off a background refresh if the entry is stale
     if (now - cached.cachedAt > ICON_CACHE_TTL && !state.failedIconUrls.has(imageUrl)) {
-      queueIconRefresh(imageUrl);
+      queueIconRefresh(imageUrl, { allowAuxiliary });
     }
   } else {
     // Never assign an unvalidated remote URL to CSS: doing so would trigger a
@@ -1342,18 +1358,26 @@ function applyIconToElement(el, imageUrl) {
     // checks. Keep the local fallback visible until the controlled fetch wins.
     applyFallbackIcon(el);
     el.dataset.remoteIconUrl = imageUrl;
-    queueIconRefresh(imageUrl);
+    queueIconRefresh(imageUrl, { allowAuxiliary });
   }
 }
 
 /**
  * Queues an icon download so a large shortcut grid cannot flood the network.
  */
-function queueIconRefresh(imageUrl) {
+function queueIconRefresh(imageUrl, { allowAuxiliary = false } = {}) {
   if (state.failedIconUrls.has(imageUrl)) return;
   if (state.pendingIconUrls.has(imageUrl)) return;
+  if (!iconUrlIsNeeded(imageUrl, allowAuxiliary)) return;
+  const request = {
+    url: imageUrl,
+    generation: state.iconViewGeneration,
+    allowAuxiliary,
+    controller: null,
+    obsolete: false
+  };
   state.pendingIconUrls.add(imageUrl);
-  state.iconFetchQueue.push(imageUrl);
+  state.iconFetchQueue.push(request);
   processIconFetchQueue();
 }
 
@@ -1362,44 +1386,57 @@ function processIconFetchQueue() {
     state.activeIconFetches < MAX_CONCURRENT_ICON_FETCHES
     && state.iconFetchQueue.length > 0
   ) {
-    const imageUrl = state.iconFetchQueue.shift();
+    const request = state.iconFetchQueue.shift();
+    if (!iconRequestIsCurrent(request)) {
+      state.pendingIconUrls.delete(request.url);
+      continue;
+    }
     state.activeIconFetches += 1;
-    refreshIconCache(imageUrl).finally(() => {
+    refreshIconCache(request).finally(() => {
       state.activeIconFetches -= 1;
-      state.pendingIconUrls.delete(imageUrl);
+      state.pendingIconUrls.delete(request.url);
+      if (state.activeIconViewUrls.has(request.url)
+          && !state.iconCache[request.url]
+          && !state.failedIconUrls.has(request.url)) {
+        queueIconRefresh(request.url);
+      }
       processIconFetchQueue();
     });
   }
 }
 
 /** Downloads, validates, and caches a single remote icon. */
-async function refreshIconCache(imageUrl) {
+async function refreshIconCache(request) {
+  const { url: imageUrl } = request;
+  const controller = new AbortController();
+  request.controller = controller;
+  state.activeIconRequests.set(imageUrl, request);
   let replacementObjectUrl = "";
   try {
-    const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), ICON_FETCH_TIMEOUT_MS);
-    let resp;
+    let downloadedBlob;
     try {
-      resp = await fetch(imageUrl, { cache: "reload", signal: controller.signal });
+      const resp = await fetch(imageUrl, { cache: "reload", signal: controller.signal });
+      if (!resp.ok) throw new Error(`Icon request failed with status ${resp.status}`);
+
+      const contentType = resp.headers.get("content-type")?.split(";", 1)[0].toLowerCase();
+      if (!SUPPORTED_ICON_TYPES.has(contentType)) throw new Error("unsupported icon content type");
+
+      const contentLength = Number(resp.headers.get("content-length"));
+      if (Number.isFinite(contentLength) && contentLength > MAX_REMOTE_ICON_BYTES) {
+        throw new Error("icon response exceeds the size limit");
+      }
+
+      downloadedBlob = await readLimitedImageBlob(
+        resp,
+        contentType,
+        MAX_REMOTE_ICON_BYTES,
+        "icon"
+      );
     } finally {
       clearTimeout(timeoutId);
     }
-    if (!resp.ok) throw new Error(`Icon request failed with status ${resp.status}`);
-
-    const contentType = resp.headers.get("content-type")?.split(";", 1)[0].toLowerCase();
-    if (!SUPPORTED_ICON_TYPES.has(contentType)) throw new Error("unsupported icon content type");
-
-    const contentLength = Number(resp.headers.get("content-length"));
-    if (Number.isFinite(contentLength) && contentLength > MAX_REMOTE_ICON_BYTES) {
-      throw new Error("icon response exceeds the size limit");
-    }
-
-    const downloadedBlob = await readLimitedImageBlob(
-      resp,
-      contentType,
-      MAX_REMOTE_ICON_BYTES,
-      "icon"
-    );
+    const contentType = downloadedBlob.type;
     const iconBytes = new Uint8Array(await downloadedBlob.arrayBuffer());
     if (!isSupportedStaticIconBytes(iconBytes, contentType)) {
       throw new Error("unsupported or animated icon data");
@@ -1421,30 +1458,36 @@ async function refreshIconCache(imageUrl) {
     const previousObjectUrl = state.iconCache[imageUrl]?.objectUrl;
     const transientObjectUrl = state.transientIconObjectUrls.get(imageUrl);
     state.transientIconObjectUrls.delete(imageUrl);
+    const retainObjectUrl = iconRequestIsCurrent(request);
     const entry = {
       cachedAt: Date.now(),
       byteSize: blob.size,
-      contentType: normalizedContentType,
-      objectUrl: replacementObjectUrl
+      contentType: normalizedContentType
     };
+    if (retainObjectUrl) entry.objectUrl = replacementObjectUrl;
     state.iconCache[imageUrl] = entry;
     state.failedIconUrls.delete(imageUrl);
     scheduleFailedIconUrlsSave();
     scheduleIconCacheSave();
 
     // Commit the replacement only after it has downloaded, validated, decoded,
-    // and reached persistent cache storage.
-    document.querySelectorAll("[data-remote-icon-url]").forEach((el) => {
-      if (el.dataset.remoteIconUrl === imageUrl) {
-        el.style.backgroundImage = `url("${cssUrl(replacementObjectUrl)}")`;
-        el.style.backgroundColor = "transparent";
-      }
-    });
+    // reached persistent cache storage, and is still needed by the live view.
+    if (retainObjectUrl) {
+      document.querySelectorAll("[data-remote-icon-url]").forEach((el) => {
+        if (el.dataset.remoteIconUrl === imageUrl) {
+          el.style.backgroundImage = `url("${cssUrl(replacementObjectUrl)}")`;
+          el.style.backgroundColor = "transparent";
+        }
+      });
+    } else {
+      URL.revokeObjectURL(replacementObjectUrl);
+    }
     revokeObjectUrlsAfterPaint([previousObjectUrl, transientObjectUrl]);
     replacementObjectUrl = "";
     scheduleIconCacheMaintenance();
   } catch {
     if (replacementObjectUrl) URL.revokeObjectURL(replacementObjectUrl);
+    if (!iconRequestIsCurrent(request)) return;
     state.failedIconUrls.set(imageUrl, Date.now());
     scheduleFailedIconUrlsSave();
     // A previously cached icon remains useful when a refresh temporarily fails.
@@ -1452,6 +1495,90 @@ async function refreshIconCache(imageUrl) {
     document.querySelectorAll("[data-remote-icon-url]").forEach((el) => {
       if (el.dataset.remoteIconUrl === imageUrl) applyFallbackIcon(el);
     });
+  } finally {
+    if (state.activeIconRequests.get(imageUrl) === request) {
+      state.activeIconRequests.delete(imageUrl);
+    }
+  }
+}
+
+function activateIconView(tiles = state.tiles) {
+  const generation = state.iconViewGeneration + 1;
+  const activeUrls = new Set(tiles.map((tile) => tile.image).filter(isHttpUrl));
+  state.iconViewGeneration = generation;
+  state.activeIconViewUrls = activeUrls;
+  state.iconPreloadRequestId += 1;
+
+  state.iconFetchQueue = state.iconFetchQueue.filter((request) => {
+    if (!iconUrlIsNeeded(request.url, request.allowAuxiliary)) return false;
+    request.generation = generation;
+    return true;
+  });
+
+  for (const request of state.activeIconRequests.values()) {
+    if (!request.controller?.signal.aborted
+        && iconUrlIsNeeded(request.url, request.allowAuxiliary)) {
+      request.generation = generation;
+      continue;
+    }
+    request.obsolete = true;
+    request.controller?.abort();
+  }
+
+  state.pendingIconUrls = new Set([
+    ...state.iconFetchQueue.map((request) => request.url),
+    ...state.activeIconRequests.keys()
+  ]);
+  processIconFetchQueue();
+}
+
+function iconRequestIsCurrent(request) {
+  return !request.obsolete
+    && request.generation === state.iconViewGeneration
+    && iconUrlIsNeeded(request.url, request.allowAuxiliary);
+}
+
+function iconUrlIsNeeded(imageUrl, allowAuxiliary = false) {
+  if (state.activeIconViewUrls.has(imageUrl)) return true;
+  if (!allowAuxiliary) return false;
+  return [...document.querySelectorAll("[data-remote-icon-url]")].some((element) => {
+    if (element.closest(".tile") || element.dataset.remoteIconUrl !== imageUrl) return false;
+    const ownerDialog = element.closest("dialog");
+    return !ownerDialog || ownerDialog.open;
+  });
+}
+
+function iconElementStillNeedsUrl(element, imageUrl, allowAuxiliary = false) {
+  return element.isConnected
+    && element.dataset.remoteIconUrl === imageUrl
+    && iconUrlIsNeeded(imageUrl, allowAuxiliary);
+}
+
+function pruneObsoleteAuxiliaryIconWork() {
+  state.iconFetchQueue = state.iconFetchQueue.filter((request) => (
+    !request.allowAuxiliary || iconUrlIsNeeded(request.url, true)
+  ));
+  for (const request of state.activeIconRequests.values()) {
+    if (!request.allowAuxiliary || iconUrlIsNeeded(request.url, true)) continue;
+    request.obsolete = true;
+    request.controller?.abort();
+  }
+  state.pendingIconUrls = new Set([
+    ...state.iconFetchQueue.map((request) => request.url),
+    ...state.activeIconRequests.keys()
+  ]);
+  processIconFetchQueue();
+}
+
+function stopAllIconWork() {
+  state.iconViewGeneration += 1;
+  state.iconPreloadRequestId += 1;
+  state.activeIconViewUrls.clear();
+  state.iconFetchQueue = [];
+  state.pendingIconUrls.clear();
+  for (const request of state.activeIconRequests.values()) {
+    request.obsolete = true;
+    request.controller?.abort();
   }
 }
 
@@ -1698,7 +1825,10 @@ async function reconcileIconCache() {
   return referencedUrls;
 }
 
-async function preloadActiveIcons(tiles = state.tiles) {
+async function preloadActiveIcons(tiles = state.tiles, {
+  retainIf: viewStillCurrent = () => true
+} = {}) {
+  const preloadRequestId = ++state.iconPreloadRequestId;
   const remoteUrls = new Set(tiles
     .map((tile) => tile.image)
     .filter((url) => isHttpUrl(url) && state.iconCache[url]));
@@ -1706,12 +1836,20 @@ async function preloadActiveIcons(tiles = state.tiles) {
     .map((tile) => tile.image)
     .filter(isProfileAssetRef));
   await Promise.allSettled([
-    ...[...remoteUrls].map(preloadIconUrl),
+    ...[...remoteUrls].map((url) => preloadIconUrl(url, {
+      retainIf: () => (
+        preloadRequestId === state.iconPreloadRequestId
+        && viewStillCurrent()
+      )
+    })),
     ...[...uploadedRefs].map(getProfileAssetObjectUrl)
   ]);
 }
 
-async function preloadIconUrl(url) {
+async function preloadIconUrl(url, {
+  allowAuxiliary = false,
+  retainIf = () => iconUrlIsNeeded(url, allowAuxiliary)
+} = {}) {
   const entry = state.iconCache[url];
   if (!entry || entry.objectUrl) return Boolean(entry?.objectUrl);
   const responseCache = await getIconResponseCache();
@@ -1719,7 +1857,7 @@ async function preloadIconUrl(url) {
   if (!response) {
     delete state.iconCache[url];
     scheduleIconCacheSave();
-    queueIconRefresh(url);
+    queueIconRefresh(url, { allowAuxiliary });
     return false;
   }
   const cachedBlob = await response.blob();
@@ -1731,7 +1869,7 @@ async function preloadIconUrl(url) {
     delete state.iconCache[url];
     await responseCache.delete(url);
     scheduleIconCacheSave();
-    queueIconRefresh(url);
+    queueIconRefresh(url, { allowAuxiliary });
     return false;
   }
   try {
@@ -1749,13 +1887,18 @@ async function preloadIconUrl(url) {
       entry.contentType = blob.type;
       scheduleIconCacheSave();
     }
-    entry.objectUrl = await decodeIconBlob(blob);
+    const objectUrl = await decodeIconBlob(blob);
+    if (!retainIf()) {
+      URL.revokeObjectURL(objectUrl);
+      return false;
+    }
+    entry.objectUrl = objectUrl;
     return true;
   } catch {
     delete state.iconCache[url];
     await responseCache.delete(url);
     scheduleIconCacheSave();
-    queueIconRefresh(url);
+    queueIconRefresh(url, { allowAuxiliary });
     return false;
   }
 }
@@ -3008,6 +3151,7 @@ async function applyImportedConfig(config) {
   state.profilesEnabled = config.profilesEnabled;
   state.settings = nextView.settings;
   state.tiles = nextView.tiles;
+  activateIconView(state.tiles);
   const staleProfileKeys = previousProfileIds
     .filter((id) => !state.profiles.some((profile) => profile.id === id))
     .map(profileRecordKey);
@@ -3972,7 +4116,9 @@ async function switchProfile(profileId, {
   if (!await persistence) return;
 
   await Promise.all([
-    preloadActiveIcons(destination.tiles),
+    preloadActiveIcons(destination.tiles, {
+      retainIf: () => switchRequestId === profileSwitchRequestId
+    }),
     preloadActiveBackground(destination.settings)
   ]);
   if (switchRequestId !== profileSwitchRequestId) return;
@@ -3994,6 +4140,7 @@ function commitProfileView(profile, view, { closeMenu = false } = {}) {
       state.activeProfile = profile;
       state.settings = view.settings;
       state.tiles = view.tiles;
+      activateIconView(state.tiles);
 
       releaseInactiveProfileAssetObjectUrls(view.settings, view.tiles);
       releaseInactiveIconObjectUrls();
@@ -4652,6 +4799,7 @@ function closeEditor() {
 // button handlers above. Keep the page state in sync for every close path.
 dialog.addEventListener("close", () => {
   cancelTitleFetch();
+  pruneObsoleteAuxiliaryIconWork();
   document.body.classList.remove("modal-open");
   const triggerButton = editorTriggerButton;
   editorTriggerButton = null;
