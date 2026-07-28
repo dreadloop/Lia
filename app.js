@@ -217,6 +217,7 @@ const exportConfigButton = document.querySelector("#exportConfigButton");
 const exportProfileButton = document.querySelector("#exportProfileButton");
 const importConfigButton = document.querySelector("#importConfigButton");
 const importProfileButton = document.querySelector("#importProfileButton");
+const titleAutofillStatus = document.querySelector("#titleAutofillStatus");
 const fields = {
   id: document.querySelector("#tileId"),
   title: document.querySelector("#tileTitle"),
@@ -226,6 +227,7 @@ const fields = {
 };
 let titleFetchController = null;
 let titleFetchRequestId = 0;
+let titleInputRevision = 0;
 let draggedProfileId = null;
 let importKind = null;
 let editorTriggerButton = null;
@@ -322,7 +324,14 @@ async function init() {
       updateFaviconPreview();
     });
   });
-  fields.url.addEventListener("input", updateFaviconPreview);
+  fields.title.addEventListener("input", () => {
+    titleInputRevision += 1;
+    if (!titleAutofillStatus.hidden) cancelTitleFetch();
+  });
+  fields.url.addEventListener("input", () => {
+    updateFaviconPreview();
+    if (!titleAutofillStatus.hidden) cancelTitleFetch();
+  });
   fields.image.addEventListener("input", updateFaviconPreview);
   fields.file.addEventListener("change", updateFaviconPreview);
   document.querySelectorAll("[data-close-dialog]").forEach((button) => {
@@ -4267,12 +4276,6 @@ function openEditor(tile = null) {
   }
   updateImageSourceUI();
   
-  // Hide loading overlay by default
-  const loadingOverlay = document.getElementById("dialogLoadingOverlay");
-  if (loadingOverlay) {
-    loadingOverlay.hidden = true;
-  }
-
   updateFaviconPreview();
 
   openDialog();
@@ -4658,21 +4661,29 @@ dialog.addEventListener("close", () => {
 });
 
 async function startTitleAutofill(url, parsedUrl) {
-  const loadingOverlay = document.getElementById("dialogLoadingOverlay");
   if (!parsedUrl || !/^https?:$/.test(parsedUrl.protocol)) {
-    if (loadingOverlay) loadingOverlay.hidden = true;
+    setTitleAutofillLoading(false);
     updateFaviconPreview();
     return;
   }
 
   const requestId = ++titleFetchRequestId;
-  if (loadingOverlay) loadingOverlay.hidden = false;
+  const initialTitle = fields.title.value;
+  const initialTitleRevision = titleInputRevision;
+  setTitleAutofillLoading(true);
 
   try {
     const existingTabTitle = await findExactOpenTabTitle(url);
     if (!titleRequestIsCurrent(requestId, url)) return;
     if (existingTabTitle) {
-      fields.title.value = existingTabTitle;
+      if (titleAutofillCanApply(
+        requestId,
+        url,
+        initialTitle,
+        initialTitleRevision
+      )) {
+        fields.title.value = existingTabTitle;
+      }
       return;
     }
 
@@ -4687,7 +4698,14 @@ async function startTitleAutofill(url, parsedUrl) {
       if (!response.ok) throw new Error(`Title lookup failed with status ${response.status}`);
       if (!isHtmlResponse(response)) throw new Error("Title lookup did not return HTML");
       const title = await readTitleFromResponse(response, MAX_TITLE_RESPONSE_BYTES);
-      if (title && titleRequestIsCurrent(requestId, url)) fields.title.value = title;
+      if (title && titleAutofillCanApply(
+        requestId,
+        url,
+        initialTitle,
+        initialTitleRevision
+      )) {
+        fields.title.value = title;
+      }
     } finally {
       clearTimeout(timeoutId);
     }
@@ -4696,13 +4714,23 @@ async function startTitleAutofill(url, parsedUrl) {
   } finally {
     if (requestId !== titleFetchRequestId) return;
     titleFetchController = null;
-    if (loadingOverlay) loadingOverlay.hidden = true;
+    setTitleAutofillLoading(false);
     updateFaviconPreview();
   }
 }
 
 function titleRequestIsCurrent(requestId, url) {
   return requestId === titleFetchRequestId && dialog.open && fields.url.value === url;
+}
+
+function titleAutofillCanApply(requestId, url, initialTitle, initialTitleRevision) {
+  return titleRequestIsCurrent(requestId, url)
+    && titleInputRevision === initialTitleRevision
+    && fields.title.value === initialTitle;
+}
+
+function setTitleAutofillLoading(loading) {
+  titleAutofillStatus.hidden = !loading;
 }
 
 async function findExactOpenTabTitle(url) {
@@ -4739,8 +4767,7 @@ function cancelTitleFetch() {
   titleFetchRequestId += 1;
   titleFetchController?.abort();
   titleFetchController = null;
-  const loadingOverlay = document.getElementById("dialogLoadingOverlay");
-  if (loadingOverlay) loadingOverlay.hidden = true;
+  setTitleAutofillLoading(false);
 }
 
 async function readTitleFromResponse(response, maxBytes) {

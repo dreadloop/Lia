@@ -186,10 +186,16 @@
 
         <input type="hidden" id="tileId">
 
-        <label>
-          <span>Name</span>
-          <input id="tileTitle" name="title" autocomplete="off" maxlength="48" required>
-        </label>
+        <div class="title-field">
+          <span class="field-label-row">
+            <label for="tileTitle">Name</label>
+            <span class="title-autofill-status" id="titleAutofillStatus" role="status" aria-live="polite" hidden>
+              Finding page title…
+            </span>
+          </span>
+          <input id="tileTitle" name="title" autocomplete="off" maxlength="48"
+                 aria-describedby="titleAutofillStatus" required>
+        </div>
 
         <label>
           <span>Link</span>
@@ -239,10 +245,6 @@
           </div>
         </menu>
       </form>
-      <div id="dialogLoadingOverlay" class="loading-overlay" hidden>
-        <div class="spinner"></div>
-        <span>Fetching details...</span>
-      </div>
     </dialog>
 
     <dialog class="bulk-dialog" id="bulkAddDialog" aria-labelledby="bulkAddTitle">
