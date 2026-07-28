@@ -64,10 +64,13 @@ const MAX_CONCURRENT_ICON_FETCHES = 4;
 const ICON_FETCH_TIMEOUT_MS = 10_000;
 const BACKGROUND_FETCH_TIMEOUT_MS = ICON_FETCH_TIMEOUT_MS;
 const TITLE_FETCH_TIMEOUT_MS = 5_000;
-const MAX_IMPORT_FILE_BYTES = 40 * 1024 * 1024;
+const MAX_IMPORT_FILE_BYTES = 150 * 1024 * 1024;
+const MAX_EXPORT_FILE_BYTES = MAX_IMPORT_FILE_BYTES;
 const MAX_PROFILES_STORAGE_BYTES = 40 * 1024 * 1024;
 const MAX_RECOVERY_BACKUP_BYTES = 8 * 1024 * 1024;
-const MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH = 24 * 1024 * 1024;
+const MAX_TOTAL_UPLOADED_ASSET_BYTES = 75_000_000;
+const LARGE_TRANSFER_INDICATOR_BYTES = 5 * 1024 * 1024;
+const DATA_TRANSFER_INDICATOR_DELAY_MS = 500;
 const MAX_STORED_ID_LENGTH = 128;
 const SUPPORTED_ICON_TYPES = new Set([
   "image/png",
@@ -79,7 +82,7 @@ const SUPPORTED_ICON_TYPES = new Set([
 const MAX_PROFILES = 5;
 const LOCAL_STORAGE_CHANGE_TTL_MS = 10_000;
 const EXPORT_FORMAT = "lia-export";
-const EXPORT_VERSION = 1;
+const EXPORT_VERSION = 2;
 const {
   selectIconEvictions,
   selectUnreferencedAssetRefs
@@ -89,6 +92,9 @@ const {
   imageDimensionsWithinLimit,
   readRasterDimensions
 } = globalThis.LiaImagePolicy;
+const {
+  dataUrlDecodedByteSize
+} = globalThis.LiaTransferPolicy;
 const {
   isSupportedShortcutUrl: shortcutUrlIsSupported,
   normalizeShortcutUrl
@@ -231,6 +237,8 @@ const exportConfigButton = document.querySelector("#exportConfigButton");
 const exportProfileButton = document.querySelector("#exportProfileButton");
 const importConfigButton = document.querySelector("#importConfigButton");
 const importProfileButton = document.querySelector("#importProfileButton");
+const dataTransferStatus = document.querySelector("#dataTransferStatus");
+const dataTransferStatusMessage = document.querySelector("#dataTransferStatusMessage");
 const titleAutofillStatus = document.querySelector("#titleAutofillStatus");
 const fields = {
   id: document.querySelector("#tileId"),
@@ -244,6 +252,7 @@ let titleFetchRequestId = 0;
 let titleInputRevision = 0;
 let draggedProfileId = null;
 let importKind = null;
+let dataTransferInProgress = false;
 let editorTriggerButton = null;
 let pendingAddProcessing = null;
 let profileSwitchRequestId = 0;
@@ -286,6 +295,9 @@ async function init() {
     loadIconCache(),
     loadFailedIconUrls()
   ]).then(() => preloadActiveIcons());
+  // Product decision: keep the first render behind both preload barriers so
+  // the completed grid appears atomically instead of icons popping in one at
+  // a time. See AGENTS.md; revisit only with measured startup evidence.
   await Promise.all([
     iconCacheLoad,
     backgroundCacheLoad
@@ -330,6 +342,9 @@ async function init() {
   });
   document.querySelectorAll("[data-close-data-dialog]").forEach((button) => button.addEventListener("click", closeDataDialog));
   document.querySelectorAll("[data-close-import-dialog]").forEach((button) => button.addEventListener("click", closeImportDialog));
+  dataDialog.addEventListener("cancel", preventDialogCloseDuringDataTransfer);
+  importDialog.addEventListener("cancel", preventDialogCloseDuringDataTransfer);
+  dataTransferStatus.addEventListener("cancel", (event) => event.preventDefault());
   bulkAddForm.addEventListener("submit", handleBulkAdd);
   deleteButton.addEventListener("click", handleDelete);
   duplicateButton.addEventListener("click", handleDuplicate);
@@ -454,7 +469,7 @@ async function loadSettings() {
   }
 }
 
-function sanitizeSettings(raw) {
+function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
   const source = raw && typeof raw === "object" ? raw : {};
   const bgType = BACKGROUND_TYPES.has(source.bgType) ? source.bgType : DEFAULT_SETTINGS.bgType;
   const bgTexture = BACKGROUND_TEXTURES.has(source.bgTexture)
@@ -470,7 +485,9 @@ function sanitizeSettings(raw) {
       && isHttpUrl(source.bgVal)) {
     bgVal = source.bgVal;
   } else if (bgType === "upload"
-      && (isProfileAssetRef(source.bgVal) || isSafeImageDataUrl(source.bgVal))) {
+      && (isProfileAssetRef(source.bgVal)
+        || trustedUploadedBackgrounds?.has(source.bgVal)
+        || isSafeImageDataUrl(source.bgVal))) {
     bgVal = source.bgVal;
   }
 
@@ -924,18 +941,56 @@ async function externalizeProfilesAssets(profiles) {
   return profiles;
 }
 
-async function materializeProfileAssetsForExport(profile) {
+function createExportAssetContext() {
+  return {
+    assets: [],
+    assetLoadsByRef: new Map(),
+    warnings: []
+  };
+}
+
+function exportAssetIdForRef(ref, context) {
+  const existingLoad = context.assetLoadsByRef.get(ref);
+  if (existingLoad) return existingLoad;
+  const id = `asset-${context.assetLoadsByRef.size + 1}`;
+  const load = readProfileAssetBlob(ref).then(async (blob) => {
+    context.assets.push({
+      id,
+      dataUrl: await blobToDataUrl(blob)
+    });
+    return id;
+  });
+  context.assetLoadsByRef.set(ref, load);
+  return load;
+}
+
+async function materializeProfileAssetsForExport(profile, context) {
   const copy = {
     ...profile,
     settings: { ...profile.settings },
     tiles: profile.tiles.map((tile) => ({ ...tile }))
   };
   if (copy.settings.bgType === "upload" && isProfileAssetRef(copy.settings.bgVal)) {
-    copy.settings.bgVal = await blobToDataUrl(await readProfileAssetBlob(copy.settings.bgVal));
+    try {
+      copy.settings.bgAssetId = await exportAssetIdForRef(copy.settings.bgVal, context);
+      copy.settings.bgVal = "";
+    } catch {
+      context.warnings.push(`Background in profile “${copy.name}”`);
+      copy.settings = { ...copy.settings, bgType: "default", bgVal: "" };
+      delete copy.settings.bgAssetId;
+    }
   }
   await Promise.all(copy.tiles.map(async (tile) => {
     if (isProfileAssetRef(tile.image)) {
-      tile.image = await blobToDataUrl(await readProfileAssetBlob(tile.image));
+      try {
+        tile.imageAssetId = await exportAssetIdForRef(tile.image, context);
+        tile.image = "";
+      } catch {
+        context.warnings.push(`Shortcut “${tile.title}” in profile “${copy.name}”`);
+        const parsedUrl = parseUrl(tile.url);
+        tile.image = parsedUrl ? faviconForUrl(parsedUrl) : "";
+        delete tile.imageAssetId;
+      }
     }
   }));
   return copy;
@@ -3025,6 +3080,7 @@ function openDataDialog() {
 }
 
 function closeDataDialog() {
+  if (dataTransferInProgress) return;
   dataDialog.close();
 }
 
@@ -3040,55 +3096,155 @@ function openImportDialog(kind) {
 }
 
 function closeImportDialog() {
+  if (dataTransferInProgress) return;
   importDialog.close();
   importKind = null;
   importDropzone.classList.remove("is-dragging");
 }
 
+function preventDialogCloseDuringDataTransfer(event) {
+  if (dataTransferInProgress) event.preventDefault();
+}
+
 async function exportConfig() {
   try {
-    const storedProfiles = await loadAllProfileRecords();
-    const profiles = await Promise.all(storedProfiles.map(materializeProfileAssetsForExport));
-    const payload = {
-      format: EXPORT_FORMAT,
-      version: EXPORT_VERSION,
-      type: "config",
-      exportedAt: new Date().toISOString(),
-      profilesEnabled: state.profilesEnabled,
-      activeProfileId: state.activeProfileId,
-      profiles
-    };
-    downloadExport(payload, "lia-configuration.json");
+    const context = createExportAssetContext();
+    await runDataTransfer(
+      "Preparing configuration export…",
+      async () => {
+        const storedProfiles = await loadAllProfileRecords();
+        const profiles = await Promise.all(storedProfiles.map((profile) => (
+          materializeProfileAssetsForExport(profile, context)
+        )));
+        downloadExport({
+          format: EXPORT_FORMAT,
+          version: EXPORT_VERSION,
+          type: "config",
+          exportedAt: new Date().toISOString(),
+          profilesEnabled: state.profilesEnabled,
+          activeProfileId: state.activeProfileId,
+          assets: sortedExportAssets(context.assets),
+          profiles
+        }, "lia-configuration.json");
+      },
+      { showImmediately: estimatedExportAssetBytes(state.profiles) > LARGE_TRANSFER_INDICATOR_BYTES }
+    );
     closeDataDialog();
-  } catch {
-    alert("Lia could not read one or more uploaded images for export.");
+    reportExportWarnings(context.warnings);
+  } catch (error) {
+    alert(error instanceof Error ? error.message : "Lia could not create the configuration export.");
   }
 }
 
 async function exportProfile() {
   const profile = state.activeProfile;
   if (!profile) return;
+  const context = createExportAssetContext();
   try {
-    downloadExport({
-      format: EXPORT_FORMAT,
-      version: EXPORT_VERSION,
-      type: "profile",
-      exportedAt: new Date().toISOString(),
-      profile: await materializeProfileAssetsForExport(profile)
-    }, `${safeFileName(profile.name)}-lia-profile.json`);
+    await runDataTransfer(
+      "Preparing profile export…",
+      async () => {
+        const exportedProfile = await materializeProfileAssetsForExport(profile, context);
+        downloadExport({
+          format: EXPORT_FORMAT,
+          version: EXPORT_VERSION,
+          type: "profile",
+          exportedAt: new Date().toISOString(),
+          assets: sortedExportAssets(context.assets),
+          profile: exportedProfile
+        }, `${safeFileName(profile.name)}-lia-profile.json`);
+      },
+      {
+        showImmediately: estimatedExportAssetBytes([
+          profileSummaryFromRecord(profile)
+        ]) > LARGE_TRANSFER_INDICATOR_BYTES
+      }
+    );
     closeDataDialog();
-  } catch {
-    alert("Lia could not read one or more uploaded images for export.");
+    reportExportWarnings(context.warnings);
+  } catch (error) {
+    alert(error instanceof Error ? error.message : "Lia could not create the profile export.");
   }
 }
 
 function downloadExport(payload, filename) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  if (blob.size > MAX_EXPORT_FILE_BYTES) {
+    throw namedError(
+      "DataLimitError",
+      `This export would exceed Lia's ${formatByteLimit(MAX_EXPORT_FILE_BYTES)} export-file limit. Remove uploaded images or shortcuts and try again.`
+    );
+  }
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function sortedExportAssets(assets) {
+  return [...assets].sort((left, right) => (
+    Number(left.id.slice("asset-".length)) - Number(right.id.slice("asset-".length))
+  ));
+}
+
+function estimatedExportAssetBytes(summaries) {
+  const refs = new Set(summaries.flatMap((summary) => summary.assetRefs || []));
+  return [...refs].reduce((total, ref) => total + profileAssetByteSize(ref), 0);
+}
+
+function reportExportWarnings(warnings) {
+  if (!warnings.length) return;
+  const shown = warnings.slice(0, 5).map((warning) => `• ${warning}`).join("\n");
+  const remainder = warnings.length > 5 ? `\n• …and ${warnings.length - 5} more` : "";
+  alert(
+    `Export completed, but Lia could not read ${warnings.length === 1 ? "one uploaded image" : `${warnings.length} uploaded images`}. `
+    + `The default favicon or background was used for:\n\n${shown}${remainder}`
+  );
+}
+
+async function runDataTransfer(message, operation, { showImmediately = false } = {}) {
+  if (dataTransferInProgress) {
+    throw new Error("Another import or export is already in progress.");
+  }
+  dataTransferInProgress = true;
+  const controls = [
+    exportConfigButton,
+    exportProfileButton,
+    importConfigButton,
+    importProfileButton,
+    importDropzone,
+    ...document.querySelectorAll("[data-close-data-dialog], [data-close-import-dialog]")
+  ];
+  controls.forEach((control) => {
+    control.disabled = true;
+  });
+  let shown = false;
+  const show = () => {
+    shown = true;
+    dataTransferStatusMessage.textContent = message;
+    if (!dataTransferStatus.open) dataTransferStatus.showModal();
+    document.body.setAttribute("aria-busy", "true");
+  };
+  const timer = showImmediately
+    ? 0
+    : setTimeout(show, DATA_TRANSFER_INDICATOR_DELAY_MS);
+  if (showImmediately) {
+    show();
+    await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  try {
+    return await operation();
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (shown && dataTransferStatus.open) dataTransferStatus.close();
+    document.body.removeAttribute("aria-busy");
+    controls.forEach((control) => {
+      control.disabled = false;
+    });
+    dataTransferInProgress = false;
+  }
 }
 
 async function handleImportFile(file) {
@@ -3097,32 +3253,51 @@ async function handleImportFile(file) {
     if (file.size > MAX_IMPORT_FILE_BYTES) {
       throw new Error(`Import files must be ${formatByteLimit(MAX_IMPORT_FILE_BYTES)} or smaller.`);
     }
-    const payload = JSON.parse(await file.text());
-    if (importKind === "config") {
-      const config = validateConfigExport(payload);
+    const requestedKind = importKind;
+    const imported = await runDataTransfer(
+      "Reading and validating import…",
+      async () => {
+        const payload = JSON.parse(await file.text());
+        return requestedKind === "config"
+          ? validateConfigExport(payload)
+          : validateProfileExport(payload);
+      },
+      { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
+    );
+    if (requestedKind === "config") {
       const shouldOverwrite = confirm(
-        "Importing this configuration will overwrite all existing Lia profiles, shortcuts, settings, and uploaded backgrounds. This cannot be undone. Continue?"
+        "Importing this configuration will overwrite all existing Lia profiles, shortcuts, settings, and uploaded images. This cannot be undone. Continue?"
       );
       if (!shouldOverwrite) return;
-      await applyImportedConfig(config);
+      await runDataTransfer(
+        "Importing configuration…",
+        () => applyImportedConfig(imported),
+        { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
+      );
       alert("Configuration imported successfully.");
     } else {
-      const profile = validateProfileExport(payload);
       if (state.profiles.length >= MAX_PROFILES) {
         throw new Error(`Profile limit reached. Lia supports a maximum of ${MAX_PROFILES} profiles.`);
       }
-      profile.id = crypto.randomUUID();
-      profile.name = uniqueProfileName(profile.name);
-      profile.tiles = profile.tiles.map((tile) => ({ ...tile, id: crypto.randomUUID() }));
-      const storedProfiles = await loadAllProfileRecords();
-      assertProfilesWithinStorageLimit([...storedProfiles, profile]);
-      await externalizeProfilesAssets([profile]);
-      try {
-        await saveProfileRecord(profile);
-      } catch (error) {
-        scheduleProfileAssetCleanup(profileSummaryFromRecord(profile).assetRefs);
-        throw error;
-      }
+      const profile = imported;
+      await runDataTransfer(
+        "Importing profile…",
+        async () => {
+          profile.id = crypto.randomUUID();
+          profile.name = uniqueProfileName(profile.name);
+          profile.tiles = profile.tiles.map((tile) => ({ ...tile, id: crypto.randomUUID() }));
+          const storedProfiles = await loadAllProfileRecords();
+          assertProfilesWithinStorageLimit([...storedProfiles, profile]);
+          try {
+            await externalizeProfilesAssets([profile]);
+            await saveProfileRecord(profile);
+          } catch (error) {
+            scheduleProfileAssetCleanup(profileSummaryFromRecord(profile).assetRefs);
+            throw error;
+          }
+        },
+        { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
+      );
       renderProfilesMenu();
       alert(`Profile “${profile.name}” imported successfully.`);
     }
@@ -3140,14 +3315,89 @@ function validateExportHeader(payload, type) {
   }
 }
 
-function sanitizeImportedProfile(raw) {
+function hydrateImportedAssets(payload, rawProfiles) {
+  if (!Array.isArray(payload.assets) || payload.assets.length > 4_000) {
+    throw new Error("The export file contains an invalid uploaded-image table.");
+  }
+  const assets = new Map();
+  let totalBytes = 0;
+  for (const entry of payload.assets) {
+    if (!entry
+        || typeof entry !== "object"
+        || !/^asset-[1-9]\d{0,5}$/.test(entry.id)
+        || assets.has(entry.id)) {
+      throw new Error("The export file contains an invalid uploaded-image table.");
+    }
+    const byteSize = dataUrlDecodedByteSize(entry.dataUrl);
+    if (byteSize < 1) {
+      throw new Error("The export file contains an invalid uploaded image.");
+    }
+    totalBytes += byteSize;
+    if (totalBytes > MAX_TOTAL_UPLOADED_ASSET_BYTES) {
+      throw new Error(
+        `The export contains more than ${formatUploadedAssetLimit()} of uploaded images.`
+      );
+    }
+    assets.set(entry.id, entry.dataUrl);
+  }
+
+  const usedAssetIds = new Set();
+  const trustedBackgrounds = new Set();
+  const trustedIcons = new Set();
+  const profiles = rawProfiles.map((rawProfile) => {
+    if (!rawProfile || typeof rawProfile !== "object") return rawProfile;
+    const settings = { ...rawProfile.settings };
+    const bgAssetId = settings.bgAssetId;
+    if (bgAssetId != null) {
+      const dataUrl = assets.get(bgAssetId);
+      if (settings.bgType !== "upload"
+          || !dataUrl
+          || (!trustedBackgrounds.has(dataUrl) && !isSafeImageDataUrl(dataUrl))) {
+        throw new Error("The export file contains an invalid uploaded background.");
+      }
+      usedAssetIds.add(bgAssetId);
+      trustedBackgrounds.add(dataUrl);
+      settings.bgVal = dataUrl;
+      delete settings.bgAssetId;
+    } else if (settings.bgType === "upload") {
+      throw new Error("The export file is missing an uploaded background.");
+    }
+
+    const tiles = Array.isArray(rawProfile.tiles)
+      ? rawProfile.tiles.map((rawTile) => {
+          if (!rawTile || typeof rawTile !== "object" || rawTile.imageAssetId == null) {
+            return rawTile;
+          }
+          const dataUrl = assets.get(rawTile.imageAssetId);
+          if (!dataUrl
+              || (!trustedIcons.has(dataUrl) && !isSafeTileImageDataUrl(dataUrl))) {
+            throw new Error("The export file contains an invalid uploaded shortcut icon.");
+          }
+          usedAssetIds.add(rawTile.imageAssetId);
+          trustedIcons.add(dataUrl);
+          const tile = { ...rawTile, image: dataUrl };
+          delete tile.imageAssetId;
+          return tile;
+        })
+      : rawProfile.tiles;
+    return { ...rawProfile, settings, tiles };
+  });
+  if (usedAssetIds.size !== assets.size) {
+    throw new Error("The export file contains unreferenced uploaded images.");
+  }
+  return { profiles, trustedBackgrounds, trustedIcons };
+}
+
+function sanitizeImportedProfile(raw, trustedAssets) {
   if (!raw || typeof raw !== "object" || typeof raw.name !== "string" || !raw.name.trim()) {
     throw new Error("The export file contains an invalid profile.");
   }
-  if (raw.settings?.bgType === "upload" && !isSafeImageDataUrl(raw.settings.bgVal)) {
+  if (raw.settings?.bgType === "upload"
+      && !trustedAssets?.trustedBackgrounds?.has(raw.settings.bgVal)
+      && !isSafeImageDataUrl(raw.settings.bgVal)) {
     throw new Error("The export file contains an invalid uploaded background.");
   }
-  const settings = sanitizeSettings(raw.settings);
+  const settings = sanitizeSettings(raw.settings, trustedAssets?.trustedBackgrounds);
   const tiles = Array.isArray(raw.tiles) ? raw.tiles : null;
   if (!tiles) throw new Error("The export file contains invalid shortcuts.");
   if (!gridCanFitTiles(settings.columns, settings.rows, tiles)) {
@@ -3159,7 +3409,8 @@ function sanitizeImportedProfile(raw) {
     tile,
     settings,
     tileIds,
-    occupiedPositions
+    occupiedPositions,
+    trustedAssets?.trustedIcons
   ));
   const rawId = typeof raw.id === "string" ? raw.id.trim() : "";
   return {
@@ -3170,8 +3421,14 @@ function sanitizeImportedProfile(raw) {
   };
 }
 
-function sanitizeImportedTile(rawTile, settings, tileIds, occupiedPositions) {
-  if (!isTile(rawTile) || isProfileAssetRef(rawTile.image)) {
+function sanitizeImportedTile(
+  rawTile,
+  settings,
+  tileIds,
+  occupiedPositions,
+  trustedUploadedIcons
+) {
+  if (!isStoredTileShape(rawTile) || isProfileAssetRef(rawTile.image)) {
     throw new Error("The export file contains invalid shortcuts.");
   }
   const id = rawTile.id.trim();
@@ -3193,7 +3450,7 @@ function sanitizeImportedTile(rawTile, settings, tileIds, occupiedPositions) {
     id,
     title,
     url,
-    image: normalizeTileImage(rawTile.image),
+    image: normalizeTileImage(rawTile.image, trustedUploadedIcons),
     x: rawTile.x,
     y: rawTile.y
   };
@@ -3209,7 +3466,8 @@ function validateConfigExport(payload) {
   if (!Array.isArray(payload.profiles) || !payload.profiles.length || payload.profiles.length > MAX_PROFILES) {
     throw new Error(`Configuration must contain between 1 and ${MAX_PROFILES} profiles.`);
   }
-  const profiles = payload.profiles.map(sanitizeImportedProfile);
+  const hydrated = hydrateImportedAssets(payload, payload.profiles);
+  const profiles = hydrated.profiles.map((profile) => sanitizeImportedProfile(profile, hydrated));
   if (new Set(profiles.map((profile) => profile.id)).size !== profiles.length) {
     throw new Error("The export file contains duplicate profile IDs.");
   }
@@ -3222,16 +3480,19 @@ function validateConfigExport(payload) {
 
 function validateProfileExport(payload) {
   validateExportHeader(payload, "profile");
-  return sanitizeImportedProfile(payload.profile);
+  const hydrated = hydrateImportedAssets(payload, [payload.profile]);
+  return sanitizeImportedProfile(hydrated.profiles[0], hydrated);
 }
 
 async function applyImportedConfig(config) {
   const previousProfileIds = state.profiles.map((profile) => profile.id);
   const previousAssetRefs = state.profiles.flatMap((profile) => profile.assetRefs);
-  await externalizeProfilesAssets(config.profiles);
-  const nextActiveProfile = config.profiles.find((profile) => profile.id === config.activeProfileId) || null;
-  const nextView = prepareProfileView(nextActiveProfile);
+  let nextActiveProfile;
+  let nextView;
   try {
+    await externalizeProfilesAssets(config.profiles);
+    nextActiveProfile = config.profiles.find((profile) => profile.id === config.activeProfileId) || null;
+    nextView = prepareProfileView(nextActiveProfile);
     await saveAllProfileRecords(config.profiles, {
       activeProfileId: config.activeProfileId,
       additionalItems: { [PROFILES_ENABLED_KEY]: config.profilesEnabled }
@@ -3487,7 +3748,7 @@ function recoverStoredProfiles(rawProfiles, rawActiveProfileId) {
   const sourceProfiles = Array.isArray(rawProfiles) ? rawProfiles : [];
   const profiles = [];
   const profileIds = new Set();
-  const embeddedImageBudget = { remaining: MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH };
+  const embeddedImageBudget = { remaining: MAX_TOTAL_UPLOADED_ASSET_BYTES };
 
   for (const rawProfile of sourceProfiles) {
     if (profiles.length >= MAX_PROFILES) break;
@@ -3546,10 +3807,13 @@ function sanitizeStoredProfile(rawProfile, profileIds, profileIndex, embeddedIma
 
   let settings = sanitizeSettings(rawProfile.settings);
   if (settings.bgType === "upload") {
-    if (settings.bgVal.startsWith("data:") && settings.bgVal.length > embeddedImageBudget.remaining) {
+    const byteSize = settings.bgVal.startsWith("data:")
+      ? dataUrlDecodedByteSize(settings.bgVal)
+      : 0;
+    if (byteSize > embeddedImageBudget.remaining) {
       settings = { ...settings, bgType: "default", bgVal: "" };
-    } else if (settings.bgVal.startsWith("data:")) {
-      embeddedImageBudget.remaining -= settings.bgVal.length;
+    } else if (byteSize > 0) {
+      embeddedImageBudget.remaining -= byteSize;
     }
   }
   const name = typeof rawProfile.name === "string" && rawProfile.name.trim()
@@ -3592,10 +3856,12 @@ function sanitizeStoredTiles(rawTiles, settings, embeddedImageBudget) {
 
     let image = "";
     if (typeof rawTile.image === "string" && rawTile.image.startsWith("data:")) {
-      if (rawTile.image.length <= embeddedImageBudget.remaining
+      const byteSize = dataUrlDecodedByteSize(rawTile.image);
+      if (byteSize > 0
+          && byteSize <= embeddedImageBudget.remaining
           && isSafeTileImageDataUrl(rawTile.image)) {
         image = rawTile.image;
-        embeddedImageBudget.remaining -= image.length;
+        embeddedImageBudget.remaining -= byteSize;
       }
     } else if (isValidTileImage(rawTile.image)) {
       image = rawTile.image || "";
@@ -3731,7 +3997,7 @@ async function loadProfileRecord(profileId) {
     rawProfile,
     new Set(),
     profileIndex,
-    { remaining: MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH }
+    { remaining: MAX_TOTAL_UPLOADED_ASSET_BYTES }
   );
   if (!profile) return null;
   profile.id = profileId;
@@ -3844,12 +4110,12 @@ function assertProfileSummariesWithinStorageLimit(summaries) {
     throw error;
   }
   const assetRefs = new Set(summaries.flatMap((summary) => summary.assetRefs));
-  const dataLength = [...assetRefs].reduce((total, ref) => (
-    total + Math.ceil(profileAssetByteSize(ref) / 3) * 4 + 64
+  const assetBytes = [...assetRefs].reduce((total, ref) => (
+    total + profileAssetByteSize(ref)
   ), 0);
-  if (dataLength <= MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH) return;
+  if (assetBytes <= MAX_TOTAL_UPLOADED_ASSET_BYTES) return;
   const error = new Error(
-    `This change would exceed Lia's ${formatByteLimit(MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH)} combined uploaded-image limit. Remove uploaded backgrounds or icons and try again.`
+    `This change would exceed Lia's ${formatUploadedAssetLimit()} combined uploaded-image limit. Remove uploaded backgrounds or icons and try again.`
   );
   error.name = "DataLimitError";
   throw error;
@@ -3857,7 +4123,7 @@ function assertProfileSummariesWithinStorageLimit(summaries) {
 
 function assertProfilesWithinStorageLimit(profiles) {
   assertEmbeddedImagesWithinStorageLimit(profiles);
-  const bytes = profilesStorageBytes(profiles);
+  const bytes = profileMetadataStorageBytes(profiles);
   if (bytes <= MAX_PROFILES_STORAGE_BYTES) return;
   const error = new Error(
     `This change would exceed Lia's ${formatByteLimit(MAX_PROFILES_STORAGE_BYTES)} profile storage limit. Remove uploaded images or other shortcuts and try again.`
@@ -3867,30 +4133,34 @@ function assertProfilesWithinStorageLimit(profiles) {
 }
 
 function assertEmbeddedImagesWithinStorageLimit(profiles) {
-  let totalLength = 0;
+  let totalBytes = 0;
   const countedAssets = new Set();
   for (const profile of profiles) {
     const background = profile?.settings?.bgVal;
-    if (profile?.settings?.bgType === "upload" && background?.startsWith("data:")) {
-      totalLength += background.length;
+    if (profile?.settings?.bgType === "upload" && background?.startsWith("data:")
+        && !countedAssets.has(background)) {
+      countedAssets.add(background);
+      totalBytes += Math.max(0, dataUrlDecodedByteSize(background));
     } else if (profile?.settings?.bgType === "upload" && isProfileAssetRef(background)
         && !countedAssets.has(background)) {
       countedAssets.add(background);
-      totalLength += Math.ceil(profileAssetByteSize(background) / 3) * 4 + 64;
+      totalBytes += profileAssetByteSize(background);
     }
     for (const tile of Array.isArray(profile?.tiles) ? profile.tiles : []) {
-      if (typeof tile.image === "string" && tile.image.startsWith("data:")) {
-        totalLength += tile.image.length;
+      if (typeof tile.image === "string" && tile.image.startsWith("data:")
+          && !countedAssets.has(tile.image)) {
+        countedAssets.add(tile.image);
+        totalBytes += Math.max(0, dataUrlDecodedByteSize(tile.image));
       } else if (isProfileAssetRef(tile.image) && !countedAssets.has(tile.image)) {
         countedAssets.add(tile.image);
-        totalLength += Math.ceil(profileAssetByteSize(tile.image) / 3) * 4 + 64;
+        totalBytes += profileAssetByteSize(tile.image);
       }
     }
-    if (totalLength > MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH) break;
+    if (totalBytes > MAX_TOTAL_UPLOADED_ASSET_BYTES) break;
   }
-  if (totalLength <= MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH) return;
+  if (totalBytes <= MAX_TOTAL_UPLOADED_ASSET_BYTES) return;
   const error = new Error(
-    `This change would exceed Lia's ${formatByteLimit(MAX_TOTAL_EMBEDDED_IMAGE_DATA_LENGTH)} combined uploaded-image limit. Remove uploaded backgrounds or icons and try again.`
+    `This change would exceed Lia's ${formatUploadedAssetLimit()} combined uploaded-image limit. Remove uploaded backgrounds or icons and try again.`
   );
   error.name = "DataLimitError";
   throw error;
@@ -3900,8 +4170,27 @@ function profilesStorageBytes(profiles) {
   return new Blob([JSON.stringify(profiles)]).size;
 }
 
+function profileMetadataStorageBytes(profiles) {
+  const metadataOnly = profiles.map((profile) => ({
+    ...profile,
+    settings: profile?.settings?.bgVal?.startsWith("data:")
+      ? { ...profile.settings, bgVal: "" }
+      : profile.settings,
+    tiles: Array.isArray(profile?.tiles)
+      ? profile.tiles.map((tile) => (
+          tile.image?.startsWith("data:") ? { ...tile, image: "" } : tile
+        ))
+      : profile?.tiles
+  }));
+  return new Blob([JSON.stringify(metadataOnly)]).size;
+}
+
 function formatByteLimit(bytes) {
   return `${Math.round(bytes / (1024 * 1024))} MB`;
+}
+
+function formatUploadedAssetLimit() {
+  return "75 MB";
 }
 
 /** Create the first profile when no valid profile storage exists. */
@@ -5368,8 +5657,9 @@ function isValidTileImage(value) {
   return value.length <= MAX_ICON_URL_LENGTH && isHttpUrl(value);
 }
 
-function normalizeTileImage(value) {
+function normalizeTileImage(value, trustedUploadedIcons = null) {
   const image = typeof value === "string" ? value.trim() : "";
+  if (trustedUploadedIcons?.has(image)) return image;
   if (isValidTileImage(image)) return image;
   throw new Error("The export file contains an invalid or oversized shortcut image.");
 }

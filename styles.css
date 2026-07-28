@@ -738,6 +738,65 @@ input[type="color"] {
   font-weight: 600;
 }
 
+.data-transfer-status {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.data-transfer-status:not([open]) {
+  display: none;
+}
+
+.data-transfer-status[open] {
+  display: grid;
+  place-items: center;
+}
+
+.data-transfer-status::backdrop {
+  background: var(--modal-backdrop);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+
+.data-transfer-status-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(360px, calc(100vw - 32px));
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--glass-surface);
+  box-shadow: 0 18px 55px rgba(20, 26, 36, 0.2);
+  color: var(--ink);
+  font-weight: 700;
+  padding: 16px 20px;
+}
+
+.data-transfer-spinner {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  border: 2px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  border-top-color: var(--ink);
+  border-radius: 50%;
+  animation: data-transfer-spin 700ms linear infinite;
+}
+
+@keyframes data-transfer-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 
 .add-shortcut-button {
   display: inline-flex;
