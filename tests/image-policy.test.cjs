@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  imageNeedsNormalization,
   imageDimensionsWithinLimit,
   readRasterDimensions
 } = require("../image-policy.js");
@@ -97,6 +98,22 @@ test("icons at the stored-size ceiling do not need resizing", () => {
 test("icons over the stored-size ceiling are selected for resizing", () => {
   assert.equal(
     imageDimensionsWithinLimit(pngDimensions(1001, 1000), "image/png", ICON_OUTPUT_LIMITS),
+    false
+  );
+});
+
+test("icons within the dimension limit are recompressed when their file is too large", () => {
+  const bytes = pngDimensions(512, 512);
+  assert.equal(
+    imageNeedsNormalization(bytes, "image/png", 600_000, ICON_OUTPUT_LIMITS, 512 * 1024),
+    true
+  );
+});
+
+test("icons within both stored limits remain byte-for-byte unchanged", () => {
+  const bytes = pngDimensions(512, 512);
+  assert.equal(
+    imageNeedsNormalization(bytes, "image/png", 100_000, ICON_OUTPUT_LIMITS, 512 * 1024),
     false
   );
 });

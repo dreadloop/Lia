@@ -13,6 +13,7 @@ const CORRUPT_PROFILES_BACKUP_KEY = "liaCorruptProfilesBackup:v1";
 const LEGACY_ICON_CACHE_KEY = "liaIconCache:v1";
 const ICON_CACHE_KEY = "liaIconCacheMetadata:v2";
 const ICON_RESPONSE_CACHE_NAME = "lia-icons-v2";
+const ICON_CACHE_BYTE_SIZE_HEADER = "x-lia-byte-size";
 const LEGACY_BACKGROUND_CACHE_KEY = "liaBackgroundCache:v1";
 const BACKGROUND_CACHE_KEY = "liaBackgroundCacheMetadata:v2";
 const BACKGROUND_RESPONSE_CACHE_NAME = "lia-backgrounds-v2";
@@ -20,12 +21,19 @@ const FAILED_ICON_URLS_KEY = "liaFailedIconUrls:v1";
 const PENDING_NOTICE_KEY = "liaPendingNotice:v1";
 const PENDING_ADD_REQUESTS_KEY = "liaPendingAddRequests:v1";
 const ICON_CACHE_TTL = 7 * 24 * 60 * 60 * 1000; // 1 week in ms
-const MAX_ICON_CACHE_ENTRIES = 150;
-const MAX_ICON_CACHE_BYTES = 10 * 1024 * 1024;
+// The remote cache is disposable. This generous ceiling keeps ordinary and
+// high-quality icon collections hot without allowing unbounded growth.
+const MAX_ICON_CACHE_ENTRIES = 750;
+const MAX_ICON_CACHE_BYTES = 100 * 1024 * 1024;
 const MAX_BACKGROUND_CACHE_ENTRIES = 5;
 const MAX_BACKGROUND_CACHE_BYTES = 50 * 1024 * 1024;
 const FAILED_ICON_URLS_TTL = 24 * 60 * 60 * 1000;
-const MAX_REMOTE_ICON_BYTES = 512 * 1024;
+const MAX_FAILED_ICON_URLS = 150;
+const MAX_STORED_ICON_BYTES = 512 * 1024;
+const MAX_ICON_SOURCE_BYTES = 5 * 1024 * 1024;
+// Existing uploads were accepted at this older ceiling. Keep them readable
+// without rewriting user-owned durable assets.
+const MAX_LEGACY_UPLOADED_ICON_BYTES = 750_000;
 const ICON_DECODE_LIMITS = Object.freeze({
   // This is a pre-decode safety boundary, not the stored icon size. Sources
   // inside it can be decoded once and normalized to ICON_OUTPUT_LIMITS.
@@ -40,8 +48,7 @@ const MAX_TITLE_RESPONSE_BYTES = 256 * 1024;
 const MAX_SHORTCUT_TITLE_LENGTH = 48;
 const MAX_SHORTCUT_URL_LENGTH = 2048;
 const MAX_ICON_URL_LENGTH = 2048;
-const MAX_TILE_ICON_UPLOAD_BYTES = 750_000;
-const MAX_TILE_ICON_DATA_URL_LENGTH = Math.ceil(MAX_TILE_ICON_UPLOAD_BYTES / 3) * 4 + 64;
+const MAX_TILE_ICON_DATA_URL_LENGTH = Math.ceil(MAX_LEGACY_UPLOADED_ICON_BYTES / 3) * 4 + 64;
 const MAX_BACKGROUND_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_REMOTE_BACKGROUND_BYTES = MAX_BACKGROUND_UPLOAD_BYTES;
 const BACKGROUND_DIMENSION_LIMITS = Object.freeze({
@@ -78,6 +85,7 @@ const {
   selectUnreferencedAssetRefs
 } = globalThis.LiaCachePolicy;
 const {
+  imageNeedsNormalization,
   imageDimensionsWithinLimit,
   readRasterDimensions
 } = globalThis.LiaImagePolicy;
@@ -155,6 +163,8 @@ const state = {
   activeIconRequests: new Map(),
   iconViewGeneration: 0,
   activeIconViewUrls: new Set(),
+  stagedIconViewUrls: new Set(),
+  stagedIconViewToken: null,
   iconPreloadRequestId: 0,
   iconCacheSaveTimer: 0,
   iconCacheMaintenanceScheduled: false,
@@ -672,11 +682,16 @@ async function processExternalStorageChanges(changes) {
     await ensureDefaultProfile();
     if (state.activeProfile) {
       const destination = prepareProfileView(state.activeProfile);
-      await Promise.all([
-        preloadActiveIcons(destination.tiles),
-        preloadActiveBackground(destination.settings)
-      ]);
-      await commitProfileView(state.activeProfile, destination);
+      const stageToken = stageIconView(destination.tiles);
+      try {
+        await Promise.all([
+          preloadActiveIcons(destination.tiles),
+          preloadActiveBackground(destination.settings)
+        ]);
+        await commitProfileView(state.activeProfile, destination);
+      } finally {
+        clearStagedIconView(stageToken);
+      }
     }
   }
 
@@ -812,7 +827,7 @@ async function storeProfileAssetDataUrl(dataUrl, kind) {
     blob,
     bytes,
     blob.type,
-    MAX_TILE_ICON_UPLOAD_BYTES
+    MAX_STORED_ICON_BYTES
   ));
 }
 
@@ -853,7 +868,7 @@ async function getProfileAssetObjectUrl(ref) {
       blob,
       bytes,
       blob.type,
-      MAX_TILE_ICON_UPLOAD_BYTES
+      MAX_LEGACY_UPLOADED_ICON_BYTES
     );
     const objectUrl = URL.createObjectURL(normalizedBlob);
     state.profileAssetObjectUrls.set(ref, objectUrl);
@@ -1400,6 +1415,7 @@ function processIconFetchQueue() {
           && !state.failedIconUrls.has(request.url)) {
         queueIconRefresh(request.url);
       }
+      scheduleIconCacheMaintenance();
       processIconFetchQueue();
     });
   }
@@ -1423,14 +1439,14 @@ async function refreshIconCache(request) {
       if (!SUPPORTED_ICON_TYPES.has(contentType)) throw new Error("unsupported icon content type");
 
       const contentLength = Number(resp.headers.get("content-length"));
-      if (Number.isFinite(contentLength) && contentLength > MAX_REMOTE_ICON_BYTES) {
+      if (Number.isFinite(contentLength) && contentLength > MAX_ICON_SOURCE_BYTES) {
         throw new Error("icon response exceeds the size limit");
       }
 
       downloadedBlob = await readLimitedImageBlob(
         resp,
         contentType,
-        MAX_REMOTE_ICON_BYTES,
+        MAX_ICON_SOURCE_BYTES,
         "icon"
       );
     } finally {
@@ -1445,7 +1461,7 @@ async function refreshIconCache(request) {
       downloadedBlob,
       iconBytes,
       contentType,
-      MAX_REMOTE_ICON_BYTES
+      MAX_STORED_ICON_BYTES
     );
     const normalizedContentType = blob.type || contentType;
     replacementObjectUrl = await decodeIconBlob(blob);
@@ -1453,7 +1469,10 @@ async function refreshIconCache(request) {
     const responseCache = await getIconResponseCache();
     if (!responseCache) throw new Error("persistent icon caching is unavailable");
     await responseCache.put(imageUrl, new Response(blob, {
-      headers: { "content-type": normalizedContentType }
+      headers: {
+        "content-type": normalizedContentType,
+        [ICON_CACHE_BYTE_SIZE_HEADER]: String(blob.size)
+      }
     }));
     const previousObjectUrl = state.iconCache[imageUrl]?.objectUrl;
     const transientObjectUrl = state.transientIconObjectUrls.get(imageUrl);
@@ -1532,6 +1551,20 @@ function activateIconView(tiles = state.tiles) {
   processIconFetchQueue();
 }
 
+function stageIconView(tiles) {
+  const token = {};
+  state.stagedIconViewToken = token;
+  state.stagedIconViewUrls = new Set(tiles.map((tile) => tile.image).filter(isHttpUrl));
+  return token;
+}
+
+function clearStagedIconView(token = null) {
+  if (token && state.stagedIconViewToken !== token) return;
+  state.stagedIconViewToken = null;
+  state.stagedIconViewUrls.clear();
+  releaseInactiveIconObjectUrls();
+}
+
 function iconRequestIsCurrent(request) {
   return !request.obsolete
     && request.generation === state.iconViewGeneration
@@ -1567,6 +1600,7 @@ function pruneObsoleteAuxiliaryIconWork() {
     ...state.iconFetchQueue.map((request) => request.url),
     ...state.activeIconRequests.keys()
   ]);
+  releaseInactiveIconObjectUrls();
   processIconFetchQueue();
 }
 
@@ -1574,6 +1608,7 @@ function stopAllIconWork() {
   state.iconViewGeneration += 1;
   state.iconPreloadRequestId += 1;
   state.activeIconViewUrls.clear();
+  clearStagedIconView();
   state.iconFetchQueue = [];
   state.pendingIconUrls.clear();
   for (const request of state.activeIconRequests.values()) {
@@ -1603,7 +1638,13 @@ async function normalizeIconBlob(blob, bytes, contentType, maxBytes) {
       "The icon is too large to resize safely. Use an image under 4 megapixels with neither side longer than 4096 pixels."
     );
   }
-  if (iconDimensionsFitOutput(bytes, contentType)) return blob;
+  if (!imageNeedsNormalization(
+    bytes,
+    contentType,
+    blob.size,
+    ICON_OUTPUT_LIMITS,
+    maxBytes
+  )) return blob;
 
   const dimensions = readRasterDimensions(bytes, contentType);
   if (!dimensions.length) {
@@ -1652,11 +1693,11 @@ async function normalizeIconBlob(blob, bytes, contentType, maxBytes) {
       const resizedBlob = await canvasToBlob(canvas, outputType, quality);
       if (resizedBlob?.size && resizedBlob.size <= maxBytes) return resizedBlob;
     }
-    throw new Error("The resized icon still exceeds its storage limit.");
+    throw new Error("The optimized icon still exceeds its storage limit.");
   } catch {
     throw namedError(
       "ImageResizeError",
-      "Lia could not resize this icon. Try a smaller PNG, JPEG, WebP, or ICO image."
+      "Lia could not optimize this icon. Try a smaller PNG, JPEG, WebP, or ICO image."
     );
   } finally {
     URL.revokeObjectURL(sourceUrl);
@@ -1754,7 +1795,10 @@ async function migrateLegacyIconCache(legacyCache) {
     try {
       const blob = dataUrlToBlob(entry.dataUrl);
       await responseCache.put(url, new Response(blob, {
-        headers: { "content-type": blob.type }
+        headers: {
+          "content-type": blob.type,
+          [ICON_CACHE_BYTE_SIZE_HEADER]: String(blob.size)
+        }
       }));
       state.iconCache[url] = {
         cachedAt: entry.cachedAt,
@@ -1779,7 +1823,7 @@ function scheduleIconCacheMaintenance() {
   const run = () => {
     state.iconCacheMaintenanceScheduled = false;
     void reconcileIconCache()
-      .then(trimUnreferencedIconCache)
+      .then(trimRemoteIconCache)
       .catch((error) => {
         console.warn("Unable to reconcile icon cache", error);
       });
@@ -1803,19 +1847,34 @@ async function reconcileIconCache() {
     if (referencedUrls.has(url)) queueIconRefresh(url);
   }
   for (const request of requests) {
-    if (state.iconCache[request.url]) continue;
+    if (state.activeIconRequests.has(request.url)) continue;
     const response = await responseCache.match(request);
+    const existing = state.iconCache[request.url];
+    if (iconCacheResponseMetadataMatchesEntry(request.url, response, existing)) continue;
     const blob = await response?.blob();
     const contentType = blob?.type;
     if (!blob?.size
-        || blob.size > MAX_REMOTE_ICON_BYTES
+        || blob.size > MAX_STORED_ICON_BYTES
         || !SUPPORTED_ICON_TYPES.has(contentType)
         || !isSupportedStaticIconBytes(new Uint8Array(await blob.arrayBuffer()), contentType)) {
       await responseCache.delete(request);
+      if (existing) {
+        preserveOrRevokeEvictedIconObjectUrl(request.url, existing);
+        delete state.iconCache[request.url];
+        changed = true;
+      }
+      if (referencedUrls.has(request.url)) queueIconRefresh(request.url);
       continue;
     }
+    await responseCache.put(request, new Response(blob, {
+      headers: {
+        "content-type": contentType,
+        [ICON_CACHE_BYTE_SIZE_HEADER]: String(blob.size)
+      }
+    }));
     state.iconCache[request.url] = {
-      cachedAt: 0,
+      ...existing,
+      cachedAt: existing?.cachedAt || 0,
       byteSize: blob.size,
       contentType
     };
@@ -1823,6 +1882,17 @@ async function reconcileIconCache() {
   }
   if (changed) scheduleIconCacheSave();
   return referencedUrls;
+}
+
+function iconCacheResponseMetadataMatchesEntry(url, response, entry) {
+  if (!response || !entry) return false;
+  const byteSize = Number(response.headers.get(ICON_CACHE_BYTE_SIZE_HEADER));
+  const contentType = response.headers.get("content-type")?.split(";", 1)[0].toLowerCase();
+  return Number.isFinite(byteSize)
+    && byteSize > 0
+    && byteSize === entry.byteSize
+    && contentType === entry.contentType
+    && isValidIconCacheEntry(url, entry);
 }
 
 async function preloadActiveIcons(tiles = state.tiles, {
@@ -1863,7 +1933,7 @@ async function preloadIconUrl(url, {
   const cachedBlob = await response.blob();
   const bytes = new Uint8Array(await cachedBlob.arrayBuffer());
   if (!cachedBlob.size
-      || cachedBlob.size > MAX_REMOTE_ICON_BYTES
+      || cachedBlob.size > MAX_STORED_ICON_BYTES
       || !SUPPORTED_ICON_TYPES.has(cachedBlob.type)
       || !isSupportedStaticIconBytes(bytes, cachedBlob.type)) {
     delete state.iconCache[url];
@@ -1877,11 +1947,14 @@ async function preloadIconUrl(url, {
       cachedBlob,
       bytes,
       cachedBlob.type,
-      MAX_REMOTE_ICON_BYTES
+      MAX_STORED_ICON_BYTES
     );
     if (blob !== cachedBlob) {
       await responseCache.put(url, new Response(blob, {
-        headers: { "content-type": blob.type }
+        headers: {
+          "content-type": blob.type,
+          [ICON_CACHE_BYTE_SIZE_HEADER]: String(blob.size)
+        }
       }));
       entry.byteSize = blob.size;
       entry.contentType = blob.type;
@@ -1907,8 +1980,20 @@ function activeRemoteIconUrls() {
   return new Set(state.tiles.map((tile) => tile.image).filter(isHttpUrl));
 }
 
+function visibleRemoteIconUrls() {
+  const urls = activeRemoteIconUrls();
+  document.querySelectorAll("[data-remote-icon-url]").forEach((element) => {
+    if (element.closest(".tile")) return;
+    const ownerDialog = element.closest("dialog");
+    if (ownerDialog && !ownerDialog.open) return;
+    const url = element.dataset.remoteIconUrl;
+    if (isHttpUrl(url)) urls.add(url);
+  });
+  return urls;
+}
+
 function releaseInactiveIconObjectUrls() {
-  const activeUrls = activeRemoteIconUrls();
+  const activeUrls = visibleRemoteIconUrls();
   for (const [url, entry] of Object.entries(state.iconCache)) {
     if (!entry.objectUrl || activeUrls.has(url)) continue;
     URL.revokeObjectURL(entry.objectUrl);
@@ -1956,7 +2041,7 @@ function isValidIconCacheEntry(url, entry) {
     && Number.isFinite(entry.cachedAt)
     && Number.isFinite(entry.byteSize)
     && entry.byteSize > 0
-    && entry.byteSize <= MAX_REMOTE_ICON_BYTES
+    && entry.byteSize <= MAX_STORED_ICON_BYTES
     && SUPPORTED_ICON_TYPES.has(entry.contentType);
 }
 
@@ -1967,15 +2052,27 @@ async function referencedRemoteIconUrls() {
   )));
 }
 
-async function trimUnreferencedIconCache() {
-  // Resolve references immediately before eviction; profile state may have
-  // changed while reconciliation inspected the response cache.
-  const protectedUrls = await referencedRemoteIconUrls();
+async function trimRemoteIconCache() {
+  const responseCache = await getIconResponseCache();
+  if (!responseCache) return;
+  // Resolve references and live-view protection immediately before selection;
+  // profile state may have changed while reconciliation inspected the cache.
+  const referencedUrls = await referencedRemoteIconUrls();
+  const protectedUrls = new Set([
+    ...visibleRemoteIconUrls(),
+    ...state.stagedIconViewUrls
+  ]);
   const evictedUrls = selectIconEvictions(
     state.iconCache,
-    protectedUrls,
-    MAX_ICON_CACHE_ENTRIES,
-    MAX_ICON_CACHE_BYTES
+    {
+      referencedUrls,
+      protectedUrls,
+      // A response currently being replaced must not race a Cache Storage
+      // deletion. Its completion schedules another maintenance pass.
+      excludedUrls: state.activeIconRequests.keys(),
+      maxEntries: MAX_ICON_CACHE_ENTRIES,
+      maxBytes: MAX_ICON_CACHE_BYTES
+    }
   );
   for (const url of evictedUrls) {
     const entry = state.iconCache[url];
@@ -1983,22 +2080,22 @@ async function trimUnreferencedIconCache() {
     delete state.iconCache[url];
   }
   if (!evictedUrls.length) return;
-  await deleteIconResponses(evictedUrls);
+  await deleteIconResponses(evictedUrls, responseCache);
   scheduleIconCacheSave();
 }
 
 function preserveOrRevokeEvictedIconObjectUrl(url, entry) {
   if (!entry.objectUrl) return;
-  if (activeRemoteIconUrls().has(url)) {
+  if (visibleRemoteIconUrls().has(url)) {
     state.transientIconObjectUrls.set(url, entry.objectUrl);
   } else {
     URL.revokeObjectURL(entry.objectUrl);
   }
 }
 
-async function deleteIconResponses(urls) {
+async function deleteIconResponses(urls, cache = null) {
   if (!urls.length) return;
-  const responseCache = await getIconResponseCache();
+  const responseCache = cache || await getIconResponseCache();
   await Promise.all(urls.map((url) => responseCache?.delete(url)));
 }
 
@@ -2008,7 +2105,7 @@ function isValidLegacyIconCacheEntry(url, entry) {
     && typeof entry.dataUrl === "string"
     && isSafeTileImageDataUrl(entry.dataUrl)
     && Number.isFinite(entry.cachedAt)
-    && cachedDataUrlByteSize(entry) <= MAX_REMOTE_ICON_BYTES;
+    && cachedDataUrlByteSize(entry) <= MAX_STORED_ICON_BYTES;
 }
 
 function scheduleIconCacheSave() {
@@ -2026,7 +2123,7 @@ function scheduleIconCacheSave() {
 function scheduleFailedIconUrlsSave() {
   clearTimeout(state.failedIconUrlsSaveTimer);
   state.failedIconUrlsSaveTimer = setTimeout(() => {
-    const failed = [...state.failedIconUrls.entries()].slice(-MAX_ICON_CACHE_ENTRIES);
+    const failed = [...state.failedIconUrls.entries()].slice(-MAX_FAILED_ICON_URLS);
     storageSet(FAILED_ICON_URLS_KEY, failed);
   }, 250);
 }
@@ -4071,6 +4168,7 @@ async function switchProfile(profileId, {
 } = {}) {
   if (profileId === state.activeProfileId) return;
   const switchRequestId = ++profileSwitchRequestId;
+  clearStagedIconView();
   await activeProfileSaveOperation;
   if (switchRequestId !== profileSwitchRequestId) return;
   const targetSummaries = summaries || state.profiles;
@@ -4091,39 +4189,44 @@ async function switchProfile(profileId, {
     || await loadProfileRecord(profileId);
   if (!newProfile || switchRequestId !== profileSwitchRequestId) return;
   const destination = prepareProfileView(newProfile);
+  const stageToken = stageIconView(destination.tiles);
 
-  const changedProfiles = [...new Map(
-    [currentProfile, ...persistProfiles].filter(Boolean).map((profile) => [profile.id, profile])
-  ).values()];
-  const persistence = profileSwitchStorageOperation.then(async () => {
-    if (switchRequestId !== profileSwitchRequestId) return false;
-    if (changedProfiles.length) {
-      await saveProfileRecords(changedProfiles, {
-        includeActiveProfile: true,
-        activeProfileId: profileId,
-        summaries: targetSummaries
-      });
-    } else {
-      await saveProfilesIndex({
-        includeActiveProfile: true,
-        activeProfileId: profileId,
-        summaries: targetSummaries
-      });
-    }
-    return switchRequestId === profileSwitchRequestId;
-  });
-  profileSwitchStorageOperation = persistence.catch(() => {});
-  if (!await persistence) return;
+  try {
+    const changedProfiles = [...new Map(
+      [currentProfile, ...persistProfiles].filter(Boolean).map((profile) => [profile.id, profile])
+    ).values()];
+    const persistence = profileSwitchStorageOperation.then(async () => {
+      if (switchRequestId !== profileSwitchRequestId) return false;
+      if (changedProfiles.length) {
+        await saveProfileRecords(changedProfiles, {
+          includeActiveProfile: true,
+          activeProfileId: profileId,
+          summaries: targetSummaries
+        });
+      } else {
+        await saveProfilesIndex({
+          includeActiveProfile: true,
+          activeProfileId: profileId,
+          summaries: targetSummaries
+        });
+      }
+      return switchRequestId === profileSwitchRequestId;
+    });
+    profileSwitchStorageOperation = persistence.catch(() => {});
+    if (!await persistence) return;
 
-  await Promise.all([
-    preloadActiveIcons(destination.tiles, {
-      retainIf: () => switchRequestId === profileSwitchRequestId
-    }),
-    preloadActiveBackground(destination.settings)
-  ]);
-  if (switchRequestId !== profileSwitchRequestId) return;
+    await Promise.all([
+      preloadActiveIcons(destination.tiles, {
+        retainIf: () => switchRequestId === profileSwitchRequestId
+      }),
+      preloadActiveBackground(destination.settings)
+    ]);
+    if (switchRequestId !== profileSwitchRequestId) return;
 
-  await commitProfileView(newProfile, destination, { closeMenu: true });
+    await commitProfileView(newProfile, destination, { closeMenu: true });
+  } finally {
+    clearStagedIconView(stageToken);
+  }
 }
 
 function prepareProfileView(profile) {
@@ -5024,42 +5127,21 @@ function copyTitle(title) {
   return copy.length > 48 ? copy.slice(0, 48).trim() : copy;
 }
 
-function readUploadedImage(file) {
-  return new Promise((resolve) => {
-    if (!file) {
-      resolve("");
-      return;
-    }
-
-    if (!SUPPORTED_ICON_TYPES.has(file.type) || file.size > MAX_TILE_ICON_UPLOAD_BYTES) {
-      resolve("");
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.addEventListener("load", () => {
-      const image = String(reader.result || "");
-      resolve(isSafeTileImageDataUrl(image) ? image : "");
-    }, { once: true });
-    reader.addEventListener("error", () => resolve(""), { once: true });
-    reader.readAsDataURL(file);
-  });
+async function readUploadedImage(file) {
+  try {
+    const normalizedBlob = await normalizeUploadedIcon(file);
+    if (!normalizedBlob) return "";
+    const image = await blobToDataUrl(normalizedBlob);
+    return isSafeTileImageDataUrl(image) ? image : "";
+  } catch {
+    return "";
+  }
 }
 
 async function persistUploadedIcon(file) {
-  if (!file || !SUPPORTED_ICON_TYPES.has(file.type) || file.size > MAX_TILE_ICON_UPLOAD_BYTES) {
-    return "";
-  }
   try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const contentType = file.type.toLowerCase();
-    if (!isSupportedStaticIconFormat(bytes, contentType)) return "";
-    const normalizedBlob = await normalizeIconBlob(
-      new Blob([bytes], { type: contentType }),
-      bytes,
-      contentType,
-      MAX_TILE_ICON_UPLOAD_BYTES
-    );
+    const normalizedBlob = await normalizeUploadedIcon(file);
+    if (!normalizedBlob) return "";
     return await storeProfileAssetBlob(normalizedBlob);
   } catch (error) {
     if (error?.name === "ImageDimensionError"
@@ -5068,6 +5150,27 @@ async function persistUploadedIcon(file) {
         || error?.name === "DataLimitError") throw error;
     return "";
   }
+}
+
+async function normalizeUploadedIcon(file) {
+  if (!file) return null;
+  if (file.size < 1 || file.size > MAX_ICON_SOURCE_BYTES) {
+    throw namedError("ImageResizeError", "Choose an icon image no larger than 5 MB.");
+  }
+  const contentType = file.type.toLowerCase();
+  if (!SUPPORTED_ICON_TYPES.has(contentType)) {
+    throw namedError("ImageResizeError", "Choose a PNG, JPEG, WebP, or ICO icon.");
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!isSupportedStaticIconFormat(bytes, contentType)) {
+    throw namedError("ImageResizeError", "Lia could not read this icon image.");
+  }
+  return normalizeIconBlob(
+    new Blob([bytes], { type: contentType }),
+    bytes,
+    contentType,
+    MAX_STORED_ICON_BYTES
+  );
 }
 
 function normalizeUrl(value) {
@@ -5332,10 +5435,6 @@ function isSupportedStaticBackgroundFormat(bytes, contentType) {
 
 function iconDimensionsAreSafeToDecode(bytes, contentType) {
   return imageDimensionsWithinLimit(bytes, contentType, ICON_DECODE_LIMITS);
-}
-
-function iconDimensionsFitOutput(bytes, contentType) {
-  return imageDimensionsWithinLimit(bytes, contentType, ICON_OUTPUT_LIMITS);
 }
 
 function backgroundDimensionsAreSafe(bytes, contentType) {

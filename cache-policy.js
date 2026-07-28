@@ -8,15 +8,27 @@
     return [...new Set(candidateRefs)].filter((ref) => !referenced.has(ref));
   }
 
-  function selectIconEvictions(entries, protectedUrls, maxEntries, maxBytes) {
+  function selectIconEvictions(entries, {
+    referencedUrls = [],
+    protectedUrls = [],
+    excludedUrls = [],
+    maxEntries,
+    maxBytes
+  } = {}) {
+    const referencedSet = new Set(referencedUrls);
     const protectedSet = new Set(protectedUrls);
+    const excludedSet = new Set(excludedUrls);
     const remaining = Object.entries(entries);
     let totalBytes = remaining.reduce((total, [, entry]) => (
       total + (Number.isFinite(entry?.byteSize) && entry.byteSize > 0 ? entry.byteSize : 0)
     ), 0);
     const candidates = remaining
-      .filter(([url]) => !protectedSet.has(url))
-      .sort(([, left], [, right]) => left.cachedAt - right.cachedAt);
+      .filter(([url]) => !excludedSet.has(url))
+      .sort(([leftUrl, left], [rightUrl, right]) => {
+        const leftPriority = protectedSet.has(leftUrl) ? 2 : referencedSet.has(leftUrl) ? 1 : 0;
+        const rightPriority = protectedSet.has(rightUrl) ? 2 : referencedSet.has(rightUrl) ? 1 : 0;
+        return leftPriority - rightPriority || left.cachedAt - right.cachedAt;
+      });
     const evicted = [];
     let candidateIndex = 0;
     let remainingCount = remaining.length;

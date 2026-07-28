@@ -42,15 +42,22 @@ function loadIconWorkPolicy(state, elements = []) {
     processIconFetchQueue: () => {
       context.queueProcessed = true;
     },
+    releaseInactiveIconObjectUrls: () => {
+      context.objectUrlsReleased = true;
+    },
     queueProcessed: false
   };
   vm.runInNewContext([
     extractFunction("activateIconView"),
+    extractFunction("stageIconView"),
+    extractFunction("clearStagedIconView"),
     extractFunction("iconRequestIsCurrent"),
     extractFunction("iconUrlIsNeeded"),
     extractFunction("iconElementStillNeedsUrl"),
     extractFunction("pruneObsoleteAuxiliaryIconWork"),
-    "this.policy = { activateIconView, iconRequestIsCurrent, iconUrlIsNeeded, iconElementStillNeedsUrl, pruneObsoleteAuxiliaryIconWork };"
+    extractFunction("activeRemoteIconUrls"),
+    extractFunction("visibleRemoteIconUrls"),
+    "this.policy = { activateIconView, stageIconView, clearStagedIconView, iconRequestIsCurrent, iconUrlIsNeeded, iconElementStillNeedsUrl, pruneObsoleteAuxiliaryIconWork, activeRemoteIconUrls, visibleRemoteIconUrls };"
   ].join("\n"), context);
   return context;
 }
@@ -130,6 +137,28 @@ test("late icon results are current only while their requested URL is needed", (
   assert.equal(context.policy.iconRequestIsCurrent(active), false);
 });
 
+test("a staged profile protects only its remote icons until its token is cleared", () => {
+  const state = {
+    stagedIconViewToken: null,
+    stagedIconViewUrls: new Set()
+  };
+  const context = loadIconWorkPolicy(state);
+  const token = context.policy.stageIconView([
+    { image: "https://next.example/icon.png" },
+    { image: "lia-asset:v1:local:10" }
+  ]);
+
+  assert.deepEqual(
+    Array.from(state.stagedIconViewUrls),
+    ["https://next.example/icon.png"]
+  );
+  context.policy.clearStagedIconView({});
+  assert.equal(state.stagedIconViewUrls.size, 1);
+  context.policy.clearStagedIconView(token);
+  assert.equal(state.stagedIconViewUrls.size, 0);
+  assert.equal(state.stagedIconViewToken, null);
+});
+
 test("editor previews may finish without keeping inactive profile work alive", () => {
   const previewUrl = "https://preview.example/icon.png";
   const state = {
@@ -161,6 +190,31 @@ test("editor previews may finish without keeping inactive profile work alive", (
   assert.equal(closedPreviewContext.policy.iconRequestIsCurrent(
     request(previewUrl, 7, true)
   ), false);
+});
+
+test("cache protection includes active tiles and an open editor preview", () => {
+  const activeUrl = "https://active.example/icon.png";
+  const previewUrl = "https://preview.example/icon.png";
+  const closedUrl = "https://closed.example/icon.png";
+  const state = {
+    tiles: [{ image: activeUrl }]
+  };
+  const elements = [
+    {
+      dataset: { remoteIconUrl: previewUrl },
+      closest: (selector) => selector === "dialog" ? { open: true } : null
+    },
+    {
+      dataset: { remoteIconUrl: closedUrl },
+      closest: (selector) => selector === "dialog" ? { open: false } : null
+    }
+  ];
+  const context = loadIconWorkPolicy(state, elements);
+
+  assert.deepEqual(
+    Array.from(context.policy.visibleRemoteIconUrls()),
+    [activeUrl, previewUrl]
+  );
 });
 
 test("detached icon elements cannot retain a late decoded object URL", () => {

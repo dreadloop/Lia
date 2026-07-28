@@ -29,6 +29,15 @@
     ));
   }
 
+  function imageNeedsNormalization(bytes, contentType, byteSize, limits, maxBytes) {
+    return !Number.isFinite(byteSize)
+      || byteSize < 1
+      || !Number.isFinite(maxBytes)
+      || maxBytes < 1
+      || byteSize > maxBytes
+      || !imageDimensionsWithinLimit(bytes, contentType, limits);
+  }
+
   function readRasterDimensions(bytes, contentType) {
     const normalizedType = String(contentType || "").toLowerCase();
     if (normalizedType === "image/png") return compactDimensions(readPngDimensions(bytes));
@@ -224,6 +233,7 @@
   }
 
   return Object.freeze({
+    imageNeedsNormalization,
     imageDimensionsWithinLimit,
     readRasterDimensions
   });

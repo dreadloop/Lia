@@ -12,32 +12,58 @@ test("uploaded assets are deleted only when explicitly nominated and unreference
   );
 });
 
-test("icon limits never evict an icon still referenced by a profile", () => {
+test("unreferenced icons are evicted before inactive-profile icons", () => {
   const entries = {
-    protectedOldest: { cachedAt: 1, byteSize: 6 },
-    unusedOld: { cachedAt: 2, byteSize: 6 },
-    unusedNew: { cachedAt: 3, byteSize: 6 }
+    inactiveOldest: { cachedAt: 1, byteSize: 6 },
+    unusedNewer: { cachedAt: 2, byteSize: 6 },
+    inactiveNewest: { cachedAt: 3, byteSize: 6 }
   };
 
   assert.deepEqual(
-    selectIconEvictions(entries, new Set(["protectedOldest"]), 2, 12),
-    ["unusedOld"]
+    selectIconEvictions(entries, {
+      referencedUrls: new Set(["inactiveOldest", "inactiveNewest"]),
+      maxEntries: 2,
+      maxBytes: 12
+    }),
+    ["unusedNewer"]
   );
 });
 
-test("icon limits become soft when every remaining icon is referenced", () => {
+test("inactive-profile icons are evicted before active-profile icons", () => {
   const entries = {
-    first: { cachedAt: 1, byteSize: 8 },
-    second: { cachedAt: 2, byteSize: 8 }
+    activeOldest: { cachedAt: 1, byteSize: 8 },
+    inactiveNewer: { cachedAt: 2, byteSize: 8 }
   };
 
   assert.deepEqual(
-    selectIconEvictions(entries, new Set(["first", "second"]), 1, 8),
-    []
+    selectIconEvictions(entries, {
+      referencedUrls: new Set(["activeOldest", "inactiveNewer"]),
+      protectedUrls: new Set(["activeOldest"]),
+      maxEntries: 1,
+      maxBytes: 8
+    }),
+    ["inactiveNewer"]
   );
 });
 
-test("unreferenced icon eviction is oldest-first", () => {
+test("the hard icon limit evicts the oldest active entry when necessary", () => {
+  const entries = {
+    oldest: { cachedAt: 10, byteSize: 8 },
+    newest: { cachedAt: 20, byteSize: 8 }
+  };
+
+  assert.deepEqual(
+    selectIconEvictions(entries, {
+      referencedUrls: new Set(Object.keys(entries)),
+      protectedUrls: new Set(Object.keys(entries)),
+      maxEntries: 1,
+      maxBytes: 8
+    }),
+    ["oldest"]
+  );
+});
+
+test("icon eviction is oldest-first within the same priority", () => {
   const entries = {
     newest: { cachedAt: 30, byteSize: 4 },
     oldest: { cachedAt: 10, byteSize: 4 },
@@ -45,7 +71,41 @@ test("unreferenced icon eviction is oldest-first", () => {
   };
 
   assert.deepEqual(
-    selectIconEvictions(entries, new Set(), 1, 100),
+    selectIconEvictions(entries, {
+      maxEntries: 1,
+      maxBytes: 100
+    }),
     ["oldest", "middle"]
+  );
+});
+
+test("the byte ceiling is enforced even when the entry ceiling has room", () => {
+  const entries = {
+    oldest: { cachedAt: 10, byteSize: 6 },
+    newest: { cachedAt: 20, byteSize: 6 }
+  };
+
+  assert.deepEqual(
+    selectIconEvictions(entries, {
+      maxEntries: 10,
+      maxBytes: 6
+    }),
+    ["oldest"]
+  );
+});
+
+test("an in-flight replacement is temporarily excluded from eviction", () => {
+  const entries = {
+    replacing: { cachedAt: 1, byteSize: 8 },
+    removable: { cachedAt: 2, byteSize: 8 }
+  };
+
+  assert.deepEqual(
+    selectIconEvictions(entries, {
+      excludedUrls: new Set(["replacing"]),
+      maxEntries: 1,
+      maxBytes: 8
+    }),
+    ["removable"]
   );
 });
