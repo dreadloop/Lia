@@ -54,6 +54,35 @@ Settings allow 1–25 columns and 1–25 rows. Lia refuses a smaller grid that
 cannot hold all current shortcuts and refuses new shortcuts when no cell is
 available.
 
+## Search the web
+
+Every new profile starts with a 5×1 search bar centered in its grid. Enter a
+query and submit it to search with DuckDuckGo. The search bar can instead use
+Google, Brave Search, Bing, Startpage, Kagi, or Yandex.
+
+Select the search bar's three-dot control to open its settings. The same
+control is its drag handle:
+
+- click or keyboard-activate it to choose the search engine and whether
+  results open in the current tab or a new tab;
+- drag it to move the complete 5×1 search bar;
+- when a valid destination covers shortcuts, Lia moves those shortcuts into
+  the cells the search bar just vacated.
+
+The search bar occupies five contiguous cells. Shortcuts cannot be placed
+inside it, and a visible search bar requires at least five grid columns. Lia
+rejects a grid size that cannot hold both the bar and every shortcut.
+
+Use **Settings → System → Show search bar** to hide or restore it. Hiding the
+bar frees its five cells but retains its search engine, result-opening
+preference, and last position. If shortcuts later occupy that position, Lia
+moves them to available cells when the bar is restored. **Reset** in the search
+settings modal restores DuckDuckGo and current-tab results without moving or
+hiding the bar.
+
+Lia does not request suggestions or save search queries. A query is sent only
+when it is submitted, at which point the selected search provider receives it.
+
 ## Customize appearance
 
 Open **Settings**:
@@ -75,8 +104,8 @@ cache warning appears in Background settings.
 Turn on **Enable profiles** in Settings to show the profile switcher. This
 changes the visibility of the switcher; it does not delete existing profiles.
 
-Each profile has its own shortcuts, grid, icon and label settings, and
-background. The profile menu can:
+Each profile has its own shortcuts, search bar configuration, grid, icon and
+label settings, and background. The profile menu can:
 
 - switch profiles;
 - add a blank profile;

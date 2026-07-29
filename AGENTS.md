@@ -39,6 +39,21 @@ Profile switches follow the same product principle: the destination profile is
 loaded and preloaded off-screen, then its settings, background, and tiles are
 committed together in one animation frame.
 
+### Search is a rectangular grid occupant
+
+The profile search bar is a separate, fixed 5×1 widget, not a shortcut with a
+special URL. It defaults on for profiles, while its engine, result-opening
+preference, and last position remain stored when hidden.
+
+The widget's three-dot settings control is also its only pointer drag handle.
+When a valid search drop covers shortcuts, move only those shortcuts into cells
+vacated by the search widget. Never silently shuffle unrelated shortcuts.
+Shortcut creation, undo, context-menu adds, grid resizing, recovery, and
+imports must all respect the same rectangular occupancy.
+
+Do not add remote suggestions or transmit query text before explicit
+submission without a separate privacy decision and documentation update.
+
 ### Persistence precedes live-state commit
 
 User changes must not appear committed in memory when their browser-storage
@@ -93,6 +108,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `app.js` | UI orchestration, profiles, persistence, imports/exports, image pipelines |
 | `background.js` | Context-menu registration and durable pending-add queue |
 | `url-policy.js` | URL normalization and allowed shortcut protocols |
+| `search-policy.js` | Search providers, widget sanitation, rectangular occupancy and relocation |
 | `image-policy.js` | Header-level raster dimension parsing and limits |
 | `cache-policy.js` | Pure cache eviction/reference policies |
 | `transfer-policy.js` | Base64 asset byte accounting |
@@ -134,6 +150,7 @@ extension.
 | Profile switching | Rapid switches cannot commit stale work; destination commits atomically |
 | Storage writes | Failed writes do not mutate committed live state |
 | Shortcut drag | Invalid drops revert; occupied cells swap; persistence failure reverts |
+| Search widget | Fixed 5×1 occupancy; covered shortcuts move into vacated cells; hidden config persists |
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup |
 | Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup |
 | Imports/exports | v2 shape, shared-asset deduplication, limits, destructive confirmation |

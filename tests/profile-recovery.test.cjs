@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const urlPolicy = require("../url-policy.js");
+const searchPolicy = require("../search-policy.js");
 const { loadFunctions } = require("./app-source-helper.cjs");
 
 const DEFAULT_SETTINGS = Object.freeze({
@@ -60,7 +61,8 @@ function createHarness() {
     isSafeTileImageDataUrl: () => false,
     isValidTileImage: (value) => value === ""
       || (typeof value === "string" && /^https?:\/\//.test(value)),
-    dataUrlDecodedByteSize: () => -1
+    dataUrlDecodedByteSize: () => -1,
+    normalizeSearchLayout: searchPolicy.normalizeSearchLayout
   });
 }
 

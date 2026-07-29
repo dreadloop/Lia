@@ -26,6 +26,7 @@ worker exists to accept context-menu commands when no Lia page is active.
 | `app.js` | Application state and orchestration |
 | `background.js` | Context menus and the pending-add queue |
 | `url-policy.js` | Pure URL normalization and validation |
+| `search-policy.js` | Pure search-provider, rectangular occupancy, and relocation rules |
 | `image-policy.js` | Pure PNG/JPEG/WebP/ICO dimension parsing |
 | `cache-policy.js` | Pure asset-reference and icon-eviction selection |
 | `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |
@@ -74,9 +75,17 @@ See [data and privacy](DATA_AND_PRIVACY.md) for exact keys and record shapes.
 
 ## Grid rendering
 
-Shortcut positions are integer cells. Invalid or overlapping stored positions
-are normalized into available cells. Shrinking a grid is allowed only when its
-cell count can hold every shortcut.
+Shortcut positions are integer cells. The optional search widget is a separate
+profile record that reserves a fixed 5×1 rectangle; it is not represented as a
+shortcut. Invalid or overlapping stored positions are normalized into
+available cells. Shrinking a grid is allowed only when its cells can hold every
+shortcut plus the visible search widget.
+
+`search-policy.js` owns the browser-neutral search-engine catalog, default and
+sanitized widget shape, rectangular occupancy, and relocation policy. Moving
+the search widget maps shortcuts covered by its destination into newly vacated
+cells from its previous rectangle. The move is prepared as one candidate
+profile update and committed only after storage succeeds.
 
 `renderTiles()` reconciles by shortcut ID:
 
@@ -89,6 +98,10 @@ A drag starts after a small movement threshold. A valid empty destination moves
 the shortcut; an occupied destination swaps shortcuts; an out-of-grid drop
 restores the original position. Persistence completes before the final
 rendered state is accepted.
+
+The search input is never a drag surface. Its three-dot settings button is also
+the pointer drag handle; ordinary activation opens a self-contained modal.
+Search configuration remains in the profile when the widget is hidden.
 
 Shortcut deletion also persists before the tile is removed. Lia keeps one
 in-memory deletion snapshot for five seconds so undo can merge that tile into
@@ -105,7 +118,8 @@ A switch request:
 4. marks its remote icons as staged;
 5. persists the active-profile selection;
 6. preloads destination icons and background off-screen;
-7. commits the entire profile in one animation frame.
+7. commits settings, background, shortcuts, and search widget in one animation
+   frame.
 
 Request IDs prevent an older, slower switch from overwriting a newer choice.
 Staged icon protection is released when the request finishes.

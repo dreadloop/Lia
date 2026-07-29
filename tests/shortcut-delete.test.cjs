@@ -139,6 +139,7 @@ test("undo merges the deleted shortcut into the latest grid and persists before 
     shortcutUndoStatus: { textContent: "" },
     state,
     findTile: (id) => state.tiles.find((tile) => tile.id === id),
+    occupiedGridPositions: () => new Set(state.tiles.map((tile) => `${tile.x}:${tile.y}`)),
     positionKey: (x, y) => `${x}:${y}`,
     findAvailablePositionInSet: () => ({ x: 2, y: 0 }),
     saveTiles: async (tiles) => {
@@ -207,6 +208,7 @@ test("undo moves a shortcut to an open cell when its original position was reuse
     shortcutUndoStatus: { textContent: "" },
     state,
     findTile: (id) => state.tiles.find((tile) => tile.id === id),
+    occupiedGridPositions: () => new Set(state.tiles.map((tile) => `${tile.x}:${tile.y}`)),
     positionKey: (x, y) => `${x}:${y}`,
     findAvailablePositionInSet: () => ({ x: 1, y: 0 }),
     saveTiles: async (tiles) => {
@@ -264,6 +266,7 @@ test("a failed undo write does not restore the rendered shortcut and remains ret
       tiles: []
     },
     findTile: () => null,
+    occupiedGridPositions: () => new Set(),
     positionKey: (x, y) => `${x}:${y}`,
     findAvailablePositionInSet: () => ({ x: 0, y: 0 }),
     saveTiles: async () => {

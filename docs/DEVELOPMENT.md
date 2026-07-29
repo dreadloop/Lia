@@ -113,6 +113,9 @@ release:
   deleted.
 - Add a page through the context menu, including while another profile was
   active.
+- Submit searches with each provider; verify current-tab and new-tab behavior.
+- Configure, reset, hide, restore, and drag search. Cover empty, overlapping,
+  shortcut-occupied, and out-of-grid drops, plus grids below five columns.
 - Export and re-import one profile.
 - Export a full configuration, change data, import it, confirm the overwrite,
   and compare the restored state.
@@ -134,6 +137,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Profiles and migrations | `app.js` | import/export, storage sync, `AGENTS.md` |
 | Context-menu add | `background.js`, `app.js` | manifest and context-menu tests |
 | URL rules | `url-policy.js` | all entry points and URL tests |
+| Search widget | `search-policy.js`, `app.js` | profile storage, rectangular occupancy, imports, accessibility |
 | Icons | `app.js`, `image-policy.js`, `cache-policy.js` | three icon/image test files |
 | Backgrounds | `app.js`, `image-policy.js` | cache/storage limits and manual offline test |
 | Imports/exports | `app.js`, `transfer-policy.js` | format docs and import/export tests |

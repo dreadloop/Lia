@@ -77,6 +77,13 @@ A current profile record is conceptually:
     "bgTexture": "none",
     "iconSize": 64,
     "labelSize": 12
+  },
+  "searchWidget": {
+    "enabled": true,
+    "engine": "duckduckgo",
+    "openInNewTab": false,
+    "x": 3,
+    "y": 2
   }
 }
 ```
@@ -118,6 +125,8 @@ profile names, preferences, and uploaded images.
 
 Lia can contact:
 
+- the selected search provider after the user submits a query: DuckDuckGo,
+  Google, Brave Search, Bing, Startpage, Kagi, or Yandex;
 - `https://www.google.com/s2/favicons` for default shortcut favicons;
 - a shortcut URL to suggest its page title after the user starts adding it;
 - an HTTP(S) custom icon URL supplied by the user;
@@ -130,7 +139,9 @@ reveal the requested URL to the relevant server, and favicon requests reveal
 the site's hostname to Google.
 
 Lia does not send the shortcut collection, profiles, settings, or uploaded
-images to a Lia-operated service.
+images to a Lia-operated service. It does not fetch search suggestions, retain
+search queries, or contact a search provider before submission. Submitted
+queries are subject to the selected provider's own data practices.
 
 ## Manifest permissions
 
@@ -152,6 +163,7 @@ change and must update this document and the manifest rationale.
 | Profiles | 1–5 |
 | Profile name | 32 characters |
 | Grid | 1–25 columns and 1–25 rows |
+| Search widget | One per profile, fixed at 5×1 cells |
 | Shortcut title | 48 characters |
 | Shortcut or image URL | 2,048 characters |
 | Uploaded/remote icon source | 5 MB |

@@ -102,6 +102,21 @@ const {
   normalizeShortcutUrl
 } = globalThis.LiaUrlPolicy;
 const {
+  DEFAULT_SEARCH_ENGINE,
+  SEARCH_ENGINES,
+  SEARCH_WIDGET_WIDTH,
+  createDefaultSearchWidget,
+  normalizeSearchLayout,
+  prepareSearchDrop,
+  profileLayoutHasSpace,
+  relocateTilesOutOfSearch,
+  sanitizeSearchWidget,
+  searchCellKeys,
+  searchEngine,
+  searchPositionFits,
+  searchUrl
+} = globalThis.LiaSearchPolicy;
+const {
   persistThenCommit
 } = globalThis.LiaStateTransaction;
 const DEFAULT_SETTINGS = Object.freeze({
@@ -149,12 +164,15 @@ const fallbackTiles = [
 const state = {
   tiles: [],
   settings: createDefaultSettings(),
+  searchWidget: createDefaultSearchWidget(DEFAULT_SETTINGS),
   layout: {
     cell: 76,
     gap: 8
   },
   zoom: 1,
   dragging: null,
+  searchDragging: null,
+  suppressNextSearchConfigClick: false,
   suppressNextClick: false,
   profilesEnabled: false,
   profiles: [],
@@ -215,6 +233,17 @@ const settingsButton = document.querySelector("#settingsButton");
 const settingsMenu = document.querySelector("#settingsMenu");
 const showLabelsToggle = document.querySelector("#showLabelsToggle");
 const autoHideControlBarToggle = document.querySelector("#autoHideControlBarToggle");
+const showSearchWidgetToggle = document.querySelector("#showSearchWidgetToggle");
+const searchWidgetElement = document.querySelector("#searchWidget");
+const searchForm = document.querySelector("#searchForm");
+const searchInput = document.querySelector("#searchInput");
+const searchConfigButton = document.querySelector("#searchConfigButton");
+const searchConfigDialog = document.querySelector("#searchConfigDialog");
+const searchConfigForm = document.querySelector("#searchConfigForm");
+const searchEngineSelect = document.querySelector("#searchEngineSelect");
+const searchOpenBehaviorSelect = document.querySelector("#searchOpenBehaviorSelect");
+const resetSearchConfigButton = document.querySelector("#resetSearchConfigButton");
+const saveSearchConfigButton = document.querySelector("#saveSearchConfigButton");
 const bulkAddButton = document.querySelector("#bulkAddButton");
 const bulkAddDialog = document.querySelector("#bulkAddDialog");
 const bulkAddForm = document.querySelector("#bulkAddForm");
@@ -301,8 +330,10 @@ init().catch((error) => {
 async function init() {
   await loadProfilesState();
   await ensureDefaultProfile();
-  await loadSettings();
-  state.tiles = await loadTiles();
+  const initialView = prepareProfileView(state.activeProfile);
+  state.settings = initialView.settings;
+  state.tiles = initialView.tiles;
+  state.searchWidget = initialView.searchWidget;
   activateIconView(state.tiles);
   const backgroundCacheLoad = loadBackgroundCache().then(preloadActiveBackground);
   const iconCacheLoad = Promise.all([
@@ -316,7 +347,9 @@ async function init() {
     iconCacheLoad,
     backgroundCacheLoad
   ]);
+  populateSearchEngineOptions();
   applySettings();
+  renderSearchWidget();
   renderTiles();
   scheduleProfileAssetDurabilityAudit();
   addButton.addEventListener("click", openUrlPrompt);
@@ -400,6 +433,17 @@ async function init() {
   grid.addEventListener("pointerdown", handlePointerDown);
   grid.addEventListener("click", handleGridClick);
   grid.addEventListener("auxclick", handleGridAuxClick);
+  searchForm.addEventListener("submit", handleSearchSubmit);
+  searchConfigButton.addEventListener("pointerdown", handleSearchPointerDown);
+  searchConfigButton.addEventListener("click", handleSearchConfigClick);
+  searchConfigForm.addEventListener("submit", handleSearchConfigSave);
+  resetSearchConfigButton.addEventListener("click", resetSearchConfigForm);
+  document.querySelectorAll("[data-close-search-config]").forEach((button) => {
+    button.addEventListener("click", closeSearchConfigDialog);
+  });
+  searchConfigDialog.addEventListener("click", (event) => {
+    if (event.target === searchConfigDialog) closeSearchConfigDialog();
+  });
   addEventListener("resize", debounce(handleResize, 150));
   addEventListener("resize", positionOpenControlFlyouts);
 
@@ -438,7 +482,7 @@ async function init() {
 
   let panState = null;
   boardWrap.addEventListener("pointerdown", (e) => {
-    if (e.target.closest(".tile")) return;
+    if (e.target.closest(".tile, .search-widget")) return;
     if (e.button !== 0) return;
     panState = {
       startX: e.clientX,
@@ -568,6 +612,7 @@ function restoreCommittedSettingsPresentation() {
   updateGridLayout();
   renderBackground();
   renderTiles();
+  renderSearchWidget();
 }
 
 function storageGet(key) {
@@ -1198,7 +1243,15 @@ async function drainPendingAddRequestsUnlocked() {
       const tiles = profile.id === state.activeProfileId
         ? state.tiles
         : (Array.isArray(profile.tiles) ? profile.tiles.filter(isTile) : []);
-      const position = findOpenPositionForProfile(tiles, sanitizeSettings(profile.settings));
+      const profileSettings = sanitizeSettings(profile.settings);
+      const profileSearchWidget = profile.id === state.activeProfileId
+        ? state.searchWidget
+        : sanitizeSearchWidget(profile.searchWidget, profileSettings);
+      const position = findOpenPositionForProfile(
+        tiles,
+        profileSettings,
+        profileSearchWidget
+      );
       if (!position) {
         gridWasFull = true;
         continue;
@@ -1220,8 +1273,13 @@ async function drainPendingAddRequestsUnlocked() {
       if (activeProfile) {
         state.activeProfile = activeProfile;
         state.tiles = activeProfile.tiles;
+        state.searchWidget = sanitizeSearchWidget(
+          activeProfile.searchWidget,
+          sanitizeSettings(activeProfile.settings)
+        );
         activateIconView(state.tiles);
         updateGridLayout();
+        renderSearchWidget();
         renderTiles();
       }
       renderProfilesMenu();
@@ -1253,8 +1311,9 @@ function isPendingAddRequest(request) {
       || request.profileId === null);
 }
 
-function findOpenPositionForProfile(tiles, settings) {
+function findOpenPositionForProfile(tiles, settings, searchWidget) {
   const occupied = new Set(tiles.map((tile) => positionKey(tile.x, tile.y)));
+  for (const key of searchCellKeys(searchWidget)) occupied.add(key);
   for (let y = 0; y < settings.rows; y += 1) {
     for (let x = 0; x < settings.columns; x += 1) {
       if (!occupied.has(positionKey(x, y))) return { x, y };
@@ -1377,6 +1436,233 @@ function removeRenderedTile(id) {
 
 function repositionTiles() {
   for (const tile of state.tiles) renderTile(tile);
+}
+
+function positionSearchWidgetPixels(element, pixelX, pixelY) {
+  element.style.setProperty("--search-x", `${pixelX}px`);
+  element.style.setProperty("--search-y", `${pixelY}px`);
+}
+
+function populateSearchEngineOptions() {
+  const fragment = document.createDocumentFragment();
+  for (const engine of SEARCH_ENGINES) {
+    const option = document.createElement("option");
+    option.value = engine.id;
+    option.textContent = engine.name;
+    fragment.append(option);
+  }
+  searchEngineSelect.replaceChildren(fragment);
+}
+
+function renderSearchWidget() {
+  const widget = state.searchWidget;
+  searchWidgetElement.hidden = !widget.enabled;
+  showSearchWidgetToggle.checked = widget.enabled;
+  if (!widget.enabled) return;
+
+  const { cell, gap } = gridMetrics();
+  positionSearchWidgetPixels(
+    searchWidgetElement,
+    widget.x * (cell + gap),
+    widget.y * (cell + gap)
+  );
+  const engine = searchEngine(widget.engine);
+  searchInput.placeholder = `Search with ${engine.name}`;
+  searchInput.setAttribute("aria-label", `Search with ${engine.name}`);
+}
+
+async function persistSearchLayout({ tiles, searchWidget }) {
+  const profileId = state.activeProfileId;
+  return enqueueActiveProfileSave(async () => {
+    const profile = state.activeProfile;
+    if (!profile || profile.id !== profileId) return false;
+    const nextProfile = {
+      ...profile,
+      tiles,
+      searchWidget
+    };
+    assertActiveProfileWithinStorageLimit({ tiles, searchWidget });
+    await saveProfileRecord(nextProfile);
+    state.activeProfile = nextProfile;
+    state.tiles = tiles;
+    state.searchWidget = searchWidget;
+    return true;
+  });
+}
+
+async function handleSearchVisibilityChange() {
+  const enabled = showSearchWidgetToggle.checked;
+  if (enabled === state.searchWidget.enabled) return;
+  const candidate = { ...state.searchWidget, enabled };
+  let tiles = state.tiles.map((tile) => ({ ...tile }));
+
+  if (enabled) {
+    const relocated = relocateTilesOutOfSearch(tiles, candidate, gridBounds());
+    if (!relocated) {
+      showSearchWidgetToggle.checked = false;
+      alert(
+        `Search needs ${SEARCH_WIDGET_WIDTH} available grid cells. Increase the grid size or remove shortcuts before showing it.`
+      );
+      return;
+    }
+    tiles = relocated.tiles;
+  }
+
+  showSearchWidgetToggle.disabled = true;
+  try {
+    const committed = await persistSearchLayout({ tiles, searchWidget: candidate });
+    if (!committed) return;
+    updateGridLayout();
+    renderTiles();
+    renderSearchWidget();
+  } catch (error) {
+    showSearchWidgetToggle.checked = state.searchWidget.enabled;
+    throw error;
+  } finally {
+    showSearchWidgetToggle.disabled = false;
+  }
+}
+
+function handleSearchSubmit(event) {
+  event.preventDefault();
+  const destination = searchUrl(state.searchWidget.engine, searchInput.value);
+  if (!destination) return;
+  if (state.searchWidget.openInNewTab) {
+    const opened = window.open(destination, "_blank", "noopener,noreferrer");
+    if (opened) opened.opener = null;
+    searchInput.value = "";
+    return;
+  }
+  window.location.assign(destination);
+}
+
+function openSearchConfigDialog() {
+  searchEngineSelect.value = state.searchWidget.engine;
+  searchOpenBehaviorSelect.value = state.searchWidget.openInNewTab ? "new" : "current";
+  searchConfigDialog.showModal();
+}
+
+function handleSearchConfigClick(event) {
+  if (state.suppressNextSearchConfigClick) {
+    state.suppressNextSearchConfigClick = false;
+    event.preventDefault();
+    return;
+  }
+  openSearchConfigDialog();
+}
+
+function closeSearchConfigDialog() {
+  if (searchConfigForm.dataset.saving === "true") return;
+  searchConfigDialog.close();
+}
+
+function resetSearchConfigForm() {
+  searchEngineSelect.value = DEFAULT_SEARCH_ENGINE;
+  searchOpenBehaviorSelect.value = "current";
+}
+
+async function handleSearchConfigSave(event) {
+  event.preventDefault();
+  if (searchConfigForm.dataset.saving === "true") return;
+  const candidate = sanitizeSearchWidget({
+    ...state.searchWidget,
+    engine: searchEngineSelect.value,
+    openInNewTab: searchOpenBehaviorSelect.value === "new"
+  }, gridBounds());
+
+  searchConfigForm.dataset.saving = "true";
+  saveSearchConfigButton.disabled = true;
+  resetSearchConfigButton.disabled = true;
+  try {
+    const committed = await persistSearchLayout({
+      tiles: state.tiles.map((tile) => ({ ...tile })),
+      searchWidget: candidate
+    });
+    if (!committed) return;
+    renderSearchWidget();
+    searchConfigDialog.close();
+  } finally {
+    searchConfigForm.dataset.saving = "false";
+    saveSearchConfigButton.disabled = false;
+    resetSearchConfigButton.disabled = false;
+  }
+}
+
+function handleSearchPointerDown(event) {
+  if (event.button !== 0 || !state.searchWidget.enabled) return;
+  const { cell, gap } = gridMetrics();
+  state.searchDragging = {
+    pointerX: event.clientX,
+    pointerY: event.clientY,
+    pixelX: state.searchWidget.x * (cell + gap),
+    pixelY: state.searchWidget.y * (cell + gap),
+    moved: false
+  };
+  document.addEventListener("pointermove", handleSearchPointerMove);
+  document.addEventListener("pointerup", handleSearchPointerUp);
+  document.addEventListener("pointercancel", handleSearchPointerCancel);
+}
+
+function handleSearchPointerMove(event) {
+  const drag = state.searchDragging;
+  if (!drag) return;
+  const dx = (event.clientX - drag.pointerX) / state.zoom;
+  const dy = (event.clientY - drag.pointerY) / state.zoom;
+  if (Math.abs(dx) + Math.abs(dy) > 6) {
+    drag.moved = true;
+    searchWidgetElement.classList.add("dragging");
+  }
+  if (!drag.moved) return;
+  event.preventDefault();
+  positionSearchWidgetPixels(searchWidgetElement, drag.pixelX + dx, drag.pixelY + dy);
+}
+
+async function handleSearchPointerUp(event) {
+  const drag = state.searchDragging;
+  if (!drag) return;
+  stopSearchDrag();
+  if (!drag.moved) return;
+
+  event.preventDefault();
+  state.suppressNextSearchConfigClick = true;
+  setTimeout(() => {
+    state.suppressNextSearchConfigClick = false;
+  }, 0);
+  const { cell, gap } = gridMetrics();
+  const stride = cell + gap;
+  const target = {
+    x: Math.round((drag.pixelX + (event.clientX - drag.pointerX) / state.zoom) / stride),
+    y: Math.round((drag.pixelY + (event.clientY - drag.pointerY) / state.zoom) / stride)
+  };
+  const drop = prepareSearchDrop(state.tiles, state.searchWidget, target, gridBounds());
+  if (!drop) {
+    renderSearchWidget();
+    return;
+  }
+
+  try {
+    const committed = await persistSearchLayout(drop);
+    if (!committed) return;
+    renderTiles();
+    renderSearchWidget();
+  } catch (error) {
+    renderSearchWidget();
+    throw error;
+  }
+}
+
+function handleSearchPointerCancel() {
+  if (!state.searchDragging) return;
+  stopSearchDrag();
+  renderSearchWidget();
+}
+
+function stopSearchDrag() {
+  document.removeEventListener("pointermove", handleSearchPointerMove);
+  document.removeEventListener("pointerup", handleSearchPointerUp);
+  document.removeEventListener("pointercancel", handleSearchPointerCancel);
+  searchWidgetElement.classList.remove("dragging");
+  state.searchDragging = null;
 }
 
 /**
@@ -2317,6 +2603,9 @@ function applySettings() {
     await saveSettings();
   });
 
+  showSearchWidgetToggle.checked = state.searchWidget.enabled;
+  showSearchWidgetToggle.addEventListener("change", handleSearchVisibilityChange);
+
   columnsInput.value = state.settings.columns;
   columnsValue.textContent = columnsInput.value;
   columnsInput.addEventListener("input", () => {
@@ -3014,14 +3303,20 @@ async function updateGridDimension(dimension, input) {
   const requested = clampInteger(input.value, 1, 25, previous);
   const columns = dimension === "columns" ? requested : state.settings.columns;
   const rows = dimension === "rows" ? requested : state.settings.rows;
+  const bounds = { columns, rows };
+  const nextSearchWidget = sanitizeSearchWidget(state.searchWidget, bounds);
 
   input.value = requested;
   const valueLabel = document.getElementById(`${dimension}Value`);
   if (valueLabel) valueLabel.textContent = requested;
-  if (!gridCanFitTiles(columns, rows)) {
+  if (!gridCanFitTiles(columns, rows, state.tiles, nextSearchWidget)) {
     input.value = previous;
     if (valueLabel) valueLabel.textContent = previous;
-    alert(`This grid needs at least ${state.tiles.length} cells to keep every shortcut. Remove shortcuts first or choose more rows or columns.`);
+    alert(
+      state.searchWidget.enabled && columns < SEARCH_WIDGET_WIDTH
+        ? `A visible search bar needs at least ${SEARCH_WIDGET_WIDTH} columns. Hide it first or choose more columns.`
+        : "This grid is too small to keep every shortcut and the visible search bar. Remove shortcuts, hide search, or choose more rows or columns."
+    );
     return;
   }
 
@@ -3032,15 +3327,23 @@ async function updateGridDimension(dimension, input) {
       const profile = state.activeProfile;
       if (!profile || profile.id !== profileId) return;
       const settings = { ...state.settings, [dimension]: requested };
-      const tiles = normalizeTilePositions(state.tiles, { columns, rows });
-      const nextProfile = { ...profile, settings, tiles };
-      assertActiveProfileWithinStorageLimit({ settings, tiles });
+      const normalizedTiles = normalizeTilePositions(state.tiles, bounds);
+      const layout = normalizeSearchLayout(normalizedTiles, nextSearchWidget, bounds);
+      if (state.searchWidget.enabled && !layout.searchWidget.enabled) {
+        throw new Error("The visible search bar could not fit in the requested grid.");
+      }
+      const tiles = layout.tiles;
+      const searchWidget = layout.searchWidget;
+      const nextProfile = { ...profile, settings, tiles, searchWidget };
+      assertActiveProfileWithinStorageLimit({ settings, tiles, searchWidget });
       await saveProfileRecord(nextProfile);
       state.activeProfile = nextProfile;
       state.settings = settings;
       state.tiles = tiles;
+      state.searchWidget = searchWidget;
       updateGridLayout();
       renderTiles();
+      renderSearchWidget();
     });
   } catch (error) {
     input.value = previous;
@@ -3466,11 +3769,26 @@ function sanitizeImportedProfile(raw, trustedAssets) {
   const settings = sanitizeSettings(raw.settings, trustedAssets?.trustedBackgrounds);
   const tiles = Array.isArray(raw.tiles) ? raw.tiles : null;
   if (!tiles) throw new Error("The export file contains invalid shortcuts.");
-  if (!gridCanFitTiles(settings.columns, settings.rows, tiles)) {
+  const bounds = { columns: settings.columns, rows: settings.rows };
+  const hasSearchWidget = Object.prototype.hasOwnProperty.call(raw, "searchWidget");
+  const searchWidget = sanitizeSearchWidget(raw.searchWidget, bounds);
+  if (hasSearchWidget && (
+    !raw.searchWidget
+    || typeof raw.searchWidget !== "object"
+    || Array.isArray(raw.searchWidget)
+    || !Object.keys(searchWidget).every((key) => raw.searchWidget[key] === searchWidget[key])
+    || (searchWidget.enabled && !searchPositionFits(searchWidget, bounds))
+  )) {
+    throw new Error("The export file contains invalid search-bar settings.");
+  }
+  const capacitySearchWidget = hasSearchWidget
+    ? searchWidget
+    : { ...searchWidget, enabled: false };
+  if (!gridCanFitTiles(settings.columns, settings.rows, tiles, capacitySearchWidget)) {
     throw new Error("The export file has more shortcuts than its grid can hold.");
   }
   const tileIds = new Set();
-  const occupiedPositions = new Set();
+  const occupiedPositions = hasSearchWidget ? searchCellKeys(searchWidget) : new Set();
   const sanitizedTiles = tiles.map((tile) => sanitizeImportedTile(
     tile,
     settings,
@@ -3478,12 +3796,16 @@ function sanitizeImportedProfile(raw, trustedAssets) {
     occupiedPositions,
     trustedAssets?.trustedIcons
   ));
+  const layout = hasSearchWidget
+    ? { tiles: sanitizedTiles, searchWidget }
+    : normalizeSearchLayout(sanitizedTiles, searchWidget, bounds);
   const rawId = typeof raw.id === "string" ? raw.id.trim() : "";
   return {
     id: rawId && rawId.length <= MAX_STORED_ID_LENGTH ? rawId : crypto.randomUUID(),
     name: raw.name.trim().slice(0, 32),
-    tiles: sanitizedTiles,
-    settings
+    tiles: layout.tiles,
+    settings,
+    searchWidget: layout.searchWidget
   };
 }
 
@@ -3575,6 +3897,7 @@ async function applyImportedConfig(config) {
   state.profilesEnabled = config.profilesEnabled;
   state.settings = nextView.settings;
   state.tiles = nextView.tiles;
+  state.searchWidget = nextView.searchWidget;
   activateIconView(state.tiles);
   const staleProfileKeys = previousProfileIds
     .filter((id) => !state.profiles.some((profile) => profile.id === id))
@@ -3592,6 +3915,7 @@ async function applyImportedConfig(config) {
   renderBackground();
   updateGridLayout();
   renderTiles();
+  renderSearchWidget();
   renderProfilesMenu();
 }
 
@@ -3632,6 +3956,7 @@ function syncSettingsToUI() {
   if (rowsValue) rowsValue.textContent = state.settings.rows;
   if (showLabelsToggle) showLabelsToggle.checked = state.settings.showLabels;
   if (autoHideControlBarToggle) autoHideControlBarToggle.checked = state.settings.autoHideControlBar;
+  if (showSearchWidgetToggle) showSearchWidgetToggle.checked = state.searchWidget.enabled;
   if (bgTypeSelect) bgTypeSelect.value = state.settings.bgType;
   if (bgColorInput) bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal) ? state.settings.bgVal : "#f7f8fb";
   if (bgTextureSelect) bgTextureSelect.value = state.settings.bgTexture;
@@ -3853,6 +4178,13 @@ function storedProfileMatches(rawProfile, profile) {
   const rawSettings = rawProfile.settings;
   if (!rawSettings || typeof rawSettings !== "object" || Array.isArray(rawSettings)) return false;
   if (!Object.keys(profile.settings).every((key) => rawSettings[key] === profile.settings[key])) return false;
+  const rawSearchWidget = rawProfile.searchWidget;
+  if (!rawSearchWidget || typeof rawSearchWidget !== "object" || Array.isArray(rawSearchWidget)) {
+    return false;
+  }
+  if (!Object.keys(profile.searchWidget).every(
+    (key) => rawSearchWidget[key] === profile.searchWidget[key]
+  )) return false;
   if (!Array.isArray(rawProfile.tiles) || rawProfile.tiles.length !== profile.tiles.length) return false;
   return profile.tiles.every((tile, index) => {
     const rawTile = rawProfile.tiles[index];
@@ -3887,11 +4219,18 @@ function sanitizeStoredProfile(rawProfile, profileIds, profileIndex, embeddedIma
   const name = typeof rawProfile.name === "string" && rawProfile.name.trim()
     ? rawProfile.name.trim().slice(0, 32)
     : `Profile ${profileIndex + 1}`;
+  const tiles = sanitizeStoredTiles(rawProfile.tiles, settings, embeddedImageBudget);
+  const layout = normalizeSearchLayout(
+    tiles,
+    rawProfile.searchWidget,
+    { columns: settings.columns, rows: settings.rows }
+  );
   return {
     id,
     name,
-    tiles: sanitizeStoredTiles(rawProfile.tiles, settings, embeddedImageBudget),
-    settings
+    tiles: layout.tiles,
+    settings,
+    searchWidget: layout.searchWidget
   };
 }
 
@@ -4272,7 +4611,8 @@ async function ensureDefaultProfile() {
     id: crypto.randomUUID(),
     name: "Default",
     tiles: existingTiles,
-    settings: existingSettings
+    settings: existingSettings,
+    searchWidget: createDefaultSearchWidget(existingSettings)
   };
 
   await saveAllProfileRecords([defaultProfile], { activeProfileId: defaultProfile.id });
@@ -4280,6 +4620,7 @@ async function ensureDefaultProfile() {
   state.activeProfile = defaultProfile;
   state.tiles = normalizeTilePositions(existingTiles);
   state.settings = { ...existingSettings };
+  state.searchWidget = { ...defaultProfile.searchWidget };
   renderProfilesMenu();
 }
 
@@ -4537,7 +4878,8 @@ async function switchProfile(profileId, {
     ? {
         ...state.activeProfile,
         tiles: [...state.tiles],
-        settings: { ...state.settings }
+        settings: { ...state.settings },
+        searchWidget: { ...state.searchWidget }
       }
     : null;
 
@@ -4591,7 +4933,12 @@ function prepareProfileView(profile) {
   const settings = sanitizeSettings(profile.settings);
   const bounds = { columns: settings.columns, rows: settings.rows };
   const tiles = normalizeTilePositions((profile.tiles || []).filter(isTile), bounds);
-  return { settings, tiles };
+  const layout = normalizeSearchLayout(tiles, profile.searchWidget, bounds);
+  return {
+    settings,
+    tiles: layout.tiles,
+    searchWidget: layout.searchWidget
+  };
 }
 
 function commitProfileView(profile, view, { closeMenu = false } = {}) {
@@ -4601,6 +4948,7 @@ function commitProfileView(profile, view, { closeMenu = false } = {}) {
       state.activeProfile = profile;
       state.settings = view.settings;
       state.tiles = view.tiles;
+      state.searchWidget = view.searchWidget;
       activateIconView(state.tiles);
 
       releaseInactiveProfileAssetObjectUrls(view.settings, view.tiles);
@@ -4610,6 +4958,7 @@ function commitProfileView(profile, view, { closeMenu = false } = {}) {
       updateGridLayout();
       renderBackground();
       renderTiles();
+      renderSearchWidget();
       renderProfilesMenu();
       if (closeMenu) closeProfilesMenu();
       resolve();
@@ -4625,7 +4974,8 @@ async function handleAddProfile() {
     id: crypto.randomUUID(),
     name: `Profile ${state.profiles.length + 1}`,
     tiles: [],
-    settings: createDefaultSettings()
+    settings: createDefaultSettings(),
+    searchWidget: createDefaultSearchWidget(DEFAULT_SETTINGS)
   };
 
   const newSummary = profileSummaryFromRecord(newProfile);
@@ -4729,7 +5079,8 @@ async function handleDuplicateProfile(profileId) {
     ? {
         ...state.activeProfile,
         tiles: [...state.tiles],
-        settings: { ...state.settings }
+        settings: { ...state.settings },
+        searchWidget: { ...state.searchWidget }
       }
     : await loadProfileRecord(profileId);
   if (!source) return;
@@ -4738,7 +5089,8 @@ async function handleDuplicateProfile(profileId) {
     id: crypto.randomUUID(),
     name: copyTitle(source.name),
     tiles: source.tiles.map((t) => ({ ...t, id: crypto.randomUUID() })),
-    settings: { ...source.settings }
+    settings: { ...source.settings },
+    searchWidget: sanitizeSearchWidget(source.searchWidget, source.settings)
   };
 
   // Insert the copy right after its source in the list
@@ -4831,6 +5183,10 @@ function prepareTileDrop(tile, start, dx, dy) {
   const targetX = Math.round(pixelX / stride);
   const targetY = Math.round(pixelY / stride);
   if (targetX === start.tileX && targetY === start.tileY) {
+    renderTile(tile, { forcePosition: true });
+    return null;
+  }
+  if (searchCellKeys(state.searchWidget).has(positionKey(targetX, targetY))) {
     renderTile(tile, { forcePosition: true });
     return null;
   }
@@ -5237,7 +5593,7 @@ async function handleUndoShortcutDeletion() {
     return;
   }
 
-  const occupied = new Set(state.tiles.map((tile) => positionKey(tile.x, tile.y)));
+  const occupied = occupiedGridPositions();
   let restoredTile = { ...pending.tile };
   if (occupied.has(positionKey(restoredTile.x, restoredTile.y))) {
     const position = findAvailablePositionInSet(occupied);
@@ -5351,7 +5707,7 @@ async function handleBulkAdd(event) {
   bulkAddSubmitButton.disabled = true;
 
   try {
-    const occupied = new Set(state.tiles.map((tile) => positionKey(tile.x, tile.y)));
+    const occupied = occupiedGridPositions();
     const additions = [];
     const skipped = [];
 
@@ -5623,9 +5979,13 @@ function findTile(id) {
 }
 
 function findOpenPosition() {
-  const occupied = new Set();
-  for (const t of state.tiles) occupied.add(positionKey(t.x, t.y));
-  return findAvailablePositionInSet(occupied);
+  return findAvailablePositionInSet(occupiedGridPositions());
+}
+
+function occupiedGridPositions(tiles = state.tiles, searchWidget = state.searchWidget) {
+  const occupied = new Set(tiles.map((tile) => positionKey(tile.x, tile.y)));
+  for (const key of searchCellKeys(searchWidget)) occupied.add(key);
+  return occupied;
 }
 
 function showGridFullMessage() {
@@ -5727,6 +6087,7 @@ function gridMetrics() {
 function handleResize() {
   updateGridLayout();
   repositionTiles();
+  renderSearchWidget();
 }
 
 function gridBounds() {
@@ -5753,6 +6114,10 @@ function updateGridLayout() {
   document.documentElement.style.setProperty("--cell", `${cell}px`);
   document.documentElement.style.setProperty("--gap", `${gap}px`);
   document.documentElement.style.setProperty("--icon", `${iconSize}px`);
+  document.documentElement.style.setProperty(
+    "--search-width",
+    `${SEARCH_WIDGET_WIDTH * cell + (SEARCH_WIDGET_WIDTH - 1) * gap}px`
+  );
   
   grid.style.zoom = 1;
   state.zoom = 1;
@@ -5765,7 +6130,10 @@ function updateGridLayout() {
  */
 function applyIconSize({ render = true } = {}) {
   updateGridLayout();
-  if (render) repositionTiles();
+  if (render) {
+    repositionTiles();
+    renderSearchWidget();
+  }
 }
 
 function applyLabelSize() {
@@ -5816,12 +6184,13 @@ function normalizeTilePositions(tiles, bounds = gridBounds()) {
   });
 }
 
-function gridCanFitTiles(columns, rows, tiles = state.tiles) {
-  return Number.isInteger(columns)
-    && Number.isInteger(rows)
-    && columns >= 1
-    && rows >= 1
-    && tiles.length <= columns * rows;
+function gridCanFitTiles(
+  columns,
+  rows,
+  tiles = state.tiles,
+  searchWidget = state.searchWidget
+) {
+  return profileLayoutHasSpace(tiles, searchWidget, { columns, rows });
 }
 
 function findAvailablePositionInSet(occupied, bounds = gridBounds()) {

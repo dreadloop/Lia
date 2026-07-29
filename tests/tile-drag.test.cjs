@@ -6,6 +6,7 @@ function createHarness(tiles) {
   const reverts = [];
   const state = {
     tiles,
+    searchWidget: { enabled: false, x: 0, y: 0 },
     layout: { cell: 100, gap: 10 },
     settings: { columns: 3, rows: 2 }
   };
@@ -13,6 +14,8 @@ function createHarness(tiles) {
     state,
     gridMetrics: () => state.layout,
     gridBounds: () => state.settings,
+    searchCellKeys: () => new Set(),
+    positionKey: (x, y) => `${x}:${y}`,
     renderTile: (tile, options) => reverts.push({ tile, options })
   });
   return { harness, state, reverts };
@@ -81,6 +84,34 @@ test("dropping on an occupied cell swaps the two positions", () => {
       { id: "two", x: 0, y: 0 }
     ]
   });
+});
+
+test("dropping a shortcut onto the search widget is rejected", () => {
+  const tile = { id: "tile-a", x: 0, y: 0 };
+  const rendered = [];
+  const state = {
+    tiles: [tile],
+    searchWidget: { enabled: true, x: 2, y: 0 }
+  };
+  const harness = loadFunctions(["prepareTileDrop"], {
+    state,
+    gridMetrics: () => ({ cell: 92, gap: 8 }),
+    gridBounds: () => ({ columns: 12, rows: 6 }),
+    searchCellKeys: () => new Set(["2:0", "3:0", "4:0", "5:0", "6:0"]),
+    positionKey: (x, y) => `${x}:${y}`,
+    renderTile: (...args) => rendered.push(args)
+  });
+
+  const result = harness.policy.prepareTileDrop(
+    tile,
+    { tileX: 0, tileY: 0, pixelX: 0, pixelY: 0 },
+    200,
+    0
+  );
+
+  assert.equal(result, null);
+  assert.equal(rendered.length, 1);
+  assert.equal(rendered[0][0], tile);
 });
 
 test("a persistence failure after dragging restores the original rendered position", async () => {

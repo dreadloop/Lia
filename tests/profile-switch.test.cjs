@@ -114,13 +114,15 @@ test("a profile view changes live state only inside one animation frame", async 
     updateGridLayout: () => events.push("layout"),
     renderBackground: () => events.push("background"),
     renderTiles: () => events.push("tiles"),
+    renderSearchWidget: () => events.push("search"),
     renderProfilesMenu: () => events.push("profiles"),
     closeProfilesMenu: () => events.push("close")
   });
   const next = profile("B");
   const view = {
     settings: { profile: "B" },
-    tiles: [{ id: "B-tile" }]
+    tiles: [{ id: "B-tile" }],
+    searchWidget: { enabled: true, x: 3, y: 2 }
   };
 
   const commit = harness.policy.commitProfileView(next, view, { closeMenu: true });
@@ -141,6 +143,7 @@ test("a profile view changes live state only inside one animation frame", async 
     "layout",
     "background",
     "tiles",
+    "search",
     "profiles",
     "close"
   ]);

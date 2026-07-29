@@ -15,6 +15,8 @@ has no build step, runtime dependencies, analytics, or tracking code.
 - Uses a site's favicon by default and supports a custom image URL or uploaded
   icon.
 - Adjusts grid dimensions, icon size, label size, and label visibility.
+- Provides a profile-specific 5×1 search bar with seven selectable search
+  engines and current-tab or new-tab results.
 - Uses the default background, a solid color and pattern, an image URL, or an
   uploaded image.
 - Maintains up to five independent profiles that can be renamed, reordered,
@@ -42,6 +44,8 @@ open a fresh tab.
 - Open a shortcut's three-dot control to edit, duplicate, or delete it.
 - Drag a shortcut onto an empty cell to move it, or onto another shortcut to
   swap them.
+- Search directly from the 5×1 grid widget. Select its three-dot handle to
+  configure it, or drag that handle to move it.
 - Open **Settings** to change appearance, layout, profiles, or import/export
   data.
 - Right-click an HTTP(S) page and choose **Add page to Lia**. Lia adds it to the

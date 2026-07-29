@@ -17,12 +17,99 @@ async function addShortcut(page, url, title) {
   await expect(page.locator("#tileDialog")).not.toHaveAttribute("open", "");
 }
 
+async function readActiveProfile(page) {
+  return page.evaluate(async () => {
+    const active = await chrome.storage.local.get("liaActiveProfileId:v1");
+    const profileId = active["liaActiveProfileId:v1"];
+    const recordKey = `liaProfile:v2:${profileId}`;
+    const record = await chrome.storage.local.get(recordKey);
+    return record[recordKey];
+  });
+}
+
 test("a fresh install renders the complete default profile", async ({ liaPage }) => {
   await expect(liaPage.locator(".tile")).toHaveCount(2);
   await expect(liaPage.locator(".tile-title")).toHaveText(["Chromium", "MDN"]);
+  await expect(liaPage.locator("#searchWidget")).toBeVisible();
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Search with DuckDuckGo"
+  );
+  await expect(liaPage.locator("#showSearchWidgetToggle")).toBeChecked();
   await expect(liaPage.locator("#profilesContainer")).toBeHidden();
   await expect(liaPage.locator("#autoHideControlBarToggle")).not.toBeChecked();
   await expect(liaPage.locator("#controlBar")).not.toHaveClass(/is-auto-hiding/);
+});
+
+test("search settings survive removal and restoration", async ({ liaPage }) => {
+  await liaPage.locator("#searchConfigButton").click();
+  await expect(liaPage.locator("#searchConfigDialog")).toHaveAttribute("open", "");
+  await liaPage.locator("#searchEngineSelect").selectOption("brave");
+  await liaPage.locator("#searchOpenBehaviorSelect").selectOption("new");
+  await liaPage.locator("#saveSearchConfigButton").click();
+  await expect(liaPage.locator("#searchConfigDialog")).not.toHaveAttribute("open", "");
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Search with Brave Search"
+  );
+
+  await liaPage.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Show search bar" })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#searchWidget")).toBeHidden();
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("#searchWidget")).toBeHidden();
+  await expect(liaPage.locator("#showSearchWidgetToggle")).not.toBeChecked();
+
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Show search bar" })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#searchWidget")).toBeVisible();
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Search with Brave Search"
+  );
+
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#searchConfigButton").click();
+  await expect(liaPage.locator("#searchEngineSelect")).toHaveValue("brave");
+  await expect(liaPage.locator("#searchOpenBehaviorSelect")).toHaveValue("new");
+});
+
+test("moving search relocates covered shortcuts into its previous cells", async ({ liaPage }) => {
+  await addShortcut(liaPage, "one.test", "One");
+  await addShortcut(liaPage, "two.test", "Two");
+  await addShortcut(liaPage, "three.test", "Three");
+
+  const searchBox = await liaPage.locator("#searchWidget").boundingBox();
+  const configBox = await liaPage.locator("#searchConfigButton").boundingBox();
+  const firstTileBox = await liaPage.locator(".tile").first().boundingBox();
+  if (!searchBox || !configBox || !firstTileBox) throw new Error("Expected visible grid items");
+  const deltaX = firstTileBox.x - searchBox.x;
+  const deltaY = firstTileBox.y - searchBox.y;
+  const startX = configBox.x + configBox.width / 2;
+  const startY = configBox.y + configBox.height / 2;
+
+  await liaPage.mouse.move(startX, startY);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(startX + deltaX, startY + deltaY, { steps: 8 });
+  await liaPage.mouse.up();
+
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
+    enabled: true,
+    x: 0,
+    y: 0
+  });
+  const profile = await readActiveProfile(liaPage);
+  const positions = profile.tiles.map(({ x, y }) => `${x}:${y}`).sort();
+  expect(positions).toEqual(["3:2", "4:2", "5:2", "6:2", "7:2"]);
 });
 
 test("shortcut changes persist across reloads", async ({ liaPage }) => {

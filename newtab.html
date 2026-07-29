@@ -137,6 +137,13 @@
                     <span class="slider"></span>
                   </label>
                 </div>
+                <div class="settings-row">
+                  <span id="showSearchWidgetLabel">Show search bar</span>
+                  <label class="switch">
+                    <input id="showSearchWidgetToggle" type="checkbox" aria-labelledby="showSearchWidgetLabel">
+                    <span class="slider"></span>
+                  </label>
+                </div>
                 <button class="settings-action" id="importExportButton" type="button">Import / export data...</button>
               </section>
             </div>
@@ -144,7 +151,25 @@
       </nav>
 
       <section class="board-wrap" aria-label="Shortcut grid">
-        <div class="grid" id="grid" role="list"></div>
+        <div class="grid" id="grid" role="list">
+          <article class="search-widget" id="searchWidget" role="listitem" hidden>
+            <form class="search-widget-form" id="searchForm" role="search">
+              <svg class="search-widget-icon" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                   stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                   stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"></circle>
+                <path d="m20 20-3.6-3.6"></path>
+              </svg>
+              <label class="visually-hidden" for="searchInput">Search the web</label>
+              <input class="search-widget-input" id="searchInput" type="search" maxlength="2048"
+                     autocomplete="off" spellcheck="false">
+              <button class="search-widget-config" id="searchConfigButton" type="button"
+                      aria-label="Search settings; drag to move" title="Search settings; drag to move">
+                <span aria-hidden="true">&#8942;</span>
+              </button>
+            </form>
+          </article>
+        </div>
       </section>
 
 
@@ -325,6 +350,47 @@
       </div>
     </dialog>
 
+    <dialog class="search-config-dialog" id="searchConfigDialog" aria-labelledby="searchConfigTitle">
+      <form id="searchConfigForm" method="dialog">
+        <div class="dialog-head">
+          <h2 id="searchConfigTitle">Search bar settings</h2>
+          <button class="icon-button ghost" data-close-search-config type="button"
+                  aria-label="Close" title="Close">
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+
+        <label>
+          <span>Search engine</span>
+          <select id="searchEngineSelect"></select>
+        </label>
+
+        <label>
+          <span>Open results in</span>
+          <select id="searchOpenBehaviorSelect">
+            <option value="current">Current tab</option>
+            <option value="new">New tab</option>
+          </select>
+        </label>
+
+        <div class="search-config-reset-row">
+          <div>
+            <strong>Reset search settings</strong>
+            <span>Restore DuckDuckGo and current-tab results.</span>
+          </div>
+          <button class="text-button" id="resetSearchConfigButton" type="button">Reset</button>
+        </div>
+
+        <menu class="dialog-actions">
+          <span class="dialog-note">Position and visibility will not be reset.</span>
+          <div class="action-pair">
+            <button class="text-button" data-close-search-config type="button">Cancel</button>
+            <button class="text-button primary" id="saveSearchConfigButton" type="submit">Save</button>
+          </div>
+        </menu>
+      </form>
+    </dialog>
+
     <div class="shortcut-undo-notification" id="shortcutUndoNotification" hidden>
       <span class="shortcut-undo-message" id="shortcutUndoMessage"></span>
       <div class="shortcut-undo-actions">
@@ -352,6 +418,7 @@
     <script src="image-policy.js" defer></script>
     <script src="transfer-policy.js" defer></script>
     <script src="url-policy.js" defer></script>
+    <script src="search-policy.js" defer></script>
     <script src="state-transaction.js" defer></script>
     <script src="app.js" defer></script>
   </body>
