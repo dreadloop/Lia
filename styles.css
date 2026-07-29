@@ -563,10 +563,9 @@ body.hide-labels .tile-title {
 }
 
 .search-widget-form:focus-within {
-  border-color: color-mix(in srgb, #2f6fed 60%, var(--glass-border));
+  border-color: color-mix(in srgb, var(--ink) 24%, var(--glass-border));
   box-shadow:
     0 14px 38px rgba(20, 26, 36, 0.15),
-    0 0 0 3px rgba(47, 111, 237, 0.18),
     inset 0 1px 0 var(--glass-highlight);
 }
 
