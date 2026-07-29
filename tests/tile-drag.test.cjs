@@ -28,7 +28,7 @@ test("an out-of-grid drop is rejected and the original tile is restored", () => 
   const result = harness.policy.prepareTileDrop(
     tile,
     { pixelX: 0, pixelY: 0, tileX: 0, tileY: 0 },
-    -20,
+    -60,
     0
   );
 
@@ -37,6 +37,48 @@ test("an out-of-grid drop is rejected and the original tile is restored", () => 
     tile,
     options: { forcePosition: true }
   }]);
+});
+
+test("a drop slightly beyond the left anchor snaps to the left edge cell", () => {
+  const tile = { id: "one", x: 1, y: 0 };
+  const { harness } = createHarness([tile]);
+
+  const result = harness.policy.prepareTileDrop(
+    tile,
+    { pixelX: 110, pixelY: 0, tileX: 1, tileY: 0 },
+    -130,
+    0
+  );
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    tiles: [
+      { id: "one", x: 0, y: 0 }
+    ],
+    changedTiles: [
+      { id: "one", x: 0, y: 0 }
+    ]
+  });
+});
+
+test("a drop slightly beyond the right anchor snaps to the right edge cell", () => {
+  const tile = { id: "one", x: 1, y: 0 };
+  const { harness } = createHarness([tile]);
+
+  const result = harness.policy.prepareTileDrop(
+    tile,
+    { pixelX: 110, pixelY: 0, tileX: 1, tileY: 0 },
+    130,
+    0
+  );
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    tiles: [
+      { id: "one", x: 2, y: 0 }
+    ],
+    changedTiles: [
+      { id: "one", x: 2, y: 0 }
+    ]
+  });
 });
 
 test("dropping on an empty cell moves only the dragged tile", () => {

@@ -220,36 +220,64 @@ test("control bar auto-hide can be enabled, disabled, and persists", async ({ li
   await expect(controlBar).not.toHaveClass(/is-auto-hiding/);
 });
 
-test("dragging one shortcut onto another swaps their positions and persists", async ({ liaPage }) => {
+test("dragging shortcuts into edge cells uses the full visible drop area and persists", async ({ liaPage }) => {
   const chromiumTile = liaPage.locator(".tile").filter({ hasText: "Chromium" });
   const mdnTile = liaPage.locator(".tile").filter({ hasText: "MDN" });
   const chromiumStart = await chromiumTile.boundingBox();
   const mdnStart = await mdnTile.boundingBox();
+  const gridBox = await liaPage.locator("#grid").boundingBox();
   expect(chromiumStart).not.toBeNull();
   expect(mdnStart).not.toBeNull();
+  expect(gridBox).not.toBeNull();
 
   await liaPage.mouse.move(
-    chromiumStart.x + chromiumStart.width / 2,
-    chromiumStart.y + chromiumStart.height / 2
+    mdnStart.x + mdnStart.width / 2,
+    mdnStart.y + mdnStart.height / 2
   );
   await liaPage.mouse.down();
   await liaPage.mouse.move(
-    mdnStart.x + mdnStart.width / 2,
-    mdnStart.y + mdnStart.height / 2,
+    chromiumStart.x + chromiumStart.width / 4,
+    chromiumStart.y + chromiumStart.height / 2,
+    { steps: 8 }
+  );
+  await liaPage.mouse.up();
+
+  await expect.poll(async () => (await mdnTile.boundingBox()).x)
+    .toBeCloseTo(chromiumStart.x, 0);
+  await expect.poll(async () => (await chromiumTile.boundingBox()).x)
+    .toBeCloseTo(mdnStart.x, 0);
+
+  const chromiumAfterSwap = await chromiumTile.boundingBox();
+  expect(chromiumAfterSwap).not.toBeNull();
+  await liaPage.mouse.move(
+    chromiumAfterSwap.x + chromiumAfterSwap.width / 2,
+    chromiumAfterSwap.y + chromiumAfterSwap.height / 2
+  );
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(
+    gridBox.x + gridBox.width - chromiumAfterSwap.width / 4,
+    chromiumAfterSwap.y + chromiumAfterSwap.height / 2,
     { steps: 8 }
   );
   await liaPage.mouse.up();
 
   await expect.poll(async () => (await chromiumTile.boundingBox()).x)
-    .toBeCloseTo(mdnStart.x, 0);
-  await expect.poll(async () => (await mdnTile.boundingBox()).x)
-    .toBeCloseTo(chromiumStart.x, 0);
+    .toBeCloseTo(gridBox.x + gridBox.width - chromiumAfterSwap.width, 0);
+  await expect.poll(async () => {
+    const profile = await readActiveProfile(liaPage);
+    return profile.tiles
+      .map(({ title, x, y }) => ({ title, x, y }))
+      .sort((a, b) => a.title.localeCompare(b.title));
+  }).toEqual([
+    { title: "Chromium", x: 11, y: 0 },
+    { title: "MDN", x: 0, y: 0 }
+  ]);
 
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   const chromiumReloaded = await liaPage.locator(".tile").filter({ hasText: "Chromium" }).boundingBox();
   const mdnReloaded = await liaPage.locator(".tile").filter({ hasText: "MDN" }).boundingBox();
-  expect(chromiumReloaded.x).toBeCloseTo(mdnStart.x, 0);
+  expect(chromiumReloaded.x).toBeCloseTo(gridBox.x + gridBox.width - chromiumAfterSwap.width, 0);
   expect(mdnReloaded.x).toBeCloseTo(chromiumStart.x, 0);
 });
 

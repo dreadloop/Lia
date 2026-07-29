@@ -5168,11 +5168,17 @@ function prepareTileDrop(tile, start, dx, dy) {
   const stride = cell + gap;
   const pixelX = start.pixelX + dx;
   const pixelY = start.pixelY + dy;
+  const gridWidth = (columns - 1) * stride + cell;
+  const gridHeight = (rows - 1) * stride + cell;
+  const centerX = pixelX + cell / 2;
+  const centerY = pixelY + cell / 2;
+  // Center-based bounds preserve the full drop area of edge cells while
+  // still rejecting a shortcut whose center has left the physical grid.
   const isInsideGrid = (
-    pixelX >= 0
-    && pixelX <= (columns - 1) * stride
-    && pixelY >= 0
-    && pixelY <= (rows - 1) * stride
+    centerX >= 0
+    && centerX <= gridWidth
+    && centerY >= 0
+    && centerY <= gridHeight
   );
 
   if (!isInsideGrid) {
