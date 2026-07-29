@@ -318,6 +318,17 @@
       </div>
     </dialog>
 
+    <div class="shortcut-undo-notification" id="shortcutUndoNotification" hidden>
+      <span class="shortcut-undo-message" id="shortcutUndoMessage"></span>
+      <div class="shortcut-undo-actions">
+        <button class="text-button shortcut-undo-button" id="shortcutUndoButton" type="button">Undo</button>
+        <button class="icon-button ghost shortcut-undo-dismiss" id="shortcutUndoDismissButton" type="button" aria-label="Dismiss notification" title="Dismiss">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+    </div>
+    <span class="visually-hidden" id="shortcutUndoStatus" role="status" aria-live="polite" aria-atomic="true"></span>
+
     <template id="tileTemplate">
       <article class="tile" role="listitem">
         <a class="tile-link" draggable="false">

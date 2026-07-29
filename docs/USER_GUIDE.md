@@ -46,6 +46,9 @@ the current profile is used.
 - Drag empty board space to pan when the configured grid is larger than the
   viewport.
 - Open the shortcut's three-dot control to edit, duplicate, or delete it.
+- After deleting a shortcut, select **Undo** in the notification within five
+  seconds to restore it, or dismiss the notification with its close button.
+  The notification pauses while hovered or keyboard-focused.
 
 Settings allow 1–25 columns and 1–25 rows. Lia refuses a smaller grid that
 cannot hold all current shortcuts and refuses new shortcuts when no cell is

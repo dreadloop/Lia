@@ -90,6 +90,11 @@ the shortcut; an occupied destination swaps shortcuts; an out-of-grid drop
 restores the original position. Persistence completes before the final
 rendered state is accepted.
 
+Shortcut deletion also persists before the tile is removed. Lia keeps one
+in-memory deletion snapshot for five seconds so undo can merge that tile into
+the latest committed grid without reverting later changes. Switching profiles
+ends the pending undo.
+
 ## Profile switching
 
 A switch request:
@@ -115,7 +120,9 @@ read-through copy and object URL for display.
 
 Idle durability audits repair older cache-only uploads. Cleanup receives
 explicit candidate references and deletes only candidates no longer referenced
-by any profile.
+by any profile. A shortcut awaiting undo temporarily protects its uploaded icon
+from cleanup; the reference becomes eligible again when the notification
+expires.
 
 ## Remote-icon pipeline
 

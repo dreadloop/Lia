@@ -102,7 +102,7 @@ release:
 - Existing data loads with shortcuts, labels, icons, and background appearing
   together on the first grid render.
 - Add a bare hostname and confirm it becomes HTTPS.
-- Add, edit, duplicate, delete, move, and swap shortcuts.
+- Add, edit, duplicate, delete, undo a deletion, move, and swap shortcuts.
 - Try an unsupported scheme and a drop outside the grid; both are rejected
   without corrupting the current state.
 - Bulk-add valid and invalid URLs and fill a grid to its limit.

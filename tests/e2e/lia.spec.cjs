@@ -41,6 +41,42 @@ test("shortcut changes persist across reloads", async ({ liaPage }) => {
   await liaPage.locator(".tile").filter({ hasText: "Renamed example" }).locator(".tile-edit").click();
   await liaPage.locator("#deleteTileButton").click();
   await expect(liaPage.locator(".tile")).toHaveCount(2);
+  await expect(liaPage.locator("#shortcutUndoNotification")).toBeVisible();
+  await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Deleted “Renamed example”");
+  await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden({ timeout: 7_000 });
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator(".tile")).toHaveCount(2);
+});
+
+test("a deleted shortcut can be undone and remains restored after reload", async ({ liaPage }) => {
+  const tile = liaPage.locator(".tile").filter({ hasText: "MDN" });
+  await tile.locator(".tile-edit").click();
+  await liaPage.locator("#deleteTileButton").click();
+  await expect(liaPage.locator(".tile")).toHaveCount(1);
+
+  await liaPage.locator("#shortcutUndoButton").click();
+  await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden();
+  await expect(liaPage.locator(".tile")).toHaveCount(2);
+  await expect(liaPage.getByText("MDN", { exact: true })).toBeVisible();
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator(".tile")).toHaveCount(2);
+  await expect(liaPage.getByText("MDN", { exact: true })).toBeVisible();
+});
+
+test("a deletion notification can be dismissed with an exit animation", async ({ liaPage }) => {
+  const tile = liaPage.locator(".tile").filter({ hasText: "MDN" });
+  await tile.locator(".tile-edit").click();
+  await liaPage.locator("#deleteTileButton").click();
+  await expect(liaPage.locator("#shortcutUndoNotification")).toBeVisible();
+
+  await liaPage.locator("#shortcutUndoDismissButton").click();
+  await expect(liaPage.locator("#shortcutUndoNotification")).toHaveClass(/is-leaving/);
+  await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden();
+  await expect(liaPage.locator(".tile")).toHaveCount(1);
 });
 
 test("appearance settings persist across reloads", async ({ liaPage }) => {

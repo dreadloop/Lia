@@ -74,6 +74,18 @@ body.modal-open::before {
   content: "";
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  margin: -1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 button,
 input,
 textarea {
@@ -792,6 +804,98 @@ input[type="color"] {
   animation: data-transfer-spin 700ms linear infinite;
 }
 
+.shortcut-undo-notification {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 32px));
+  min-height: 54px;
+  border: 1px solid var(--glass-border);
+  border-radius: calc(var(--radius) + 6px);
+  background: var(--glass-surface-strong);
+  box-shadow:
+    0 16px 42px rgba(20, 26, 36, 0.18),
+    inset 0 1px 0 var(--glass-highlight);
+  padding: 7px 8px 7px 16px;
+  transform: translateX(-50%);
+  animation: shortcut-undo-enter 160ms ease-out;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+.shortcut-undo-notification.is-leaving {
+  pointer-events: none;
+  animation: shortcut-undo-exit 140ms ease-in forwards;
+}
+
+.shortcut-undo-notification[hidden] {
+  display: none;
+}
+
+.shortcut-undo-message {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcut-undo-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.shortcut-undo-button {
+  min-height: 38px;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  color: #2f6fed;
+}
+
+.shortcut-undo-button[hidden] {
+  display: none;
+}
+
+.shortcut-undo-button:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
+.icon-button.shortcut-undo-dismiss {
+  width: 32px;
+  height: 32px;
+  border-color: transparent;
+  color: var(--muted);
+  font-size: 1.08rem;
+}
+
+.icon-button.shortcut-undo-dismiss:hover {
+  background: color-mix(in srgb, var(--panel) 58%, transparent);
+  color: var(--ink);
+}
+
+@keyframes shortcut-undo-enter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+@keyframes shortcut-undo-exit {
+  to {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
 @keyframes data-transfer-spin {
   to {
     transform: rotate(360deg);
@@ -1056,6 +1160,11 @@ input[type="color"] {
     max-width: calc(100vw - 24px);
     max-height: calc(100vh - 88px);
     overflow: auto;
+  }
+
+  .shortcut-undo-notification {
+    bottom: 16px;
+    max-width: calc(100vw - 24px);
   }
 }
 

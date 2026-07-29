@@ -71,6 +71,8 @@ const MAX_RECOVERY_BACKUP_BYTES = 8 * 1024 * 1024;
 const MAX_TOTAL_UPLOADED_ASSET_BYTES = 75_000_000;
 const LARGE_TRANSFER_INDICATOR_BYTES = 5 * 1024 * 1024;
 const DATA_TRANSFER_INDICATOR_DELAY_MS = 500;
+const SHORTCUT_UNDO_TIMEOUT_MS = 5_000;
+const SHORTCUT_UNDO_EXIT_MS = 140;
 const MAX_STORED_ID_LENGTH = 128;
 const SUPPORTED_ICON_TYPES = new Set([
   "image/png",
@@ -226,6 +228,11 @@ const enableProfilesToggle = document.querySelector("#enableProfilesToggle");
 const profileDeleteDialog = document.querySelector("#profileDeleteDialog");
 const profileDeleteName = document.querySelector("#profileDeleteName");
 const confirmProfileDeleteButton = document.querySelector("#confirmProfileDeleteButton");
+const shortcutUndoNotification = document.querySelector("#shortcutUndoNotification");
+const shortcutUndoMessage = document.querySelector("#shortcutUndoMessage");
+const shortcutUndoStatus = document.querySelector("#shortcutUndoStatus");
+const shortcutUndoButton = document.querySelector("#shortcutUndoButton");
+const shortcutUndoDismissButton = document.querySelector("#shortcutUndoDismissButton");
 const importExportButton = document.querySelector("#importExportButton");
 const dataDialog = document.querySelector("#dataDialog");
 const importDialog = document.querySelector("#importDialog");
@@ -259,6 +266,11 @@ let profileSwitchRequestId = 0;
 let profileSwitchStorageOperation = Promise.resolve();
 let activeProfileSaveOperation = Promise.resolve();
 let storageChangeProcessing = Promise.resolve();
+let pendingShortcutDeletion = null;
+let shortcutUndoTimerId = 0;
+let shortcutUndoExitTimerId = 0;
+let shortcutUndoTimerStartedAt = 0;
+let shortcutUndoRemainingMs = 0;
 const expectedLocalStorageChanges = new Map();
 
 // A backdrop-filtered ancestor becomes a backdrop root. Keep the flyouts at
@@ -348,6 +360,16 @@ async function init() {
   bulkAddForm.addEventListener("submit", handleBulkAdd);
   deleteButton.addEventListener("click", handleDelete);
   duplicateButton.addEventListener("click", handleDuplicate);
+  shortcutUndoButton.addEventListener("click", handleUndoShortcutDeletion);
+  shortcutUndoDismissButton.addEventListener("click", () => dismissShortcutUndoNotification());
+  shortcutUndoNotification.addEventListener("pointerenter", pauseShortcutUndoTimer);
+  shortcutUndoNotification.addEventListener("pointerleave", resumeShortcutUndoTimer);
+  shortcutUndoNotification.addEventListener("focusin", pauseShortcutUndoTimer);
+  shortcutUndoNotification.addEventListener("focusout", () => {
+    queueMicrotask(() => {
+      if (!shortcutUndoNotification.contains(document.activeElement)) resumeShortcutUndoTimer();
+    });
+  });
   document.querySelectorAll('input[name="imageSource"]').forEach((radio) => {
     radio.addEventListener("change", () => {
       updateImageSourceUI();
@@ -1006,6 +1028,8 @@ async function referencedProfileAssetRefs() {
       if (isProfileAssetRef(tile.image)) refs.add(tile.image);
     }
   }
+  const pendingImage = pendingShortcutDeletion?.tile.image;
+  if (isProfileAssetRef(pendingImage)) refs.add(pendingImage);
   return refs;
 }
 
@@ -1109,6 +1133,7 @@ async function cleanupProfileAssets(candidateRefs) {
 }
 
 addEventListener("pagehide", () => {
+  dismissShortcutUndoNotification({ immediate: true });
   stopAllIconWork();
   releaseProfileAssetObjectUrls();
   releaseAllIconObjectUrls();
@@ -4469,6 +4494,7 @@ async function switchProfile(profileId, {
   summaries = null
 } = {}) {
   if (profileId === state.activeProfileId) return;
+  dismissShortcutUndoNotification({ immediate: true });
   const switchRequestId = ++profileSwitchRequestId;
   clearStagedIconView();
   await activeProfileSaveOperation;
@@ -4597,6 +4623,7 @@ async function renameProfile(profileId, newName) {
 }
 
 async function handleDeleteProfile(profileId) {
+  dismissShortcutUndoNotification({ immediate: true });
   await activeProfileSaveOperation;
   if (state.profiles.length <= 1) return; // Cannot delete last profile
 
@@ -5052,17 +5079,169 @@ async function handleSave(event) {
 async function handleDelete() {
   if (form.dataset.saving === "true") return;
   const id = fields.id.value;
-  const deleted = findTile(id);
+  const deletedIndex = state.tiles.findIndex((tile) => tile.id === id);
+  if (deletedIndex === -1) return;
+  const deleted = state.tiles[deletedIndex];
+  const profileId = state.activeProfileId;
   const nextTiles = state.tiles.filter((tile) => tile.id !== id);
   setTileEditorSaving(true);
   try {
     await saveTiles(nextTiles);
-    if (isProfileAssetRef(deleted?.image)) scheduleProfileAssetCleanup(deleted.image);
     updateGridLayout();
     removeRenderedTile(id);
     closeEditor();
+    showShortcutUndoNotification(deleted, deletedIndex, profileId);
+    if (isProfileAssetRef(deleted.image)) scheduleProfileAssetCleanup(deleted.image);
   } finally {
     setTileEditorSaving(false);
+  }
+}
+
+function showShortcutUndoNotification(tile, index, profileId) {
+  dismissShortcutUndoNotification({ immediate: true });
+  pendingShortcutDeletion = {
+    tile: { ...tile },
+    index,
+    profileId
+  };
+  shortcutUndoMessage.textContent = `Deleted “${tile.title}”`;
+  shortcutUndoStatus.textContent = `Deleted ${tile.title}. Undo is available for five seconds.`;
+  shortcutUndoButton.textContent = "Undo";
+  shortcutUndoButton.disabled = false;
+  shortcutUndoButton.hidden = false;
+  shortcutUndoNotification.hidden = false;
+  startShortcutUndoTimer();
+}
+
+function startShortcutUndoTimer(duration = SHORTCUT_UNDO_TIMEOUT_MS) {
+  clearTimeout(shortcutUndoTimerId);
+  shortcutUndoRemainingMs = duration;
+  shortcutUndoTimerStartedAt = 0;
+  resumeShortcutUndoTimer();
+  queueMicrotask(() => {
+    if (shortcutUndoNotification.matches(":hover")
+        || shortcutUndoNotification.contains(document.activeElement)) {
+      pauseShortcutUndoTimer();
+    }
+  });
+}
+
+function pauseShortcutUndoTimer() {
+  if (!shortcutUndoTimerId) return;
+  clearTimeout(shortcutUndoTimerId);
+  shortcutUndoTimerId = 0;
+  shortcutUndoRemainingMs = Math.max(
+    0,
+    shortcutUndoRemainingMs - (performance.now() - shortcutUndoTimerStartedAt)
+  );
+  shortcutUndoTimerStartedAt = 0;
+}
+
+function resumeShortcutUndoTimer() {
+  if (shortcutUndoNotification.hidden
+      || shortcutUndoNotification.classList.contains("is-leaving")
+      || shortcutUndoTimerId) return;
+  if (shortcutUndoRemainingMs <= 0) {
+    dismissShortcutUndoNotification();
+    return;
+  }
+  shortcutUndoTimerStartedAt = performance.now();
+  shortcutUndoTimerId = setTimeout(
+    dismissShortcutUndoNotification,
+    shortcutUndoRemainingMs
+  );
+}
+
+function dismissShortcutUndoNotification({ cleanup = true, immediate = false } = {}) {
+  clearTimeout(shortcutUndoTimerId);
+  shortcutUndoTimerId = 0;
+  shortcutUndoTimerStartedAt = 0;
+  shortcutUndoRemainingMs = 0;
+  const pending = pendingShortcutDeletion;
+  pendingShortcutDeletion = null;
+  shortcutUndoStatus.textContent = "";
+  if (cleanup && isProfileAssetRef(pending?.tile.image)) {
+    scheduleProfileAssetCleanup(pending.tile.image);
+  }
+  if (shortcutUndoNotification.hidden || immediate) {
+    finishShortcutUndoDismissal();
+    return;
+  }
+  shortcutUndoNotification.classList.add("is-leaving");
+  clearTimeout(shortcutUndoExitTimerId);
+  shortcutUndoExitTimerId = setTimeout(
+    finishShortcutUndoDismissal,
+    SHORTCUT_UNDO_EXIT_MS
+  );
+}
+
+function finishShortcutUndoDismissal() {
+  clearTimeout(shortcutUndoExitTimerId);
+  shortcutUndoExitTimerId = 0;
+  shortcutUndoNotification.hidden = true;
+  shortcutUndoNotification.classList.remove("is-leaving");
+  shortcutUndoMessage.textContent = "";
+  shortcutUndoButton.hidden = false;
+  shortcutUndoButton.disabled = false;
+  shortcutUndoButton.textContent = "Undo";
+}
+
+function showShortcutUndoFailure(message) {
+  dismissShortcutUndoNotification({ immediate: true });
+  shortcutUndoMessage.textContent = message;
+  shortcutUndoStatus.textContent = message;
+  shortcutUndoButton.hidden = true;
+  shortcutUndoNotification.hidden = false;
+  startShortcutUndoTimer();
+}
+
+async function handleUndoShortcutDeletion() {
+  const pending = pendingShortcutDeletion;
+  if (!pending || shortcutUndoButton.disabled) return;
+  if (pending.profileId !== state.activeProfileId) {
+    dismissShortcutUndoNotification({ immediate: true });
+    return;
+  }
+  if (findTile(pending.tile.id)) {
+    dismissShortcutUndoNotification({ cleanup: false });
+    return;
+  }
+
+  const occupied = new Set(state.tiles.map((tile) => positionKey(tile.x, tile.y)));
+  let restoredTile = { ...pending.tile };
+  if (occupied.has(positionKey(restoredTile.x, restoredTile.y))) {
+    const position = findAvailablePositionInSet(occupied);
+    if (!position) {
+      showShortcutUndoFailure(`Couldn’t restore “${pending.tile.title}” because the grid is full.`);
+      return;
+    }
+    restoredTile = { ...restoredTile, ...position };
+  }
+
+  const nextTiles = [...state.tiles];
+  nextTiles.splice(Math.min(pending.index, nextTiles.length), 0, restoredTile);
+  shortcutUndoButton.disabled = true;
+  pauseShortcutUndoTimer();
+  try {
+    await saveTiles(nextTiles);
+    if (!findTile(restoredTile.id)) {
+      dismissShortcutUndoNotification();
+      return;
+    }
+    dismissShortcutUndoNotification({ cleanup: false });
+    updateGridLayout();
+    renderTiles();
+    tileElements.get(restoredTile.id)?.querySelector(".tile-link")?.focus();
+  } catch (error) {
+    if (pendingShortcutDeletion === pending) {
+      shortcutUndoMessage.textContent = `Couldn’t restore “${pending.tile.title}”`;
+      shortcutUndoStatus.textContent = `Couldn’t restore ${pending.tile.title}. Try again.`;
+      shortcutUndoButton.textContent = "Try again";
+      shortcutUndoButton.disabled = false;
+      startShortcutUndoTimer();
+    }
+    if (error?.name === "StorageError") reportStorageError(error);
+    else console.error("Failed to restore a deleted shortcut", error);
   }
 }
 
