@@ -106,6 +106,7 @@ const {
 } = globalThis.LiaStateTransaction;
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
+  autoHideControlBar: false,
   columns: 12,
   rows: 6,
   bgType: "default",
@@ -213,6 +214,7 @@ const duplicateButton = document.querySelector("#duplicateTileButton");
 const settingsButton = document.querySelector("#settingsButton");
 const settingsMenu = document.querySelector("#settingsMenu");
 const showLabelsToggle = document.querySelector("#showLabelsToggle");
+const autoHideControlBarToggle = document.querySelector("#autoHideControlBarToggle");
 const bulkAddButton = document.querySelector("#bulkAddButton");
 const bulkAddDialog = document.querySelector("#bulkAddDialog");
 const bulkAddForm = document.querySelector("#bulkAddForm");
@@ -516,6 +518,9 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
 
   return {
     showLabels: typeof source.showLabels === "boolean" ? source.showLabels : DEFAULT_SETTINGS.showLabels,
+    autoHideControlBar: typeof source.autoHideControlBar === "boolean"
+      ? source.autoHideControlBar
+      : DEFAULT_SETTINGS.autoHideControlBar,
     columns: clampInteger(source.columns, 1, 25, DEFAULT_SETTINGS.columns),
     rows: clampInteger(source.rows, 1, 25, DEFAULT_SETTINGS.rows),
     bgType,
@@ -2288,6 +2293,7 @@ function handlePointerMove(event) {
 
 function applySettings() {
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
+  applyControlBarAutoHide();
   const columnsInput = document.getElementById("columnsInput");
   const rowsInput = document.getElementById("rowsInput");
   const columnsValue = document.getElementById("columnsValue");
@@ -2301,6 +2307,13 @@ function applySettings() {
   showLabelsToggle.addEventListener("change", async () => {
     state.settings.showLabels = showLabelsToggle.checked;
     document.body.classList.toggle("hide-labels", !state.settings.showLabels);
+    await saveSettings();
+  });
+
+  autoHideControlBarToggle.checked = state.settings.autoHideControlBar;
+  autoHideControlBarToggle.addEventListener("change", async () => {
+    state.settings.autoHideControlBar = autoHideControlBarToggle.checked;
+    applyControlBarAutoHide();
     await saveSettings();
   });
 
@@ -3041,6 +3054,7 @@ function toggleSettingsMenu() {
   if (willOpen) positionControlFlyout(settingsMenu, settingsButton);
   settingsMenu.hidden = !willOpen;
   settingsButton.setAttribute("aria-expanded", String(willOpen));
+  if (!willOpen) scheduleControlBarHide();
 }
 
 function closeSettingsMenu() {
@@ -3090,7 +3104,21 @@ function setupControlBarAutoHide() {
   controlBar.addEventListener("focusout", scheduleControlBarHide);
 }
 
+function applyControlBarAutoHide() {
+  controlBar.classList.toggle("is-auto-hiding", state.settings.autoHideControlBar);
+  if (!state.settings.autoHideControlBar) {
+    controlBar.classList.remove("is-revealed");
+    return;
+  }
+
+  const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden;
+  const barHasInteraction = controlBar.matches(":hover")
+    || controlBar.contains(document.activeElement);
+  controlBar.classList.toggle("is-revealed", menuIsOpen || barHasInteraction);
+}
+
 function scheduleControlBarHide({ force = false } = {}) {
+  if (!state.settings.autoHideControlBar) return;
   const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden;
   if ((force || !controlBar.matches(":hover")) && !menuIsOpen) {
     controlBar.classList.remove("is-revealed");
@@ -3603,6 +3631,7 @@ function syncSettingsToUI() {
   if (rowsInput) rowsInput.value = state.settings.rows;
   if (rowsValue) rowsValue.textContent = state.settings.rows;
   if (showLabelsToggle) showLabelsToggle.checked = state.settings.showLabels;
+  if (autoHideControlBarToggle) autoHideControlBarToggle.checked = state.settings.autoHideControlBar;
   if (bgTypeSelect) bgTypeSelect.value = state.settings.bgType;
   if (bgColorInput) bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal) ? state.settings.bgVal : "#f7f8fb";
   if (bgTextureSelect) bgTextureSelect.value = state.settings.bgTexture;
@@ -3617,6 +3646,7 @@ function syncSettingsToUI() {
     if (labelSizeValue) labelSizeValue.textContent = labelSizeSlider.value;
   }
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
+  applyControlBarAutoHide();
   applyLabelSize();
 }
 

@@ -4,6 +4,7 @@ const { loadFunctions } = require("./app-source-helper.cjs");
 
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
+  autoHideControlBar: false,
   columns: 12,
   rows: 6,
   bgType: "default",

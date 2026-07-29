@@ -69,6 +69,7 @@ A current profile record is conceptually:
   ],
   "settings": {
     "showLabels": true,
+    "autoHideControlBar": false,
     "columns": 12,
     "rows": 6,
     "bgType": "default",

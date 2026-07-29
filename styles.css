@@ -124,14 +124,18 @@ button {
   box-shadow:
     0 12px 32px rgba(20, 26, 36, 0.12),
     inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent);
-  transform: translate(100%, -50%);
+  transform: translate(-16px, -50%);
   transition: transform 180ms ease;
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
 
-.control-bar.is-revealed,
-.control-bar:hover {
+.control-bar.is-auto-hiding {
+  transform: translate(100%, -50%);
+}
+
+.control-bar.is-auto-hiding.is-revealed,
+.control-bar.is-auto-hiding:hover {
   transform: translate(-16px, -50%);
 }
 
@@ -1147,8 +1151,16 @@ input[type="color"] {
 }
 
 @media (max-width: 520px) {
-  .control-bar.is-revealed,
-  .control-bar:hover {
+  .control-bar {
+    transform: translate(-10px, -50%);
+  }
+
+  .control-bar.is-auto-hiding {
+    transform: translate(100%, -50%);
+  }
+
+  .control-bar.is-auto-hiding.is-revealed,
+  .control-bar.is-auto-hiding:hover {
     transform: translate(-10px, -50%);
   }
 

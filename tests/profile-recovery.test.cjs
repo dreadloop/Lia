@@ -5,6 +5,7 @@ const { loadFunctions } = require("./app-source-helper.cjs");
 
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
+  autoHideControlBar: false,
   columns: 12,
   rows: 6,
   bgType: "default",
@@ -120,6 +121,7 @@ test("stored profile recovery keeps valid data while repairing unsafe and confli
   assert.equal(first.settings.bgType, "url");
   assert.equal(first.settings.bgVal, "");
   assert.equal(first.settings.iconSize, 200);
+  assert.equal(first.settings.autoHideControlBar, false);
   assert.equal(first.tiles.length, 2);
   assert.equal(first.tiles[0].url, "https://example.com/");
   assert.equal(first.tiles[1].id, "recovered-1");

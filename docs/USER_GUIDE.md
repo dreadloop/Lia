@@ -59,6 +59,8 @@ available.
 Open **Settings**:
 
 - Toggle shortcut labels.
+- Choose whether the control bar stays visible or auto-hides. Auto-hide is off
+  by default.
 - Set icon size from 50–200 pixels in 5-pixel steps.
 - Set label size from 10–20 pixels.
 - Choose the default background, a solid color, a remote image URL, or an

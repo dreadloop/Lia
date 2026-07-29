@@ -21,6 +21,8 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.locator(".tile")).toHaveCount(2);
   await expect(liaPage.locator(".tile-title")).toHaveText(["Chromium", "MDN"]);
   await expect(liaPage.locator("#profilesContainer")).toBeHidden();
+  await expect(liaPage.locator("#autoHideControlBarToggle")).not.toBeChecked();
+  await expect(liaPage.locator("#controlBar")).not.toHaveClass(/is-auto-hiding/);
 });
 
 test("shortcut changes persist across reloads", async ({ liaPage }) => {
@@ -93,6 +95,42 @@ test("appearance settings persist across reloads", async ({ liaPage }) => {
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(liaPage.locator("#showLabelsToggle")).not.toBeChecked();
   await expect(liaPage.locator("body")).toHaveClass(/hide-labels/);
+});
+
+test("control bar auto-hide can be enabled, disabled, and persists", async ({ liaPage }) => {
+  const controlBar = liaPage.locator("#controlBar");
+
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Auto-hide control bar" })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#autoHideControlBarToggle")).toBeChecked();
+  await expect(controlBar).toHaveClass(/is-auto-hiding/);
+
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.mouse.move(0, 0);
+  await expect(controlBar).not.toHaveClass(/is-revealed/);
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("#autoHideControlBarToggle")).toBeChecked();
+  await expect(controlBar).toHaveClass(/is-auto-hiding/);
+  await expect(controlBar).not.toHaveClass(/is-revealed/);
+
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Auto-hide control bar" })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#autoHideControlBarToggle")).not.toBeChecked();
+  await expect(controlBar).not.toHaveClass(/is-auto-hiding/);
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("#autoHideControlBarToggle")).not.toBeChecked();
+  await expect(controlBar).not.toHaveClass(/is-auto-hiding/);
 });
 
 test("dragging one shortcut onto another swaps their positions and persists", async ({ liaPage }) => {
