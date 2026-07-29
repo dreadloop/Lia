@@ -469,7 +469,8 @@ body.hide-labels .tile-title {
 }
 
 .tile:hover .tile-edit,
-.tile:focus-within .tile-edit {
+.tile-edit:focus-visible,
+.tile-link:focus-visible ~ .tile-edit {
   opacity: 1;
 }
 

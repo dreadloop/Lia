@@ -375,6 +375,7 @@ async function init() {
   bulkAddDialog.addEventListener("close", () => document.body.classList.remove("modal-open"));
   grid.addEventListener("pointerdown", handlePointerDown);
   grid.addEventListener("click", handleGridClick);
+  grid.addEventListener("auxclick", handleGridAuxClick);
   addEventListener("resize", debounce(handleResize, 150));
   addEventListener("resize", positionOpenControlFlyouts);
 
@@ -2197,6 +2198,11 @@ function handleGridClick(event) {
     return;
   }
 
+  const link = event.target.closest(".tile-link");
+  if (link) {
+    link.blur();
+  }
+
   const editButton = event.target.closest(".tile-edit");
   if (!editButton) return;
 
@@ -2205,6 +2211,13 @@ function handleGridClick(event) {
   if (tile) {
     editorTriggerButton = editButton;
     openEditor(tile);
+  }
+}
+
+function handleGridAuxClick(event) {
+  const link = event.target.closest(".tile-link");
+  if (link) {
+    link.blur();
   }
 }
 
