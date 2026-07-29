@@ -1,0 +1,148 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const urlPolicy = require("../url-policy.js");
+const { loadFunctions } = require("./app-source-helper.cjs");
+
+const DEFAULT_SETTINGS = Object.freeze({
+  showLabels: true,
+  columns: 12,
+  rows: 6,
+  bgType: "default",
+  bgVal: "",
+  bgTexture: "none",
+  iconSize: 64,
+  labelSize: 12
+});
+
+function createHarness() {
+  let nextId = 0;
+  return loadFunctions([
+    "recoverStoredProfiles",
+    "storedProfilesMatch",
+    "storedProfileMatches",
+    "sanitizeStoredProfile",
+    "sanitizeStoredTiles",
+    "findStoredTilePosition",
+    "trimRecoveredProfilesToStorageLimit",
+    "sanitizeSettings",
+    "isStoredTileShape",
+    "isProfileAssetRef",
+    "normalizeUrl",
+    "parseUrl",
+    "titleFromUrl",
+    "isHttpUrl",
+    "clampInteger",
+    "clamp",
+    "positionKey",
+    "profilesStorageBytes"
+  ], {
+    crypto: {
+      randomUUID: () => `recovered-${++nextId}`
+    },
+    Blob,
+    URL,
+    DEFAULT_SETTINGS,
+    BACKGROUND_TYPES: new Set(["default", "solid", "url", "upload"]),
+    BACKGROUND_TEXTURES: new Set(["none", "grid", "dots", "hstripes", "vstripes", "plaid"]),
+    ICON_SIZE_MIN: 50,
+    ICON_SIZE_MAX: 200,
+    MAX_SHORTCUT_URL_LENGTH: 2048,
+    MAX_SHORTCUT_TITLE_LENGTH: 48,
+    MAX_STORED_ID_LENGTH: 128,
+    MAX_PROFILES: 5,
+    MAX_PROFILES_STORAGE_BYTES: 40 * 1024 * 1024,
+    MAX_TOTAL_UPLOADED_ASSET_BYTES: 75_000_000,
+    PROFILE_ASSET_REF_PREFIX: "lia-asset:v1:",
+    normalizeShortcutUrl: urlPolicy.normalizeShortcutUrl,
+    isSupportedShortcutUrl: (value) => urlPolicy.isSupportedShortcutUrl(value, 2048),
+    isSafeImageDataUrl: () => false,
+    isSafeTileImageDataUrl: () => false,
+    isValidTileImage: (value) => value === ""
+      || (typeof value === "string" && /^https?:\/\//.test(value)),
+    dataUrlDecodedByteSize: () => -1
+  });
+}
+
+test("stored profile recovery keeps valid data while repairing unsafe and conflicting records", () => {
+  const harness = createHarness();
+  const recovered = harness.policy.recoverStoredProfiles([
+    {
+      id: "profile-1",
+      name: "  Personal profile with a deliberately overlong name  ",
+      settings: {
+        columns: 2,
+        rows: 2,
+        bgType: "url",
+        bgVal: "javascript:alert(1)",
+        iconSize: 999
+      },
+      tiles: [
+        {
+          id: "tile-1",
+          title: "Example",
+          url: "https://example.com/",
+          image: "",
+          x: 0,
+          y: 0
+        },
+        {
+          id: "tile-1",
+          title: "",
+          url: "https://second.example/",
+          image: "",
+          x: 0,
+          y: 0
+        },
+        {
+          id: "unsafe",
+          title: "Unsafe",
+          url: "javascript:alert(1)",
+          image: "",
+          x: 1,
+          y: 0
+        }
+      ]
+    },
+    {
+      id: "profile-1",
+      name: "",
+      settings: { columns: 1, rows: 1 },
+      tiles: []
+    }
+  ], "missing-profile");
+
+  assert.equal(recovered.repaired, true);
+  assert.equal(recovered.profiles.length, 2);
+  assert.equal(recovered.activeProfileId, "profile-1");
+
+  const [first, second] = recovered.profiles;
+  assert.equal(first.name.length, 32);
+  assert.equal(first.settings.bgType, "url");
+  assert.equal(first.settings.bgVal, "");
+  assert.equal(first.settings.iconSize, 200);
+  assert.equal(first.tiles.length, 2);
+  assert.equal(first.tiles[0].url, "https://example.com/");
+  assert.equal(first.tiles[1].id, "recovered-1");
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(first.tiles.map(({ x, y }) => ({ x, y })))),
+    [{ x: 0, y: 0 }, { x: 1, y: 0 }]
+  );
+  assert.equal(second.id, "recovered-2");
+  assert.equal(second.name, "Profile 2");
+});
+
+test("profile recovery remains bounded to five profiles", () => {
+  const harness = createHarness();
+  const rawProfiles = Array.from({ length: 8 }, (_, index) => ({
+    id: `profile-${index}`,
+    name: `Profile ${index}`,
+    settings: { ...DEFAULT_SETTINGS },
+    tiles: []
+  }));
+
+  const recovered = harness.policy.recoverStoredProfiles(rawProfiles, "profile-7");
+
+  assert.equal(recovered.profiles.length, 5);
+  assert.equal(recovered.activeProfileId, "profile-0");
+  assert.equal(recovered.repaired, true);
+});

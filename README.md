@@ -53,15 +53,26 @@ and backup behavior.
 
 ## Develop
 
-Lia requires no dependency installation:
+Lia still has no build step or runtime dependencies. Its fast Node tests can
+run without installing packages:
 
 ```sh
-node --test tests/*.test.cjs
+npm test
 ```
 
-The automated tests cover policy and regression-sensitive behavior, but they do
-not replace loading the extension and manually exercising browser APIs and UI
-flows.
+To run the disposable Chromium tests as well, install the development tools
+once and run the full suite:
+
+```sh
+npm ci
+npx playwright install chromium
+npm run test:all
+```
+
+The browser suite loads Lia as a real extension in a temporary profile; it does
+not use personal browser data. Automated checks cover critical policy,
+persistence, profile, storage-synchronization, and UI flows, but releases still
+need the short manual browser checklist in the development guide.
 
 Start with the [development guide](docs/DEVELOPMENT.md). The
 [architecture guide](docs/ARCHITECTURE.md) explains the runtime and its

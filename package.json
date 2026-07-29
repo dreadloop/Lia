@@ -1,0 +1,14 @@
+{
+  "name": "lia-extension",
+  "private": true,
+  "scripts": {
+    "test": "npm run test:unit",
+    "test:unit": "node --test tests/*.test.cjs",
+    "test:coverage": "node --test --experimental-test-coverage '--test-coverage-exclude=tests/**' tests/*.test.cjs",
+    "test:e2e": "playwright test",
+    "test:all": "npm run test:unit && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.0"
+  }
+}

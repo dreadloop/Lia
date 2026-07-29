@@ -102,3 +102,40 @@ test("version, file limits, and delayed progress behavior stay explicit", () => 
   assert.match(appSource, /const MAX_TOTAL_UPLOADED_ASSET_BYTES = 75_000_000;/);
   assert.match(appSource, /const DATA_TRANSFER_INDICATOR_DELAY_MS = 500;/);
 });
+
+test("declining destructive configuration import leaves existing data untouched", async () => {
+  let applications = 0;
+  let alerts = 0;
+  const context = {
+    MAX_IMPORT_FILE_BYTES: 150 * 1024 * 1024,
+    LARGE_TRANSFER_INDICATOR_BYTES: 5 * 1024 * 1024,
+    formatByteLimit: () => "150 MB",
+    runDataTransfer: async (_message, operation) => operation(),
+    validateConfigExport: (payload) => payload,
+    validateProfileExport: () => {
+      throw new Error("profile validation should not run");
+    },
+    confirm: () => false,
+    applyImportedConfig: async () => {
+      applications += 1;
+    },
+    alert: () => {
+      alerts += 1;
+    },
+    importFileInput: { value: "selected" }
+  };
+  vm.runInNewContext([
+    'let importKind = "config";',
+    extractFunction("handleImportFile"),
+    "this.handleImportFile = handleImportFile;"
+  ].join("\n"), context);
+
+  await context.handleImportFile({
+    size: 100,
+    text: async () => JSON.stringify({ format: "lia-export" })
+  });
+
+  assert.equal(applications, 0);
+  assert.equal(alerts, 0);
+  assert.equal(context.importFileInput.value, "");
+});

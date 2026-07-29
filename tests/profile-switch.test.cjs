@@ -1,0 +1,146 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const { extractFunction, loadFunctions } = require("./app-source-helper.cjs");
+
+function deferred() {
+  let resolve;
+  const promise = new Promise((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
+
+function profile(id) {
+  return {
+    id,
+    name: id,
+    settings: { columns: 12, rows: 6 },
+    tiles: [{ id: `${id}-tile` }]
+  };
+}
+
+function createSwitchHarness({ loadProfileRecord, saveProfileRecords } = {}) {
+  const commits = [];
+  const clearedTokens = [];
+  const state = {
+    activeProfileId: "A",
+    activeProfile: profile("A"),
+    profiles: [{ id: "A" }, { id: "B" }, { id: "C" }],
+    settings: { columns: 12, rows: 6 },
+    tiles: [{ id: "A-tile" }]
+  };
+  const context = {
+    state,
+    clearStagedIconView: (token) => clearedTokens.push(token),
+    loadProfileRecord: loadProfileRecord || (async (id) => profile(id)),
+    prepareProfileView: (candidate) => ({
+      settings: candidate.settings,
+      tiles: candidate.tiles
+    }),
+    stageIconView: (tiles) => ({ tiles }),
+    saveProfileRecords: saveProfileRecords || (async () => {}),
+    saveProfilesIndex: async () => {},
+    preloadActiveIcons: async () => {},
+    preloadActiveBackground: async () => {},
+    commitProfileView: async (candidate) => {
+      commits.push(candidate.id);
+      state.activeProfileId = candidate.id;
+      state.activeProfile = candidate;
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext([
+    "let profileSwitchRequestId = 0;",
+    "let profileSwitchStorageOperation = Promise.resolve();",
+    "let activeProfileSaveOperation = Promise.resolve();",
+    extractFunction("switchProfile"),
+    "this.switchProfile = switchProfile;"
+  ].join("\n"), context);
+  return { context, state, commits, clearedTokens };
+}
+
+test("a failed profile-switch write leaves the rendered profile unchanged", async () => {
+  const failure = new Error("storage unavailable");
+  const { context, state, commits, clearedTokens } = createSwitchHarness({
+    saveProfileRecords: async () => {
+      throw failure;
+    }
+  });
+
+  await assert.rejects(context.switchProfile("B"), failure);
+  assert.equal(state.activeProfileId, "A");
+  assert.deepEqual(commits, []);
+  assert.equal(clearedTokens.length, 2);
+});
+
+test("a slow superseded profile load cannot overwrite a newer switch", async () => {
+  const slowB = deferred();
+  const { context, state, commits } = createSwitchHarness({
+    loadProfileRecord: (id) => id === "B" ? slowB.promise : Promise.resolve(profile(id))
+  });
+
+  const switchToB = context.switchProfile("B");
+  await Promise.resolve();
+  const switchToC = context.switchProfile("C");
+  await switchToC;
+  slowB.resolve(profile("B"));
+  await switchToB;
+
+  assert.equal(state.activeProfileId, "C");
+  assert.deepEqual(commits, ["C"]);
+});
+
+test("a profile view changes live state only inside one animation frame", async () => {
+  let frame;
+  const events = [];
+  const state = {
+    activeProfileId: "A",
+    activeProfile: profile("A"),
+    settings: { profile: "A" },
+    tiles: [{ id: "A-tile" }]
+  };
+  const harness = loadFunctions(["commitProfileView"], {
+    state,
+    requestAnimationFrame: (callback) => {
+      frame = callback;
+    },
+    activateIconView: () => events.push("icons"),
+    releaseInactiveProfileAssetObjectUrls: () => events.push("assets"),
+    releaseInactiveIconObjectUrls: () => events.push("icon-urls"),
+    syncSettingsToUI: () => events.push("settings-ui"),
+    updateBackgroundSettingsUI: () => events.push("background-ui"),
+    updateGridLayout: () => events.push("layout"),
+    renderBackground: () => events.push("background"),
+    renderTiles: () => events.push("tiles"),
+    renderProfilesMenu: () => events.push("profiles"),
+    closeProfilesMenu: () => events.push("close")
+  });
+  const next = profile("B");
+  const view = {
+    settings: { profile: "B" },
+    tiles: [{ id: "B-tile" }]
+  };
+
+  const commit = harness.policy.commitProfileView(next, view, { closeMenu: true });
+  assert.equal(state.activeProfileId, "A");
+  assert.deepEqual(events, []);
+
+  frame();
+  await commit;
+  assert.equal(state.activeProfileId, "B");
+  assert.equal(state.settings.profile, "B");
+  assert.equal(state.tiles[0].id, "B-tile");
+  assert.deepEqual(events, [
+    "icons",
+    "assets",
+    "icon-urls",
+    "settings-ui",
+    "background-ui",
+    "layout",
+    "background",
+    "tiles",
+    "profiles",
+    "close"
+  ]);
+});

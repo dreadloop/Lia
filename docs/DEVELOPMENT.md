@@ -6,8 +6,9 @@ reload the unpacked extension, and open a fresh tab.
 ## Requirements
 
 - A current Chromium-based browser with Manifest V3 support.
-- Node.js with the built-in `node:test` runner for automated checks.
-- No package installation or build command.
+- Node.js 22 or newer with npm.
+- No build command or runtime dependency installation.
+- Playwright's development-only Chromium download for browser automation.
 
 ## Run locally
 
@@ -23,13 +24,37 @@ context menus, extension storage synchronization, or manifest permissions.
 
 ## Automated tests
 
-Run the complete suite from the repository root:
+The fast suite uses Node's standard-library test runner and requires no browser:
 
 ```sh
-node --test tests/*.test.cjs
+npm test
 ```
 
-The suite uses only Node's standard library. It covers:
+Run coverage for the directly imported policy modules:
+
+```sh
+npm run test:coverage
+```
+
+Set up the disposable-browser suite once:
+
+```sh
+npm ci
+npx playwright install chromium
+```
+
+Then run the real-extension tests or every automated check:
+
+```sh
+npm run test:e2e
+npm run test:all
+```
+
+Playwright loads the unpacked extension into a new temporary Chromium profile
+for each test. External HTTP(S) requests are blocked, and the profile is removed
+afterward, so tests never depend on or modify personal browsing data.
+
+The fast suite covers:
 
 | Test file | Primary contract |
 | --- | --- |
@@ -42,15 +67,36 @@ The suite uses only Node's standard library. It covers:
 | `icon-work.test.cjs` | Cancellation, generations, timeouts, and object URL lifetime |
 | `icon-pipeline.test.cjs` | Shared ceilings and cache-maintenance protections |
 | `import-export.test.cjs` | v2 asset deduplication, hydration, and transfer limits |
+| `settings-persistence.test.cjs` | Settings persist-before-commit and failed-write rollback |
+| `storage-sync.test.cjs` | Same-page notification filtering and external-change retention |
+| `profile-switch.test.cjs` | Failed and superseded switches plus atomic view commit |
+| `profile-recovery.test.cjs` | Conservative repair, sanitization, and profile bounds |
+| `tile-drag.test.cjs` | Move, swap, invalid-drop, and failed-persistence rollback |
 
 Some tests execute pure modules. Others assert against production source to
 protect orchestration that is not yet separated from the DOM. When refactoring,
 prefer behavioral tests over matching incidental formatting, and never make a
 test pass by duplicating production policy in the fixture.
 
+`tests/e2e/lia.spec.cjs` covers a clean initial render, shortcut persistence,
+settings persistence, real drag swapping, independent profiles, two-tab
+synchronization, and invalid-import rollback. Keep this suite focused on
+high-value user journeys rather than duplicating every fast policy test in a
+browser.
+
+The GitHub Actions workflow runs both suites on pushes and pull requests and
+retains Playwright screenshots and traces when a browser test fails.
+
+Coverage percentages currently describe only directly imported policy modules.
+Functions evaluated from `app.js` and real-browser execution are not included,
+so do not present the aggregate percentage as whole-application coverage.
+
 ## Manual smoke test
 
-Run the relevant subset after every change and the whole list before release:
+Automation covers the most common paths, but it does not replace visual,
+accessibility, real-network, service-worker lifecycle, or installed-browser
+checks. Run the relevant subset after every change and the whole list before
+release:
 
 - Fresh install creates one **Default** profile with Chromium and MDN shortcuts.
 - Existing data loads with shortcuts, labels, icons, and background appearing
@@ -128,7 +174,8 @@ accept version 2 only.
 
 ## Release checklist
 
-- Run all automated tests.
+- Run `npm run test:all`.
+- Review any retained Playwright screenshots or traces.
 - Complete the manual smoke test in Chrome or Edge.
 - Test upgrade behavior using a browser profile with existing Lia data.
 - Verify `manifest.json` version, permissions, icons, and file paths.

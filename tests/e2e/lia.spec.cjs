@@ -1,0 +1,158 @@
+const { test, expect } = require("./fixtures.cjs");
+
+async function revealControls(page) {
+  const viewport = page.viewportSize() || { width: 1280, height: 720 };
+  await page.mouse.move(viewport.width - 1, Math.round(viewport.height / 2));
+  await expect(page.locator("#controlBar")).toHaveClass(/is-revealed/);
+}
+
+async function addShortcut(page, url, title) {
+  await revealControls(page);
+  await page.locator("#addTileButton").click();
+  await page.locator("#urlPromptInput").fill(url);
+  await page.getByRole("button", { name: /Next/ }).click();
+  await expect(page.locator("#tileDialog")).toHaveAttribute("open", "");
+  await page.locator("#tileTitle").fill(title);
+  await page.locator("#saveTileButton").click();
+  await expect(page.locator("#tileDialog")).not.toHaveAttribute("open", "");
+}
+
+test("a fresh install renders the complete default profile", async ({ liaPage }) => {
+  await expect(liaPage.locator(".tile")).toHaveCount(2);
+  await expect(liaPage.locator(".tile-title")).toHaveText(["Chromium", "MDN"]);
+  await expect(liaPage.locator("#profilesContainer")).toBeHidden();
+});
+
+test("shortcut changes persist across reloads", async ({ liaPage }) => {
+  await addShortcut(liaPage, "example.test", "Testing example");
+  await expect(liaPage.locator(".tile")).toHaveCount(3);
+  await expect(liaPage.getByText("Testing example", { exact: true })).toBeVisible();
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator(".tile")).toHaveCount(3);
+
+  const tile = liaPage.locator(".tile").filter({ hasText: "Testing example" });
+  await tile.locator(".tile-edit").click();
+  await liaPage.locator("#tileTitle").fill("Renamed example");
+  await liaPage.locator("#saveTileButton").click();
+  await expect(liaPage.getByText("Renamed example", { exact: true })).toBeVisible();
+
+  await liaPage.locator(".tile").filter({ hasText: "Renamed example" }).locator(".tile-edit").click();
+  await liaPage.locator("#deleteTileButton").click();
+  await expect(liaPage.locator(".tile")).toHaveCount(2);
+});
+
+test("appearance settings persist across reloads", async ({ liaPage }) => {
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Show labels" })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#showLabelsToggle")).not.toBeChecked();
+  await expect(liaPage.locator("body")).toHaveClass(/hide-labels/);
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("#showLabelsToggle")).not.toBeChecked();
+  await expect(liaPage.locator("body")).toHaveClass(/hide-labels/);
+});
+
+test("dragging one shortcut onto another swaps their positions and persists", async ({ liaPage }) => {
+  const chromiumTile = liaPage.locator(".tile").filter({ hasText: "Chromium" });
+  const mdnTile = liaPage.locator(".tile").filter({ hasText: "MDN" });
+  const chromiumStart = await chromiumTile.boundingBox();
+  const mdnStart = await mdnTile.boundingBox();
+  expect(chromiumStart).not.toBeNull();
+  expect(mdnStart).not.toBeNull();
+
+  await liaPage.mouse.move(
+    chromiumStart.x + chromiumStart.width / 2,
+    chromiumStart.y + chromiumStart.height / 2
+  );
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(
+    mdnStart.x + mdnStart.width / 2,
+    mdnStart.y + mdnStart.height / 2,
+    { steps: 8 }
+  );
+  await liaPage.mouse.up();
+
+  await expect.poll(async () => (await chromiumTile.boundingBox()).x)
+    .toBeCloseTo(mdnStart.x, 0);
+  await expect.poll(async () => (await mdnTile.boundingBox()).x)
+    .toBeCloseTo(chromiumStart.x, 0);
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  const chromiumReloaded = await liaPage.locator(".tile").filter({ hasText: "Chromium" }).boundingBox();
+  const mdnReloaded = await liaPage.locator(".tile").filter({ hasText: "MDN" }).boundingBox();
+  expect(chromiumReloaded.x).toBeCloseTo(mdnStart.x, 0);
+  expect(mdnReloaded.x).toBeCloseTo(chromiumStart.x, 0);
+});
+
+test("profiles preserve independent shortcut collections", async ({ liaPage }) => {
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Enable profiles" })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#enableProfilesToggle")).toBeChecked();
+  await expect(liaPage.locator("#profilesContainer")).toBeVisible();
+
+  await liaPage.locator("#profilesButton").click();
+  await liaPage.locator("#addProfileButton").click();
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
+  await expect(liaPage.locator(".tile")).toHaveCount(0);
+
+  await addShortcut(liaPage, "profile-two.test", "Profile two shortcut");
+  await revealControls(liaPage);
+  await liaPage.locator("#profilesButton").click();
+  await liaPage.getByRole("button", { name: "Default", exact: true }).click();
+  await expect(liaPage.locator(".tile")).toHaveCount(2);
+
+  await revealControls(liaPage);
+  await liaPage.locator("#profilesButton").click();
+  await liaPage.getByRole("button", { name: "Profile 2", exact: true }).click();
+  await expect(liaPage.getByText("Profile two shortcut", { exact: true })).toBeVisible();
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
+  await expect(liaPage.getByText("Profile two shortcut", { exact: true })).toBeVisible();
+});
+
+test("changes from one Lia tab synchronize into another", async ({ context, extensionId, liaPage }) => {
+  const secondPage = await context.newPage();
+  await secondPage.goto(`chrome-extension://${extensionId}/newtab.html`);
+  await secondPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(secondPage.locator(".tile")).toHaveCount(2);
+
+  await addShortcut(liaPage, "synchronized.test", "Synchronized shortcut");
+
+  await expect(secondPage.locator(".tile")).toHaveCount(3);
+  await expect(secondPage.getByText("Synchronized shortcut", { exact: true })).toBeVisible();
+});
+
+test("an invalid configuration import leaves the current profile untouched", async ({ liaPage }) => {
+  let alertMessage = "";
+  liaPage.once("dialog", async (dialog) => {
+    alertMessage = dialog.message();
+    await dialog.accept();
+  });
+
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#importExportButton").click();
+  await liaPage.locator("#importConfigButton").click();
+  await liaPage.locator("#importFileInput").setInputFiles({
+    name: "invalid-lia-config.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"format":"not-lia","version":2}')
+  });
+
+  await expect.poll(() => alertMessage).not.toBe("");
+  await expect(liaPage.locator(".tile")).toHaveCount(2);
+});

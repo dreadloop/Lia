@@ -98,6 +98,8 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `transfer-policy.js` | Base64 asset byte accounting |
 | `state-transaction.js` | Persist-then-commit transaction helper |
 | `tests/*.test.cjs` | Node tests for extracted policies and source-level regressions |
+| `tests/e2e/*.spec.cjs` | Playwright tests against a disposable installed extension |
+| `playwright.config.cjs` | Real-browser test configuration |
 
 `app.js` is intentionally dependency-free but large. Prefer extracting a
 browser-neutral policy into a small UMD-style module when it can be tested
@@ -111,8 +113,8 @@ with the globals consumed by `app.js`.
 3. Make the smallest coherent change; preserve legacy reads and migrations
    unless removal is an explicit goal.
 4. Add or update regression coverage for policy changes and failure paths.
-5. Run `node --test tests/*.test.cjs`.
-6. Load the unpacked extension and perform the relevant manual checks from
+5. Run `npm run test:all`.
+6. Load the unpacked extension in Chrome or Edge and perform the relevant manual checks from
    `docs/DEVELOPMENT.md`.
 7. Update user, architecture, data, agent, or roadmap documentation when its
    claims changed.
@@ -120,6 +122,9 @@ with the globals consumed by `app.js`.
 Do not add a build system, dependency, permission, host access, new external
 service, or storage-key migration incidentally. Each expands the product or
 privacy surface and requires explicit justification and documentation.
+`@playwright/test` is an intentional development-only dependency for disposable
+real-extension testing; it is not loaded by Lia and does not alter the shipped
+extension.
 
 ## Regression checklist by area
 
