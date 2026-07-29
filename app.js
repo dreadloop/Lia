@@ -4701,6 +4701,12 @@ async function ensureDefaultProfile() {
 
 function updateProfilesVisibility() {
   profilesContainer.classList.remove("is-loading");
+  // Commit the saved auto-hide position while transitions are disabled. Without
+  // this read, Chromium can coalesce both class changes and animate the bar from
+  // its visible default position when a new tab first becomes ready.
+  if (controlBar.classList.contains("is-loading")) {
+    controlBar.getBoundingClientRect();
+  }
   controlBar.classList.remove("is-loading");
   profilesContainer.hidden = !state.profilesEnabled;
   updateProfileSwitcher();

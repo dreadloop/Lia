@@ -150,6 +150,7 @@ button {
 
 .control-bar.is-loading {
   visibility: hidden;
+  transition: none;
 }
 
 .control-bar > * {

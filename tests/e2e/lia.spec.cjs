@@ -282,11 +282,31 @@ test("control bar auto-hide can be enabled, disabled, and persists", async ({ li
   await liaPage.mouse.move(0, 0);
   await expect(controlBar).not.toHaveClass(/is-revealed/);
 
+  await liaPage.addInitScript(() => {
+    window.__controlBarWasVisibleWhenReady = null;
+    new MutationObserver((mutations, observer) => {
+      const bar = document.querySelector("#controlBar");
+      if (!bar || bar.classList.contains("is-loading")) return;
+      const rect = bar.getBoundingClientRect();
+      const visibleWidth = Math.max(
+        0,
+        Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0)
+      );
+      window.__controlBarWasVisibleWhenReady = visibleWidth > 2;
+      observer.disconnect();
+    }).observe(document, {
+      attributes: true,
+      attributeFilter: ["class"],
+      childList: true,
+      subtree: true
+    });
+  });
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(liaPage.locator("#autoHideControlBarToggle")).toBeChecked();
   await expect(controlBar).toHaveClass(/is-auto-hiding/);
   await expect(controlBar).not.toHaveClass(/is-revealed/);
+  await expect.poll(() => liaPage.evaluate(() => window.__controlBarWasVisibleWhenReady)).toBe(false);
 
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();
