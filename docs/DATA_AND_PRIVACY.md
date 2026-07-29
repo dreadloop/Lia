@@ -136,7 +136,7 @@ images to a Lia-operated service.
 | Permission | Why Lia requests it |
 | --- | --- |
 | `storage` | Persist profiles, settings, queues, metadata, and durable uploads |
-| `contextMenus` | Add the page/link commands |
+| `contextMenus` | Add the current-page command |
 | `activeTab` | Receive the selected tab context used by the page command |
 | `unlimitedStorage` | Retain bounded uploaded assets and validated caches locally |
 | `http://*/*`, `https://*/*` host access | Fetch user-selected pages, favicons, icons, and backgrounds |

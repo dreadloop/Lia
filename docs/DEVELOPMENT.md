@@ -111,8 +111,8 @@ release:
 - Enable profiles; add, rename, reorder, duplicate, rapidly switch, and delete.
 - Confirm the fifth profile is the maximum and the final profile cannot be
   deleted.
-- Add both a page and a link through the context menu, including while another
-  profile was active.
+- Add a page through the context menu, including while another profile was
+  active.
 - Export and re-import one profile.
 - Export a full configuration, change data, import it, confirm the overwrite,
   and compare the restored state.

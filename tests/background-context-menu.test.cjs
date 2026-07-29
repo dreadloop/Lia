@@ -65,7 +65,7 @@ function createBackgroundHarness() {
   };
 }
 
-test("context menus are restricted to HTTP/S pages and link targets", () => {
+test("the context menu is restricted to HTTP/S pages", () => {
   const harness = createBackgroundHarness();
   harness.install();
   assert.deepEqual(
@@ -76,18 +76,12 @@ test("context menus are restricted to HTTP/S pages and link targets", () => {
         title: "Add page to Lia",
         contexts: ["page"],
         documentUrlPatterns: ["http://*/*", "https://*/*"]
-      },
-      {
-        id: "add-link-to-lia",
-        title: "Add link to Lia",
-        contexts: ["link"],
-        targetUrlPatterns: ["http://*/*", "https://*/*"]
       }
     ]
   );
 });
 
-test("context-menu clicks queue only HTTP/S destinations", async () => {
+test("context-menu clicks queue only HTTP/S pages", async () => {
   const harness = createBackgroundHarness();
   await harness.click({
     menuItemId: "add-page-to-lia",
@@ -95,31 +89,29 @@ test("context-menu clicks queue only HTTP/S destinations", async () => {
   }, {
     title: "Example page"
   });
+  const queued = harness.stored["liaPendingAddRequests:v1"];
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].url, "https://example.com/page");
+
+  for (const value of ["brave://extensions/", "file:///tmp/example.txt"]) {
+    await harness.click({
+      menuItemId: "add-page-to-lia",
+      pageUrl: value
+    }, {
+      title: "Ignored"
+    });
+  }
   await harness.click({
     menuItemId: "add-link-to-lia",
-    linkUrl: "http://example.net/link"
+    linkUrl: "https://example.net/link"
   }, {
-    title: "Source page"
+    title: "Ignored"
   });
-
-  const queued = harness.stored["liaPendingAddRequests:v1"];
-  assert.equal(queued.length, 2);
-  assert.equal(queued[0].url, "https://example.com/page");
-  assert.equal(queued[1].url, "http://example.net/link");
-
-  for (const [menuItemId, urlProperty, value] of [
-    ["add-page-to-lia", "pageUrl", "brave://extensions/"],
-    ["add-page-to-lia", "pageUrl", "file:///tmp/example.txt"],
-    ["add-link-to-lia", "linkUrl", "mailto:user@example.com"],
-    ["add-link-to-lia", "linkUrl", "steam://run/123"]
-  ]) {
-    await harness.click({ menuItemId, [urlProperty]: value }, { title: "Ignored" });
-  }
   await harness.click({
     menuItemId: "unknown-menu",
     pageUrl: "https://example.org/"
   }, {
     title: "Ignored"
   });
-  assert.equal(harness.stored["liaPendingAddRequests:v1"].length, 2);
+  assert.equal(harness.stored["liaPendingAddRequests:v1"].length, 1);
 });

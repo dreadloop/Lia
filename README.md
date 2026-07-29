@@ -44,9 +44,8 @@ open a fresh tab.
   swap them.
 - Open **Settings** to change appearance, layout, profiles, or import/export
   data.
-- Right-click an HTTP(S) page or link and choose **Add page to Lia** or
-  **Add link to Lia**. Lia adds it to the profile that was active when the
-  command was used.
+- Right-click an HTTP(S) page and choose **Add page to Lia**. Lia adds it to the
+  profile that was active when the command was used.
 
 See the [user guide](docs/USER_GUIDE.md) for complete workflows, constraints,
 and backup behavior.

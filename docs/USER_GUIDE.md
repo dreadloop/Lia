@@ -32,12 +32,12 @@ it skipped because they were invalid or the grid was full. Bulk add uses
 hostname-derived titles and default favicons; edit individual shortcuts
 afterward when needed.
 
-### Add from a page or link
+### Add the current page
 
-Right-click an HTTP(S) page or link and choose **Add page to Lia** or
-**Add link to Lia**. The browser service worker queues the shortcut for the
-profile active at click time. Lia processes the queue in an open or subsequent
-new tab. If that profile no longer exists, the current profile is used.
+Right-click an HTTP(S) page and choose **Add page to Lia**. The browser service
+worker queues the shortcut for the profile active at click time. Lia processes
+the queue in an open or subsequent new tab. If that profile no longer exists,
+the current profile is used.
 
 ## Organize the grid
 
