@@ -103,6 +103,34 @@ test("version, file limits, and delayed progress behavior stay explicit", () => 
   assert.match(appSource, /const DATA_TRANSFER_INDICATOR_DELAY_MS = 500;/);
 });
 
+test("v2 imports accept legacy search widgets but reject invalid chatbot settings", () => {
+  const context = {};
+  vm.runInNewContext([
+    extractFunction("importedSearchWidgetMatches"),
+    "this.matches = importedSearchWidgetMatches;"
+  ].join("\n"), context);
+  const sanitized = {
+    enabled: true,
+    mode: "search",
+    engine: "duckduckgo",
+    chatbot: "chatgpt",
+    openInNewTab: false,
+    x: 3,
+    y: 2
+  };
+  const legacy = {
+    enabled: true,
+    engine: "duckduckgo",
+    openInNewTab: false,
+    x: 3,
+    y: 2
+  };
+
+  assert.equal(context.matches(legacy, sanitized), true);
+  assert.equal(context.matches({ ...legacy, chatbot: "unknown" }, sanitized), false);
+  assert.equal(context.matches({ ...sanitized, mode: "chat" }, sanitized), false);
+});
+
 test("declining destructive configuration import leaves existing data untouched", async () => {
   let applications = 0;
   let alerts = 0;

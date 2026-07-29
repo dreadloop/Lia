@@ -80,7 +80,9 @@ A current profile record is conceptually:
   },
   "searchWidget": {
     "enabled": true,
+    "mode": "search",
     "engine": "duckduckgo",
+    "chatbot": "chatgpt",
     "openInNewTab": false,
     "x": 3,
     "y": 2
@@ -127,6 +129,8 @@ Lia can contact:
 
 - the selected search provider after the user submits a query: DuckDuckGo,
   Google, Brave Search, Bing, Startpage, Kagi, or Yandex;
+- the selected chatbot provider after the user submits a prompt: ChatGPT,
+  Claude, Grok, or Perplexity;
 - `https://www.google.com/s2/favicons` for default shortcut favicons;
 - a shortcut URL to suggest its page title after the user starts adding it;
 - an HTTP(S) custom icon URL supplied by the user;
@@ -140,8 +144,13 @@ the site's hostname to Google.
 
 Lia does not send the shortcut collection, profiles, settings, or uploaded
 images to a Lia-operated service. It does not fetch search suggestions, retain
-search queries, or contact a search provider before submission. Submitted
-queries are subject to the selected provider's own data practices.
+queries or prompts, or contact a search or chatbot provider before submission.
+Submitted text is subject to the selected provider's own data practices.
+
+Chatbot support uses fixed HTTPS passthrough URLs and does not use provider APIs,
+API keys, background availability checks, or automated account access. Claude
+and Grok require the user to be signed in on their sites; Claude may place the
+prompt in its composer for the user to review and send.
 
 ## Manifest permissions
 

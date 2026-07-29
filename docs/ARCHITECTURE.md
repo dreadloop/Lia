@@ -81,11 +81,13 @@ shortcut. Invalid or overlapping stored positions are normalized into
 available cells. Shrinking a grid is allowed only when its cells can hold every
 shortcut plus the visible search widget.
 
-`search-policy.js` owns the browser-neutral search-engine catalog, default and
-sanitized widget shape, rectangular occupancy, and relocation policy. Moving
-the search widget maps shortcuts covered by its destination into newly vacated
-cells from its previous rectangle. The move is prepared as one candidate
-profile update and committed only after storage succeeds.
+`search-policy.js` owns the browser-neutral search-engine and chatbot catalogs,
+encoded destination builders, default and sanitized widget shape, rectangular
+occupancy, and relocation policy. Provider IDs are allowlisted; stored or
+imported data cannot define a destination template. Moving the search widget
+maps shortcuts covered by its destination into newly vacated cells from its
+previous rectangle. Moves and search/chat mode changes are prepared as
+candidate profile updates and committed only after storage succeeds.
 
 `renderTiles()` reconciles by shortcut ID:
 
@@ -99,9 +101,12 @@ the shortcut; an occupied destination swaps shortcuts; an out-of-grid drop
 restores the original position. Persistence completes before the final
 rendered state is accepted.
 
-The search input is never a drag surface. Its three-dot settings button is also
-the pointer drag handle; ordinary activation opens a self-contained modal.
-Search configuration remains in the profile when the widget is hidden.
+The search input and search/chat mode buttons are never drag surfaces. The
+three-dot settings button is the only pointer drag handle; ordinary activation
+opens a self-contained modal. The mode, both selected providers, opening
+behavior, position, and visibility remain in the profile. Legacy stored records
+and version-2 exports without chatbot fields sanitize to search mode and
+ChatGPT.
 
 Shortcut deletion also persists before the tile is removed. Lia keeps one
 in-memory deletion snapshot for five seconds so undo can merge that tile into

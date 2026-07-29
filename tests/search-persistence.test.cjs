@@ -21,7 +21,9 @@ function createHarness(write) {
       tiles: [{ id: "tile-1", x: 0, y: 0 }],
       searchWidget: {
         enabled: true,
+        mode: "search",
         engine: "duckduckgo",
+        chatbot: "chatgpt",
         openInNewTab: false,
         x: 3,
         y: 2
@@ -30,7 +32,9 @@ function createHarness(write) {
     tiles: [{ id: "tile-1", x: 0, y: 0 }],
     searchWidget: {
       enabled: true,
+      mode: "search",
       engine: "duckduckgo",
+      chatbot: "chatgpt",
       openInNewTab: false,
       x: 3,
       y: 2
@@ -54,7 +58,9 @@ test("search layout remains uncommitted until profile storage succeeds", async (
     tiles: [{ id: "tile-1", x: 3, y: 2 }],
     searchWidget: {
       enabled: true,
+      mode: "search",
       engine: "brave",
+      chatbot: "claude",
       openInNewTab: true,
       x: 0,
       y: 0
@@ -69,6 +75,7 @@ test("search layout remains uncommitted until profile storage succeeds", async (
   pending.resolve();
   await save;
   assert.equal(state.searchWidget.engine, "brave");
+  assert.equal(state.searchWidget.chatbot, "claude");
   assert.equal(state.tiles[0].x, 3);
   assert.equal(state.activeProfile.searchWidget.openInNewTab, true);
 });
@@ -87,4 +94,32 @@ test("a failed search layout write leaves committed widget state untouched", asy
   assert.equal(state.searchWidget.enabled, true);
   assert.equal(state.activeProfile.searchWidget.enabled, true);
   assert.equal(state.tiles.length, 1);
+});
+
+test("chat mode remains visually uncommitted until profile storage succeeds", async () => {
+  const pending = deferred();
+  const { state } = createHarness(() => pending.promise);
+  let renders = 0;
+  const context = loadFunctions(["persistSearchLayout", "handleSearchModeChange"], {
+    state,
+    enqueueActiveProfileSave: (operation) => operation(),
+    assertActiveProfileWithinStorageLimit: () => {},
+    saveProfileRecord: () => pending.promise,
+    sanitizeSearchWidget: (widget) => ({ ...widget }),
+    gridBounds: () => ({ columns: 12, rows: 6 }),
+    renderSearchWidget: () => {
+      renders += 1;
+    }
+  });
+
+  const change = context.policy.handleSearchModeChange("chat");
+  await Promise.resolve();
+  assert.equal(state.searchWidget.mode, "search");
+  assert.equal(state.searchModeSaving, true);
+
+  pending.resolve();
+  await change;
+  assert.equal(state.searchWidget.mode, "chat");
+  assert.equal(state.searchModeSaving, false);
+  assert.equal(renders, 2);
 });

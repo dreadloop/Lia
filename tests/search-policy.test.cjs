@@ -1,14 +1,17 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  CHATBOTS,
   SEARCH_ENGINES,
+  chatUrl,
   createDefaultSearchWidget,
   normalizeSearchLayout,
   prepareSearchDrop,
   profileLayoutHasSpace,
   relocateTilesOutOfSearch,
   sanitizeSearchWidget,
-  searchUrl
+  searchUrl,
+  searchWidgetUrl
 } = require("../search-policy.js");
 
 const bounds = { columns: 12, rows: 6 };
@@ -17,10 +20,12 @@ function tile(id, x, y) {
   return { id, x, y };
 }
 
-test("new search widgets default on, centered, and use DuckDuckGo", () => {
+test("new search widgets default on, centered, and use web search defaults", () => {
   assert.deepEqual(createDefaultSearchWidget(bounds), {
     enabled: true,
+    mode: "search",
     engine: "duckduckgo",
+    chatbot: "chatgpt",
     openInNewTab: false,
     x: 3,
     y: 2
@@ -38,19 +43,75 @@ test("search engines retain the requested order and build encoded URLs", () => {
   );
 });
 
+test("chatbots retain the requested order and build encoded URLs", () => {
+  assert.deepEqual(
+    CHATBOTS.map((provider) => provider.id),
+    ["chatgpt", "claude", "grok", "perplexity"]
+  );
+  assert.deepEqual(
+    CHATBOTS.filter((provider) => provider.requiresLogin).map((provider) => provider.id),
+    ["claude", "grok"]
+  );
+  assert.equal(
+    chatUrl("claude", "Review Lia & suggest changes"),
+    "https://claude.ai/new?q=Review%20Lia%20%26%20suggest%20changes"
+  );
+  assert.equal(
+    chatUrl("grok", "  "),
+    ""
+  );
+});
+
+test("widget URLs use the selected mode and safe provider fallbacks", () => {
+  assert.equal(
+    searchWidgetUrl({ mode: "chat", chatbot: "perplexity" }, "Lia widgets"),
+    "https://www.perplexity.ai/search?q=Lia%20widgets"
+  );
+  assert.equal(
+    searchWidgetUrl({ mode: "chat", chatbot: "unknown" }, "Lia widgets"),
+    "https://chatgpt.com/?q=Lia%20widgets"
+  );
+  assert.equal(
+    searchWidgetUrl({ mode: "search", engine: "brave" }, "Lia widgets"),
+    "https://search.brave.com/search?q=Lia%20widgets"
+  );
+});
+
 test("invalid search settings recover to bounded defaults", () => {
   assert.deepEqual(sanitizeSearchWidget({
     enabled: "yes",
+    mode: "unknown",
     engine: "unknown",
+    chatbot: "unknown",
     openInNewTab: 1,
     x: 99,
     y: -4
   }, bounds), {
     enabled: true,
+    mode: "search",
     engine: "duckduckgo",
+    chatbot: "chatgpt",
     openInNewTab: false,
     x: 7,
     y: 0
+  });
+});
+
+test("legacy widgets gain chat defaults without losing search preferences", () => {
+  assert.deepEqual(sanitizeSearchWidget({
+    enabled: false,
+    engine: "kagi",
+    openInNewTab: true,
+    x: 2,
+    y: 1
+  }, bounds), {
+    enabled: false,
+    mode: "search",
+    engine: "kagi",
+    chatbot: "chatgpt",
+    openInNewTab: true,
+    x: 2,
+    y: 1
   });
 });
 

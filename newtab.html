@@ -153,14 +153,27 @@
       <section class="board-wrap" aria-label="Shortcut grid">
         <div class="grid" id="grid" role="list">
           <article class="search-widget" id="searchWidget" role="listitem" hidden>
-            <form class="search-widget-form" id="searchForm" role="search">
-              <svg class="search-widget-icon" width="22" height="22" viewBox="0 0 24 24" fill="none"
-                   stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                   stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7"></circle>
-                <path d="m20 20-3.6-3.6"></path>
-              </svg>
-              <label class="visually-hidden" for="searchInput">Search the web</label>
+            <form class="search-widget-form" id="searchForm" aria-label="Search or chat">
+              <div class="search-widget-mode-switch" role="group" aria-label="Query mode">
+                <button class="search-widget-mode" id="searchModeButton" type="button"
+                        aria-label="Search the web" title="Search the web" aria-pressed="true">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none"
+                       stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                       stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <path d="m20 20-3.6-3.6"></path>
+                  </svg>
+                </button>
+                <button class="search-widget-mode" id="chatModeButton" type="button"
+                        aria-label="Chat with AI" title="Chat with AI" aria-pressed="false">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none"
+                       stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                       stroke-linejoin="round" aria-hidden="true">
+                    <path d="m12 3 1.2 4.1a5.2 5.2 0 0 0 3.6 3.6L21 12l-4.2 1.3a5.2 5.2 0 0 0-3.6 3.6L12 21l-1.2-4.1a5.2 5.2 0 0 0-3.6-3.6L3 12l4.2-1.3a5.2 5.2 0 0 0 3.6-3.6L12 3Z"></path>
+                  </svg>
+                </button>
+              </div>
+              <label class="visually-hidden" for="searchInput">Enter a search query or chatbot prompt</label>
               <input class="search-widget-input" id="searchInput" type="search" maxlength="2048"
                      autocomplete="off" spellcheck="false">
               <button class="search-widget-config" id="searchConfigButton" type="button"
@@ -366,23 +379,37 @@
         </label>
 
         <label>
-          <span>Open results in</span>
-          <select id="searchOpenBehaviorSelect">
-            <option value="current">Current tab</option>
-            <option value="new">New tab</option>
-          </select>
+          <span>Chatbot service</span>
+          <select id="chatbotSelect"></select>
         </label>
+
+        <span class="dialog-note" id="chatbotLoginNote" hidden></span>
+
+        <fieldset class="search-open-behavior">
+          <legend>Open in</legend>
+          <div class="search-open-options">
+            <label>
+              <input id="searchOpenCurrent" name="searchOpenBehavior" type="radio"
+                     value="current" checked>
+              <span>Current tab</span>
+            </label>
+            <label>
+              <input id="searchOpenNew" name="searchOpenBehavior" type="radio"
+                     value="new">
+              <span>New tab</span>
+            </label>
+          </div>
+        </fieldset>
 
         <div class="search-config-reset-row">
           <div>
             <strong>Reset search settings</strong>
-            <span>Restore DuckDuckGo and current-tab results.</span>
+            <span>Reset search mode, engine, and chat provider to default.</span>
           </div>
           <button class="text-button" id="resetSearchConfigButton" type="button">Reset</button>
         </div>
 
         <menu class="dialog-actions">
-          <span class="dialog-note">Position and visibility will not be reset.</span>
           <div class="action-pair">
             <button class="text-button" data-close-search-config type="button">Cancel</button>
             <button class="text-button primary" id="saveSearchConfigButton" type="submit">Save</button>

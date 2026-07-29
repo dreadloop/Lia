@@ -54,17 +54,27 @@ Settings allow 1–25 columns and 1–25 rows. Lia refuses a smaller grid that
 cannot hold all current shortcuts and refuses new shortcuts when no cell is
 available.
 
-## Search the web
+## Search the web or chat with AI
 
 Every new profile starts with a 5×1 search bar centered in its grid. Enter a
 query and submit it to search with DuckDuckGo. The search bar can instead use
 Google, Brave Search, Bing, Startpage, Kagi, or Yandex.
 
+Use the two buttons at the left of the bar to switch between web search and
+chatbot mode. Chatbot mode can send the prompt to ChatGPT, Claude, Grok, or
+Perplexity. Switching modes preserves the text in the input and does not contact
+either provider.
+
+ChatGPT and Perplexity accept prompts while signed out. Claude and Grok require
+you to be signed in to their websites. Claude currently prefills its composer
+rather than submitting automatically; review the prompt and select its send
+button to continue.
+
 Select the search bar's three-dot control to open its settings. The same
 control is its drag handle:
 
-- click or keyboard-activate it to choose the search engine and whether
-  results open in the current tab or a new tab;
+- click or keyboard-activate it to choose the search engine, chatbot service,
+  and whether destinations open in the current tab or a new tab;
 - drag it to move the complete 5×1 search bar;
 - when a valid destination covers shortcuts, Lia moves those shortcuts into
   the cells the search bar just vacated.
@@ -74,14 +84,21 @@ inside it, and a visible search bar requires at least five grid columns. Lia
 rejects a grid size that cannot hold both the bar and every shortcut.
 
 Use **Settings → System → Show search bar** to hide or restore it. Hiding the
-bar frees its five cells but retains its search engine, result-opening
+bar frees its five cells but retains its mode, both providers, opening
 preference, and last position. If shortcuts later occupy that position, Lia
 moves them to available cells when the bar is restored. **Reset** in the search
-settings modal restores DuckDuckGo and current-tab results without moving or
-hiding the bar.
+settings modal restores search mode, DuckDuckGo, ChatGPT, and current-tab
+opening without moving or hiding the bar.
 
 Lia does not request suggestions or save search queries. A query is sent only
-when it is submitted, at which point the selected search provider receives it.
+when it is submitted, at which point the selected search or chatbot provider
+receives it.
+
+Gemini, DeepSeek, and Kimi are not currently offered. Lia's chatbot integration
+is intentionally limited to simple HTTPS prompt passthrough with no API keys or
+provider-specific automation. Gemini does not currently expose a verified
+standalone passthrough URL for this flow, and reliable passthrough URLs have not
+been established for DeepSeek or Kimi.
 
 ## Customize appearance
 

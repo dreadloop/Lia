@@ -71,6 +71,8 @@ The fast suite covers:
 | `storage-sync.test.cjs` | Same-page notification filtering and external-change retention |
 | `profile-switch.test.cjs` | Failed and superseded switches plus atomic view commit |
 | `profile-recovery.test.cjs` | Conservative repair, sanitization, and profile bounds |
+| `search-policy.test.cjs` | Search/chat providers, encoding, sanitation, and rectangular occupancy |
+| `search-persistence.test.cjs` | Search layout and mode persist-before-commit behavior |
 | `tile-drag.test.cjs` | Move, swap, invalid-drop, and failed-persistence rollback |
 
 Some tests execute pure modules. Others assert against production source to
@@ -78,11 +80,11 @@ protect orchestration that is not yet separated from the DOM. When refactoring,
 prefer behavioral tests over matching incidental formatting, and never make a
 test pass by duplicating production policy in the fixture.
 
-`tests/e2e/lia.spec.cjs` covers a clean initial render, shortcut persistence,
-settings persistence, real drag swapping, independent profiles, two-tab
-synchronization, and invalid-import rollback. Keep this suite focused on
-high-value user journeys rather than duplicating every fast policy test in a
-browser.
+`tests/e2e/lia.spec.cjs` covers a clean initial render, search/chat switching
+and submission routing, shortcut and settings persistence, real drag swapping,
+independent profiles, two-tab synchronization, and invalid-import rollback.
+Keep this suite focused on high-value user journeys rather than duplicating
+every fast policy test in a browser.
 
 The GitHub Actions workflow runs both suites on pushes and pull requests and
 retains Playwright screenshots and traces when a browser test fails.
@@ -113,7 +115,12 @@ release:
   deleted.
 - Add a page through the context menu, including while another profile was
   active.
-- Submit searches with each provider; verify current-tab and new-tab behavior.
+- Submit searches with each search provider; verify current-tab and new-tab
+  behavior.
+- Switch to chatbot mode without losing a draft, then submit through ChatGPT,
+  Claude, Grok, and Perplexity. Verify both opening behaviors, test Claude and
+  Grok while signed in, and confirm Claude leaves its prompt ready to review
+  and send.
 - Configure, reset, hide, restore, and drag search. Cover empty, overlapping,
   shortcut-occupied, and out-of-grid drops, plus grids below five columns.
 - Export and re-import one profile.

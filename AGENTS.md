@@ -42,16 +42,21 @@ committed together in one animation frame.
 ### Search is a rectangular grid occupant
 
 The profile search bar is a separate, fixed 5×1 widget, not a shortcut with a
-special URL. It defaults on for profiles, while its engine, result-opening
-preference, and last position remain stored when hidden.
+special URL. It defaults on in web-search mode, while its mode, search engine,
+chatbot service, opening preference, and last position remain stored when
+hidden. Chatbot support is limited to allowlisted HTTPS prompt-passthrough URLs;
+it does not use provider APIs, API keys, or background availability checks.
 
 The widget's three-dot settings control is also its only pointer drag handle.
+The search/chat segmented control switches the persisted mode without clearing
+the draft, submitting it, or starting a drag. Mode changes follow the same
+persist-before-commit rule as other profile settings.
 When a valid search drop covers shortcuts, move only those shortcuts into cells
 vacated by the search widget. Never silently shuffle unrelated shortcuts.
 Shortcut creation, undo, context-menu adds, grid resizing, recovery, and
 imports must all respect the same rectangular occupancy.
 
-Do not add remote suggestions or transmit query text before explicit
+Do not add remote suggestions or transmit query or prompt text before explicit
 submission without a separate privacy decision and documentation update.
 
 ### Persistence precedes live-state commit

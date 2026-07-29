@@ -35,23 +35,48 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
     "placeholder",
     "Search with DuckDuckGo"
   );
+  await expect(liaPage.locator("#searchModeButton")).toHaveAttribute("aria-pressed", "true");
+  await expect(liaPage.locator("#chatModeButton")).toHaveAttribute("aria-pressed", "false");
   await expect(liaPage.locator("#showSearchWidgetToggle")).toBeChecked();
   await expect(liaPage.locator("#profilesContainer")).toBeHidden();
   await expect(liaPage.locator("#autoHideControlBarToggle")).not.toBeChecked();
   await expect(liaPage.locator("#controlBar")).not.toHaveClass(/is-auto-hiding/);
 });
 
-test("search settings survive removal and restoration", async ({ liaPage }) => {
+test("search and chat settings survive removal and restoration", async ({ liaPage }) => {
   await liaPage.locator("#searchConfigButton").click();
   await expect(liaPage.locator("#searchConfigDialog")).toHaveAttribute("open", "");
+  await expect(liaPage.locator("#chatbotLoginNote")).toBeHidden();
   await liaPage.locator("#searchEngineSelect").selectOption("brave");
-  await liaPage.locator("#searchOpenBehaviorSelect").selectOption("new");
+  await liaPage.locator("#chatbotSelect").selectOption("claude");
+  await expect(liaPage.locator("#chatbotLoginNote")).toHaveText(
+    "Claude requires you to be signed in to its website."
+  );
+  await expect(liaPage.locator("#chatbotLoginNote")).toBeVisible();
+  await expect(liaPage.getByRole("radio", { name: "Current tab" })).toBeChecked();
+  await liaPage.getByText("New tab", { exact: true }).click();
   await liaPage.locator("#saveSearchConfigButton").click();
   await expect(liaPage.locator("#searchConfigDialog")).not.toHaveAttribute("open", "");
   await expect(liaPage.locator("#searchInput")).toHaveAttribute(
     "placeholder",
     "Search with Brave Search"
   );
+
+  await liaPage.locator("#searchInput").fill("Keep this draft");
+  await liaPage.locator("#chatModeButton").click();
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Chat with Claude"
+  );
+  await expect(liaPage.locator("#searchInput")).toHaveValue("Keep this draft");
+  await expect(liaPage.locator("#searchModeButton")).toHaveAttribute("aria-pressed", "false");
+  await expect(liaPage.locator("#chatModeButton")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
+    mode: "chat",
+    engine: "brave",
+    chatbot: "claude",
+    openInNewTab: true
+  });
 
   await liaPage.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
   await liaPage.locator("#settingsButton").click();
@@ -74,13 +99,71 @@ test("search settings survive removal and restoration", async ({ liaPage }) => {
   await expect(liaPage.locator("#searchWidget")).toBeVisible();
   await expect(liaPage.locator("#searchInput")).toHaveAttribute(
     "placeholder",
-    "Search with Brave Search"
+    "Chat with Claude"
   );
 
   await liaPage.locator("#settingsButton").click();
   await liaPage.locator("#searchConfigButton").click();
   await expect(liaPage.locator("#searchEngineSelect")).toHaveValue("brave");
-  await expect(liaPage.locator("#searchOpenBehaviorSelect")).toHaveValue("new");
+  await expect(liaPage.locator("#chatbotSelect")).toHaveValue("claude");
+  await expect(liaPage.locator("#chatbotLoginNote")).toBeVisible();
+  await expect(liaPage.getByRole("radio", { name: "New tab" })).toBeChecked();
+  await expect(liaPage.getByRole("radio", { name: "Current tab" })).not.toBeChecked();
+});
+
+test("chat mode submits only after confirmation with the selected provider URL", async ({
+  liaPage
+}) => {
+  await liaPage.evaluate(() => {
+    window.__liaOpenedUrl = null;
+    window.open = (url) => {
+      window.__liaOpenedUrl = String(url);
+      return { opener: null };
+    };
+  });
+  await liaPage.locator("#searchConfigButton").click();
+  await liaPage.locator("#chatbotSelect").selectOption("grok");
+  await expect(liaPage.locator("#chatbotLoginNote")).toHaveText(
+    "Grok requires you to be signed in to its website."
+  );
+  await liaPage.getByText("New tab", { exact: true }).click();
+  await liaPage.locator("#saveSearchConfigButton").click();
+  await liaPage.locator("#chatModeButton").click();
+  await liaPage.locator("#searchInput").fill("Lia & chat");
+
+  await expect.poll(() => liaPage.evaluate(() => window.__liaOpenedUrl)).toBeNull();
+  await liaPage.locator("#searchInput").press("Enter");
+  await expect.poll(() => liaPage.evaluate(() => window.__liaOpenedUrl)).toBe(
+    "https://grok.com/?q=Lia%20%26%20chat"
+  );
+  await expect(liaPage.locator("#searchInput")).toHaveValue("");
+});
+
+test("reset restores search mode and both provider defaults", async ({ liaPage }) => {
+  await liaPage.locator("#chatModeButton").click();
+  await liaPage.locator("#searchConfigButton").click();
+  await liaPage.locator("#searchEngineSelect").selectOption("brave");
+  await liaPage.locator("#chatbotSelect").selectOption("claude");
+  await expect(liaPage.locator("#chatbotLoginNote")).toBeVisible();
+  await liaPage.getByText("New tab", { exact: true }).click();
+  await liaPage.locator("#resetSearchConfigButton").click();
+  await expect(liaPage.locator("#searchEngineSelect")).toHaveValue("duckduckgo");
+  await expect(liaPage.locator("#chatbotSelect")).toHaveValue("chatgpt");
+  await expect(liaPage.getByRole("radio", { name: "Current tab" })).toBeChecked();
+  await expect(liaPage.getByRole("radio", { name: "New tab" })).not.toBeChecked();
+  await expect(liaPage.locator("#chatbotLoginNote")).toBeHidden();
+  await liaPage.locator("#saveSearchConfigButton").click();
+
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Search with DuckDuckGo"
+  );
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
+    mode: "search",
+    engine: "duckduckgo",
+    chatbot: "chatgpt",
+    openInNewTab: false
+  });
 });
 
 test("moving search relocates covered shortcuts into its previous cells", async ({ liaPage }) => {

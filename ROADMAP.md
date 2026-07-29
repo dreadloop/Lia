@@ -18,8 +18,6 @@ shipped behavior, use the [user guide](docs/USER_GUIDE.md) and the code.
 - Add keyboard shortcuts for profile switching.
 - Add shortcut folders.
 - Add optional cloud synchronization.
-- Explore launching web-based LLM tools from the search bar without requiring
-  API credentials.
 - If Lia gains additional widgets, replace the current System toggle used to
   restore search with a unified, canvas-oriented widget add flow.
 

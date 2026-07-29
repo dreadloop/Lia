@@ -102,9 +102,13 @@ const {
   normalizeShortcutUrl
 } = globalThis.LiaUrlPolicy;
 const {
+  CHATBOTS,
+  DEFAULT_CHATBOT,
   DEFAULT_SEARCH_ENGINE,
+  DEFAULT_SEARCH_MODE,
   SEARCH_ENGINES,
   SEARCH_WIDGET_WIDTH,
+  chatbot,
   createDefaultSearchWidget,
   normalizeSearchLayout,
   prepareSearchDrop,
@@ -114,7 +118,7 @@ const {
   searchCellKeys,
   searchEngine,
   searchPositionFits,
-  searchUrl
+  searchWidgetUrl
 } = globalThis.LiaSearchPolicy;
 const {
   persistThenCommit
@@ -172,6 +176,7 @@ const state = {
   zoom: 1,
   dragging: null,
   searchDragging: null,
+  searchModeSaving: false,
   suppressNextSearchConfigClick: false,
   suppressNextClick: false,
   profilesEnabled: false,
@@ -237,11 +242,16 @@ const showSearchWidgetToggle = document.querySelector("#showSearchWidgetToggle")
 const searchWidgetElement = document.querySelector("#searchWidget");
 const searchForm = document.querySelector("#searchForm");
 const searchInput = document.querySelector("#searchInput");
+const searchModeButton = document.querySelector("#searchModeButton");
+const chatModeButton = document.querySelector("#chatModeButton");
 const searchConfigButton = document.querySelector("#searchConfigButton");
 const searchConfigDialog = document.querySelector("#searchConfigDialog");
 const searchConfigForm = document.querySelector("#searchConfigForm");
 const searchEngineSelect = document.querySelector("#searchEngineSelect");
-const searchOpenBehaviorSelect = document.querySelector("#searchOpenBehaviorSelect");
+const chatbotSelect = document.querySelector("#chatbotSelect");
+const chatbotLoginNote = document.querySelector("#chatbotLoginNote");
+const searchOpenCurrentRadio = document.querySelector("#searchOpenCurrent");
+const searchOpenNewRadio = document.querySelector("#searchOpenNew");
 const resetSearchConfigButton = document.querySelector("#resetSearchConfigButton");
 const saveSearchConfigButton = document.querySelector("#saveSearchConfigButton");
 const bulkAddButton = document.querySelector("#bulkAddButton");
@@ -347,7 +357,7 @@ async function init() {
     iconCacheLoad,
     backgroundCacheLoad
   ]);
-  populateSearchEngineOptions();
+  populateSearchProviderOptions();
   applySettings();
   renderSearchWidget();
   renderTiles();
@@ -434,8 +444,11 @@ async function init() {
   grid.addEventListener("click", handleGridClick);
   grid.addEventListener("auxclick", handleGridAuxClick);
   searchForm.addEventListener("submit", handleSearchSubmit);
+  searchModeButton.addEventListener("click", () => handleSearchModeChange("search"));
+  chatModeButton.addEventListener("click", () => handleSearchModeChange("chat"));
   searchConfigButton.addEventListener("pointerdown", handleSearchPointerDown);
   searchConfigButton.addEventListener("click", handleSearchConfigClick);
+  chatbotSelect.addEventListener("change", updateChatbotLoginNote);
   searchConfigForm.addEventListener("submit", handleSearchConfigSave);
   resetSearchConfigButton.addEventListener("click", resetSearchConfigForm);
   document.querySelectorAll("[data-close-search-config]").forEach((button) => {
@@ -1443,21 +1456,44 @@ function positionSearchWidgetPixels(element, pixelX, pixelY) {
   element.style.setProperty("--search-y", `${pixelY}px`);
 }
 
-function populateSearchEngineOptions() {
-  const fragment = document.createDocumentFragment();
+function populateSearchProviderOptions() {
+  const engineFragment = document.createDocumentFragment();
   for (const engine of SEARCH_ENGINES) {
     const option = document.createElement("option");
     option.value = engine.id;
     option.textContent = engine.name;
-    fragment.append(option);
+    engineFragment.append(option);
   }
-  searchEngineSelect.replaceChildren(fragment);
+  searchEngineSelect.replaceChildren(engineFragment);
+
+  const chatbotFragment = document.createDocumentFragment();
+  for (const provider of CHATBOTS) {
+    const option = document.createElement("option");
+    option.value = provider.id;
+    option.textContent = provider.name;
+    chatbotFragment.append(option);
+  }
+  chatbotSelect.replaceChildren(chatbotFragment);
+}
+
+function updateChatbotLoginNote() {
+  const provider = chatbot(chatbotSelect.value);
+  chatbotLoginNote.hidden = !provider.requiresLogin;
+  chatbotLoginNote.textContent = provider.requiresLogin
+    ? `${provider.name} requires you to be signed in to its website.`
+    : "";
 }
 
 function renderSearchWidget() {
   const widget = state.searchWidget;
   searchWidgetElement.hidden = !widget.enabled;
   showSearchWidgetToggle.checked = widget.enabled;
+  const chatMode = widget.mode === "chat";
+  searchModeButton.setAttribute("aria-pressed", String(!chatMode));
+  chatModeButton.setAttribute("aria-pressed", String(chatMode));
+  searchModeButton.disabled = state.searchModeSaving;
+  chatModeButton.disabled = state.searchModeSaving;
+  searchForm.setAttribute("aria-busy", String(state.searchModeSaving));
   if (!widget.enabled) return;
 
   const { cell, gap } = gridMetrics();
@@ -1466,9 +1502,11 @@ function renderSearchWidget() {
     widget.x * (cell + gap),
     widget.y * (cell + gap)
   );
-  const engine = searchEngine(widget.engine);
-  searchInput.placeholder = `Search with ${engine.name}`;
-  searchInput.setAttribute("aria-label", `Search with ${engine.name}`);
+  const provider = chatMode ? chatbot(widget.chatbot) : searchEngine(widget.engine);
+  const action = chatMode ? "Chat" : "Search";
+  const label = `${action} with ${provider.name}`;
+  searchInput.placeholder = label;
+  searchInput.setAttribute("aria-label", label);
 }
 
 async function persistSearchLayout({ tiles, searchWidget }) {
@@ -1525,7 +1563,7 @@ async function handleSearchVisibilityChange() {
 
 function handleSearchSubmit(event) {
   event.preventDefault();
-  const destination = searchUrl(state.searchWidget.engine, searchInput.value);
+  const destination = searchWidgetUrl(state.searchWidget, searchInput.value);
   if (!destination) return;
   if (state.searchWidget.openInNewTab) {
     const opened = window.open(destination, "_blank", "noopener,noreferrer");
@@ -1536,9 +1574,35 @@ function handleSearchSubmit(event) {
   window.location.assign(destination);
 }
 
+async function handleSearchModeChange(mode) {
+  if (state.searchModeSaving || mode === state.searchWidget.mode) return;
+  if (mode !== "search" && mode !== "chat") return;
+  const candidate = sanitizeSearchWidget({
+    ...state.searchWidget,
+    mode
+  }, gridBounds());
+
+  state.searchModeSaving = true;
+  renderSearchWidget();
+  try {
+    const committed = await persistSearchLayout({
+      tiles: state.tiles.map((tile) => ({ ...tile })),
+      searchWidget: candidate
+    });
+    if (!committed) return;
+  } finally {
+    state.searchModeSaving = false;
+    renderSearchWidget();
+  }
+}
+
 function openSearchConfigDialog() {
+  searchConfigForm.dataset.mode = state.searchWidget.mode;
   searchEngineSelect.value = state.searchWidget.engine;
-  searchOpenBehaviorSelect.value = state.searchWidget.openInNewTab ? "new" : "current";
+  chatbotSelect.value = state.searchWidget.chatbot;
+  updateChatbotLoginNote();
+  searchOpenNewRadio.checked = state.searchWidget.openInNewTab;
+  searchOpenCurrentRadio.checked = !state.searchWidget.openInNewTab;
   searchConfigDialog.showModal();
 }
 
@@ -1557,8 +1621,11 @@ function closeSearchConfigDialog() {
 }
 
 function resetSearchConfigForm() {
+  searchConfigForm.dataset.mode = DEFAULT_SEARCH_MODE;
   searchEngineSelect.value = DEFAULT_SEARCH_ENGINE;
-  searchOpenBehaviorSelect.value = "current";
+  chatbotSelect.value = DEFAULT_CHATBOT;
+  updateChatbotLoginNote();
+  searchOpenCurrentRadio.checked = true;
 }
 
 async function handleSearchConfigSave(event) {
@@ -1566,8 +1633,10 @@ async function handleSearchConfigSave(event) {
   if (searchConfigForm.dataset.saving === "true") return;
   const candidate = sanitizeSearchWidget({
     ...state.searchWidget,
+    mode: searchConfigForm.dataset.mode,
     engine: searchEngineSelect.value,
-    openInNewTab: searchOpenBehaviorSelect.value === "new"
+    chatbot: chatbotSelect.value,
+    openInNewTab: searchOpenNewRadio.checked
   }, gridBounds());
 
   searchConfigForm.dataset.saving = "true";
@@ -3773,10 +3842,7 @@ function sanitizeImportedProfile(raw, trustedAssets) {
   const hasSearchWidget = Object.prototype.hasOwnProperty.call(raw, "searchWidget");
   const searchWidget = sanitizeSearchWidget(raw.searchWidget, bounds);
   if (hasSearchWidget && (
-    !raw.searchWidget
-    || typeof raw.searchWidget !== "object"
-    || Array.isArray(raw.searchWidget)
-    || !Object.keys(searchWidget).every((key) => raw.searchWidget[key] === searchWidget[key])
+    !importedSearchWidgetMatches(raw.searchWidget, searchWidget)
     || (searchWidget.enabled && !searchPositionFits(searchWidget, bounds))
   )) {
     throw new Error("The export file contains invalid search-bar settings.");
@@ -3807,6 +3873,15 @@ function sanitizeImportedProfile(raw, trustedAssets) {
     settings,
     searchWidget: layout.searchWidget
   };
+}
+
+function importedSearchWidgetMatches(raw, sanitized) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  return Object.keys(sanitized).every((key) => {
+    if (raw[key] === sanitized[key]) return true;
+    const legacyOptional = key === "mode" || key === "chatbot";
+    return legacyOptional && !Object.prototype.hasOwnProperty.call(raw, key);
+  });
 }
 
 function sanitizeImportedTile(

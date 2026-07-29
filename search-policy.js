@@ -5,7 +5,9 @@
 }(typeof globalThis === "object" ? globalThis : this, () => {
   const SEARCH_WIDGET_WIDTH = 5;
   const SEARCH_WIDGET_HEIGHT = 1;
+  const DEFAULT_SEARCH_MODE = "search";
   const DEFAULT_SEARCH_ENGINE = "duckduckgo";
+  const DEFAULT_CHATBOT = "chatgpt";
   const SEARCH_ENGINES = Object.freeze([
     Object.freeze({
       id: "duckduckgo",
@@ -43,7 +45,34 @@
       searchUrl: "https://yandex.com/search/?text={query}"
     })
   ]);
+  const CHATBOTS = Object.freeze([
+    Object.freeze({
+      id: "chatgpt",
+      name: "ChatGPT",
+      chatUrl: "https://chatgpt.com/?q={query}",
+      requiresLogin: false
+    }),
+    Object.freeze({
+      id: "claude",
+      name: "Claude",
+      chatUrl: "https://claude.ai/new?q={query}",
+      requiresLogin: true
+    }),
+    Object.freeze({
+      id: "grok",
+      name: "Grok",
+      chatUrl: "https://grok.com/?q={query}",
+      requiresLogin: true
+    }),
+    Object.freeze({
+      id: "perplexity",
+      name: "Perplexity",
+      chatUrl: "https://www.perplexity.ai/search?q={query}",
+      requiresLogin: false
+    })
+  ]);
   const SEARCH_ENGINE_BY_ID = new Map(SEARCH_ENGINES.map((engine) => [engine.id, engine]));
+  const CHATBOT_BY_ID = new Map(CHATBOTS.map((chatbot) => [chatbot.id, chatbot]));
 
   function clampInteger(value, min, max, fallback) {
     const parsed = Number(value);
@@ -63,7 +92,9 @@
   function createDefaultSearchWidget(bounds) {
     return {
       enabled: true,
+      mode: DEFAULT_SEARCH_MODE,
       engine: DEFAULT_SEARCH_ENGINE,
+      chatbot: DEFAULT_CHATBOT,
       openInNewTab: false,
       ...defaultSearchPosition(bounds)
     };
@@ -78,7 +109,9 @@
     const maxY = Math.max(0, rows - SEARCH_WIDGET_HEIGHT);
     return {
       enabled: typeof source.enabled === "boolean" ? source.enabled : defaults.enabled,
+      mode: source.mode === "chat" || source.mode === "search" ? source.mode : defaults.mode,
       engine: SEARCH_ENGINE_BY_ID.has(source.engine) ? source.engine : defaults.engine,
+      chatbot: CHATBOT_BY_ID.has(source.chatbot) ? source.chatbot : defaults.chatbot,
       openInNewTab: typeof source.openInNewTab === "boolean"
         ? source.openInNewTab
         : defaults.openInNewTab,
@@ -215,11 +248,32 @@
     return searchEngine(engineId).searchUrl.replace("{query}", encodeURIComponent(normalizedQuery));
   }
 
+  function chatbot(chatbotId) {
+    return CHATBOT_BY_ID.get(chatbotId) || CHATBOT_BY_ID.get(DEFAULT_CHATBOT);
+  }
+
+  function chatUrl(chatbotId, query) {
+    const normalizedQuery = String(query).trim();
+    if (!normalizedQuery) return "";
+    return chatbot(chatbotId).chatUrl.replace("{query}", encodeURIComponent(normalizedQuery));
+  }
+
+  function searchWidgetUrl(widget, query) {
+    return widget?.mode === "chat"
+      ? chatUrl(widget.chatbot, query)
+      : searchUrl(widget?.engine, query);
+  }
+
   return Object.freeze({
+    CHATBOTS,
+    DEFAULT_CHATBOT,
     DEFAULT_SEARCH_ENGINE,
+    DEFAULT_SEARCH_MODE,
     SEARCH_ENGINES,
     SEARCH_WIDGET_HEIGHT,
     SEARCH_WIDGET_WIDTH,
+    chatUrl,
+    chatbot,
     createDefaultSearchWidget,
     defaultSearchPosition,
     normalizeSearchLayout,
@@ -230,6 +284,7 @@
     searchCellKeys,
     searchEngine,
     searchPositionFits,
-    searchUrl
+    searchUrl,
+    searchWidgetUrl
   });
 }));
