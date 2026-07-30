@@ -64,11 +64,13 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
 
   await liaPage.locator("#searchInput").fill("Keep this draft");
   await liaPage.locator("#chatModeButton").click();
+  await expect(liaPage.locator("#searchInput")).toBeFocused();
+  await liaPage.keyboard.type(" while switching");
   await expect(liaPage.locator("#searchInput")).toHaveAttribute(
     "placeholder",
     "Chat with Claude"
   );
-  await expect(liaPage.locator("#searchInput")).toHaveValue("Keep this draft");
+  await expect(liaPage.locator("#searchInput")).toHaveValue("Keep this draft while switching");
   await expect(liaPage.locator("#searchModeButton")).toHaveAttribute("aria-pressed", "false");
   await expect(liaPage.locator("#chatModeButton")).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({

@@ -318,6 +318,7 @@ let pendingAddProcessing = null;
 let profileSwitchRequestId = 0;
 let profileSwitchStorageOperation = Promise.resolve();
 let activeProfileSaveOperation = Promise.resolve();
+let searchModeChangeOperation = Promise.resolve(true);
 let storageChangeProcessing = Promise.resolve();
 let pendingShortcutDeletion = null;
 let shortcutUndoTimerId = 0;
@@ -456,8 +457,12 @@ async function init() {
   grid.addEventListener("click", handleGridClick);
   grid.addEventListener("auxclick", handleGridAuxClick);
   searchForm.addEventListener("submit", handleSearchSubmit);
-  searchModeButton.addEventListener("click", () => handleSearchModeChange("search"));
-  chatModeButton.addEventListener("click", () => handleSearchModeChange("chat"));
+  searchModeButton.addEventListener("click", (event) => {
+    handleSearchModeClick(event, "search");
+  });
+  chatModeButton.addEventListener("click", (event) => {
+    handleSearchModeClick(event, "chat");
+  });
   searchConfigButton.addEventListener("pointerdown", handleSearchPointerDown);
   searchConfigButton.addEventListener("click", handleSearchConfigClick);
   searchEngineSelect.addEventListener("change", updateCustomProviderFields);
@@ -1662,8 +1667,16 @@ async function handleSearchVisibilityChange() {
   }
 }
 
-function handleSearchSubmit(event) {
+async function handleSearchSubmit(event) {
   event.preventDefault();
+  if (state.searchModeSaving) {
+    try {
+      const committed = await searchModeChangeOperation;
+      if (!committed) return;
+    } catch {
+      return;
+    }
+  }
   const destination = searchWidgetUrl(state.searchWidget, searchInput.value);
   if (!destination) return;
   if (state.searchWidget.openInNewTab) {
@@ -1675,9 +1688,18 @@ function handleSearchSubmit(event) {
   window.location.assign(destination);
 }
 
+function handleSearchModeClick(event, mode) {
+  searchModeChangeOperation = handleSearchModeChange(mode);
+  // Keyboard-generated clicks use detail 0, so keep their normal button-focus behavior.
+  if (event.detail > 0) {
+    searchInput.focus({ preventScroll: true });
+  }
+}
+
 async function handleSearchModeChange(mode) {
-  if (state.searchModeSaving || mode === state.searchWidget.mode) return;
-  if (mode !== "search" && mode !== "chat") return;
+  if (state.searchModeSaving) return false;
+  if (mode === state.searchWidget.mode) return true;
+  if (mode !== "search" && mode !== "chat") return false;
   const candidate = sanitizeSearchWidget({
     ...state.searchWidget,
     mode
@@ -1690,7 +1712,7 @@ async function handleSearchModeChange(mode) {
       tiles: state.tiles.map((tile) => ({ ...tile })),
       searchWidget: candidate
     });
-    if (!committed) return;
+    return committed;
   } finally {
     state.searchModeSaving = false;
     renderSearchWidget();

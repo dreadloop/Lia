@@ -132,8 +132,114 @@ test("chat mode remains visually uncommitted until profile storage succeeds", as
   assert.equal(state.searchModeSaving, true);
 
   pending.resolve();
-  await change;
+  assert.equal(await change, true);
   assert.equal(state.searchWidget.mode, "chat");
   assert.equal(state.searchModeSaving, false);
   assert.equal(renders, 2);
+});
+
+test("pointer mode activation focuses the input while keyboard activation does not redirect focus", async () => {
+  const focused = [];
+  const context = loadFunctions(["handleSearchModeClick"], {
+    searchModeChangeOperation: Promise.resolve(true),
+    handleSearchModeChange: async (mode) => mode === "chat",
+    searchInput: {
+      focus: (options) => focused.push(options)
+    }
+  });
+
+  context.policy.handleSearchModeClick({ detail: 1 }, "chat");
+  assert.equal(focused.length, 1);
+  assert.equal(focused[0].preventScroll, true);
+  assert.equal(await context.searchModeChangeOperation, true);
+
+  context.policy.handleSearchModeClick({ detail: 0 }, "search");
+  assert.equal(focused.length, 1);
+  assert.equal(await context.searchModeChangeOperation, false);
+});
+
+test("submission waits for an in-flight mode change before building its destination", async () => {
+  const pending = deferred();
+  const state = {
+    searchModeSaving: true,
+    searchWidget: {
+      mode: "search",
+      openInNewTab: true
+    }
+  };
+  const destinations = [];
+  const opened = [];
+  const context = loadFunctions(["handleSearchSubmit"], {
+    state,
+    searchModeChangeOperation: pending.promise,
+    searchInput: { value: "Keep typing" },
+    searchWidgetUrl: (widget, query) => {
+      destinations.push({ mode: widget.mode, query });
+      return `https://example.com/${widget.mode}`;
+    },
+    window: {
+      open: (destination) => {
+        opened.push(destination);
+        return { opener: "source" };
+      },
+      location: {
+        assign: () => {
+          throw new Error("Expected a new-tab submission");
+        }
+      }
+    }
+  });
+
+  const submission = context.policy.handleSearchSubmit({
+    preventDefault: () => {}
+  });
+  await Promise.resolve();
+  assert.equal(destinations.length, 0);
+
+  state.searchWidget.mode = "chat";
+  state.searchModeSaving = false;
+  pending.resolve(true);
+  await submission;
+
+  assert.deepEqual(destinations, [{ mode: "chat", query: "Keep typing" }]);
+  assert.deepEqual(opened, ["https://example.com/chat"]);
+  assert.equal(context.searchInput.value, "");
+});
+
+test("submission is cancelled when an in-flight mode change fails or does not commit", async () => {
+  for (const outcome of ["uncommitted", "failed"]) {
+    const pending = deferred();
+    let destinationBuilt = false;
+    const context = loadFunctions(["handleSearchSubmit"], {
+      state: {
+        searchModeSaving: true,
+        searchWidget: {
+          mode: "search",
+          openInNewTab: false
+        }
+      },
+      searchModeChangeOperation: pending.promise,
+      searchInput: { value: "Do not submit" },
+      searchWidgetUrl: () => {
+        destinationBuilt = true;
+        return "https://example.com/search";
+      },
+      window: {
+        location: {
+          assign: () => {
+            throw new Error("A failed mode change must not navigate");
+          }
+        }
+      }
+    });
+
+    const submission = context.policy.handleSearchSubmit({
+      preventDefault: () => {}
+    });
+    if (outcome === "failed") pending.reject(new Error("storage unavailable"));
+    else pending.resolve(false);
+    await submission;
+
+    assert.equal(destinationBuilt, false);
+  }
 });

@@ -120,10 +120,11 @@ release:
 - Configure custom search and chatbot URLs. Verify `%s` replacement, automatic
   hostname-based names, editable names, HTTPS/credential/placeholder rejection,
   retention while a built-in is selected, reload persistence, and import/export.
-- Switch to chatbot mode without losing a draft, then submit through ChatGPT,
-  Claude, Grok, and Perplexity. Verify both opening behaviors, test Claude and
-  Grok while signed in, and confirm Claude leaves its prompt ready to review
-  and send.
+- Switch to chatbot mode without losing a draft, confirm a pointer activation
+  immediately returns focus to the input, then submit through ChatGPT, Claude,
+  Grok, and Perplexity. Verify both opening behaviors, test Claude and Grok
+  while signed in, and confirm Claude leaves its prompt ready to review and
+  send.
 - Configure, reset, hide, restore, and drag search. Cover empty, overlapping,
   shortcut-occupied, and out-of-grid drops, plus grids below five columns.
 - Export and re-import one profile.
