@@ -150,3 +150,55 @@ test("profile recovery remains bounded to five profiles", () => {
   assert.equal(recovered.activeProfileId, "profile-0");
   assert.equal(recovered.repaired, true);
 });
+
+test("profile recovery preserves safe custom providers and clears unsafe templates", () => {
+  const harness = createHarness();
+  const baseWidget = {
+    enabled: true,
+    mode: "search",
+    engine: "duckduckgo",
+    chatbot: "chatgpt",
+    customSearchName: "",
+    customSearchUrl: "",
+    customChatbotName: "",
+    customChatbotUrl: "",
+    openInNewTab: false,
+    x: 3,
+    y: 2
+  };
+  const recovered = harness.policy.recoverStoredProfiles([
+    {
+      id: "safe",
+      name: "Safe",
+      settings: { ...DEFAULT_SETTINGS },
+      tiles: [],
+      searchWidget: {
+        ...baseWidget,
+        engine: "custom",
+        customSearchName: "Private Finder",
+        customSearchUrl: "https://search.private-finder.example/?q=%s"
+      }
+    },
+    {
+      id: "unsafe",
+      name: "Unsafe",
+      settings: { ...DEFAULT_SETTINGS },
+      tiles: [],
+      searchWidget: {
+        ...baseWidget,
+        chatbot: "custom",
+        customChatbotName: "Unsafe",
+        customChatbotUrl: "javascript:alert(1)?q=%s"
+      }
+    }
+  ], "safe");
+
+  assert.equal(recovered.profiles[0].searchWidget.engine, "custom");
+  assert.equal(
+    recovered.profiles[0].searchWidget.customSearchUrl,
+    "https://search.private-finder.example/?q=%s"
+  );
+  assert.equal(recovered.profiles[1].searchWidget.chatbot, "chatgpt");
+  assert.equal(recovered.profiles[1].searchWidget.customChatbotName, "");
+  assert.equal(recovered.profiles[1].searchWidget.customChatbotUrl, "");
+});

@@ -103,7 +103,7 @@ test("version, file limits, and delayed progress behavior stay explicit", () => 
   assert.match(appSource, /const DATA_TRANSFER_INDICATOR_DELAY_MS = 500;/);
 });
 
-test("v2 imports accept legacy search widgets but reject invalid chatbot settings", () => {
+test("v2 imports accept legacy search widgets but reject invalid provider settings", () => {
   const context = {};
   vm.runInNewContext([
     extractFunction("importedSearchWidgetMatches"),
@@ -114,6 +114,10 @@ test("v2 imports accept legacy search widgets but reject invalid chatbot setting
     mode: "search",
     engine: "duckduckgo",
     chatbot: "chatgpt",
+    customSearchName: "",
+    customSearchUrl: "",
+    customChatbotName: "",
+    customChatbotUrl: "",
     openInNewTab: false,
     x: 3,
     y: 2
@@ -129,6 +133,17 @@ test("v2 imports accept legacy search widgets but reject invalid chatbot setting
   assert.equal(context.matches(legacy, sanitized), true);
   assert.equal(context.matches({ ...legacy, chatbot: "unknown" }, sanitized), false);
   assert.equal(context.matches({ ...sanitized, mode: "chat" }, sanitized), false);
+  assert.equal(
+    context.matches({ ...sanitized, customSearchUrl: "javascript:alert(1)" }, sanitized),
+    false
+  );
+  const custom = {
+    ...sanitized,
+    engine: "custom",
+    customSearchName: "Private Finder",
+    customSearchUrl: "https://search.private-finder.example/?q=%s"
+  };
+  assert.equal(context.matches(custom, custom), true);
 });
 
 test("declining destructive configuration import leaves existing data untouched", async () => {

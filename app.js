@@ -103,21 +103,27 @@ const {
 } = globalThis.LiaUrlPolicy;
 const {
   CHATBOTS,
+  CUSTOM_PROVIDER_ID,
   DEFAULT_CHATBOT,
   DEFAULT_SEARCH_ENGINE,
   DEFAULT_SEARCH_MODE,
+  MAX_CUSTOM_PROVIDER_NAME_LENGTH,
+  MAX_CUSTOM_PROVIDER_URL_LENGTH,
   SEARCH_ENGINES,
   SEARCH_WIDGET_WIDTH,
   chatbot,
+  chatbotProvider,
   createDefaultSearchWidget,
+  customProviderNameFromUrl,
+  customProviderUrlError,
   normalizeSearchLayout,
   prepareSearchDrop,
   profileLayoutHasSpace,
   relocateTilesOutOfSearch,
   sanitizeSearchWidget,
   searchCellKeys,
-  searchEngine,
   searchPositionFits,
+  searchProvider,
   searchWidgetUrl
 } = globalThis.LiaSearchPolicy;
 const {
@@ -249,6 +255,12 @@ const searchConfigDialog = document.querySelector("#searchConfigDialog");
 const searchConfigForm = document.querySelector("#searchConfigForm");
 const searchEngineSelect = document.querySelector("#searchEngineSelect");
 const chatbotSelect = document.querySelector("#chatbotSelect");
+const customSearchFields = document.querySelector("#customSearchFields");
+const customSearchNameInput = document.querySelector("#customSearchName");
+const customSearchUrlInput = document.querySelector("#customSearchUrl");
+const customChatbotFields = document.querySelector("#customChatbotFields");
+const customChatbotNameInput = document.querySelector("#customChatbotName");
+const customChatbotUrlInput = document.querySelector("#customChatbotUrl");
 const chatbotLoginNote = document.querySelector("#chatbotLoginNote");
 const searchOpenCurrentRadio = document.querySelector("#searchOpenCurrent");
 const searchOpenNewRadio = document.querySelector("#searchOpenNew");
@@ -448,7 +460,15 @@ async function init() {
   chatModeButton.addEventListener("click", () => handleSearchModeChange("chat"));
   searchConfigButton.addEventListener("pointerdown", handleSearchPointerDown);
   searchConfigButton.addEventListener("click", handleSearchConfigClick);
-  chatbotSelect.addEventListener("change", updateChatbotLoginNote);
+  searchEngineSelect.addEventListener("change", updateCustomProviderFields);
+  chatbotSelect.addEventListener("change", () => {
+    updateCustomProviderFields();
+    updateChatbotLoginNote();
+  });
+  customSearchNameInput.addEventListener("input", handleCustomProviderNameInput);
+  customChatbotNameInput.addEventListener("input", handleCustomProviderNameInput);
+  customSearchUrlInput.addEventListener("input", handleCustomProviderUrlInput);
+  customChatbotUrlInput.addEventListener("input", handleCustomProviderUrlInput);
   searchConfigForm.addEventListener("submit", handleSearchConfigSave);
   resetSearchConfigButton.addEventListener("click", resetSearchConfigForm);
   document.querySelectorAll("[data-close-search-config]").forEach((button) => {
@@ -1457,6 +1477,10 @@ function positionSearchWidgetPixels(element, pixelX, pixelY) {
 }
 
 function populateSearchProviderOptions() {
+  customSearchNameInput.maxLength = MAX_CUSTOM_PROVIDER_NAME_LENGTH;
+  customChatbotNameInput.maxLength = MAX_CUSTOM_PROVIDER_NAME_LENGTH;
+  customSearchUrlInput.maxLength = MAX_CUSTOM_PROVIDER_URL_LENGTH;
+  customChatbotUrlInput.maxLength = MAX_CUSTOM_PROVIDER_URL_LENGTH;
   const engineFragment = document.createDocumentFragment();
   for (const engine of SEARCH_ENGINES) {
     const option = document.createElement("option");
@@ -1464,6 +1488,10 @@ function populateSearchProviderOptions() {
     option.textContent = engine.name;
     engineFragment.append(option);
   }
+  const customEngineOption = document.createElement("option");
+  customEngineOption.value = CUSTOM_PROVIDER_ID;
+  customEngineOption.textContent = "Custom search engine...";
+  engineFragment.append(customEngineOption);
   searchEngineSelect.replaceChildren(engineFragment);
 
   const chatbotFragment = document.createDocumentFragment();
@@ -1473,10 +1501,83 @@ function populateSearchProviderOptions() {
     option.textContent = provider.name;
     chatbotFragment.append(option);
   }
+  const customChatbotOption = document.createElement("option");
+  customChatbotOption.value = CUSTOM_PROVIDER_ID;
+  customChatbotOption.textContent = "Custom chatbot...";
+  chatbotFragment.append(customChatbotOption);
   chatbotSelect.replaceChildren(chatbotFragment);
 }
 
+function customProviderInputs(kind) {
+  return kind === "search"
+    ? {
+        fields: customSearchFields,
+        nameInput: customSearchNameInput,
+        select: searchEngineSelect,
+        urlInput: customSearchUrlInput
+      }
+    : {
+        fields: customChatbotFields,
+        nameInput: customChatbotNameInput,
+        select: chatbotSelect,
+        urlInput: customChatbotUrlInput
+      };
+}
+
+function updateCustomProviderFields() {
+  for (const kind of ["search", "chatbot"]) {
+    const { fields, nameInput, select, urlInput } = customProviderInputs(kind);
+    const active = select.value === CUSTOM_PROVIDER_ID;
+    fields.hidden = !active;
+    nameInput.disabled = !active;
+    urlInput.disabled = !active;
+    urlInput.required = active;
+    if (!active) urlInput.setCustomValidity("");
+  }
+}
+
+function initializeCustomProviderInputs(kind, name, url) {
+  const { nameInput, urlInput } = customProviderInputs(kind);
+  nameInput.value = name || "";
+  urlInput.value = url || "";
+  const derivedName = customProviderNameFromUrl(url);
+  nameInput.dataset.customized = String(Boolean(name && name !== derivedName));
+  urlInput.setCustomValidity("");
+}
+
+function handleCustomProviderNameInput(event) {
+  event.currentTarget.dataset.customized = String(Boolean(event.currentTarget.value.trim()));
+}
+
+function handleCustomProviderUrlInput(event) {
+  const kind = event.currentTarget === customSearchUrlInput ? "search" : "chatbot";
+  const { nameInput, urlInput } = customProviderInputs(kind);
+  urlInput.setCustomValidity("");
+  if (nameInput.dataset.customized === "true") return;
+  nameInput.value = customProviderNameFromUrl(urlInput.value);
+}
+
+function validateCustomProviderInput(kind) {
+  const { nameInput, select, urlInput } = customProviderInputs(kind);
+  if (select.value !== CUSTOM_PROVIDER_ID) return true;
+  const error = customProviderUrlError(urlInput.value);
+  urlInput.setCustomValidity(error);
+  if (error) {
+    urlInput.reportValidity();
+    return false;
+  }
+  if (!nameInput.value.trim()) {
+    nameInput.value = customProviderNameFromUrl(urlInput.value);
+  }
+  return true;
+}
+
 function updateChatbotLoginNote() {
+  if (chatbotSelect.value === CUSTOM_PROVIDER_ID) {
+    chatbotLoginNote.hidden = true;
+    chatbotLoginNote.textContent = "";
+    return;
+  }
   const provider = chatbot(chatbotSelect.value);
   chatbotLoginNote.hidden = !provider.requiresLogin;
   chatbotLoginNote.textContent = provider.requiresLogin
@@ -1502,7 +1603,7 @@ function renderSearchWidget() {
     widget.x * (cell + gap),
     widget.y * (cell + gap)
   );
-  const provider = chatMode ? chatbot(widget.chatbot) : searchEngine(widget.engine);
+  const provider = chatMode ? chatbotProvider(widget) : searchProvider(widget);
   const action = chatMode ? "Chat" : "Search";
   const label = `${action} with ${provider.name}`;
   searchInput.placeholder = label;
@@ -1600,6 +1701,17 @@ function openSearchConfigDialog() {
   searchConfigForm.dataset.mode = state.searchWidget.mode;
   searchEngineSelect.value = state.searchWidget.engine;
   chatbotSelect.value = state.searchWidget.chatbot;
+  initializeCustomProviderInputs(
+    "search",
+    state.searchWidget.customSearchName,
+    state.searchWidget.customSearchUrl
+  );
+  initializeCustomProviderInputs(
+    "chatbot",
+    state.searchWidget.customChatbotName,
+    state.searchWidget.customChatbotUrl
+  );
+  updateCustomProviderFields();
   updateChatbotLoginNote();
   searchOpenNewRadio.checked = state.searchWidget.openInNewTab;
   searchOpenCurrentRadio.checked = !state.searchWidget.openInNewTab;
@@ -1624,6 +1736,7 @@ function resetSearchConfigForm() {
   searchConfigForm.dataset.mode = DEFAULT_SEARCH_MODE;
   searchEngineSelect.value = DEFAULT_SEARCH_ENGINE;
   chatbotSelect.value = DEFAULT_CHATBOT;
+  updateCustomProviderFields();
   updateChatbotLoginNote();
   searchOpenCurrentRadio.checked = true;
 }
@@ -1631,11 +1744,26 @@ function resetSearchConfigForm() {
 async function handleSearchConfigSave(event) {
   event.preventDefault();
   if (searchConfigForm.dataset.saving === "true") return;
+  if (!validateCustomProviderInput("search") || !validateCustomProviderInput("chatbot")) return;
+  const customSearchSelected = searchEngineSelect.value === CUSTOM_PROVIDER_ID;
+  const customChatbotSelected = chatbotSelect.value === CUSTOM_PROVIDER_ID;
   const candidate = sanitizeSearchWidget({
     ...state.searchWidget,
     mode: searchConfigForm.dataset.mode,
     engine: searchEngineSelect.value,
     chatbot: chatbotSelect.value,
+    customSearchName: customSearchSelected
+      ? customSearchNameInput.value
+      : state.searchWidget.customSearchName,
+    customSearchUrl: customSearchSelected
+      ? customSearchUrlInput.value
+      : state.searchWidget.customSearchUrl,
+    customChatbotName: customChatbotSelected
+      ? customChatbotNameInput.value
+      : state.searchWidget.customChatbotName,
+    customChatbotUrl: customChatbotSelected
+      ? customChatbotUrlInput.value
+      : state.searchWidget.customChatbotUrl,
     openInNewTab: searchOpenNewRadio.checked
   }, gridBounds());
 
@@ -3879,7 +4007,12 @@ function importedSearchWidgetMatches(raw, sanitized) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
   return Object.keys(sanitized).every((key) => {
     if (raw[key] === sanitized[key]) return true;
-    const legacyOptional = key === "mode" || key === "chatbot";
+    const legacyOptional = key === "mode"
+      || key === "chatbot"
+      || key === "customSearchName"
+      || key === "customSearchUrl"
+      || key === "customChatbotName"
+      || key === "customChatbotUrl";
     return legacyOptional && !Object.prototype.hasOwnProperty.call(raw, key);
   });
 }
@@ -4257,9 +4390,16 @@ function storedProfileMatches(rawProfile, profile) {
   if (!rawSearchWidget || typeof rawSearchWidget !== "object" || Array.isArray(rawSearchWidget)) {
     return false;
   }
-  if (!Object.keys(profile.searchWidget).every(
-    (key) => rawSearchWidget[key] === profile.searchWidget[key]
-  )) return false;
+  if (!Object.keys(profile.searchWidget).every((key) => {
+    if (rawSearchWidget[key] === profile.searchWidget[key]) return true;
+    const optionalCustomField = key === "customSearchName"
+      || key === "customSearchUrl"
+      || key === "customChatbotName"
+      || key === "customChatbotUrl";
+    return optionalCustomField
+      && profile.searchWidget[key] === ""
+      && !Object.prototype.hasOwnProperty.call(rawSearchWidget, key);
+  })) return false;
   if (!Array.isArray(rawProfile.tiles) || rawProfile.tiles.length !== profile.tiles.length) return false;
   return profile.tiles.every((tile, index) => {
     const rawTile = rawProfile.tiles[index];

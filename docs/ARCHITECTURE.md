@@ -82,11 +82,14 @@ available cells. Shrinking a grid is allowed only when its cells can hold every
 shortcut plus the visible search widget.
 
 `search-policy.js` owns the browser-neutral search-engine and chatbot catalogs,
-encoded destination builders, default and sanitized widget shape, rectangular
-occupancy, and relocation policy. Provider IDs are allowlisted; stored or
-imported data cannot define a destination template. Moving the search widget
-maps shortcuts covered by its destination into newly vacated cells from its
-previous rectangle. Moves and search/chat mode changes are prepared as
+custom-template validation and hostname-derived names, encoded destination
+builders, default and sanitized widget shape, rectangular occupancy, and
+relocation policy. Built-in provider IDs are allowlisted. A profile may also
+retain one custom search and one custom chatbot template. Custom templates are
+bounded, require HTTPS with exactly one `%s` placeholder, reject embedded
+credentials, and remain inert until explicit submission. Moving the search
+widget maps shortcuts covered by its destination into newly vacated cells from
+its previous rectangle. Moves and search/chat mode changes are prepared as
 candidate profile updates and committed only after storage succeeds.
 
 `renderTiles()` reconciles by shortcut ID:
@@ -104,9 +107,10 @@ rendered state is accepted.
 The search input and search/chat mode buttons are never drag surfaces. The
 three-dot settings button is the only pointer drag handle; ordinary activation
 opens a self-contained modal. The mode, both selected providers, opening
-behavior, position, and visibility remain in the profile. Legacy stored records
-and version-2 exports without chatbot fields sanitize to search mode and
-ChatGPT.
+behavior, optional custom names and templates, position, and visibility remain
+in the profile. Selecting a built-in provider does not erase a retained custom
+definition. Legacy stored records and version-2 exports without chatbot or
+custom-provider fields gain safe defaults during sanitation.
 
 Shortcut deletion also persists before the tile is removed. Lia keeps one
 in-memory deletion snapshot for five seconds so undo can merge that tile into

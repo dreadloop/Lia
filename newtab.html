@@ -378,10 +378,48 @@
           <select id="searchEngineSelect"></select>
         </label>
 
+        <div class="custom-provider-fields" id="customSearchFields" hidden>
+          <label>
+            <span>Name</span>
+            <input id="customSearchName" type="text" maxlength="32"
+                   autocomplete="off" placeholder="Derived from the URL">
+          </label>
+          <label>
+            <span>Search URL</span>
+            <input id="customSearchUrl" type="text" maxlength="2048"
+                   inputmode="url" autocomplete="off" spellcheck="false"
+                   placeholder="https://example.com/search?q=%s">
+          </label>
+          <span class="dialog-note">
+            Use <code>%s</code> where the search text should appear, as in
+            <code>https://example.com/search?q=%s</code>. HTTPS only; do not
+            include API keys or other secrets.
+          </span>
+        </div>
+
         <label>
           <span>Chatbot service</span>
           <select id="chatbotSelect"></select>
         </label>
+
+        <div class="custom-provider-fields" id="customChatbotFields" hidden>
+          <label>
+            <span>Name</span>
+            <input id="customChatbotName" type="text" maxlength="32"
+                   autocomplete="off" placeholder="Derived from the URL">
+          </label>
+          <label>
+            <span>Chat URL</span>
+            <input id="customChatbotUrl" type="text" maxlength="2048"
+                   inputmode="url" autocomplete="off" spellcheck="false"
+                   placeholder="https://example.com/chat?q=%s">
+          </label>
+          <span class="dialog-note">
+            Use <code>%s</code> where the prompt should appear. Lia opens this
+            HTTPS URL only after submission; the site may require sign-in.
+            Do not include API keys or other secrets.
+          </span>
+        </div>
 
         <span class="dialog-note" id="chatbotLoginNote" hidden></span>
 

@@ -667,6 +667,11 @@ body.hide-labels .tile-title {
   width: min(440px, calc(100vw - 28px));
 }
 
+.search-config-dialog {
+  max-height: min(720px, calc(100vh - 28px));
+  overflow-y: auto;
+}
+
 /* Compact width for the single-field URL prompt */
 .url-prompt-dialog {
   width: min(360px, calc(100vw - 28px));
@@ -866,6 +871,27 @@ input[type="color"] {
   color: var(--muted);
   font-size: 0.78rem;
   font-weight: 650;
+}
+
+.custom-provider-fields {
+  display: grid;
+  gap: 12px;
+  margin-top: -4px;
+  border-left: 2px solid color-mix(in srgb, #2f6fed 34%, var(--line));
+  padding-left: 12px;
+}
+
+.custom-provider-fields[hidden] {
+  display: none;
+}
+
+.custom-provider-fields .dialog-note {
+  line-height: 1.45;
+}
+
+.custom-provider-fields code {
+  color: var(--ink);
+  font-size: 0.78rem;
 }
 
 .search-open-behavior {

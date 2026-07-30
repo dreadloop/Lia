@@ -15,8 +15,9 @@ has no build step, runtime dependencies, analytics, or tracking code.
 - Uses a site's favicon by default and supports a custom image URL or uploaded
   icon.
 - Adjusts grid dimensions, icon size, label size, and label visibility.
-- Provides a profile-specific 5×1 bar that switches between seven search
-  engines and ChatGPT, Claude, Grok, or Perplexity.
+- Provides a profile-specific 5×1 bar that switches between seven built-in
+  search engines, four built-in chatbots, one custom HTTPS search engine, and
+  one custom HTTPS chatbot.
 - Uses the default background, a solid color and pattern, an image URL, or an
   uploaded image.
 - Maintains up to five independent profiles that can be renamed, reordered,

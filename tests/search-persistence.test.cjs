@@ -24,6 +24,10 @@ function createHarness(write) {
         mode: "search",
         engine: "duckduckgo",
         chatbot: "chatgpt",
+        customSearchName: "",
+        customSearchUrl: "",
+        customChatbotName: "",
+        customChatbotUrl: "",
         openInNewTab: false,
         x: 3,
         y: 2
@@ -35,6 +39,10 @@ function createHarness(write) {
       mode: "search",
       engine: "duckduckgo",
       chatbot: "chatgpt",
+      customSearchName: "",
+      customSearchUrl: "",
+      customChatbotName: "",
+      customChatbotUrl: "",
       openInNewTab: false,
       x: 3,
       y: 2
@@ -59,8 +67,12 @@ test("search layout remains uncommitted until profile storage succeeds", async (
     searchWidget: {
       enabled: true,
       mode: "search",
-      engine: "brave",
-      chatbot: "claude",
+      engine: "custom",
+      chatbot: "custom",
+      customSearchName: "Private Finder",
+      customSearchUrl: "https://search.example/?q=%s",
+      customChatbotName: "My Assistant",
+      customChatbotUrl: "https://assistant.example/?q=%s",
       openInNewTab: true,
       x: 0,
       y: 0
@@ -74,8 +86,10 @@ test("search layout remains uncommitted until profile storage succeeds", async (
 
   pending.resolve();
   await save;
-  assert.equal(state.searchWidget.engine, "brave");
-  assert.equal(state.searchWidget.chatbot, "claude");
+  assert.equal(state.searchWidget.engine, "custom");
+  assert.equal(state.searchWidget.chatbot, "custom");
+  assert.equal(state.searchWidget.customSearchName, "Private Finder");
+  assert.equal(state.searchWidget.customChatbotUrl, "https://assistant.example/?q=%s");
   assert.equal(state.tiles[0].x, 3);
   assert.equal(state.activeProfile.searchWidget.openInNewTab, true);
 });

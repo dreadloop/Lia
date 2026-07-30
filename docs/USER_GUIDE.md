@@ -65,6 +65,21 @@ chatbot mode. Chatbot mode can send the prompt to ChatGPT, Claude, Grok, or
 Perplexity. Switching modes preserves the text in the input and does not contact
 either provider.
 
+Each profile can also retain one custom search engine and one custom chatbot.
+Choose **Custom search engine...** or **Custom chatbot...** in the search-bar
+settings, then enter an HTTPS URL containing `%s` where the encoded query or
+prompt should appear. For example:
+
+```text
+https://example.com/search?q=%s
+```
+
+Lia suggests a name from the URL's main hostname label; edit it if the service
+uses another name. Custom URLs cannot contain embedded usernames or passwords.
+Do not include API keys or other secrets because the template is stored in the
+profile and included in exports. Lia validates its format locally and does not
+visit it during setup.
+
 ChatGPT and Perplexity accept prompts while signed out. Claude and Grok require
 you to be signed in to their websites. Claude currently prefills its composer
 rather than submitting automatically; review the prompt and select its send
@@ -88,17 +103,16 @@ bar frees its five cells but retains its mode, both providers, opening
 preference, and last position. If shortcuts later occupy that position, Lia
 moves them to available cells when the bar is restored. **Reset** in the search
 settings modal restores search mode, DuckDuckGo, ChatGPT, and current-tab
-opening without moving or hiding the bar.
+opening without moving, hiding, or erasing either retained custom definition.
 
 Lia does not request suggestions or save search queries. A query is sent only
 when it is submitted, at which point the selected search or chatbot provider
 receives it.
 
-Gemini, DeepSeek, and Kimi are not currently offered. Lia's chatbot integration
-is intentionally limited to simple HTTPS prompt passthrough with no API keys or
-provider-specific automation. Gemini does not currently expose a verified
-standalone passthrough URL for this flow, and reliable passthrough URLs have not
-been established for DeepSeek or Kimi.
+Gemini, DeepSeek, and Kimi are not built-in options. A service can be used as a
+custom chatbot only when it supports a standalone HTTPS prompt-passthrough URL.
+Lia does not use provider APIs, API keys, automatic account access, or
+provider-specific automation.
 
 ## Customize appearance
 

@@ -44,8 +44,11 @@ committed together in one animation frame.
 The profile search bar is a separate, fixed 5×1 widget, not a shortcut with a
 special URL. It defaults on in web-search mode, while its mode, search engine,
 chatbot service, opening preference, and last position remain stored when
-hidden. Chatbot support is limited to allowlisted HTTPS prompt-passthrough URLs;
-it does not use provider APIs, API keys, or background availability checks.
+hidden. Built-in providers use allowlisted HTTPS prompt-passthrough URLs. Each
+profile may also retain one custom search template and one custom chatbot
+template; both must be bounded HTTPS URLs containing exactly one `%s` query
+placeholder and no embedded credentials. Provider support does not use APIs,
+API keys, automatic template checks, or background availability checks.
 
 The widget's three-dot settings control is also its only pointer drag handle.
 The search/chat segmented control switches the persisted mode without clearing
@@ -155,7 +158,7 @@ extension.
 | Profile switching | Rapid switches cannot commit stale work; destination commits atomically |
 | Storage writes | Failed writes do not mutate committed live state |
 | Shortcut drag | Invalid drops revert; occupied cells swap; persistence failure reverts |
-| Search widget | Fixed 5×1 occupancy; covered shortcuts move into vacated cells; hidden config persists |
+| Search widget | Fixed 5×1 occupancy; covered shortcuts move into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup |
 | Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup |
 | Imports/exports | v2 shape, shared-asset deduplication, limits, destructive confirmation |

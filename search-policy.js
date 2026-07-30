@@ -8,6 +8,19 @@
   const DEFAULT_SEARCH_MODE = "search";
   const DEFAULT_SEARCH_ENGINE = "duckduckgo";
   const DEFAULT_CHATBOT = "chatgpt";
+  const CUSTOM_PROVIDER_ID = "custom";
+  const CUSTOM_QUERY_TOKEN = "%s";
+  const MAX_CUSTOM_PROVIDER_NAME_LENGTH = 32;
+  const MAX_CUSTOM_PROVIDER_URL_LENGTH = 2_048;
+  const COMMON_SECOND_LEVEL_DOMAINS = new Set([
+    "ac",
+    "co",
+    "com",
+    "edu",
+    "gov",
+    "net",
+    "org"
+  ]);
   const SEARCH_ENGINES = Object.freeze([
     Object.freeze({
       id: "duckduckgo",
@@ -80,6 +93,78 @@
     return Math.min(max, Math.max(min, parsed));
   }
 
+  function normalizeCustomProviderName(value) {
+    return typeof value === "string"
+      ? value.replace(/\s+/g, " ").trim().slice(0, MAX_CUSTOM_PROVIDER_NAME_LENGTH)
+      : "";
+  }
+
+  function customProviderUrlError(value) {
+    if (typeof value !== "string" || !value.trim()) return "Enter a custom URL.";
+    const template = value.trim();
+    if (template.length > MAX_CUSTOM_PROVIDER_URL_LENGTH) {
+      return `Custom URLs must be ${MAX_CUSTOM_PROVIDER_URL_LENGTH.toLocaleString("en-US")} characters or fewer.`;
+    }
+    if (template.split(CUSTOM_QUERY_TOKEN).length !== 2) {
+      return `Include exactly one ${CUSTOM_QUERY_TOKEN} placeholder for the search text.`;
+    }
+    if (/\s/.test(template)) return "Enter a valid HTTPS URL.";
+    let parsed;
+    try {
+      parsed = new URL(template.replace(CUSTOM_QUERY_TOKEN, "lia-query"));
+    } catch {
+      return "Enter a valid HTTPS URL.";
+    }
+    if (parsed.protocol !== "https:" || !parsed.hostname) return "Enter a valid HTTPS URL.";
+    if (parsed.username || parsed.password) {
+      return "Custom URLs cannot include a username or password.";
+    }
+    const contentStart = template.slice("https://".length).search(/[/?#]/);
+    if (
+      contentStart < 0
+      || template.indexOf(CUSTOM_QUERY_TOKEN) < "https://".length + contentStart
+    ) {
+      return `Place ${CUSTOM_QUERY_TOKEN} after the URL's hostname.`;
+    }
+    return "";
+  }
+
+  function customProviderNameFromUrl(value) {
+    if (customProviderUrlError(value)) return "";
+    const parsed = new URL(value.trim().replace(CUSTOM_QUERY_TOKEN, "lia-query"));
+    const hostname = parsed.hostname.replace(/\.$/, "").toLowerCase();
+    if (!hostname) return "";
+    if (hostname === "localhost" || hostname.includes(":") || /^\d+(?:\.\d+){3}$/.test(hostname)) {
+      return hostname;
+    }
+    const labels = hostname.split(".").filter(Boolean);
+    if (labels[0] === "www" && labels.length > 1) labels.shift();
+    let nameIndex = Math.max(0, labels.length - 2);
+    if (
+      labels.length >= 3
+      && labels.at(-1).length === 2
+      && COMMON_SECOND_LEVEL_DOMAINS.has(labels.at(-2))
+    ) {
+      nameIndex = labels.length - 3;
+    }
+    const label = labels[nameIndex] || labels[0] || "";
+    return label
+      .split(/[-_]+/)
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(" ")
+      .slice(0, MAX_CUSTOM_PROVIDER_NAME_LENGTH);
+  }
+
+  function sanitizeCustomProvider(name, url) {
+    const normalizedUrl = typeof url === "string" ? url.trim() : "";
+    if (customProviderUrlError(normalizedUrl)) return { name: "", url: "" };
+    return {
+      name: normalizeCustomProviderName(name) || customProviderNameFromUrl(normalizedUrl),
+      url: normalizedUrl
+    };
+  }
+
   function defaultSearchPosition(bounds) {
     const columns = Math.max(1, Math.trunc(Number(bounds?.columns)) || 1);
     const rows = Math.max(1, Math.trunc(Number(bounds?.rows)) || 1);
@@ -95,6 +180,10 @@
       mode: DEFAULT_SEARCH_MODE,
       engine: DEFAULT_SEARCH_ENGINE,
       chatbot: DEFAULT_CHATBOT,
+      customSearchName: "",
+      customSearchUrl: "",
+      customChatbotName: "",
+      customChatbotUrl: "",
       openInNewTab: false,
       ...defaultSearchPosition(bounds)
     };
@@ -107,11 +196,24 @@
     const rows = Math.max(1, Math.trunc(Number(bounds?.rows)) || 1);
     const maxX = Math.max(0, columns - SEARCH_WIDGET_WIDTH);
     const maxY = Math.max(0, rows - SEARCH_WIDGET_HEIGHT);
+    const customSearch = sanitizeCustomProvider(source.customSearchName, source.customSearchUrl);
+    const customChatbot = sanitizeCustomProvider(
+      source.customChatbotName,
+      source.customChatbotUrl
+    );
+    const engineIsValid = SEARCH_ENGINE_BY_ID.has(source.engine)
+      || (source.engine === CUSTOM_PROVIDER_ID && customSearch.url);
+    const chatbotIsValid = CHATBOT_BY_ID.has(source.chatbot)
+      || (source.chatbot === CUSTOM_PROVIDER_ID && customChatbot.url);
     return {
       enabled: typeof source.enabled === "boolean" ? source.enabled : defaults.enabled,
       mode: source.mode === "chat" || source.mode === "search" ? source.mode : defaults.mode,
-      engine: SEARCH_ENGINE_BY_ID.has(source.engine) ? source.engine : defaults.engine,
-      chatbot: CHATBOT_BY_ID.has(source.chatbot) ? source.chatbot : defaults.chatbot,
+      engine: engineIsValid ? source.engine : defaults.engine,
+      chatbot: chatbotIsValid ? source.chatbot : defaults.chatbot,
+      customSearchName: customSearch.name,
+      customSearchUrl: customSearch.url,
+      customChatbotName: customChatbot.name,
+      customChatbotUrl: customChatbot.url,
       openInNewTab: typeof source.openInNewTab === "boolean"
         ? source.openInNewTab
         : defaults.openInNewTab,
@@ -242,39 +344,74 @@
     return SEARCH_ENGINE_BY_ID.get(engineId) || SEARCH_ENGINE_BY_ID.get(DEFAULT_SEARCH_ENGINE);
   }
 
-  function searchUrl(engineId, query) {
+  function searchProvider(widget) {
+    const custom = sanitizeCustomProvider(widget?.customSearchName, widget?.customSearchUrl);
+    if (widget?.engine === CUSTOM_PROVIDER_ID && custom.url) {
+      return {
+        id: CUSTOM_PROVIDER_ID,
+        name: custom.name,
+        searchUrl: custom.url
+      };
+    }
+    return searchEngine(widget?.engine);
+  }
+
+  function buildProviderUrl(template, query) {
     const normalizedQuery = String(query).trim();
     if (!normalizedQuery) return "";
-    return searchEngine(engineId).searchUrl.replace("{query}", encodeURIComponent(normalizedQuery));
+    const token = template.includes(CUSTOM_QUERY_TOKEN) ? CUSTOM_QUERY_TOKEN : "{query}";
+    return template.replace(token, encodeURIComponent(normalizedQuery));
+  }
+
+  function searchUrl(engineId, query) {
+    return buildProviderUrl(searchEngine(engineId).searchUrl, query);
   }
 
   function chatbot(chatbotId) {
     return CHATBOT_BY_ID.get(chatbotId) || CHATBOT_BY_ID.get(DEFAULT_CHATBOT);
   }
 
+  function chatbotProvider(widget) {
+    const custom = sanitizeCustomProvider(widget?.customChatbotName, widget?.customChatbotUrl);
+    if (widget?.chatbot === CUSTOM_PROVIDER_ID && custom.url) {
+      return {
+        id: CUSTOM_PROVIDER_ID,
+        name: custom.name,
+        chatUrl: custom.url,
+        requiresLogin: false
+      };
+    }
+    return chatbot(widget?.chatbot);
+  }
+
   function chatUrl(chatbotId, query) {
-    const normalizedQuery = String(query).trim();
-    if (!normalizedQuery) return "";
-    return chatbot(chatbotId).chatUrl.replace("{query}", encodeURIComponent(normalizedQuery));
+    return buildProviderUrl(chatbot(chatbotId).chatUrl, query);
   }
 
   function searchWidgetUrl(widget, query) {
     return widget?.mode === "chat"
-      ? chatUrl(widget.chatbot, query)
-      : searchUrl(widget?.engine, query);
+      ? buildProviderUrl(chatbotProvider(widget).chatUrl, query)
+      : buildProviderUrl(searchProvider(widget).searchUrl, query);
   }
 
   return Object.freeze({
     CHATBOTS,
+    CUSTOM_PROVIDER_ID,
+    CUSTOM_QUERY_TOKEN,
     DEFAULT_CHATBOT,
     DEFAULT_SEARCH_ENGINE,
     DEFAULT_SEARCH_MODE,
+    MAX_CUSTOM_PROVIDER_NAME_LENGTH,
+    MAX_CUSTOM_PROVIDER_URL_LENGTH,
     SEARCH_ENGINES,
     SEARCH_WIDGET_HEIGHT,
     SEARCH_WIDGET_WIDTH,
     chatUrl,
     chatbot,
+    chatbotProvider,
     createDefaultSearchWidget,
+    customProviderNameFromUrl,
+    customProviderUrlError,
     defaultSearchPosition,
     normalizeSearchLayout,
     prepareSearchDrop,
@@ -284,6 +421,7 @@
     searchCellKeys,
     searchEngine,
     searchPositionFits,
+    searchProvider,
     searchUrl,
     searchWidgetUrl
   });

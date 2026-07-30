@@ -139,6 +139,82 @@ test("chat mode submits only after confirmation with the selected provider URL",
   await expect(liaPage.locator("#searchInput")).toHaveValue("");
 });
 
+test("custom search and chatbot URLs are validated, named, retained, and submitted", async ({
+  liaPage
+}) => {
+  await liaPage.evaluate(() => {
+    window.__liaOpenedUrl = null;
+    window.open = (url) => {
+      window.__liaOpenedUrl = String(url);
+      return { opener: null };
+    };
+  });
+  await liaPage.locator("#searchConfigButton").click();
+  await liaPage.locator("#searchEngineSelect").selectOption("custom");
+  await expect(liaPage.locator("#customSearchFields")).toBeVisible();
+  await expect(liaPage.locator("#customChatbotFields")).toBeHidden();
+
+  await liaPage.locator("#customSearchUrl").fill("http://search.private-finder.com/?q=%s");
+  await liaPage.locator("#saveSearchConfigButton").click();
+  await expect(liaPage.locator("#searchConfigDialog")).toHaveAttribute("open", "");
+  await expect(liaPage.locator("#customSearchUrl")).toHaveJSProperty(
+    "validationMessage",
+    "Enter a valid HTTPS URL."
+  );
+
+  await liaPage.locator("#customSearchUrl").fill("https://search.private-finder.com/?q=%s");
+  await expect(liaPage.locator("#customSearchName")).toHaveValue("Private Finder");
+  await liaPage.locator("#chatbotSelect").selectOption("custom");
+  await expect(liaPage.locator("#customChatbotFields")).toBeVisible();
+  await liaPage.locator("#customChatbotUrl").fill("https://assistant.example/chat?q=%s");
+  await expect(liaPage.locator("#customChatbotName")).toHaveValue("Assistant");
+  await liaPage.locator("#customChatbotName").fill("My Assistant");
+  await liaPage.getByText("New tab", { exact: true }).click();
+  await liaPage.locator("#saveSearchConfigButton").click();
+
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Search with Private Finder"
+  );
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
+    engine: "custom",
+    chatbot: "custom",
+    customSearchName: "Private Finder",
+    customSearchUrl: "https://search.private-finder.com/?q=%s",
+    customChatbotName: "My Assistant",
+    customChatbotUrl: "https://assistant.example/chat?q=%s"
+  });
+
+  await liaPage.locator("#searchInput").fill("Lia & custom");
+  await liaPage.locator("#searchInput").press("Enter");
+  await expect.poll(() => liaPage.evaluate(() => window.__liaOpenedUrl)).toBe(
+    "https://search.private-finder.com/?q=Lia%20%26%20custom"
+  );
+
+  await liaPage.locator("#chatModeButton").click();
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Chat with My Assistant"
+  );
+  await liaPage.locator("#searchInput").fill("Another & prompt");
+  await liaPage.locator("#searchInput").press("Enter");
+  await expect.poll(() => liaPage.evaluate(() => window.__liaOpenedUrl)).toBe(
+    "https://assistant.example/chat?q=Another%20%26%20prompt"
+  );
+
+  await liaPage.locator("#searchConfigButton").click();
+  await liaPage.locator("#searchEngineSelect").selectOption("duckduckgo");
+  await liaPage.locator("#chatbotSelect").selectOption("chatgpt");
+  await liaPage.locator("#saveSearchConfigButton").click();
+  await liaPage.locator("#searchConfigButton").click();
+  await liaPage.locator("#searchEngineSelect").selectOption("custom");
+  await expect(liaPage.locator("#customSearchUrl")).toHaveValue(
+    "https://search.private-finder.com/?q=%s"
+  );
+  await liaPage.locator("#chatbotSelect").selectOption("custom");
+  await expect(liaPage.locator("#customChatbotName")).toHaveValue("My Assistant");
+});
+
 test("reset restores search mode and both provider defaults", async ({ liaPage }) => {
   await liaPage.locator("#chatModeButton").click();
   await liaPage.locator("#searchConfigButton").click();

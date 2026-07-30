@@ -117,6 +117,9 @@ release:
   active.
 - Submit searches with each search provider; verify current-tab and new-tab
   behavior.
+- Configure custom search and chatbot URLs. Verify `%s` replacement, automatic
+  hostname-based names, editable names, HTTPS/credential/placeholder rejection,
+  retention while a built-in is selected, reload persistence, and import/export.
 - Switch to chatbot mode without losing a draft, then submit through ChatGPT,
   Claude, Grok, and Perplexity. Verify both opening behaviors, test Claude and
   Grok while signed in, and confirm Claude leaves its prompt ready to review

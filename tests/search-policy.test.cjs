@@ -2,14 +2,19 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   CHATBOTS,
+  CUSTOM_PROVIDER_ID,
   SEARCH_ENGINES,
   chatUrl,
+  chatbotProvider,
   createDefaultSearchWidget,
+  customProviderNameFromUrl,
+  customProviderUrlError,
   normalizeSearchLayout,
   prepareSearchDrop,
   profileLayoutHasSpace,
   relocateTilesOutOfSearch,
   sanitizeSearchWidget,
+  searchProvider,
   searchUrl,
   searchWidgetUrl
 } = require("../search-policy.js");
@@ -26,6 +31,10 @@ test("new search widgets default on, centered, and use web search defaults", () 
     mode: "search",
     engine: "duckduckgo",
     chatbot: "chatgpt",
+    customSearchName: "",
+    customSearchUrl: "",
+    customChatbotName: "",
+    customChatbotUrl: "",
     openInNewTab: false,
     x: 3,
     y: 2
@@ -77,6 +86,75 @@ test("widget URLs use the selected mode and safe provider fallbacks", () => {
   );
 });
 
+test("custom provider templates require one HTTPS query placeholder without credentials", () => {
+  assert.equal(customProviderUrlError("https://search.example.com/?q=%s"), "");
+  assert.equal(
+    customProviderUrlError("http://search.example.com/?q=%s"),
+    "Enter a valid HTTPS URL."
+  );
+  assert.equal(
+    customProviderUrlError("https://search.example.com/"),
+    "Include exactly one %s placeholder for the search text."
+  );
+  assert.equal(
+    customProviderUrlError("https://search.example.com/?q=%s&again=%s"),
+    "Include exactly one %s placeholder for the search text."
+  );
+  assert.equal(
+    customProviderUrlError("https://user:secret@search.example.com/?q=%s"),
+    "Custom URLs cannot include a username or password."
+  );
+  assert.equal(
+    customProviderUrlError("https://%s.search.example.com/"),
+    "Place %s after the URL's hostname."
+  );
+  assert.match(
+    customProviderUrlError(`https://search.example.com/?q=%s&x=${"a".repeat(2_048)}`),
+    /2,048 characters or fewer/
+  );
+});
+
+test("custom provider names default to the registrable hostname label", () => {
+  assert.equal(
+    customProviderNameFromUrl("https://search.private-finder.com/?q=%s"),
+    "Private Finder"
+  );
+  assert.equal(
+    customProviderNameFromUrl("https://search.private-finder.co.uk/?q=%s"),
+    "Private Finder"
+  );
+});
+
+test("custom search and chatbot providers are sanitized and encode submitted text", () => {
+  const widget = sanitizeSearchWidget({
+    enabled: true,
+    mode: "search",
+    engine: CUSTOM_PROVIDER_ID,
+    chatbot: CUSTOM_PROVIDER_ID,
+    customSearchName: "",
+    customSearchUrl: " https://search.private-finder.com/?q=%s ",
+    customChatbotName: "  My   Assistant  ",
+    customChatbotUrl: "https://assistant.example/chat/%s",
+    openInNewTab: true,
+    x: 1,
+    y: 2
+  }, bounds);
+
+  assert.equal(widget.customSearchName, "Private Finder");
+  assert.equal(widget.customSearchUrl, "https://search.private-finder.com/?q=%s");
+  assert.equal(widget.customChatbotName, "My Assistant");
+  assert.equal(searchProvider(widget).name, "Private Finder");
+  assert.equal(chatbotProvider(widget).name, "My Assistant");
+  assert.equal(
+    searchWidgetUrl(widget, "Lia & custom"),
+    "https://search.private-finder.com/?q=Lia%20%26%20custom"
+  );
+  assert.equal(
+    searchWidgetUrl({ ...widget, mode: "chat" }, "Lia & custom"),
+    "https://assistant.example/chat/Lia%20%26%20custom"
+  );
+});
+
 test("invalid search settings recover to bounded defaults", () => {
   assert.deepEqual(sanitizeSearchWidget({
     enabled: "yes",
@@ -91,10 +169,32 @@ test("invalid search settings recover to bounded defaults", () => {
     mode: "search",
     engine: "duckduckgo",
     chatbot: "chatgpt",
+    customSearchName: "",
+    customSearchUrl: "",
+    customChatbotName: "",
+    customChatbotUrl: "",
     openInNewTab: false,
     x: 7,
     y: 0
   });
+});
+
+test("unsafe custom provider records are cleared and cannot remain selected", () => {
+  const widget = sanitizeSearchWidget({
+    engine: CUSTOM_PROVIDER_ID,
+    chatbot: CUSTOM_PROVIDER_ID,
+    customSearchName: "Unsafe Search",
+    customSearchUrl: "javascript:alert(1)?q=%s",
+    customChatbotName: "Unsafe Chat",
+    customChatbotUrl: "https://user:secret@example.com/?q=%s"
+  }, bounds);
+
+  assert.equal(widget.engine, "duckduckgo");
+  assert.equal(widget.chatbot, "chatgpt");
+  assert.equal(widget.customSearchName, "");
+  assert.equal(widget.customSearchUrl, "");
+  assert.equal(widget.customChatbotName, "");
+  assert.equal(widget.customChatbotUrl, "");
 });
 
 test("legacy widgets gain chat defaults without losing search preferences", () => {
@@ -109,6 +209,10 @@ test("legacy widgets gain chat defaults without losing search preferences", () =
     mode: "search",
     engine: "kagi",
     chatbot: "chatgpt",
+    customSearchName: "",
+    customSearchUrl: "",
+    customChatbotName: "",
+    customChatbotUrl: "",
     openInNewTab: true,
     x: 2,
     y: 1

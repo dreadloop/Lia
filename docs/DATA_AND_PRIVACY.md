@@ -83,6 +83,10 @@ A current profile record is conceptually:
     "mode": "search",
     "engine": "duckduckgo",
     "chatbot": "chatgpt",
+    "customSearchName": "",
+    "customSearchUrl": "",
+    "customChatbotName": "",
+    "customChatbotUrl": "",
     "openInNewTab": false,
     "x": 3,
     "y": 2
@@ -121,16 +125,18 @@ profiles receive new profile and shortcut IDs. Configuration import replaces
 the full existing configuration only after confirmation.
 
 Exports are sensitive backup files. They can expose browsing destinations,
-profile names, preferences, and uploaded images.
+profile names, preferences, custom provider templates, and uploaded images.
+Custom templates should not contain API keys, access tokens, or other secrets.
 
 ## Network requests
 
 Lia can contact:
 
 - the selected search provider after the user submits a query: DuckDuckGo,
-  Google, Brave Search, Bing, Startpage, Kagi, or Yandex;
+  Google, Brave Search, Bing, Startpage, Kagi, Yandex, or the profile's custom
+  HTTPS search URL;
 - the selected chatbot provider after the user submits a prompt: ChatGPT,
-  Claude, Grok, or Perplexity;
+  Claude, Grok, Perplexity, or the profile's custom HTTPS chatbot URL;
 - `https://www.google.com/s2/favicons` for default shortcut favicons;
 - a shortcut URL to suggest its page title after the user starts adding it;
 - an HTTP(S) custom icon URL supplied by the user;
@@ -147,10 +153,13 @@ images to a Lia-operated service. It does not fetch search suggestions, retain
 queries or prompts, or contact a search or chatbot provider before submission.
 Submitted text is subject to the selected provider's own data practices.
 
-Chatbot support uses fixed HTTPS passthrough URLs and does not use provider APIs,
-API keys, background availability checks, or automated account access. Claude
-and Grok require the user to be signed in on their sites; Claude may place the
-prompt in its composer for the user to review and send.
+Built-in chatbot support uses fixed HTTPS passthrough URLs. A profile may also
+store one custom HTTPS search template and one custom HTTPS chatbot template.
+The templates and their display names are included in profile and configuration
+exports. Lia does not use provider APIs, API keys, background availability
+checks, automatic template checks, or automated account access. Claude and Grok
+require the user to be signed in on their sites; Claude may place the prompt in
+its composer for the user to review and send.
 
 ## Manifest permissions
 
