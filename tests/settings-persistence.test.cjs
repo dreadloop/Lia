@@ -12,7 +12,10 @@ const DEFAULT_SETTINGS = Object.freeze({
   bgColorHint: "",
   bgTexture: "none",
   iconSize: 64,
-  labelSize: 12
+  labelSize: 12,
+  labelColorMode: "auto",
+  labelCustomColor: "",
+  labelCustomColorSet: false
 });
 
 function deferred() {
@@ -104,4 +107,20 @@ test("a failed older write does not overwrite a newer settings preview", async (
   assert.equal(state.settings.columns, 10);
   assert.equal(state.activeProfile.settings.columns, 12);
   assert.equal(restoreCount(), 0);
+});
+
+test("label color mode and retained custom color commit with the profile settings", async () => {
+  const { harness, state } = createHarness();
+  state.settings = {
+    ...state.settings,
+    labelColorMode: "custom",
+    labelCustomColor: "#336699",
+    labelCustomColorSet: true
+  };
+
+  await harness.policy.saveSettings();
+
+  assert.equal(state.activeProfile.settings.labelColorMode, "custom");
+  assert.equal(state.activeProfile.settings.labelCustomColor, "#336699");
+  assert.equal(state.activeProfile.settings.labelCustomColorSet, true);
 });

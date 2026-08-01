@@ -135,13 +135,24 @@ provider-specific automation.
 Open **Settings**:
 
 - Under **Profile Settings**, toggle shortcut labels, set icon and label sizes,
-  choose the background, change the grid dimensions, and choose whether the
-  search bar and control bar remain visible. Auto-hide is off by default.
+  choose the label color and background, change the grid dimensions, and choose
+  whether the search bar and control bar remain visible. Auto-hide is off by
+  default.
 - Under **System Settings**, enable profiles, control Option/Alt + 1–5 profile
   switching, place the control bar along the top, right, bottom,
   or left edge, and open the import/export data tools. These preferences apply
   across profiles; keyboard profile switching defaults on and the control bar
   defaults to the right edge.
+
+**Label color** is stored per profile. **Automatic** uses Lia's normal
+system-matched text color on the default background. For a solid background it
+chooses whichever of Lia's near-white and near-black label colors has greater
+contrast. For an image it makes the same choice from the representative color
+Lia derives locally from the image. Because an image can contain both light and
+dark areas, **White**, **Black**, and **Custom** remain available as manual
+overrides. Lia retains the custom color when another mode is selected.
+The first time **Custom** is selected, it starts with the label color currently
+on screen instead of changing the label unexpectedly.
 
 Remote and uploaded backgrounds are validated before display. A failure or
 cache warning appears in Background settings. After Lia has validated an image

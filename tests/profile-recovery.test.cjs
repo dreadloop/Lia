@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const urlPolicy = require("../url-policy.js");
 const searchPolicy = require("../search-policy.js");
+const labelColorPolicy = require("../label-color-policy.js");
 const { loadFunctions } = require("./app-source-helper.cjs");
 
 const DEFAULT_SETTINGS = Object.freeze({
@@ -14,7 +15,10 @@ const DEFAULT_SETTINGS = Object.freeze({
   bgColorHint: "",
   bgTexture: "none",
   iconSize: 64,
-  labelSize: 12
+  labelSize: 12,
+  labelColorMode: "auto",
+  labelCustomColor: "",
+  labelCustomColorSet: false
 });
 
 function createHarness() {
@@ -48,6 +52,10 @@ function createHarness() {
     DEFAULT_SETTINGS,
     BACKGROUND_TYPES: new Set(["default", "solid", "url", "upload"]),
     BACKGROUND_TEXTURES: new Set(["none", "grid", "dots", "hstripes", "vstripes", "plaid"]),
+    DEFAULT_LABEL_COLOR_MODE: labelColorPolicy.DEFAULT_LABEL_COLOR_MODE,
+    DEFAULT_LABEL_CUSTOM_COLOR: labelColorPolicy.DEFAULT_LABEL_CUSTOM_COLOR,
+    sanitizeLabelColorMode: labelColorPolicy.sanitizeLabelColorMode,
+    sanitizeLabelCustomColor: labelColorPolicy.sanitizeLabelCustomColor,
     ICON_SIZE_MIN: 50,
     ICON_SIZE_MAX: 200,
     MAX_SHORTCUT_URL_LENGTH: 2048,
@@ -128,6 +136,9 @@ test("stored profile recovery keeps valid data while repairing unsafe and confli
   assert.equal(first.settings.bgColorHint, "");
   assert.equal(first.settings.iconSize, 200);
   assert.equal(first.settings.autoHideControlBar, false);
+  assert.equal(first.settings.labelColorMode, "auto");
+  assert.equal(first.settings.labelCustomColor, "");
+  assert.equal(first.settings.labelCustomColorSet, false);
   assert.equal(first.tiles.length, 2);
   assert.equal(first.tiles[0].url, "https://example.com/");
   assert.equal(first.tiles[1].id, "recovered-1");
@@ -154,6 +165,38 @@ test("profile recovery retains only bounded image startup colors", () => {
 
   assert.equal(valid.bgColorHint, "#a1b2c3");
   assert.equal(malformed.bgColorHint, "");
+});
+
+test("profile recovery keeps valid label colors and repairs malformed values", () => {
+  const harness = createHarness();
+  const valid = harness.policy.sanitizeSettings({
+    labelColorMode: "custom",
+    labelCustomColor: "#A1B2C3",
+    labelCustomColorSet: true
+  });
+  const malformed = harness.policy.sanitizeSettings({
+    labelColorMode: "rainbow",
+    labelCustomColor: "red"
+  });
+
+  assert.equal(valid.labelColorMode, "custom");
+  assert.equal(valid.labelCustomColor, "#a1b2c3");
+  assert.equal(valid.labelCustomColorSet, true);
+  assert.equal(malformed.labelColorMode, "auto");
+  assert.equal(malformed.labelCustomColor, "");
+  assert.equal(malformed.labelCustomColorSet, false);
+});
+
+test("profiles from the initial label-color implementation treat its preset as unset", () => {
+  const harness = createHarness();
+  const settings = harness.policy.sanitizeSettings({
+    labelColorMode: "custom",
+    labelCustomColor: "#1b1f28"
+  });
+
+  assert.equal(settings.labelColorMode, "auto");
+  assert.equal(settings.labelCustomColor, "");
+  assert.equal(settings.labelCustomColorSet, false);
 });
 
 test("profile recovery remains bounded to five profiles", () => {

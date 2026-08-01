@@ -27,6 +27,7 @@ worker exists to accept context-menu commands when no Lia page is active.
 | `background.js` | Context menus and the pending-add queue |
 | `url-policy.js` | Pure URL normalization and validation |
 | `search-policy.js` | Pure search-provider, rectangular occupancy, and relocation rules |
+| `label-color-policy.js` | Pure label-color sanitation and contrast selection |
 | `image-policy.js` | Pure PNG/JPEG/WebP/ICO dimension parsing |
 | `cache-policy.js` | Pure asset-reference and icon-eviction selection |
 | `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |
@@ -59,6 +60,9 @@ background appear as one complete view. Inactive profile records and assets are
 not loaded during normal startup. The representative color is derived from a
 bounded 32x32 center-crop sample when an image is already being validated, then
 stored with the profile so startup does not reanalyze that image on every tab.
+Automatic label color compares Lia's near-white and near-black colors against
+the exact solid background or this representative image color. Default
+backgrounds and images without a usable hint fall back to system appearance.
 
 ## State and persistence
 

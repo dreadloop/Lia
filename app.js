@@ -134,6 +134,13 @@ const {
 const {
   persistThenCommit
 } = globalThis.LiaStateTransaction;
+const {
+  DEFAULT_LABEL_COLOR_MODE,
+  DEFAULT_LABEL_CUSTOM_COLOR,
+  sanitizeLabelColorMode,
+  sanitizeLabelCustomColor,
+  resolveLabelColor
+} = globalThis.LiaLabelColorPolicy;
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
   autoHideControlBar: false,
@@ -144,7 +151,10 @@ const DEFAULT_SETTINGS = Object.freeze({
   bgColorHint: "",
   bgTexture: "none",
   iconSize: 64,
-  labelSize: 12
+  labelSize: 12,
+  labelColorMode: DEFAULT_LABEL_COLOR_MODE,
+  labelCustomColor: DEFAULT_LABEL_CUSTOM_COLOR,
+  labelCustomColorSet: false
 });
 const ICON_SIZE_MIN = 50;
 const ICON_SIZE_MAX = 200;
@@ -236,6 +246,7 @@ const state = {
   profileAssetCleanupCandidates: new Set(),
   profileAssetDurabilityAuditScheduled: false
 };
+const preferredColorScheme = globalThis.matchMedia?.("(prefers-color-scheme: dark)") || null;
 const scheduleSettingsSave = debounce(() => {
   void saveSettings();
 }, 200);
@@ -256,6 +267,9 @@ const duplicateButton = document.querySelector("#duplicateTileButton");
 const settingsButton = document.querySelector("#settingsButton");
 const settingsMenu = document.querySelector("#settingsMenu");
 const showLabelsToggle = document.querySelector("#showLabelsToggle");
+const labelColorModeSelect = document.querySelector("#labelColorModeSelect");
+const labelCustomColorInput = document.querySelector("#labelCustomColorInput");
+const labelCustomColorOptions = document.querySelector("#labelCustomColorOptions");
 const autoHideControlBarToggle = document.querySelector("#autoHideControlBarToggle");
 const showSearchWidgetToggle = document.querySelector("#showSearchWidgetToggle");
 const searchWidgetElement = document.querySelector("#searchWidget");
@@ -386,6 +400,7 @@ async function init() {
   }
   populateSearchProviderOptions();
   applySettings();
+  preferredColorScheme?.addEventListener("change", applyLabelColor);
   renderSearchWidget();
   renderTiles();
   scheduleProfileAssetDurabilityAudit();
@@ -685,6 +700,11 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
     ? source.bgColorHint.toLowerCase()
     : "";
 
+  const sanitizedLabelColorMode = sanitizeLabelColorMode(source.labelColorMode);
+  const sanitizedLabelCustomColor = sanitizeLabelCustomColor(source.labelCustomColor);
+  const labelCustomColorSet = source.labelCustomColorSet === true
+    && Boolean(sanitizedLabelCustomColor);
+
   return {
     showLabels: typeof source.showLabels === "boolean" ? source.showLabels : DEFAULT_SETTINGS.showLabels,
     autoHideControlBar: typeof source.autoHideControlBar === "boolean"
@@ -697,7 +717,14 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
     bgColorHint,
     bgTexture,
     iconSize: clampInteger(source.iconSize, ICON_SIZE_MIN, ICON_SIZE_MAX, DEFAULT_SETTINGS.iconSize),
-    labelSize: clampInteger(source.labelSize, 10, 20, DEFAULT_SETTINGS.labelSize)
+    labelSize: clampInteger(source.labelSize, 10, 20, DEFAULT_SETTINGS.labelSize),
+    labelColorMode: sanitizedLabelColorMode === "custom" && !labelCustomColorSet
+      ? DEFAULT_LABEL_COLOR_MODE
+      : sanitizedLabelColorMode,
+    labelCustomColor: labelCustomColorSet
+      ? sanitizedLabelCustomColor
+      : DEFAULT_LABEL_CUSTOM_COLOR,
+    labelCustomColorSet
   };
 }
 
@@ -3140,6 +3167,7 @@ function handlePointerMove(event) {
 
 function applySettings() {
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
+  applyLabelColor();
   applyControlBarPosition();
   applyControlBarAutoHide();
   const columnsInput = document.getElementById("columnsInput");
@@ -3213,6 +3241,34 @@ function applySettings() {
   });
   labelSizeSlider.addEventListener("change", () => scheduleSettingsSave.flush());
   labelSizeSlider.addEventListener("blur", () => scheduleSettingsSave.flush());
+
+  labelColorModeSelect.value = state.settings.labelColorMode;
+  labelCustomColorInput.value = labelCustomColorInputValue();
+  updateLabelColorSettingsUI();
+  labelColorModeSelect.addEventListener("change", async () => {
+    const nextMode = sanitizeLabelColorMode(labelColorModeSelect.value);
+    const inheritedColor = appliedLabelColor();
+    state.settings.labelColorMode = nextMode;
+    if (nextMode === "custom" && !state.settings.labelCustomColorSet) {
+      state.settings.labelCustomColor = inheritedColor;
+      state.settings.labelCustomColorSet = true;
+      labelCustomColorInput.value = inheritedColor;
+    }
+    updateLabelColorSettingsUI();
+    applyLabelColor();
+    await saveSettings();
+  });
+
+  const updateCustomLabelColor = async () => {
+    state.settings.labelCustomColor = sanitizeLabelCustomColor(labelCustomColorInput.value);
+    state.settings.labelCustomColorSet = Boolean(state.settings.labelCustomColor);
+    if (state.settings.labelColorMode === "custom") applyLabelColor();
+    await saveSettings();
+  };
+  const scheduleCustomLabelColorUpdate = debounce(updateCustomLabelColor, 50);
+  labelCustomColorInput.addEventListener("input", scheduleCustomLabelColorUpdate);
+  labelCustomColorInput.addEventListener("change", () => scheduleCustomLabelColorUpdate.flush());
+  labelCustomColorInput.addEventListener("blur", () => scheduleCustomLabelColorUpdate.flush());
 
   // Background Settings DOM Elements
   const bgTypeSelect = document.getElementById("bgTypeSelect");
@@ -3392,6 +3448,24 @@ function updateBackgroundSettingsUI() {
   document.getElementById("bgUploadOptions").hidden = type !== "upload";
 }
 
+function updateLabelColorSettingsUI() {
+  labelCustomColorOptions.hidden = state.settings.labelColorMode !== "custom";
+}
+
+function appliedLabelColor() {
+  const applied = document.documentElement.style.getPropertyValue("--tile-label-color").trim();
+  return sanitizeLabelCustomColor(applied)
+    || resolveLabelColor({ ...state.settings, labelColorMode: "auto" }, {
+      prefersDark: preferredColorScheme?.matches === true
+    });
+}
+
+function labelCustomColorInputValue() {
+  return state.settings.labelCustomColorSet
+    ? state.settings.labelCustomColor
+    : appliedLabelColor();
+}
+
 function setBackgroundStatus(message, tone = "error") {
   const status = document.getElementById("bgStatus");
   if (!status) return;
@@ -3418,6 +3492,7 @@ function applyStartupBackgroundColor(settings) {
 
 function renderBackground() {
   const { bgType, bgVal, bgTexture } = state.settings;
+  applyLabelColor({ backgroundColorHint: preloadedBackgroundColorHint() });
   const backgroundRequestId = ++state.backgroundValidationRequestId;
   state.backgroundFetchController?.abort();
   state.backgroundFetchController = null;
@@ -3587,6 +3662,7 @@ async function loadAndApplyUploadedBackground(assetRef, requestId) {
     state.backgroundDecodedImage = decoded.image;
     setBackgroundStatus("");
     applyBackgroundImage(decoded.objectUrl);
+    applyLabelColor({ backgroundColorHint: decoded.colorHint });
     queueBackgroundColorHintPersistence(decoded.colorHint, "upload", assetRef);
   } catch {
     if (requestId === state.backgroundValidationRequestId
@@ -3802,6 +3878,7 @@ async function persistBackgroundColorHint(colorHint, bgType, bgVal) {
         && state.settings.bgType === bgType
         && state.settings.bgVal === bgVal) {
       state.settings = { ...state.settings, bgColorHint: colorHint };
+      applyLabelColor();
     }
   });
 }
@@ -3854,6 +3931,7 @@ function applyDecodedBackground(decodedBackground, imageUrl, requestId) {
   state.backgroundDecodedImage = decodedBackground.image;
   setBackgroundStatus("");
   applyBackgroundImage(decodedBackground.objectUrl);
+  applyLabelColor({ backgroundColorHint: decodedBackground.colorHint });
   queueBackgroundColorHintPersistence(decodedBackground.colorHint, "url", imageUrl);
 }
 
@@ -4784,10 +4862,14 @@ function syncSettingsToUI() {
     labelSizeSlider.value = state.settings.labelSize ?? 12;
     if (labelSizeValue) labelSizeValue.textContent = labelSizeSlider.value;
   }
+  if (labelColorModeSelect) labelColorModeSelect.value = state.settings.labelColorMode;
+  if (labelCustomColorInput) labelCustomColorInput.value = labelCustomColorInputValue();
+  updateLabelColorSettingsUI();
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
   applyControlBarPosition();
   applyControlBarAutoHide();
   applyLabelSize();
+  applyLabelColor();
 }
 
 // ── Profiles ──────────────────────────────────────────────────────────────
@@ -7183,6 +7265,31 @@ function suppressIconResizeTransitionsUntilPaint() {
 function applyLabelSize() {
   const labelSize = state.settings.labelSize ?? 12;
   document.documentElement.style.setProperty("--label-size", `${labelSize}px`);
+}
+
+function preloadedBackgroundColorHint() {
+  const preloaded = state.preloadedBackground;
+  if (!preloaded?.colorHint || state.settings.bgColorHint) return "";
+  if (state.settings.bgType === "url"
+      && preloaded.cacheKey === backgroundCacheKey(state.settings.bgVal)) {
+    return preloaded.colorHint;
+  }
+  if (state.settings.bgType === "upload"
+      && (preloaded.assetRef === state.settings.bgVal
+        || preloaded.dataUrl === state.settings.bgVal)) {
+    return preloaded.colorHint;
+  }
+  return "";
+}
+
+function applyLabelColor({ backgroundColorHint = "" } = {}) {
+  const settings = backgroundColorHint && !state.settings.bgColorHint
+    ? { ...state.settings, bgColorHint: backgroundColorHint }
+    : state.settings;
+  const color = resolveLabelColor(settings, {
+    prefersDark: preferredColorScheme?.matches === true
+  });
+  document.documentElement.style.setProperty("--tile-label-color", color);
 }
 
 function isTile(tile) {

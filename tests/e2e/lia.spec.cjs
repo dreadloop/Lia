@@ -56,8 +56,47 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.getByRole("heading", { name: "Appearance" })).toBeVisible();
   await expect(liaPage.getByRole("heading", { name: "Layout" })).toBeVisible();
   await expect(liaPage.getByRole("heading", { name: "Configuration" })).toBeVisible();
+  await expect(liaPage.locator("#labelColorModeSelect")).toHaveValue("auto");
+  await expect(liaPage.locator("#labelCustomColorOptions")).toBeHidden();
   await expect(liaPage.getByText("Customize Lia", { exact: true })).toHaveCount(0);
   await expect(liaPage.getByRole("radio", { name: "Right" })).toBeChecked();
+});
+
+test("label colors resolve against backgrounds and retain a custom profile color", async ({
+  liaPage
+}) => {
+  const tileTitle = liaPage.locator(".tile-title").first();
+  await liaPage.locator("#settingsButton").click();
+
+  await liaPage.locator("#bgTypeSelect").selectOption("solid");
+  await liaPage.locator("#bgColorInput").fill("#101010");
+  await expect.poll(() => tileTitle.evaluate((element) => getComputedStyle(element).color))
+    .toBe("rgb(240, 242, 245)");
+
+  await liaPage.locator("#labelColorModeSelect").selectOption("custom");
+  await expect(liaPage.locator("#labelCustomColorOptions")).toBeVisible();
+  await expect(liaPage.locator("#labelCustomColorInput")).toHaveValue("#f0f2f5");
+  await expect(tileTitle).toHaveCSS("color", "rgb(240, 242, 245)");
+  await liaPage.locator("#labelCustomColorInput").fill("#336699");
+  await expect.poll(() => tileTitle.evaluate((element) => getComputedStyle(element).color))
+    .toBe("rgb(51, 102, 153)");
+  await expect.poll(async () => (await readActiveProfile(liaPage)).settings).toMatchObject({
+    labelColorMode: "custom",
+    labelCustomColor: "#336699",
+    labelCustomColorSet: true
+  });
+
+  await liaPage.locator("#labelColorModeSelect").selectOption("white");
+  await expect(liaPage.locator("#labelCustomColorOptions")).toBeHidden();
+  await liaPage.locator("#labelColorModeSelect").selectOption("custom");
+  await expect(liaPage.locator("#labelCustomColorInput")).toHaveValue("#336699");
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(tileTitle).toHaveCSS("color", "rgb(51, 102, 153)");
+  await liaPage.locator("#settingsButton").click();
+  await expect(liaPage.locator("#labelColorModeSelect")).toHaveValue("custom");
+  await expect(liaPage.locator("#labelCustomColorInput")).toHaveValue("#336699");
 });
 
 test("search submission replaces the Lia tab without opening another tab", async ({

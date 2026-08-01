@@ -14,7 +14,8 @@ has no build step, runtime dependencies, analytics, or tracking code.
   context menu.
 - Uses a site's favicon by default and supports a custom image URL or uploaded
   icon.
-- Adjusts grid dimensions, icon size, label size, and label visibility.
+- Adjusts grid dimensions, icon size, label size, label color, and label
+  visibility.
 - Provides a profile-specific 5×1 bar that switches between seven built-in
   search engines, four built-in chatbots, one custom HTTPS search engine, and
   one custom HTTPS chatbot.

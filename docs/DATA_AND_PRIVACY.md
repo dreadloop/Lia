@@ -79,7 +79,10 @@ A current profile record is conceptually:
     "bgColorHint": "",
     "bgTexture": "none",
     "iconSize": 64,
-    "labelSize": 12
+    "labelSize": 12,
+    "labelColorMode": "auto",
+    "labelCustomColor": "",
+    "labelCustomColorSet": false
   },
   "searchWidget": {
     "enabled": true,
@@ -102,9 +105,13 @@ internal string format can change through migration.
 
 For URL and uploaded image backgrounds, `bgColorHint` may contain a six-digit
 representative color derived locally from a 32x32 image sample. Lia uses it to
-color the otherwise-empty startup canvas while restoring the complete profile.
-It contains no image bytes, is sanitized on read and import, and is exported as
-part of the profile's settings.
+color the otherwise-empty startup canvas while restoring the complete profile
+and to choose the higher-contrast near-white or near-black label color in
+Automatic mode. It contains no image bytes, is sanitized on read and import,
+and is exported as part of the profile's settings. Once chosen,
+`labelCustomColor` is also a sanitized six-digit color and remains stored when
+its mode is not active; `labelCustomColorSet` distinguishes it from the unset
+initial value.
 
 ## Import and export format
 

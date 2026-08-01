@@ -113,6 +113,8 @@ release:
   without corrupting the current state.
 - Bulk-add valid and invalid URLs and fill a grid to its limit.
 - Change every appearance and layout control, reload, and confirm persistence.
+  For labels, verify Automatic against light and dark solid backgrounds, then
+  verify White, Black, and retained Custom colors.
 - Exercise default, solid/pattern, remote, and uploaded backgrounds.
 - Enable profiles; add, rename, reorder, duplicate, rapidly switch, and delete.
 - Confirm the fifth profile is the maximum and the final profile cannot be
@@ -156,6 +158,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Context-menu add | `background.js`, `app.js` | manifest and context-menu tests |
 | URL rules | `url-policy.js` | all entry points and URL tests |
 | Search widget | `search-policy.js`, `app.js` | profile storage, rectangular occupancy, imports, accessibility |
+| Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
 | Icons | `app.js`, `image-policy.js`, `cache-policy.js` | three icon/image test files |
 | Backgrounds | `app.js`, `image-policy.js` | cache/storage limits and manual offline test |
 | Imports/exports | `app.js`, `transfer-policy.js` | format docs and import/export tests |

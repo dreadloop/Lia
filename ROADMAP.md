@@ -8,9 +8,7 @@ shipped behavior, use the [user guide](docs/USER_GUIDE.md) and the code.
 - Add a first-run onboarding experience.
 - Let future onboarding offer a preferred search engine instead of assuming
   the current DuckDuckGo default is permanent.
-- Improve shortcut-label contrast on light and image backgrounds.
 - Unify the visual language across controls and dialogs.
-- Make control-bar auto-hiding optional.
 
 ## Larger features to explore
 
@@ -19,7 +17,7 @@ shipped behavior, use the [user guide](docs/USER_GUIDE.md) and the code.
   Option/Alt + 1–5 toggle with user-selectable key combinations.
 - Add shortcut folders.
 - Add optional cloud synchronization.
-- If Lia gains additional widgets, replace the current System toggle used to
+- If Lia gains additional widgets, replace the current profile setting used to
   restore search with a unified, canvas-oriented widget add flow.
 
 ## Low-priority or speculative

@@ -62,8 +62,31 @@ test("image hints sample the center crop that will cover the viewport", () => {
   assert.deepEqual(drawArguments.slice(1), [0, 150, 1600, 900, 0, 0, 32, 32]);
 });
 
+test("a matching preloaded image exposes its label hint before the atomic render", () => {
+  const state = {
+    settings: {
+      bgType: "url",
+      bgVal: "https://example.com/background.jpg#fragment",
+      bgColorHint: ""
+    },
+    preloadedBackground: {
+      cacheKey: "https://example.com/background.jpg",
+      colorHint: "#123456"
+    }
+  };
+  const harness = loadFunctions([
+    "backgroundCacheKey",
+    "preloadedBackgroundColorHint"
+  ], { state, URL });
+
+  assert.equal(harness.policy.preloadedBackgroundColorHint(), "#123456");
+  state.preloadedBackground.cacheKey = "https://example.com/other.jpg";
+  assert.equal(harness.policy.preloadedBackgroundColorHint(), "");
+});
+
 test("derived image hints do not enter live profile state before persistence", async () => {
   let resolveWrite;
+  let labelColorApplications = 0;
   const write = new Promise((resolve) => {
     resolveWrite = resolve;
   });
@@ -88,7 +111,10 @@ test("derived image hints do not enter live profile state before persistence", a
     enqueueActiveProfileSave: (operation) => operation(),
     sanitizeSettings: (settings) => ({ ...settings }),
     assertActiveProfileWithinStorageLimit: () => {},
-    saveProfileRecord: () => write
+    saveProfileRecord: () => write,
+    applyLabelColor: () => {
+      labelColorApplications += 1;
+    }
   });
 
   const persistence = harness.policy.persistBackgroundColorHint(
@@ -99,9 +125,11 @@ test("derived image hints do not enter live profile state before persistence", a
   await Promise.resolve();
   assert.equal(state.settings.bgColorHint, "");
   assert.equal(state.activeProfile.settings.bgColorHint, "");
+  assert.equal(labelColorApplications, 0);
 
   resolveWrite();
   await persistence;
   assert.equal(state.settings.bgColorHint, "#123456");
   assert.equal(state.activeProfile.settings.bgColorHint, "#123456");
+  assert.equal(labelColorApplications, 1);
 });

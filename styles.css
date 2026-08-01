@@ -20,6 +20,7 @@
   --icon: 64px;
   --search-width: 492px;
   --label-size: 12px;
+  --tile-label-color: var(--ink);
   --columns: 12;
   --rows: 6;
   --radius: 8px;
@@ -361,6 +362,7 @@ h2 {
 }
 
 .settings-background,
+.settings-label-color,
 .settings-background-config {
   display: flex;
   flex-direction: column;
@@ -649,7 +651,7 @@ h2 {
 .tile-title {
   width: 100%;
   overflow: hidden;
-  color: var(--ink);
+  color: var(--tile-label-color);
   font-size: var(--label-size);
   font-weight: 700;
   line-height: 1.2;
@@ -1487,7 +1489,8 @@ input[type="color"] {
   margin: 6px -12px;
 }
 
-.settings-background-options:not([hidden]) {
+.settings-background-options:not([hidden]),
+.settings-label-color-options:not([hidden]) {
   display: flex;
   flex-direction: column;
   gap: 6px;
