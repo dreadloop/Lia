@@ -29,6 +29,11 @@ Lia deliberately waits for the active profile's icons and background to be
 restored before its first grid render. The complete grid should appear at once
 instead of tiles or icons popping in individually.
 
+While that restore is in progress, the otherwise-empty page uses the active
+profile's solid background color or a sanitized representative color stored
+when its image background was validated. This startup color is only a backdrop;
+it must not make tiles, controls, or a partially restored image visible early.
+
 Do not report this startup barrier as a performance problem or recommend
 progressive or per-icon initial rendering based only on general best practices.
 Revisit it only when profiling or user-visible measurements demonstrate a real

@@ -142,7 +142,9 @@ Open **Settings**:
   control-bar position applies across profiles and defaults to the right edge.
 
 Remote and uploaded backgrounds are validated before display. A failure or
-cache warning appears in Background settings.
+cache warning appears in Background settings. After Lia has validated an image
+background, new tabs use a representative color from that image while the
+complete profile is restored, reducing the contrast before the atomic render.
 
 ## Use profiles
 

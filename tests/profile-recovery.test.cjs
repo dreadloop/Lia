@@ -11,6 +11,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   rows: 6,
   bgType: "default",
   bgVal: "",
+  bgColorHint: "",
   bgTexture: "none",
   iconSize: 64,
   labelSize: 12
@@ -27,6 +28,7 @@ function createHarness() {
     "findStoredTilePosition",
     "trimRecoveredProfilesToStorageLimit",
     "sanitizeSettings",
+    "isHexColor",
     "isStoredTileShape",
     "isProfileAssetRef",
     "normalizeUrl",
@@ -77,6 +79,7 @@ test("stored profile recovery keeps valid data while repairing unsafe and confli
         rows: 2,
         bgType: "url",
         bgVal: "javascript:alert(1)",
+        bgColorHint: "#abcdef",
         iconSize: 999
       },
       tiles: [
@@ -122,6 +125,7 @@ test("stored profile recovery keeps valid data while repairing unsafe and confli
   assert.equal(first.name.length, 32);
   assert.equal(first.settings.bgType, "url");
   assert.equal(first.settings.bgVal, "");
+  assert.equal(first.settings.bgColorHint, "");
   assert.equal(first.settings.iconSize, 200);
   assert.equal(first.settings.autoHideControlBar, false);
   assert.equal(first.tiles.length, 2);
@@ -133,6 +137,23 @@ test("stored profile recovery keeps valid data while repairing unsafe and confli
   );
   assert.equal(second.id, "recovered-2");
   assert.equal(second.name, "Profile 2");
+});
+
+test("profile recovery retains only bounded image startup colors", () => {
+  const harness = createHarness();
+  const valid = harness.policy.sanitizeSettings({
+    bgType: "url",
+    bgVal: "https://example.com/background.jpg",
+    bgColorHint: "#A1B2C3"
+  });
+  const malformed = harness.policy.sanitizeSettings({
+    bgType: "upload",
+    bgVal: "lia-asset:v1:background:100",
+    bgColorHint: "color(display-p3 1 0 0)"
+  });
+
+  assert.equal(valid.bgColorHint, "#a1b2c3");
+  assert.equal(malformed.bgColorHint, "");
 });
 
 test("profile recovery remains bounded to five profiles", () => {

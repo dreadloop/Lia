@@ -9,6 +9,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   rows: 6,
   bgType: "default",
   bgVal: "",
+  bgColorHint: "",
   bgTexture: "none",
   iconSize: 64,
   labelSize: 12
@@ -38,6 +39,7 @@ function createHarness({ write } = {}) {
   let restores = 0;
   const harness = loadFunctions([
     "saveSettings",
+    "backgroundIdentityMatches",
     "settingsSnapshotsMatch"
   ], {
     DEFAULT_SETTINGS,

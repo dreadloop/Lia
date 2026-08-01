@@ -140,6 +140,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   rows: 6,
   bgType: "default",
   bgVal: "",
+  bgColorHint: "",
   bgTexture: "none",
   iconSize: 64,
   labelSize: 12
@@ -370,6 +371,7 @@ async function init() {
   state.settings = initialView.settings;
   state.tiles = initialView.tiles;
   state.searchWidget = initialView.searchWidget;
+  applyStartupBackgroundColor(state.settings);
   activateIconView(state.tiles);
   const backgroundCacheLoad = loadBackgroundCache().then(preloadActiveBackground);
   const iconCacheLoad = Promise.all([
@@ -383,6 +385,12 @@ async function init() {
     iconCacheLoad,
     backgroundCacheLoad
   ]);
+  if (!state.settings.bgColorHint && state.preloadedBackground?.colorHint) {
+    applyStartupBackgroundColor({
+      ...state.settings,
+      bgColorHint: state.preloadedBackground.colorHint
+    });
+  }
   populateSearchProviderOptions();
   applySettings();
   renderSearchWidget();
@@ -599,6 +607,10 @@ async function loadSettings() {
   }
 }
 
+function isHexColor(value) {
+  return typeof value === "string" && /^#[\da-f]{6}$/i.test(value);
+}
+
 function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
   const source = raw && typeof raw === "object" ? raw : {};
   const bgType = BACKGROUND_TYPES.has(source.bgType) ? source.bgType : DEFAULT_SETTINGS.bgType;
@@ -607,8 +619,8 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
     : DEFAULT_SETTINGS.bgTexture;
   let bgVal = "";
 
-  if (bgType === "solid" && /^#[\da-f]{6}$/i.test(source.bgVal)) {
-    bgVal = source.bgVal;
+  if (bgType === "solid" && isHexColor(source.bgVal)) {
+    bgVal = source.bgVal.toLowerCase();
   } else if (bgType === "url"
       && typeof source.bgVal === "string"
       && source.bgVal.length <= MAX_SHORTCUT_URL_LENGTH
@@ -620,6 +632,11 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
         || isSafeImageDataUrl(source.bgVal))) {
     bgVal = source.bgVal;
   }
+  const bgColorHint = (bgType === "url" || bgType === "upload")
+    && bgVal
+    && isHexColor(source.bgColorHint)
+    ? source.bgColorHint.toLowerCase()
+    : "";
 
   return {
     showLabels: typeof source.showLabels === "boolean" ? source.showLabels : DEFAULT_SETTINGS.showLabels,
@@ -630,6 +647,7 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
     rows: clampInteger(source.rows, 1, 25, DEFAULT_SETTINGS.rows),
     bgType,
     bgVal,
+    bgColorHint,
     bgTexture,
     iconSize: clampInteger(source.iconSize, ICON_SIZE_MIN, ICON_SIZE_MAX, DEFAULT_SETTINGS.iconSize),
     labelSize: clampInteger(source.labelSize, 10, 20, DEFAULT_SETTINGS.labelSize)
@@ -637,12 +655,16 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
 }
 
 async function saveSettings() {
-  const settings = sanitizeSettings(state.settings);
+  const settingsSnapshot = sanitizeSettings(state.settings);
   const profileId = state.activeProfileId;
   return enqueueActiveProfileSave(async () => {
     const profile = state.activeProfile;
     if (!profile || profile.id !== profileId) return;
 
+    const liveSettings = sanitizeSettings(state.settings);
+    const settings = backgroundIdentityMatches(settingsSnapshot, liveSettings)
+      ? { ...settingsSnapshot, bgColorHint: liveSettings.bgColorHint }
+      : settingsSnapshot;
     const previousSettings = sanitizeSettings(profile.settings);
     const nextProfile = { ...profile, settings };
     assertActiveProfileWithinStorageLimit({ settings });
@@ -661,6 +683,10 @@ async function saveSettings() {
       throw error;
     }
   });
+}
+
+function backgroundIdentityMatches(left, right) {
+  return left?.bgType === right?.bgType && left?.bgVal === right?.bgVal;
 }
 
 function settingsSnapshotsMatch(left, right) {
@@ -3157,6 +3183,7 @@ function applySettings() {
   bgTypeSelect.addEventListener("change", async () => {
     const val = bgTypeSelect.value;
     const previousBackground = state.settings.bgVal;
+    const previousBackgroundType = state.settings.bgType;
     state.settings.bgType = val;
 
     if (val === "solid") {
@@ -3174,6 +3201,9 @@ function applySettings() {
         : "";
     } else {
       state.settings.bgVal = "";
+    }
+    if (val !== previousBackgroundType || state.settings.bgVal !== previousBackground) {
+      state.settings.bgColorHint = "";
     }
 
     updateBackgroundSettingsUI();
@@ -3208,7 +3238,9 @@ function applySettings() {
   const updateRemoteBackground = async () => {
     if (state.settings.bgType === "url") {
       const url = bgUrlInput.value.trim();
-      state.settings.bgVal = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? url : "";
+      const nextUrl = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? url : "";
+      if (nextUrl !== state.settings.bgVal) state.settings.bgColorHint = "";
+      state.settings.bgVal = nextUrl;
       setBackgroundStatus(url && !state.settings.bgVal
         ? "Enter a valid HTTP or HTTPS background URL."
         : "");
@@ -3255,7 +3287,7 @@ function applySettings() {
         }
         setBackgroundStatus("Decoding background…", "loading");
         const blob = new Blob([bytes], { type: contentType });
-        const decoded = await decodeBackgroundBlob(blob);
+        const decoded = await decodeBackgroundBlob(blob, { deriveColorHint: true });
         try {
           const assetRef = await storeProfileAssetBlob(blob);
           storedAssetRef = assetRef;
@@ -3265,6 +3297,7 @@ function applySettings() {
           };
           const previousAsset = state.settings.bgVal;
           state.settings.bgVal = assetRef;
+          state.settings.bgColorHint = decoded.colorHint;
           state.backgroundPreloadError = "";
           setBackgroundStatus("");
           renderBackground();
@@ -3315,6 +3348,22 @@ function setBackgroundStatus(message, tone = "error") {
   status.hidden = !message;
 }
 
+function startupBackgroundColor(settings) {
+  if (settings.bgType === "solid" && isHexColor(settings.bgVal)) {
+    return settings.bgVal.toLowerCase();
+  }
+  if ((settings.bgType === "url" || settings.bgType === "upload")
+      && settings.bgVal
+      && isHexColor(settings.bgColorHint)) {
+    return settings.bgColorHint.toLowerCase();
+  }
+  return "";
+}
+
+function applyStartupBackgroundColor(settings) {
+  document.body.style.backgroundColor = startupBackgroundColor(settings);
+}
+
 function renderBackground() {
   const { bgType, bgVal, bgTexture } = state.settings;
   const backgroundRequestId = ++state.backgroundValidationRequestId;
@@ -3328,6 +3377,7 @@ function renderBackground() {
   document.body.style.backgroundSize = "";
   document.body.style.backgroundPosition = "";
   document.body.style.backgroundAttachment = "";
+  applyStartupBackgroundColor(state.settings);
 
   // Remove existing texture classes
   document.body.classList.remove("bg-texture-grid", "bg-texture-dots", "bg-texture-hstripes", "bg-texture-vstripes", "bg-texture-plaid");
@@ -3341,11 +3391,13 @@ function renderBackground() {
   } else if (bgType === "upload") {
     if (bgVal) {
       if (state.preloadedBackground?.assetRef === bgVal) {
+        const colorHint = state.preloadedBackground.colorHint;
         state.backgroundObjectUrl = state.preloadedBackground.objectUrl;
         state.backgroundDecodedImage = state.preloadedBackground.image;
         state.preloadedBackground = null;
         setBackgroundStatus(state.backgroundPreloadError);
         applyBackgroundImage(state.backgroundObjectUrl);
+        queueBackgroundColorHintPersistence(colorHint, "upload", bgVal);
       } else if (isProfileAssetRef(bgVal)) {
         setBackgroundStatus("Loading uploaded background…", "loading");
         void loadAndApplyUploadedBackground(bgVal, backgroundRequestId);
@@ -3397,7 +3449,9 @@ async function preloadActiveBackground(settings = state.settings) {
       if (isProfileAssetRef(settings.bgVal)) {
         const blob = await readProfileAssetBlob(settings.bgVal);
         await validateStoredBackgroundBlob(blob);
-        const decoded = await decodeBackgroundBlob(blob);
+        const decoded = await decodeBackgroundBlob(blob, {
+          deriveColorHint: !settings.bgColorHint
+        });
         if (preloadRequestId !== state.backgroundPreloadRequestId) {
           URL.revokeObjectURL(decoded.objectUrl);
           return;
@@ -3411,7 +3465,8 @@ async function preloadActiveBackground(settings = state.settings) {
         if (preloadRequestId !== state.backgroundPreloadRequestId) return;
         state.preloadedBackground = {
           dataUrl: settings.bgVal,
-          image
+          image,
+          colorHint: settings.bgColorHint || deriveBackgroundColorHint(image)
         };
       }
       state.backgroundPreloadError = "";
@@ -3435,7 +3490,9 @@ async function preloadActiveBackground(settings = state.settings) {
       throw new Error("cached background data is invalid");
     }
     await validateStoredBackgroundBlob(blob);
-    const decoded = await decodeBackgroundBlob(blob);
+    const decoded = await decodeBackgroundBlob(blob, {
+      deriveColorHint: !settings.bgColorHint
+    });
     if (preloadRequestId !== state.backgroundPreloadRequestId) {
       URL.revokeObjectURL(decoded.objectUrl);
       return;
@@ -3464,7 +3521,9 @@ async function loadAndApplyUploadedBackground(assetRef, requestId) {
   try {
     const blob = await readProfileAssetBlob(assetRef);
     await validateStoredBackgroundBlob(blob);
-    const decoded = await decodeBackgroundBlob(blob);
+    const decoded = await decodeBackgroundBlob(blob, {
+      deriveColorHint: !state.settings.bgColorHint
+    });
     if (requestId !== state.backgroundValidationRequestId
         || state.settings.bgType !== "upload"
         || state.settings.bgVal !== assetRef) {
@@ -3476,6 +3535,7 @@ async function loadAndApplyUploadedBackground(assetRef, requestId) {
     state.backgroundDecodedImage = decoded.image;
     setBackgroundStatus("");
     applyBackgroundImage(decoded.objectUrl);
+    queueBackgroundColorHintPersistence(decoded.colorHint, "upload", assetRef);
   } catch {
     if (requestId === state.backgroundValidationRequestId
         && state.settings.bgType === "upload"
@@ -3536,7 +3596,9 @@ async function refreshBackgroundCache(imageUrl, cacheKey, requestId) {
       throw new Error("The background exceeds Lia's pixel-dimension limit.");
     }
     const validatedBlob = new Blob([bytes], { type: contentType });
-    const decodedBackground = await decodeBackgroundBlob(validatedBlob);
+    const decodedBackground = await decodeBackgroundBlob(validatedBlob, {
+      deriveColorHint: !state.settings.bgColorHint
+    });
 
     let cacheWarning = "";
     const responseCache = await getBackgroundResponseCache();
@@ -3592,15 +3654,115 @@ async function decodeAndApplyBackgroundBlob(blob, imageUrl, requestId) {
   if (requestId !== state.backgroundValidationRequestId
       || state.settings.bgType !== "url"
       || state.settings.bgVal !== imageUrl) return;
-  const decodedBackground = await decodeBackgroundBlob(blob);
+  const decodedBackground = await decodeBackgroundBlob(blob, {
+    deriveColorHint: !state.settings.bgColorHint
+  });
   applyDecodedBackground(decodedBackground, imageUrl, requestId);
 }
 
-async function decodeBackgroundBlob(blob) {
+function deriveBackgroundColorHint(image) {
+  const sourceWidth = image.naturalWidth || image.width;
+  const sourceHeight = image.naturalHeight || image.height;
+  if (!sourceWidth || !sourceHeight) return "";
+
+  try {
+    const sampleSize = 32;
+    const canvas = document.createElement("canvas");
+    canvas.width = sampleSize;
+    canvas.height = sampleSize;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return "";
+
+    const viewportWidth = document.documentElement?.clientWidth || sourceWidth;
+    const viewportHeight = document.documentElement?.clientHeight || sourceHeight;
+    const targetAspect = viewportWidth / viewportHeight;
+    const sourceAspect = sourceWidth / sourceHeight;
+    let sourceX = 0;
+    let sourceY = 0;
+    let cropWidth = sourceWidth;
+    let cropHeight = sourceHeight;
+    if (sourceAspect > targetAspect) {
+      cropWidth = sourceHeight * targetAspect;
+      sourceX = (sourceWidth - cropWidth) / 2;
+    } else if (sourceAspect < targetAspect) {
+      cropHeight = sourceWidth / targetAspect;
+      sourceY = (sourceHeight - cropHeight) / 2;
+    }
+    context.drawImage(
+      image,
+      sourceX,
+      sourceY,
+      cropWidth,
+      cropHeight,
+      0,
+      0,
+      sampleSize,
+      sampleSize
+    );
+
+    const pixels = context.getImageData(0, 0, sampleSize, sampleSize).data;
+    let alphaTotal = 0;
+    let redTotal = 0;
+    let greenTotal = 0;
+    let blueTotal = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      const alpha = pixels[index + 3] / 255;
+      if (!alpha) continue;
+      alphaTotal += alpha;
+      redTotal += pixels[index] * alpha;
+      greenTotal += pixels[index + 1] * alpha;
+      blueTotal += pixels[index + 2] * alpha;
+    }
+    if (!alphaTotal) return "";
+    return `#${[redTotal, greenTotal, blueTotal]
+      .map((total) => Math.round(total / alphaTotal).toString(16).padStart(2, "0"))
+      .join("")}`;
+  } catch {
+    return "";
+  }
+}
+
+function queueBackgroundColorHintPersistence(colorHint, bgType, bgVal) {
+  if (!isHexColor(colorHint)) return;
+  void persistBackgroundColorHint(colorHint.toLowerCase(), bgType, bgVal).catch((error) => {
+    if (error?.name === "StorageError") reportStorageError(error);
+    else console.warn("Unable to save the background startup color", error);
+  });
+}
+
+async function persistBackgroundColorHint(colorHint, bgType, bgVal) {
+  const profileId = state.activeProfileId;
+  await enqueueActiveProfileSave(async () => {
+    const profile = state.activeProfile;
+    const currentSettings = sanitizeSettings(state.settings);
+    if (!profile
+        || profile.id !== profileId
+        || currentSettings.bgType !== bgType
+        || currentSettings.bgVal !== bgVal
+        || currentSettings.bgColorHint === colorHint) return;
+
+    const nextSettings = { ...currentSettings, bgColorHint: colorHint };
+    const nextProfile = { ...profile, settings: nextSettings };
+    assertActiveProfileWithinStorageLimit({ settings: nextSettings });
+    await saveProfileRecord(nextProfile);
+    state.activeProfile = nextProfile;
+    if (state.activeProfileId === profileId
+        && state.settings.bgType === bgType
+        && state.settings.bgVal === bgVal) {
+      state.settings = { ...state.settings, bgColorHint: colorHint };
+    }
+  });
+}
+
+async function decodeBackgroundBlob(blob, { deriveColorHint = false } = {}) {
   const objectUrl = URL.createObjectURL(blob);
   try {
     const image = await decodeBackgroundSource(objectUrl);
-    return { objectUrl, image };
+    return {
+      objectUrl,
+      image,
+      colorHint: deriveColorHint ? deriveBackgroundColorHint(image) : ""
+    };
   } catch {
     URL.revokeObjectURL(objectUrl);
     throw new Error("Chromium could not decode the background image.");
@@ -3640,6 +3802,7 @@ function applyDecodedBackground(decodedBackground, imageUrl, requestId) {
   state.backgroundDecodedImage = decodedBackground.image;
   setBackgroundStatus("");
   applyBackgroundImage(decodedBackground.objectUrl);
+  queueBackgroundColorHintPersistence(decodedBackground.colorHint, "url", imageUrl);
 }
 
 function releaseBackgroundObjectUrl() {

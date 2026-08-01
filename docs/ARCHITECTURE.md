@@ -44,14 +44,18 @@ before `app.js`.
 2. Migrate or conservatively recover older or damaged profile storage.
 3. Create the default profile when no valid profile exists.
 4. Sanitize the active profile's settings and shortcuts.
-5. Load remote-image cache metadata and failed-icon history.
-6. Restore the active profile's icon and background assets.
-7. Apply settings and perform the first grid render.
-8. Attach UI, storage-synchronization, context-queue, and idle-maintenance work.
+5. Paint the empty startup canvas with the profile's solid background color or
+   its sanitized representative image color.
+6. Load remote-image cache metadata and failed-icon history.
+7. Restore the active profile's icon and background assets.
+8. Apply settings and perform the first grid render.
+9. Attach UI, storage-synchronization, context-queue, and idle-maintenance work.
 
-The preload barrier in step 6 is intentional. Initial tiles, icons, and
+The preload barrier in step 7 is intentional. Initial tiles, icons, and
 background appear as one complete view. Inactive profile records and assets are
-not loaded during normal startup.
+not loaded during normal startup. The representative color is derived from a
+bounded 32x32 center-crop sample when an image is already being validated, then
+stored with the profile so startup does not reanalyze that image on every tab.
 
 ## State and persistence
 

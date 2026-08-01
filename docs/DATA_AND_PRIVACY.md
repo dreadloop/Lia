@@ -75,6 +75,7 @@ A current profile record is conceptually:
     "rows": 6,
     "bgType": "default",
     "bgVal": "",
+    "bgColorHint": "",
     "bgTexture": "none",
     "iconSize": 64,
     "labelSize": 12
@@ -97,6 +98,12 @@ A current profile record is conceptually:
 This is explanatory, not a public API. All stored records are sanitized on read.
 Opaque uploaded-asset references encode an asset ID and byte count; their
 internal string format can change through migration.
+
+For URL and uploaded image backgrounds, `bgColorHint` may contain a six-digit
+representative color derived locally from a 32x32 image sample. Lia uses it to
+color the otherwise-empty startup canvas while restoring the complete profile.
+It contains no image bytes, is sanitized on read and import, and is exported as
+part of the profile's settings.
 
 ## Import and export format
 

@@ -1,0 +1,107 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { loadFunctions } = require("./app-source-helper.cjs");
+
+test("startup colors use exact solid values and sanitized image hints", () => {
+  const document = { body: { style: { backgroundColor: "" } } };
+  const harness = loadFunctions([
+    "isHexColor",
+    "startupBackgroundColor",
+    "applyStartupBackgroundColor"
+  ], { document });
+
+  harness.policy.applyStartupBackgroundColor({
+    bgType: "solid",
+    bgVal: "#AABBCC",
+    bgColorHint: ""
+  });
+  assert.equal(document.body.style.backgroundColor, "#aabbcc");
+
+  harness.policy.applyStartupBackgroundColor({
+    bgType: "url",
+    bgVal: "https://example.com/background.jpg",
+    bgColorHint: "#123456"
+  });
+  assert.equal(document.body.style.backgroundColor, "#123456");
+
+  harness.policy.applyStartupBackgroundColor({
+    bgType: "url",
+    bgVal: "https://example.com/background.jpg",
+    bgColorHint: "not-a-color"
+  });
+  assert.equal(document.body.style.backgroundColor, "");
+});
+
+test("image hints sample the center crop that will cover the viewport", () => {
+  const pixels = new Uint8ClampedArray(32 * 32 * 4);
+  for (let index = 0; index < pixels.length; index += 4) {
+    pixels[index] = 32;
+    pixels[index + 1] = 64;
+    pixels[index + 2] = 96;
+    pixels[index + 3] = 255;
+  }
+  let drawArguments = null;
+  const context = {
+    drawImage: (...args) => {
+      drawArguments = args;
+    },
+    getImageData: () => ({ data: pixels })
+  };
+  const document = {
+    documentElement: { clientWidth: 1600, clientHeight: 900 },
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext: () => context
+    })
+  };
+  const harness = loadFunctions(["deriveBackgroundColorHint"], { document });
+  const image = { naturalWidth: 1600, naturalHeight: 1200 };
+
+  assert.equal(harness.policy.deriveBackgroundColorHint(image), "#204060");
+  assert.deepEqual(drawArguments.slice(1), [0, 150, 1600, 900, 0, 0, 32, 32]);
+});
+
+test("derived image hints do not enter live profile state before persistence", async () => {
+  let resolveWrite;
+  const write = new Promise((resolve) => {
+    resolveWrite = resolve;
+  });
+  const state = {
+    activeProfileId: "profile-1",
+    activeProfile: {
+      id: "profile-1",
+      settings: {
+        bgType: "url",
+        bgVal: "https://example.com/background.jpg",
+        bgColorHint: ""
+      }
+    },
+    settings: {
+      bgType: "url",
+      bgVal: "https://example.com/background.jpg",
+      bgColorHint: ""
+    }
+  };
+  const harness = loadFunctions(["persistBackgroundColorHint"], {
+    state,
+    enqueueActiveProfileSave: (operation) => operation(),
+    sanitizeSettings: (settings) => ({ ...settings }),
+    assertActiveProfileWithinStorageLimit: () => {},
+    saveProfileRecord: () => write
+  });
+
+  const persistence = harness.policy.persistBackgroundColorHint(
+    "#123456",
+    "url",
+    "https://example.com/background.jpg"
+  );
+  await Promise.resolve();
+  assert.equal(state.settings.bgColorHint, "");
+  assert.equal(state.activeProfile.settings.bgColorHint, "");
+
+  resolveWrite();
+  await persistence;
+  assert.equal(state.settings.bgColorHint, "#123456");
+  assert.equal(state.activeProfile.settings.bgColorHint, "#123456");
+});

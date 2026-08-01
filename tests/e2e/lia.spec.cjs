@@ -480,6 +480,64 @@ test("appearance settings persist across reloads", async ({ liaPage }) => {
   await expect(liaPage.locator("body")).toHaveClass(/hide-labels/);
 });
 
+test("an uploaded background colors the loading canvas before atomic render", async ({ liaPage }) => {
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64"
+  );
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#bgTypeSelect").selectOption("upload");
+  await liaPage.locator("#bgUploadInput").setInputFiles({
+    name: "startup-color.png",
+    mimeType: "image/png",
+    buffer: png
+  });
+  await expect.poll(() => liaPage.evaluate(() => document.body.style.backgroundImage))
+    .toContain("blob:");
+  await expect.poll(() => liaPage.evaluate(async () => {
+    const stored = await chrome.storage.local.get(null);
+    const profile = Object.entries(stored)
+      .find(([key]) => key.startsWith("liaProfile:v2:"))?.[1];
+    return profile?.settings?.bgColorHint || "";
+  })).toMatch(/^#[\da-f]{6}$/i);
+  const colorHint = await liaPage.evaluate(async () => {
+    const stored = await chrome.storage.local.get(null);
+    const profile = Object.entries(stored)
+      .find(([key]) => key.startsWith("liaProfile:v2:"))?.[1];
+    return profile.settings.bgColorHint;
+  });
+
+  await liaPage.addInitScript(() => {
+    globalThis.__liaStartupColorObservation = null;
+    new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.target !== document.body) continue;
+        const controlBar = document.querySelector("#controlBar");
+        if (!controlBar?.classList.contains("is-loading")) continue;
+        const color = document.body.style.backgroundColor;
+        if (color && !globalThis.__liaStartupColorObservation) {
+          globalThis.__liaStartupColorObservation = { color, loading: true };
+        }
+      }
+    }).observe(document, {
+      attributes: true,
+      attributeFilter: ["style"],
+      subtree: true
+    });
+  });
+  await liaPage.reload({ waitUntil: "domcontentloaded" });
+
+  const normalizedColorHint = await liaPage.evaluate((color) => {
+    const probe = document.createElement("div");
+    probe.style.backgroundColor = color;
+    return probe.style.backgroundColor;
+  }, colorHint);
+  await expect.poll(() => liaPage.evaluate(() => globalThis.__liaStartupColorObservation))
+    .toEqual({ color: normalizedColorHint, loading: true });
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+});
+
 test("icon sizing stays live while centered-grid position easing is suppressed", async ({ liaPage }) => {
   const resizeState = await liaPage.evaluate(async () => {
     const slider = document.querySelector("#iconSizeSlider");
