@@ -149,6 +149,11 @@ with the globals consumed by `app.js`.
 7. Update user, architecture, data, agent, or roadmap documentation when its
    claims changed.
 
+In managed environments, run installed-extension browser tests with
+browser-launch permission on the first attempt; Chromium is known to abort in
+the default sandbox. Keep any reusable approval scoped to the browser-test
+command.
+
 Do not add a build system, dependency, permission, host access, new external
 service, or storage-key migration incidentally. Each expands the product or
 privacy surface and requires explicit justification and documentation.
