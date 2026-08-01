@@ -129,19 +129,24 @@ test("chat mode remains visually uncommitted until profile storage succeeds", as
   const change = context.policy.handleSearchModeChange("chat");
   await Promise.resolve();
   assert.equal(state.searchWidget.mode, "search");
-  assert.equal(state.searchModeSaving, true);
+  assert.equal(state.searchSelectionSaving, true);
 
   pending.resolve();
   assert.equal(await change, true);
   assert.equal(state.searchWidget.mode, "chat");
-  assert.equal(state.searchModeSaving, false);
+  assert.equal(state.searchSelectionSaving, false);
   assert.equal(renders, 2);
 });
 
 test("pointer mode activation focuses the input while keyboard activation does not redirect focus", async () => {
   const focused = [];
+  const openedMenus = [];
   const context = loadFunctions(["handleSearchModeClick"], {
-    searchModeChangeOperation: Promise.resolve(true),
+    searchSelectionChangeOperation: Promise.resolve(true),
+    state: { searchWidget: { mode: "search" } },
+    searchProviderMenu: { hidden: true, dataset: {} },
+    closeSearchProviderMenu: () => {},
+    openSearchProviderMenu: (mode) => openedMenus.push(mode),
     handleSearchModeChange: async (mode) => mode === "chat",
     searchInput: {
       focus: (options) => focused.push(options)
@@ -151,17 +156,129 @@ test("pointer mode activation focuses the input while keyboard activation does n
   context.policy.handleSearchModeClick({ detail: 1 }, "chat");
   assert.equal(focused.length, 1);
   assert.equal(focused[0].preventScroll, true);
-  assert.equal(await context.searchModeChangeOperation, true);
+  assert.equal(await context.searchSelectionChangeOperation, true);
 
+  context.state.searchWidget.mode = "chat";
   context.policy.handleSearchModeClick({ detail: 0 }, "search");
   assert.equal(focused.length, 1);
-  assert.equal(await context.searchModeChangeOperation, false);
+  assert.equal(await context.searchSelectionChangeOperation, false);
+
+  context.state.searchWidget.mode = "search";
+  context.policy.handleSearchModeClick({ detail: 0 }, "search");
+  assert.deepEqual(openedMenus, ["search"]);
+
+  context.searchProviderMenu.hidden = false;
+  context.searchProviderMenu.dataset.mode = "search";
+  context.policy.handleSearchModeClick({ detail: 1 }, "search");
+  assert.equal(focused.length, 2);
+  assert.equal(focused[1].preventScroll, true);
+});
+
+test("provider changes remain visually uncommitted until profile storage succeeds", async () => {
+  const pending = deferred();
+  const { state } = createHarness(() => pending.promise);
+  let renders = 0;
+  const context = loadFunctions([
+    "persistSearchLayout",
+    "searchProviderOptions",
+    "handleSearchProviderChange"
+  ], {
+    state,
+    enqueueActiveProfileSave: (operation) => operation(),
+    assertActiveProfileWithinStorageLimit: () => {},
+    saveProfileRecord: () => pending.promise,
+    SEARCH_ENGINES: [
+      { id: "duckduckgo", name: "DuckDuckGo" },
+      { id: "brave", name: "Brave Search" }
+    ],
+    CHATBOTS: [{ id: "chatgpt", name: "ChatGPT" }],
+    CUSTOM_PROVIDER_ID: "custom",
+    customProviderUrlError: () => "Enter a custom URL.",
+    customProviderNameFromUrl: () => "",
+    sanitizeSearchWidget: (widget) => ({ ...widget }),
+    gridBounds: () => ({ columns: 12, rows: 6 }),
+    renderSearchWidget: () => {
+      renders += 1;
+    }
+  });
+
+  const change = context.policy.handleSearchProviderChange("search", "brave");
+  await Promise.resolve();
+  assert.equal(state.searchWidget.engine, "duckduckgo");
+  assert.equal(state.searchSelectionSaving, true);
+
+  pending.resolve();
+  assert.equal(await change, true);
+  assert.equal(state.searchWidget.engine, "brave");
+  assert.equal(state.activeProfile.searchWidget.engine, "brave");
+  assert.equal(state.searchSelectionSaving, false);
+  assert.equal(renders, 2);
+});
+
+test("invalid or wrong-mode quick-provider selections are ignored", async () => {
+  const { state } = createHarness(async () => {
+    throw new Error("Unexpected storage write");
+  });
+  const context = loadFunctions(["searchProviderOptions", "handleSearchProviderChange"], {
+    state,
+    SEARCH_ENGINES: [{ id: "duckduckgo", name: "DuckDuckGo" }],
+    CHATBOTS: [{ id: "chatgpt", name: "ChatGPT" }],
+    CUSTOM_PROVIDER_ID: "custom",
+    customProviderUrlError: () => "Enter a custom URL.",
+    customProviderNameFromUrl: () => ""
+  });
+
+  assert.equal(await context.policy.handleSearchProviderChange("chat", "chatgpt"), false);
+  assert.equal(await context.policy.handleSearchProviderChange("search", "unknown"), false);
+  assert.equal(state.searchWidget.engine, "duckduckgo");
+});
+
+test("a failed quick-provider write leaves the committed provider untouched", async () => {
+  const failure = new Error("storage unavailable");
+  const { state } = createHarness(async () => {
+    throw failure;
+  });
+  let renders = 0;
+  const context = loadFunctions([
+    "persistSearchLayout",
+    "searchProviderOptions",
+    "handleSearchProviderChange"
+  ], {
+    state,
+    enqueueActiveProfileSave: (operation) => operation(),
+    assertActiveProfileWithinStorageLimit: () => {},
+    saveProfileRecord: async () => {
+      throw failure;
+    },
+    SEARCH_ENGINES: [
+      { id: "duckduckgo", name: "DuckDuckGo" },
+      { id: "brave", name: "Brave Search" }
+    ],
+    CHATBOTS: [{ id: "chatgpt", name: "ChatGPT" }],
+    CUSTOM_PROVIDER_ID: "custom",
+    customProviderUrlError: () => "Enter a custom URL.",
+    customProviderNameFromUrl: () => "",
+    sanitizeSearchWidget: (widget) => ({ ...widget }),
+    gridBounds: () => ({ columns: 12, rows: 6 }),
+    renderSearchWidget: () => {
+      renders += 1;
+    }
+  });
+
+  await assert.rejects(
+    context.policy.handleSearchProviderChange("search", "brave"),
+    failure
+  );
+  assert.equal(state.searchWidget.engine, "duckduckgo");
+  assert.equal(state.activeProfile.searchWidget.engine, "duckduckgo");
+  assert.equal(state.searchSelectionSaving, false);
+  assert.equal(renders, 2);
 });
 
 test("submission waits for an in-flight mode change before building its destination", async () => {
   const pending = deferred();
   const state = {
-    searchModeSaving: true,
+    searchSelectionSaving: true,
     searchWidget: {
       mode: "search",
       openInNewTab: true
@@ -171,7 +288,7 @@ test("submission waits for an in-flight mode change before building its destinat
   const opened = [];
   const context = loadFunctions(["handleSearchSubmit"], {
     state,
-    searchModeChangeOperation: pending.promise,
+    searchSelectionChangeOperation: pending.promise,
     searchInput: { value: "Keep typing" },
     searchWidgetUrl: (widget, query) => {
       destinations.push({ mode: widget.mode, query });
@@ -197,7 +314,7 @@ test("submission waits for an in-flight mode change before building its destinat
   assert.equal(destinations.length, 0);
 
   state.searchWidget.mode = "chat";
-  state.searchModeSaving = false;
+  state.searchSelectionSaving = false;
   pending.resolve(true);
   await submission;
 
@@ -212,13 +329,13 @@ test("submission is cancelled when an in-flight mode change fails or does not co
     let destinationBuilt = false;
     const context = loadFunctions(["handleSearchSubmit"], {
       state: {
-        searchModeSaving: true,
+        searchSelectionSaving: true,
         searchWidget: {
           mode: "search",
           openInNewTab: false
         }
       },
-      searchModeChangeOperation: pending.promise,
+      searchSelectionChangeOperation: pending.promise,
       searchInput: { value: "Do not submit" },
       searchWidgetUrl: () => {
         destinationBuilt = true;

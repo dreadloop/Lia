@@ -85,6 +85,12 @@ you to be signed in to their websites. Claude currently prefills its composer
 rather than submitting automatically; review the prompt and select its send
 button to continue.
 
+Select the active magnifying-glass or AI button again to open its quick
+provider menu. Choosing an item changes that profile's regular provider; it
+does not submit or discard the current draft. The choice is retained after
+reload. A configured custom provider also appears in the corresponding quick
+menu, while creating or editing one remains in search bar settings.
+
 Select the search bar's three-dot control to open its settings. The same
 control is its drag handle:
 

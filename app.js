@@ -182,7 +182,7 @@ const state = {
   zoom: 1,
   dragging: null,
   searchDragging: null,
-  searchModeSaving: false,
+  searchSelectionSaving: false,
   suppressNextSearchConfigClick: false,
   suppressNextClick: false,
   profilesEnabled: false,
@@ -251,6 +251,7 @@ const searchForm = document.querySelector("#searchForm");
 const searchInput = document.querySelector("#searchInput");
 const searchModeButton = document.querySelector("#searchModeButton");
 const chatModeButton = document.querySelector("#chatModeButton");
+const searchProviderMenu = document.querySelector("#searchProviderMenu");
 const searchConfigButton = document.querySelector("#searchConfigButton");
 const searchConfigDialog = document.querySelector("#searchConfigDialog");
 const searchConfigForm = document.querySelector("#searchConfigForm");
@@ -319,7 +320,7 @@ let pendingAddProcessing = null;
 let profileSwitchRequestId = 0;
 let profileSwitchStorageOperation = Promise.resolve();
 let activeProfileSaveOperation = Promise.resolve();
-let searchModeChangeOperation = Promise.resolve(true);
+let searchSelectionChangeOperation = Promise.resolve(true);
 let storageChangeProcessing = Promise.resolve();
 let pendingShortcutDeletion = null;
 let shortcutUndoTimerId = 0;
@@ -464,6 +465,8 @@ async function init() {
   chatModeButton.addEventListener("click", (event) => {
     handleSearchModeClick(event, "chat");
   });
+  searchProviderMenu.addEventListener("click", handleSearchProviderClick);
+  searchProviderMenu.addEventListener("keydown", handleSearchProviderMenuKeydown);
   searchConfigButton.addEventListener("pointerdown", handleSearchPointerDown);
   searchConfigButton.addEventListener("click", handleSearchConfigClick);
   searchEngineSelect.addEventListener("change", updateCustomProviderFields);
@@ -484,6 +487,7 @@ async function init() {
     if (event.target === searchConfigDialog) closeSearchConfigDialog();
   });
   addEventListener("resize", debounce(handleResize, 150));
+  addEventListener("resize", positionSearchProviderMenu);
   addEventListener("resize", positionOpenControlFlyouts);
 
   // Profiles toggle
@@ -1593,14 +1597,16 @@ function updateChatbotLoginNote() {
 
 function renderSearchWidget() {
   const widget = state.searchWidget;
+  closeSearchProviderMenu();
   searchWidgetElement.hidden = !widget.enabled;
   showSearchWidgetToggle.checked = widget.enabled;
   const chatMode = widget.mode === "chat";
   searchModeButton.setAttribute("aria-pressed", String(!chatMode));
   chatModeButton.setAttribute("aria-pressed", String(chatMode));
-  searchModeButton.disabled = state.searchModeSaving;
-  chatModeButton.disabled = state.searchModeSaving;
-  searchForm.setAttribute("aria-busy", String(state.searchModeSaving));
+  searchModeButton.disabled = state.searchSelectionSaving;
+  chatModeButton.disabled = state.searchSelectionSaving;
+  searchForm.setAttribute("aria-busy", String(state.searchSelectionSaving));
+  updateSearchModeButtonLabels();
   if (!widget.enabled) return;
 
   const { cell, gap } = gridMetrics();
@@ -1614,6 +1620,144 @@ function renderSearchWidget() {
   const label = `${action} with ${provider.name}`;
   searchInput.placeholder = label;
   searchInput.setAttribute("aria-label", label);
+}
+
+function updateSearchModeButtonLabels() {
+  const search = searchProvider(state.searchWidget);
+  const chat = chatbotProvider(state.searchWidget);
+  const searchActive = state.searchWidget.mode === "search";
+  const chatActive = state.searchWidget.mode === "chat";
+  searchModeButton.setAttribute("aria-haspopup", searchActive ? "menu" : "false");
+  chatModeButton.setAttribute("aria-haspopup", chatActive ? "menu" : "false");
+  searchModeButton.setAttribute(
+    "aria-label",
+    searchActive ? `Search with ${search.name}; choose search provider` : "Search the web"
+  );
+  searchModeButton.title = searchActive
+    ? `Search with ${search.name}; click again to choose provider`
+    : "Search the web";
+  chatModeButton.setAttribute(
+    "aria-label",
+    chatActive ? `Chat with ${chat.name}; choose chatbot provider` : "Chat with AI"
+  );
+  chatModeButton.title = chatActive
+    ? `Chat with ${chat.name}; click again to choose provider`
+    : "Chat with AI";
+  searchModeButton.setAttribute("aria-expanded", String(
+    !searchProviderMenu.hidden && searchProviderMenu.dataset.mode === "search"
+  ));
+  chatModeButton.setAttribute("aria-expanded", String(
+    !searchProviderMenu.hidden && searchProviderMenu.dataset.mode === "chat"
+  ));
+}
+
+function searchProviderOptions(mode) {
+  const widget = state.searchWidget;
+  const providers = (mode === "chat" ? CHATBOTS : SEARCH_ENGINES).map(({ id, name }) => ({
+    id,
+    name
+  }));
+  const customName = mode === "chat" ? widget.customChatbotName : widget.customSearchName;
+  const customUrl = mode === "chat" ? widget.customChatbotUrl : widget.customSearchUrl;
+  if (!customProviderUrlError(customUrl)) {
+    providers.push({
+      id: CUSTOM_PROVIDER_ID,
+      name: customName || customProviderNameFromUrl(customUrl)
+    });
+  }
+  return providers;
+}
+
+function renderSearchProviderMenu(mode) {
+  const selectedId = mode === "chat" ? state.searchWidget.chatbot : state.searchWidget.engine;
+  const fragment = document.createDocumentFragment();
+  for (const provider of searchProviderOptions(mode)) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "search-provider-option";
+    button.dataset.providerId = provider.id;
+    button.setAttribute("role", "menuitemradio");
+    button.setAttribute("aria-checked", String(provider.id === selectedId));
+
+    const check = document.createElement("span");
+    check.className = "search-provider-option-check";
+    check.setAttribute("aria-hidden", "true");
+    check.textContent = "✓";
+    const name = document.createElement("span");
+    name.className = "search-provider-option-name";
+    name.textContent = provider.name;
+    button.append(check, name);
+    fragment.append(button);
+  }
+  searchProviderMenu.dataset.mode = mode;
+  searchProviderMenu.setAttribute(
+    "aria-label",
+    mode === "chat" ? "Chatbot providers" : "Search providers"
+  );
+  searchProviderMenu.replaceChildren(fragment);
+}
+
+function positionSearchProviderMenu() {
+  if (searchProviderMenu.hidden) return;
+  const trigger = searchProviderMenu.dataset.mode === "chat" ? chatModeButton : searchModeButton;
+  const triggerRect = trigger.getBoundingClientRect();
+  const menuRect = searchProviderMenu.getBoundingClientRect();
+  const margin = 12;
+  const gap = 8;
+  const left = Math.min(
+    window.innerWidth - menuRect.width - margin,
+    Math.max(margin, triggerRect.left)
+  );
+  const below = triggerRect.bottom + gap;
+  const top = below + menuRect.height <= window.innerHeight - margin
+    ? below
+    : Math.max(margin, triggerRect.top - menuRect.height - gap);
+  searchProviderMenu.style.left = `${left}px`;
+  searchProviderMenu.style.top = `${top}px`;
+}
+
+function openSearchProviderMenu(mode) {
+  if (state.searchSelectionSaving || mode !== state.searchWidget.mode) return;
+  renderSearchProviderMenu(mode);
+  searchProviderMenu.hidden = false;
+  updateSearchModeButtonLabels();
+  positionSearchProviderMenu();
+  const selected = searchProviderMenu.querySelector('[aria-checked="true"]');
+  (selected || searchProviderMenu.querySelector("button"))?.focus({ preventScroll: true });
+}
+
+function closeSearchProviderMenu({ restoreFocus = false } = {}) {
+  if (searchProviderMenu.hidden) return;
+  const mode = searchProviderMenu.dataset.mode;
+  searchProviderMenu.hidden = true;
+  updateSearchModeButtonLabels();
+  if (restoreFocus) {
+    const trigger = mode === "chat" ? chatModeButton : searchModeButton;
+    trigger.focus({ preventScroll: true });
+  }
+}
+
+function handleSearchProviderMenuKeydown(event) {
+  const options = [...searchProviderMenu.querySelectorAll(".search-provider-option")];
+  if (!options.length) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeSearchProviderMenu({ restoreFocus: true });
+    return;
+  }
+  if (event.key === "Tab") {
+    closeSearchProviderMenu();
+    return;
+  }
+  const currentIndex = options.indexOf(document.activeElement);
+  let nextIndex;
+  if (event.key === "ArrowDown") nextIndex = (currentIndex + 1) % options.length;
+  else if (event.key === "ArrowUp") nextIndex = (currentIndex - 1 + options.length) % options.length;
+  else if (event.key === "Home") nextIndex = 0;
+  else if (event.key === "End") nextIndex = options.length - 1;
+  else return;
+  event.preventDefault();
+  options[nextIndex].focus({ preventScroll: true });
 }
 
 async function persistSearchLayout({ tiles, searchWidget }) {
@@ -1670,9 +1814,9 @@ async function handleSearchVisibilityChange() {
 
 async function handleSearchSubmit(event) {
   event.preventDefault();
-  if (state.searchModeSaving) {
+  if (state.searchSelectionSaving) {
     try {
-      const committed = await searchModeChangeOperation;
+      const committed = await searchSelectionChangeOperation;
       if (!committed) return;
     } catch {
       return;
@@ -1690,7 +1834,17 @@ async function handleSearchSubmit(event) {
 }
 
 function handleSearchModeClick(event, mode) {
-  searchModeChangeOperation = handleSearchModeChange(mode);
+  if (mode === state.searchWidget.mode) {
+    if (!searchProviderMenu.hidden && searchProviderMenu.dataset.mode === mode) {
+      closeSearchProviderMenu();
+      if (event.detail > 0) searchInput.focus({ preventScroll: true });
+      return;
+    }
+    openSearchProviderMenu(mode);
+    return;
+  }
+  closeSearchProviderMenu();
+  searchSelectionChangeOperation = handleSearchModeChange(mode);
   // Keyboard-generated clicks use detail 0, so keep their normal button-focus behavior.
   if (event.detail > 0) {
     searchInput.focus({ preventScroll: true });
@@ -1698,7 +1852,7 @@ function handleSearchModeClick(event, mode) {
 }
 
 async function handleSearchModeChange(mode) {
-  if (state.searchModeSaving) return false;
+  if (state.searchSelectionSaving) return false;
   if (mode === state.searchWidget.mode) return true;
   if (mode !== "search" && mode !== "chat") return false;
   const candidate = sanitizeSearchWidget({
@@ -1706,7 +1860,7 @@ async function handleSearchModeChange(mode) {
     mode
   }, gridBounds());
 
-  state.searchModeSaving = true;
+  state.searchSelectionSaving = true;
   renderSearchWidget();
   try {
     const committed = await persistSearchLayout({
@@ -1715,7 +1869,41 @@ async function handleSearchModeChange(mode) {
     });
     return committed;
   } finally {
-    state.searchModeSaving = false;
+    state.searchSelectionSaving = false;
+    renderSearchWidget();
+  }
+}
+
+function handleSearchProviderClick(event) {
+  const option = event.target.closest(".search-provider-option");
+  if (!option || !searchProviderMenu.contains(option)) return;
+  const mode = searchProviderMenu.dataset.mode;
+  const providerId = option.dataset.providerId;
+  closeSearchProviderMenu();
+  searchInput.focus({ preventScroll: true });
+  searchSelectionChangeOperation = handleSearchProviderChange(mode, providerId);
+}
+
+async function handleSearchProviderChange(mode, providerId) {
+  if (state.searchSelectionSaving || mode !== state.searchWidget.mode) return false;
+  const available = searchProviderOptions(mode).some((provider) => provider.id === providerId);
+  if (!available) return false;
+  const field = mode === "chat" ? "chatbot" : "engine";
+  if (providerId === state.searchWidget[field]) return true;
+  const candidate = sanitizeSearchWidget({
+    ...state.searchWidget,
+    [field]: providerId
+  }, gridBounds());
+
+  state.searchSelectionSaving = true;
+  renderSearchWidget();
+  try {
+    return await persistSearchLayout({
+      tiles: state.tiles.map((tile) => ({ ...tile })),
+      searchWidget: candidate
+    });
+  } finally {
+    state.searchSelectionSaving = false;
     renderSearchWidget();
   }
 }
@@ -5352,6 +5540,14 @@ async function handleDuplicateProfile(profileId) {
 }
 
 function handleDocumentClick(event) {
+  if (
+    !searchProviderMenu.hidden
+    && !searchProviderMenu.contains(event.target)
+    && !searchModeButton.contains(event.target)
+    && !chatModeButton.contains(event.target)
+  ) {
+    closeSearchProviderMenu();
+  }
   // Close settings menu if click is outside settings container
   if (!settingsMenu.hidden && !settingsMenu.contains(event.target) && !settingsButton.contains(event.target)) {
     closeSettingsMenu();

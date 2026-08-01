@@ -115,8 +115,9 @@ release:
   deleted.
 - Add a page through the context menu, including while another profile was
   active.
-- Submit searches with each search provider; verify current-tab and new-tab
-  behavior.
+- Open each active mode's quick-provider menu by selecting its icon again;
+  verify keyboard navigation and dismissal, draft retention, configured custom
+  entries, persisted selection, and current-tab and new-tab submissions.
 - Configure custom search and chatbot URLs. Verify `%s` replacement, automatic
   hostname-based names, editable names, HTTPS/credential/placeholder rejection,
   retention while a built-in is selected, reload persistence, and import/export.

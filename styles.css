@@ -589,6 +589,62 @@ body.hide-labels .tile-title {
   opacity: 0.58;
 }
 
+.search-provider-menu {
+  position: fixed;
+  z-index: 5;
+  min-width: 190px;
+  max-width: min(260px, calc(100vw - 24px));
+  max-height: min(360px, calc(100vh - 24px));
+  overflow-y: auto;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--glass-surface-strong);
+  box-shadow:
+    0 16px 42px rgba(20, 26, 36, 0.16),
+    inset 0 1px 0 var(--glass-highlight);
+  padding: 6px;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+.search-provider-option {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  padding: 8px 10px;
+  text-align: left;
+  font: inherit;
+}
+
+.search-provider-option:hover,
+.search-provider-option:focus-visible {
+  background: var(--panel-soft);
+  outline: none;
+}
+
+.search-provider-option-check {
+  color: var(--muted);
+  font-size: 0.82rem;
+  opacity: 0;
+}
+
+.search-provider-option[aria-checked="true"] .search-provider-option-check {
+  opacity: 1;
+}
+
+.search-provider-option-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .search-widget-input {
   min-width: 0;
   min-height: 40px;

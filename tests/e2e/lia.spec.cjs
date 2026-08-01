@@ -113,6 +113,67 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
   await expect(liaPage.getByRole("radio", { name: "Current tab" })).not.toBeChecked();
 });
 
+test("active mode icons open a persistent, keyboard-accessible provider switcher", async ({
+  liaPage
+}) => {
+  const providerMenu = liaPage.locator("#searchProviderMenu");
+  const searchButton = liaPage.locator("#searchModeButton");
+  const chatButton = liaPage.locator("#chatModeButton");
+
+  await liaPage.locator("#searchInput").fill("Keep this draft");
+  await searchButton.click();
+  await expect(providerMenu).toBeVisible();
+  await expect(searchButton).toHaveAttribute("aria-expanded", "true");
+  await expect(providerMenu.getByRole("menuitemradio")).toHaveCount(7);
+  await expect(providerMenu.getByRole("menuitemradio", { name: "DuckDuckGo" }))
+    .toHaveAttribute("aria-checked", "true");
+
+  await searchButton.click();
+  await expect(providerMenu).toBeHidden();
+  await expect(liaPage.locator("#searchInput")).toBeFocused();
+  await searchButton.click();
+  await expect(providerMenu).toBeVisible();
+
+  await providerMenu.getByRole("menuitemradio", { name: "Brave Search" }).click();
+  await expect(providerMenu).toBeHidden();
+  await expect(liaPage.locator("#searchInput")).toBeFocused();
+  await expect(liaPage.locator("#searchInput")).toHaveValue("Keep this draft");
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Search with Brave Search"
+  );
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget.engine)
+    .toBe("brave");
+
+  await chatButton.click();
+  await expect(providerMenu).toBeHidden();
+  await expect(liaPage.locator("#searchInput")).toHaveValue("Keep this draft");
+  await chatButton.click();
+  await expect(providerMenu).toBeVisible();
+  await expect(providerMenu.getByRole("menuitemradio")).toHaveCount(4);
+  await expect(providerMenu.getByRole("menuitemradio", { name: "ChatGPT" })).toBeFocused();
+  await liaPage.keyboard.press("ArrowDown");
+  await expect(providerMenu.getByRole("menuitemradio", { name: "Claude" })).toBeFocused();
+  await liaPage.keyboard.press("Escape");
+  await expect(providerMenu).toBeHidden();
+  await expect(chatButton).toBeFocused();
+
+  await chatButton.click();
+  await providerMenu.getByRole("menuitemradio", { name: "Perplexity" }).click();
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
+    mode: "chat",
+    engine: "brave",
+    chatbot: "perplexity"
+  });
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Chat with Perplexity"
+  );
+});
+
 test("chat mode submits only after confirmation with the selected provider URL", async ({
   liaPage
 }) => {
@@ -187,6 +248,11 @@ test("custom search and chatbot URLs are validated, named, retained, and submitt
     customChatbotUrl: "https://assistant.example/chat?q=%s"
   });
 
+  await liaPage.locator("#searchModeButton").click();
+  await expect(liaPage.getByRole("menuitemradio", { name: "Private Finder" }))
+    .toHaveAttribute("aria-checked", "true");
+  await liaPage.keyboard.press("Escape");
+
   await liaPage.locator("#searchInput").fill("Lia & custom");
   await liaPage.locator("#searchInput").press("Enter");
   await expect.poll(() => liaPage.evaluate(() => window.__liaOpenedUrl)).toBe(
@@ -198,6 +264,10 @@ test("custom search and chatbot URLs are validated, named, retained, and submitt
     "placeholder",
     "Chat with My Assistant"
   );
+  await liaPage.locator("#chatModeButton").click();
+  await expect(liaPage.getByRole("menuitemradio", { name: "My Assistant" }))
+    .toHaveAttribute("aria-checked", "true");
+  await liaPage.keyboard.press("Escape");
   await liaPage.locator("#searchInput").fill("Another & prompt");
   await liaPage.locator("#searchInput").press("Enter");
   await expect.poll(() => liaPage.evaluate(() => window.__liaOpenedUrl)).toBe(

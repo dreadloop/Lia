@@ -89,8 +89,9 @@ retain one custom search and one custom chatbot template. Custom templates are
 bounded, require HTTPS with exactly one `%s` placeholder, reject embedded
 credentials, and remain inert until explicit submission. Moving the search
 widget maps shortcuts covered by its destination into newly vacated cells from
-its previous rectangle. Moves and search/chat mode changes are prepared as
-candidate profile updates and committed only after storage succeeds.
+its previous rectangle. Moves, search/chat mode changes, and quick-provider
+changes are prepared as candidate profile updates and committed only after
+storage succeeds.
 
 `renderTiles()` reconciles by shortcut ID:
 
@@ -106,15 +107,18 @@ rendered state is accepted.
 
 The search input and search/chat mode buttons are never drag surfaces. The
 three-dot settings button is the only pointer drag handle; ordinary activation
-opens a self-contained modal. Pointer activation of either mode button returns
-focus to the search input so typing can continue without another click. If the
-form is submitted while that mode change is still being persisted, submission
-waits and proceeds only after the candidate mode commits. The mode, both
-selected providers, opening behavior, optional custom names and templates,
-position, and visibility remain in the profile. Selecting a built-in provider
-does not erase a retained custom definition. Legacy stored records and
-version-2 exports without chatbot or custom-provider fields gain safe defaults
-during sanitation.
+opens a self-contained modal. Pointer activation of the inactive mode button
+returns focus to the search input so typing can continue without another
+click. Activating the already-selected mode opens its keyboard-navigable
+provider menu; selecting a provider preserves the draft and returns focus to
+the input.
+If the form is submitted while a mode or provider change is still being
+persisted, submission waits and proceeds only after the candidate commits. The
+mode, both selected providers, opening behavior, optional custom names and
+templates, position, and visibility remain in the profile. Selecting a
+built-in provider does not erase a retained custom definition. Legacy stored
+records and version-2 exports without chatbot or custom-provider fields gain
+safe defaults during sanitation.
 
 Shortcut deletion also persists before the tile is removed. Lia keeps one
 in-memory deletion snapshot for five seconds so undo can merge that tile into
