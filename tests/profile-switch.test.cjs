@@ -148,3 +148,45 @@ test("a profile view changes live state only inside one animation frame", async 
     "close"
   ]);
 });
+
+test("a superseded profile view cannot commit inside its animation frame", async () => {
+  let frame;
+  const events = [];
+  const state = {
+    activeProfileId: "B",
+    activeProfile: profile("B"),
+    settings: { profile: "B" },
+    tiles: [{ id: "B-tile" }]
+  };
+  const harness = loadFunctions(["commitProfileView"], {
+    state,
+    requestAnimationFrame: (callback) => {
+      frame = callback;
+    },
+    activateIconView: () => events.push("icons"),
+    releaseInactiveProfileAssetObjectUrls: () => events.push("assets"),
+    releaseInactiveIconObjectUrls: () => events.push("icon-urls"),
+    syncSettingsToUI: () => events.push("settings-ui"),
+    updateBackgroundSettingsUI: () => events.push("background-ui"),
+    updateGridLayout: () => events.push("layout"),
+    renderBackground: () => events.push("background"),
+    renderTiles: () => events.push("tiles"),
+    renderSearchWidget: () => events.push("search"),
+    renderProfilesMenu: () => events.push("profiles"),
+    closeProfilesMenu: () => events.push("close")
+  });
+
+  const commit = harness.policy.commitProfileView(profile("A"), {
+    settings: { profile: "A" },
+    tiles: [{ id: "A-tile" }],
+    searchWidget: { enabled: true, x: 3, y: 2 }
+  }, {
+    retainIf: () => false
+  });
+  frame();
+
+  assert.equal(await commit, false);
+  assert.equal(state.activeProfileId, "B");
+  assert.equal(state.tiles[0].id, "B-tile");
+  assert.deepEqual(events, []);
+});

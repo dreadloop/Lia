@@ -1,0 +1,138 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { appSource, loadFunctions } = require("./app-source-helper.cjs");
+
+function keyboardEvent(overrides = {}) {
+  return {
+    code: "Digit2",
+    altKey: true,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    defaultPrevented: false,
+    repeat: false,
+    isComposing: false,
+    target: { closest: () => null },
+    getModifierState: () => false,
+    ...overrides
+  };
+}
+
+function createRoutingHarness() {
+  return loadFunctions([
+    "isEditableKeyboardTarget",
+    "profileIdForKeyboardShortcut"
+  ]);
+}
+
+test("Option or Alt plus a physical number key selects the matching profile position", () => {
+  const { policy } = createRoutingHarness();
+  const profiles = Array.from({ length: 5 }, (_, index) => ({ id: `profile-${index + 1}` }));
+
+  for (let position = 1; position <= 5; position += 1) {
+    assert.equal(
+      policy.profileIdForKeyboardShortcut(
+        keyboardEvent({ code: `Digit${position}` }),
+        profiles
+      ),
+      `profile-${position}`
+    );
+  }
+  assert.equal(
+    policy.profileIdForKeyboardShortcut(keyboardEvent({ code: "Digit5" }), profiles.slice(0, 4)),
+    null
+  );
+  assert.equal(
+    policy.profileIdForKeyboardShortcut(keyboardEvent({ code: "Numpad2" }), profiles),
+    null
+  );
+});
+
+test("profile shortcuts reject modified, repeated, composing, and editable input", () => {
+  const { policy } = createRoutingHarness();
+  const profiles = [{ id: "profile-1" }, { id: "profile-2" }];
+  const ignored = [
+    { altKey: false },
+    { ctrlKey: true },
+    { metaKey: true },
+    { shiftKey: true },
+    { defaultPrevented: true },
+    { repeat: true },
+    { isComposing: true },
+    { getModifierState: (modifier) => modifier === "AltGraph" },
+    { target: { closest: () => ({ tagName: "INPUT" }) } }
+  ];
+
+  for (const overrides of ignored) {
+    assert.equal(
+      policy.profileIdForKeyboardShortcut(keyboardEvent(overrides), profiles),
+      null
+    );
+  }
+});
+
+test("the global shortcut toggle commits only after storage succeeds and restores on failure", async () => {
+  let resolveWrite;
+  const pendingWrite = new Promise((resolve) => {
+    resolveWrite = resolve;
+  });
+  const toggle = { checked: true, disabled: false };
+  const state = { profileKeyboardShortcutsEnabled: false };
+  const writes = [];
+  const harness = loadFunctions(["setProfileKeyboardShortcutsEnabled"], {
+    PROFILE_KEYBOARD_SHORTCUTS_KEY: "liaProfileKeyboardShortcuts:v1",
+    state,
+    profileKeyboardShortcutsToggle: toggle,
+    storageSet: (key, value) => {
+      writes.push([key, value]);
+      return pendingWrite;
+    }
+  });
+
+  const save = harness.policy.setProfileKeyboardShortcutsEnabled(true);
+  await Promise.resolve();
+  assert.equal(state.profileKeyboardShortcutsEnabled, false);
+  assert.equal(toggle.disabled, true);
+  assert.deepEqual(writes, [["liaProfileKeyboardShortcuts:v1", true]]);
+
+  resolveWrite();
+  await save;
+  assert.equal(state.profileKeyboardShortcutsEnabled, true);
+  assert.equal(toggle.checked, true);
+  assert.equal(toggle.disabled, false);
+
+  const failure = new Error("storage unavailable");
+  const failedToggle = { checked: false, disabled: false };
+  const failedState = { profileKeyboardShortcutsEnabled: true };
+  const failedHarness = loadFunctions(["setProfileKeyboardShortcutsEnabled"], {
+    PROFILE_KEYBOARD_SHORTCUTS_KEY: "liaProfileKeyboardShortcuts:v1",
+    state: failedState,
+    profileKeyboardShortcutsToggle: failedToggle,
+    storageSet: async () => {
+      throw failure;
+    }
+  });
+
+  await assert.rejects(
+    failedHarness.policy.setProfileKeyboardShortcutsEnabled(false),
+    failure
+  );
+  assert.equal(failedState.profileKeyboardShortcutsEnabled, true);
+  assert.equal(failedToggle.checked, true);
+  assert.equal(failedToggle.disabled, false);
+});
+
+test("full configuration transfer includes the global profile shortcut preference", () => {
+  assert.match(
+    appSource,
+    /profileKeyboardShortcutsEnabled: state\.profileKeyboardShortcutsEnabled/
+  );
+  assert.match(
+    appSource,
+    /\[PROFILE_KEYBOARD_SHORTCUTS_KEY\]: config\.profileKeyboardShortcutsEnabled/
+  );
+  assert.match(
+    appSource,
+    /profileKeyboardShortcutsEnabled: payload\.profileKeyboardShortcutsEnabled !== false/
+  );
+});

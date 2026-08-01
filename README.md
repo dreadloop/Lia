@@ -21,7 +21,8 @@ has no build step, runtime dependencies, analytics, or tracking code.
 - Uses the default background, a solid color and pattern, an image URL, or an
   uploaded image.
 - Maintains up to five independent profiles that can be renamed, reordered,
-  duplicated, exported, and imported.
+  duplicated, exported, imported, and optionally selected with Option/Alt +
+  1–5.
 - Stores configuration and uploaded assets locally and keeps bounded,
   disposable caches for remote images.
 

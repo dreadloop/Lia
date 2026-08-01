@@ -47,6 +47,7 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.locator("#showSearchWidgetToggle")).toBeChecked();
   await expect(liaPage.locator("#profilesContainer")).toBeHidden();
   await expect(liaPage.locator("#autoHideControlBarToggle")).not.toBeChecked();
+  await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).toBeChecked();
   await expect(liaPage.locator("#controlBar")).not.toHaveClass(/is-auto-hiding/);
   await expect(liaPage.locator("#controlBar")).toHaveAttribute("data-position", "right");
   await liaPage.locator("#settingsButton").click();
@@ -926,6 +927,137 @@ test("profiles preserve independent shortcut collections", async ({ liaPage }) =
   await expect(liaPage.getByText("Profile two shortcut", { exact: true })).toBeVisible();
 });
 
+test("the default-on Option or Alt number shortcut can be disabled and remains safe", async ({ liaPage }) => {
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Enable profiles" })
+    .locator("label.switch")
+    .click();
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#profilesButton").click();
+  await liaPage.locator("#addProfileButton").click();
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
+
+  await liaPage.keyboard.press("Alt+Digit1");
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Default");
+  await liaPage.keyboard.press("Alt+Digit2");
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
+
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Switch profiles with" })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).not.toBeChecked();
+  await expect.poll(async () => liaPage.evaluate(async () => {
+    const stored = await chrome.storage.local.get("liaProfileKeyboardShortcuts:v1");
+    return stored["liaProfileKeyboardShortcuts:v1"];
+  })).toBe(false);
+  await liaPage.locator("#settingsButton").click();
+
+  await liaPage.keyboard.press("Alt+Digit1");
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
+
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Switch profiles with" })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).toBeChecked();
+  await liaPage.locator("#settingsButton").click();
+
+  await liaPage.locator("#searchInput").focus();
+  await liaPage.keyboard.press("Alt+Digit1");
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
+  await liaPage.locator("#searchInput").blur();
+
+  await liaPage.keyboard.press("Alt+Digit1");
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Default");
+  await expect(liaPage.locator(".tile")).toHaveCount(2);
+
+  await revealControls(liaPage);
+  await liaPage.locator("#addTileButton").click();
+  await liaPage.getByRole("button", { name: "Cancel" }).focus();
+  await liaPage.keyboard.press("Alt+Digit2");
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Default");
+  await liaPage.getByRole("button", { name: "Cancel" }).click();
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).toBeChecked();
+  await liaPage.keyboard.press("Alt+Digit2");
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
+});
+
+test("a stale storage refresh cannot repaint the profile selected by keyboard", async ({ liaPage }) => {
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Enable profiles" })
+    .locator("label.switch")
+    .click();
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#profilesButton").click();
+  await liaPage.locator("#addProfileButton").click();
+  await liaPage.keyboard.press("Alt+Digit1");
+  await expect(liaPage.locator(".tile")).toHaveCount(2);
+
+  await liaPage.evaluate(async () => {
+    let releasePreload;
+    const preloadGate = new Promise((resolve) => {
+      releasePreload = resolve;
+    });
+    const originalPreloadActiveIcons = preloadActiveIcons;
+    const originalCommitProfileView = commitProfileView;
+    let shouldDelay = true;
+    globalThis.__profileRaceCommits = [];
+    globalThis.__releaseStaleProfilePreload = releasePreload;
+    globalThis.__staleProfilePreloadEntered = false;
+    preloadActiveIcons = async (...args) => {
+      if (shouldDelay) {
+        shouldDelay = false;
+        globalThis.__staleProfilePreloadEntered = true;
+        await preloadGate;
+      }
+      return originalPreloadActiveIcons(...args);
+    };
+    commitProfileView = async (profile, view, options) => {
+      const result = await originalCommitProfileView(profile, view, options);
+      globalThis.__profileRaceCommits.push({
+        profileId: profile.id,
+        tileCount: view.tiles.length
+      });
+      return result;
+    };
+
+    const active = await chrome.storage.local.get("liaActiveProfileId:v1");
+    const profileId = active["liaActiveProfileId:v1"];
+    const recordKey = `liaProfile:v2:${profileId}`;
+    const stored = await chrome.storage.local.get(recordKey);
+    await chrome.storage.local.set({
+      [recordKey]: { ...stored[recordKey], name: "Externally refreshed Default" }
+    });
+  });
+  await expect.poll(() => liaPage.evaluate(() => (
+    globalThis.__staleProfilePreloadEntered
+  ))).toBe(true);
+
+  await liaPage.keyboard.press("Alt+Digit2");
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
+  await expect(liaPage.locator(".tile")).toHaveCount(0);
+
+  await liaPage.evaluate(() => globalThis.__releaseStaleProfilePreload());
+  await liaPage.waitForTimeout(1_000);
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
+  await expect(liaPage.locator(".tile")).toHaveCount(0);
+  expect(await liaPage.evaluate(() => (
+    globalThis.__profileRaceCommits.every(({ tileCount }) => tileCount === 0)
+  ))).toBe(true);
+});
+
 test("changes from one Lia tab synchronize into another", async ({ context, extensionId, liaPage }) => {
   const secondPage = await context.newPage();
   await secondPage.goto(`chrome-extension://${extensionId}/newtab.html`);
@@ -935,6 +1067,11 @@ test("changes from one Lia tab synchronize into another", async ({ context, exte
   await liaPage.locator("#settingsButton").click();
   await liaPage.getByText("Left", { exact: true }).click();
   await expect(secondPage.locator("#controlBar")).toHaveAttribute("data-position", "left");
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Switch profiles with" })
+    .locator("label.switch")
+    .click();
+  await expect(secondPage.locator("#profileKeyboardShortcutsToggle")).not.toBeChecked();
 
   await addShortcut(liaPage, "synchronized.test", "Synchronized shortcut");
 

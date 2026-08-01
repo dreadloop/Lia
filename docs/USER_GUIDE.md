@@ -137,9 +137,11 @@ Open **Settings**:
 - Under **Profile Settings**, toggle shortcut labels, set icon and label sizes,
   choose the background, change the grid dimensions, and choose whether the
   search bar and control bar remain visible. Auto-hide is off by default.
-- Under **System Settings**, enable profiles, place the control bar along the
-  top, right, bottom, or left edge, and open the import/export data tools. The
-  control-bar position applies across profiles and defaults to the right edge.
+- Under **System Settings**, enable profiles, control Option/Alt + 1–5 profile
+  switching, place the control bar along the top, right, bottom,
+  or left edge, and open the import/export data tools. These preferences apply
+  across profiles; keyboard profile switching defaults on and the control bar
+  defaults to the right edge.
 
 Remote and uploaded backgrounds are validated before display. A failure or
 cache warning appears in Background settings. After Lia has validated an image
@@ -164,6 +166,12 @@ label settings, and background. The profile menu can:
 Lia supports one to five profiles and will not delete the last profile.
 Switches wait for the destination's stored images to be ready, then replace the
 complete view at once.
+
+**Switch profiles with ⌥/Alt + 1–5** is enabled by default under **System
+Settings**. Hold Option on macOS or Alt on other platforms and press a number
+from 1 through 5 to select the profile at that position in the profile menu.
+The shortcut does not run while typing or while a dialog is open. Operating
+system or browser shortcuts take precedence if a key combination is reserved.
 
 ## Back up and move data
 

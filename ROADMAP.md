@@ -15,7 +15,8 @@ shipped behavior, use the [user guide](docs/USER_GUIDE.md) and the code.
 ## Larger features to explore
 
 - Add a keyboard-accessible hot bar.
-- Add keyboard shortcuts for profile switching.
+- Expand profile-switching keyboard shortcuts beyond the initial fixed
+  Option/Alt + 1–5 toggle with user-selectable key combinations.
 - Add shortcut folders.
 - Add optional cloud synchronization.
 - If Lia gains additional widgets, replace the current System toggle used to

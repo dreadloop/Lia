@@ -117,6 +117,8 @@ release:
 - Enable profiles; add, rename, reorder, duplicate, rapidly switch, and delete.
 - Confirm the fifth profile is the maximum and the final profile cannot be
   deleted.
+- Enable Option/Alt + 1–5 profile switching; verify ordered selection, reload
+  persistence, and suppression while typing or while a dialog is open.
 - Add a page through the context menu, including while another profile was
   active.
 - Open each active mode's quick-provider menu by selecting its icon again;

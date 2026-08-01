@@ -151,7 +151,17 @@ A switch request:
    frame.
 
 Request IDs prevent an older, slower switch from overwriting a newer choice.
-Staged icon protection is released when the request finishes.
+Storage-triggered refreshes also capture one coherent profile, recheck the
+authoritative active ID after preloading, and verify it again at the animation
+frame boundary so stale cross-tab work cannot repaint a newer switch. Staged
+icon protection is released when the request finishes.
+
+The optional global profile-switching shortcut maps physical `Digit1` through
+`Digit5` keys to the ordered profile summaries and delegates to the same switch
+path. It requires Option/Alt without any other modifier, ignores AltGraph,
+repeats, composition, editable controls, and open dialogs, and defaults on.
+The global preference is persisted before its live state and toggle are
+committed.
 
 ## Uploaded-asset pipeline
 

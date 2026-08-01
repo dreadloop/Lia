@@ -1,5 +1,6 @@
 const PROFILES_ENABLED_KEY = "liaProfilesEnabled:v1";
 const CONTROL_BAR_POSITION_KEY = "liaControlBarPosition:v1";
+const PROFILE_KEYBOARD_SHORTCUTS_KEY = "liaProfileKeyboardShortcuts:v1";
 const LEGACY_PROFILES_LIST_KEY = "liaProfilesList:v1";
 const LEGACY_PROFILES_INDEX_KEY = "liaProfilesIndex:v2";
 const PROFILES_INDEX_KEY = "liaProfilesIndex:v3";
@@ -194,6 +195,7 @@ const state = {
   suppressNextClick: false,
   profilesEnabled: false,
   controlBarPosition: DEFAULT_CONTROL_BAR_POSITION,
+  profileKeyboardShortcutsEnabled: true,
   profiles: [],
   activeProfileId: null,
   activeProfile: null,
@@ -288,6 +290,7 @@ const profilesMenu = document.querySelector("#profilesMenu");
 const profilesList = document.querySelector("#profilesList");
 const addProfileButton = document.querySelector("#addProfileButton");
 const enableProfilesToggle = document.querySelector("#enableProfilesToggle");
+const profileKeyboardShortcutsToggle = document.querySelector("#profileKeyboardShortcutsToggle");
 const controlBarPositionInputs = [...document.querySelectorAll('input[name="controlBarPosition"]')];
 const profileDeleteDialog = document.querySelector("#profileDeleteDialog");
 const profileDeleteName = document.querySelector("#profileDeleteName");
@@ -398,6 +401,7 @@ async function init() {
     }
   });
   document.addEventListener("click", handleDocumentClick);
+  document.addEventListener("keydown", handleProfileKeyboardShortcut);
   setupControlBarAutoHide();
   document.querySelectorAll("dialog").forEach((modal) => {
     modal.addEventListener("close", hideControlBarAfterModal);
@@ -512,6 +516,12 @@ async function init() {
       enableProfilesToggle.checked = state.profilesEnabled;
       throw error;
     }
+  });
+
+  profileKeyboardShortcutsToggle.checked = state.profileKeyboardShortcutsEnabled;
+  profileKeyboardShortcutsToggle.addEventListener("change", () => {
+    void setProfileKeyboardShortcutsEnabled(profileKeyboardShortcutsToggle.checked)
+      .catch(reportStorageChangeError);
   });
 
   controlBarPositionInputs.forEach((input) => {
@@ -894,6 +904,13 @@ async function processExternalStorageChanges(changes) {
     applyControlBarPosition();
   }
 
+  if (changes[PROFILE_KEYBOARD_SHORTCUTS_KEY]) {
+    state.profileKeyboardShortcutsEnabled = (
+      changes[PROFILE_KEYBOARD_SHORTCUTS_KEY].newValue !== false
+    );
+    profileKeyboardShortcutsToggle.checked = state.profileKeyboardShortcutsEnabled;
+  }
+
   const activeRecordKey = state.activeProfileId ? profileRecordKey(state.activeProfileId) : "";
   const profileStateChanged = changes[ACTIVE_PROFILE_KEY]
     || changes[PROFILES_INDEX_KEY]
@@ -902,14 +919,20 @@ async function processExternalStorageChanges(changes) {
     await loadProfilesState({ allowLegacyMigration: false });
     await ensureDefaultProfile();
     if (state.activeProfile) {
-      const destination = prepareProfileView(state.activeProfile);
+      const synchronizedProfile = state.activeProfile;
+      const destination = prepareProfileView(synchronizedProfile);
       const stageToken = stageIconView(destination.tiles);
       try {
         await Promise.all([
           preloadActiveIcons(destination.tiles),
           preloadActiveBackground(destination.settings)
         ]);
-        await commitProfileView(state.activeProfile, destination);
+        const storedActiveProfileId = await storageGet(ACTIVE_PROFILE_KEY);
+        if (storedActiveProfileId === synchronizedProfile.id) {
+          await commitProfileView(synchronizedProfile, destination, {
+            retainIf: () => state.activeProfileId === synchronizedProfile.id
+          });
+        }
       } finally {
         clearStagedIconView(stageToken);
       }
@@ -4151,6 +4174,26 @@ async function setControlBarPosition(value) {
   }
 }
 
+async function setProfileKeyboardShortcutsEnabled(value) {
+  const candidate = value === true;
+  if (candidate === state.profileKeyboardShortcutsEnabled) {
+    profileKeyboardShortcutsToggle.checked = candidate;
+    return;
+  }
+
+  profileKeyboardShortcutsToggle.disabled = true;
+  try {
+    await storageSet(PROFILE_KEYBOARD_SHORTCUTS_KEY, candidate);
+    state.profileKeyboardShortcutsEnabled = candidate;
+    profileKeyboardShortcutsToggle.checked = candidate;
+  } catch (error) {
+    profileKeyboardShortcutsToggle.checked = state.profileKeyboardShortcutsEnabled;
+    throw error;
+  } finally {
+    profileKeyboardShortcutsToggle.disabled = false;
+  }
+}
+
 function applyControlBarAutoHide() {
   controlBar.classList.toggle("is-auto-hiding", state.settings.autoHideControlBar);
   if (!state.settings.autoHideControlBar) {
@@ -4236,6 +4279,7 @@ async function exportConfig() {
           exportedAt: new Date().toISOString(),
           profilesEnabled: state.profilesEnabled,
           controlBarPosition: state.controlBarPosition,
+          profileKeyboardShortcutsEnabled: state.profileKeyboardShortcutsEnabled,
           activeProfileId: state.activeProfileId,
           assets: sortedExportAssets(context.assets),
           profiles
@@ -4623,7 +4667,8 @@ function validateConfigExport(payload) {
     profiles,
     activeProfileId,
     profilesEnabled: payload.profilesEnabled === true,
-    controlBarPosition: sanitizeControlBarPosition(payload.controlBarPosition)
+    controlBarPosition: sanitizeControlBarPosition(payload.controlBarPosition),
+    profileKeyboardShortcutsEnabled: payload.profileKeyboardShortcutsEnabled !== false
   };
 }
 
@@ -4646,7 +4691,8 @@ async function applyImportedConfig(config) {
       activeProfileId: config.activeProfileId,
       additionalItems: {
         [PROFILES_ENABLED_KEY]: config.profilesEnabled,
-        [CONTROL_BAR_POSITION_KEY]: config.controlBarPosition
+        [CONTROL_BAR_POSITION_KEY]: config.controlBarPosition,
+        [PROFILE_KEYBOARD_SHORTCUTS_KEY]: config.profileKeyboardShortcutsEnabled
       }
     });
   } catch (error) {
@@ -4660,6 +4706,7 @@ async function applyImportedConfig(config) {
   state.activeProfile = nextActiveProfile;
   state.profilesEnabled = config.profilesEnabled;
   state.controlBarPosition = config.controlBarPosition;
+  state.profileKeyboardShortcutsEnabled = config.profileKeyboardShortcutsEnabled;
   state.settings = nextView.settings;
   state.tiles = nextView.tiles;
   state.searchWidget = nextView.searchWidget;
@@ -4674,6 +4721,7 @@ async function applyImportedConfig(config) {
   }
   scheduleProfileAssetCleanup(previousAssetRefs);
   enableProfilesToggle.checked = state.profilesEnabled;
+  profileKeyboardShortcutsToggle.checked = state.profileKeyboardShortcutsEnabled;
   applyControlBarPosition();
   updateProfilesVisibility();
   syncSettingsToUI();
@@ -4748,12 +4796,14 @@ async function loadProfilesState({ allowLegacyMigration = true } = {}) {
   const base = await storageGetItems([
     PROFILES_ENABLED_KEY,
     CONTROL_BAR_POSITION_KEY,
+    PROFILE_KEYBOARD_SHORTCUTS_KEY,
     PROFILES_INDEX_KEY,
     ACTIVE_PROFILE_KEY,
     ...(allowLegacyMigration ? [LEGACY_PROFILES_INDEX_KEY, LEGACY_PROFILES_LIST_KEY] : [])
   ]);
   state.profilesEnabled = base[PROFILES_ENABLED_KEY] === true;
   state.controlBarPosition = sanitizeControlBarPosition(base[CONTROL_BAR_POSITION_KEY]);
+  state.profileKeyboardShortcutsEnabled = base[PROFILE_KEYBOARD_SHORTCUTS_KEY] !== false;
   const rawActiveProfileId = base[ACTIVE_PROFILE_KEY] ?? null;
   const index = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
 
@@ -5723,9 +5773,16 @@ function prepareProfileView(profile) {
   };
 }
 
-function commitProfileView(profile, view, { closeMenu = false } = {}) {
+function commitProfileView(profile, view, {
+  closeMenu = false,
+  retainIf = () => true
+} = {}) {
   return new Promise((resolve) => {
     requestAnimationFrame(() => {
+      if (!retainIf()) {
+        resolve(false);
+        return;
+      }
       state.activeProfileId = profile.id;
       state.activeProfile = profile;
       state.settings = view.settings;
@@ -5743,7 +5800,7 @@ function commitProfileView(profile, view, { closeMenu = false } = {}) {
       renderSearchWidget();
       renderProfilesMenu();
       if (closeMenu) closeProfilesMenu();
-      resolve();
+      resolve(true);
     });
   });
 }
@@ -5886,6 +5943,44 @@ async function handleDuplicateProfile(profileId) {
     persistProfiles: [copy],
     summaries: nextProfiles
   });
+}
+
+function isEditableKeyboardTarget(target) {
+  if (!target || typeof target.closest !== "function") return false;
+  return Boolean(target.closest(
+    'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]'
+  ));
+}
+
+function profileIdForKeyboardShortcut(event, profiles) {
+  if (
+    !event
+    || event.defaultPrevented
+    || event.repeat
+    || event.isComposing
+    || !event.altKey
+    || event.ctrlKey
+    || event.metaKey
+    || event.shiftKey
+    || event.getModifierState?.("AltGraph")
+    || isEditableKeyboardTarget(event.target)
+  ) {
+    return null;
+  }
+
+  const match = /^Digit([1-5])$/.exec(event.code);
+  if (!match) return null;
+  return profiles[Number(match[1]) - 1]?.id || null;
+}
+
+function handleProfileKeyboardShortcut(event) {
+  if (!state.profileKeyboardShortcutsEnabled || document.querySelector("dialog[open]")) return;
+  const profileId = profileIdForKeyboardShortcut(event, state.profiles);
+  if (!profileId) return;
+
+  event.preventDefault();
+  if (profileId === state.activeProfileId) return;
+  void switchProfile(profileId).catch(reportStorageChangeError);
 }
 
 function handleDocumentClick(event) {
