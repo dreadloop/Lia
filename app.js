@@ -270,8 +270,6 @@ const customChatbotFields = document.querySelector("#customChatbotFields");
 const customChatbotNameInput = document.querySelector("#customChatbotName");
 const customChatbotUrlInput = document.querySelector("#customChatbotUrl");
 const chatbotLoginNote = document.querySelector("#chatbotLoginNote");
-const searchOpenCurrentRadio = document.querySelector("#searchOpenCurrent");
-const searchOpenNewRadio = document.querySelector("#searchOpenNew");
 const resetSearchConfigButton = document.querySelector("#resetSearchConfigButton");
 const saveSearchConfigButton = document.querySelector("#saveSearchConfigButton");
 const bulkAddButton = document.querySelector("#bulkAddButton");
@@ -1848,12 +1846,6 @@ async function handleSearchSubmit(event) {
   }
   const destination = searchWidgetUrl(state.searchWidget, searchInput.value);
   if (!destination) return;
-  if (state.searchWidget.openInNewTab) {
-    const opened = window.open(destination, "_blank", "noopener,noreferrer");
-    if (opened) opened.opener = null;
-    searchInput.value = "";
-    return;
-  }
   window.location.assign(destination);
 }
 
@@ -1948,8 +1940,6 @@ function openSearchConfigDialog() {
   );
   updateCustomProviderFields();
   updateChatbotLoginNote();
-  searchOpenNewRadio.checked = state.searchWidget.openInNewTab;
-  searchOpenCurrentRadio.checked = !state.searchWidget.openInNewTab;
   searchConfigDialog.showModal();
 }
 
@@ -1973,7 +1963,6 @@ function resetSearchConfigForm() {
   chatbotSelect.value = DEFAULT_CHATBOT;
   updateCustomProviderFields();
   updateChatbotLoginNote();
-  searchOpenCurrentRadio.checked = true;
 }
 
 async function handleSearchConfigSave(event) {
@@ -1998,8 +1987,7 @@ async function handleSearchConfigSave(event) {
       : state.searchWidget.customChatbotName,
     customChatbotUrl: customChatbotSelected
       ? customChatbotUrlInput.value
-      : state.searchWidget.customChatbotUrl,
-    openInNewTab: searchOpenNewRadio.checked
+      : state.searchWidget.customChatbotUrl
   }, gridBounds());
 
   searchConfigForm.dataset.saving = "true";

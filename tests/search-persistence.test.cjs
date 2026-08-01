@@ -28,7 +28,6 @@ function createHarness(write) {
         customSearchUrl: "",
         customChatbotName: "",
         customChatbotUrl: "",
-        openInNewTab: false,
         x: 3,
         y: 2
       }
@@ -43,7 +42,6 @@ function createHarness(write) {
       customSearchUrl: "",
       customChatbotName: "",
       customChatbotUrl: "",
-      openInNewTab: false,
       x: 3,
       y: 2
     }
@@ -73,7 +71,6 @@ test("search layout remains uncommitted until profile storage succeeds", async (
       customSearchUrl: "https://search.example/?q=%s",
       customChatbotName: "My Assistant",
       customChatbotUrl: "https://assistant.example/?q=%s",
-      openInNewTab: true,
       x: 0,
       y: 0
     }
@@ -91,7 +88,6 @@ test("search layout remains uncommitted until profile storage succeeds", async (
   assert.equal(state.searchWidget.customSearchName, "Private Finder");
   assert.equal(state.searchWidget.customChatbotUrl, "https://assistant.example/?q=%s");
   assert.equal(state.tiles[0].x, 3);
-  assert.equal(state.activeProfile.searchWidget.openInNewTab, true);
 });
 
 test("a failed search layout write leaves committed widget state untouched", async () => {
@@ -275,7 +271,7 @@ test("a failed quick-provider write leaves the committed provider untouched", as
   assert.equal(renders, 2);
 });
 
-test("submission waits for an in-flight mode change before building its destination", async () => {
+test("submission waits for an in-flight mode change before navigating the current tab", async () => {
   const pending = deferred();
   const state = {
     searchSelectionSaving: true,
@@ -285,7 +281,7 @@ test("submission waits for an in-flight mode change before building its destinat
     }
   };
   const destinations = [];
-  const opened = [];
+  const assigned = [];
   const context = loadFunctions(["handleSearchSubmit"], {
     state,
     searchSelectionChangeOperation: pending.promise,
@@ -295,14 +291,8 @@ test("submission waits for an in-flight mode change before building its destinat
       return `https://example.com/${widget.mode}`;
     },
     window: {
-      open: (destination) => {
-        opened.push(destination);
-        return { opener: "source" };
-      },
       location: {
-        assign: () => {
-          throw new Error("Expected a new-tab submission");
-        }
+        assign: (destination) => assigned.push(destination)
       }
     }
   });
@@ -319,8 +309,8 @@ test("submission waits for an in-flight mode change before building its destinat
   await submission;
 
   assert.deepEqual(destinations, [{ mode: "chat", query: "Keep typing" }]);
-  assert.deepEqual(opened, ["https://example.com/chat"]);
-  assert.equal(context.searchInput.value, "");
+  assert.deepEqual(assigned, ["https://example.com/chat"]);
+  assert.equal(context.searchInput.value, "Keep typing");
 });
 
 test("submission is cancelled when an in-flight mode change fails or does not commit", async () => {
@@ -331,8 +321,7 @@ test("submission is cancelled when an in-flight mode change fails or does not co
       state: {
         searchSelectionSaving: true,
         searchWidget: {
-          mode: "search",
-          openInNewTab: false
+          mode: "search"
         }
       },
       searchSelectionChangeOperation: pending.promise,

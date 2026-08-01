@@ -35,7 +35,6 @@ test("new search widgets default on, centered, and use web search defaults", () 
     customSearchUrl: "",
     customChatbotName: "",
     customChatbotUrl: "",
-    openInNewTab: false,
     x: 3,
     y: 2
   });
@@ -135,7 +134,6 @@ test("custom search and chatbot providers are sanitized and encode submitted tex
     customSearchUrl: " https://search.private-finder.com/?q=%s ",
     customChatbotName: "  My   Assistant  ",
     customChatbotUrl: "https://assistant.example/chat/%s",
-    openInNewTab: true,
     x: 1,
     y: 2
   }, bounds);
@@ -161,7 +159,6 @@ test("invalid search settings recover to bounded defaults", () => {
     mode: "unknown",
     engine: "unknown",
     chatbot: "unknown",
-    openInNewTab: 1,
     x: 99,
     y: -4
   }, bounds), {
@@ -173,7 +170,6 @@ test("invalid search settings recover to bounded defaults", () => {
     customSearchUrl: "",
     customChatbotName: "",
     customChatbotUrl: "",
-    openInNewTab: false,
     x: 7,
     y: 0
   });
@@ -197,7 +193,7 @@ test("unsafe custom provider records are cleared and cannot remain selected", ()
   assert.equal(widget.customChatbotUrl, "");
 });
 
-test("legacy widgets gain chat defaults without losing search preferences", () => {
+test("legacy widgets gain chat defaults and discard the removed opening preference", () => {
   assert.deepEqual(sanitizeSearchWidget({
     enabled: false,
     engine: "kagi",
@@ -213,7 +209,6 @@ test("legacy widgets gain chat defaults without losing search preferences", () =
     customSearchUrl: "",
     customChatbotName: "",
     customChatbotUrl: "",
-    openInNewTab: true,
     x: 2,
     y: 1
   });

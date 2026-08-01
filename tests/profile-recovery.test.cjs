@@ -162,7 +162,6 @@ test("profile recovery preserves safe custom providers and clears unsafe templat
     customSearchUrl: "",
     customChatbotName: "",
     customChatbotUrl: "",
-    openInNewTab: false,
     x: 3,
     y: 2
   };

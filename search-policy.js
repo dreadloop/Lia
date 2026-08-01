@@ -184,7 +184,6 @@
       customSearchUrl: "",
       customChatbotName: "",
       customChatbotUrl: "",
-      openInNewTab: false,
       ...defaultSearchPosition(bounds)
     };
   }
@@ -214,9 +213,6 @@
       customSearchUrl: customSearch.url,
       customChatbotName: customChatbot.name,
       customChatbotUrl: customChatbot.url,
-      openInNewTab: typeof source.openInNewTab === "boolean"
-        ? source.openInNewTab
-        : defaults.openInNewTab,
       x: clampInteger(source.x, 0, maxX, defaults.x),
       y: clampInteger(source.y, 0, maxY, defaults.y)
     };

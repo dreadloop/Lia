@@ -118,7 +118,6 @@ test("v2 imports accept legacy search widgets but reject invalid provider settin
     customSearchUrl: "",
     customChatbotName: "",
     customChatbotUrl: "",
-    openInNewTab: false,
     x: 3,
     y: 2
   };

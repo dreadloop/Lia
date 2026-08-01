@@ -88,7 +88,6 @@ A current profile record is conceptually:
     "customSearchUrl": "",
     "customChatbotName": "",
     "customChatbotUrl": "",
-    "openInNewTab": false,
     "x": 3,
     "y": 2
   }

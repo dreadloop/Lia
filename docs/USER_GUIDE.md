@@ -98,8 +98,7 @@ menu, while creating or editing one remains in search bar settings.
 Select the search bar's three-dot control to open its settings. The same
 control is its drag handle:
 
-- click or keyboard-activate it to choose the search engine, chatbot service,
-  and whether destinations open in the current tab or a new tab;
+- click or keyboard-activate it to choose the search engine and chatbot service;
 - drag it to move the complete 5×1 search bar;
 - when a valid destination covers shortcuts, Lia moves those shortcuts into
   the cells the search bar just vacated.
@@ -110,11 +109,13 @@ rejects a grid size that cannot hold both the bar and every shortcut.
 
 Use **Settings → Profile Settings → Configuration → Show search bar** to hide
 or restore it. Hiding the bar frees its five cells but retains its mode, both
-providers, opening preference, and last position. If shortcuts later occupy
+providers, and last position. If shortcuts later occupy
 that position, Lia moves them to available cells when the bar is restored.
-**Reset** in the search settings modal restores search mode, DuckDuckGo,
-ChatGPT, and current-tab opening without moving, hiding, or erasing either
-retained custom definition.
+**Reset** in the search settings modal restores search mode, DuckDuckGo and
+ChatGPT without moving, hiding, or erasing either retained custom
+definition.
+
+Submitting a search or prompt replaces the current new-tab page.
 
 Lia does not request suggestions or save search queries. A query is sent only
 when it is submitted, at which point the selected search or chatbot provider

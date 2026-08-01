@@ -43,8 +43,9 @@ committed together in one animation frame.
 
 The profile search bar is a separate, fixed 5×1 widget, not a shortcut with a
 special URL. It defaults on in web-search mode, while its mode, search engine,
-chatbot service, opening preference, and last position remain stored when
-hidden. Built-in providers use allowlisted HTTPS prompt-passthrough URLs. Each
+chatbot service, and last position remain stored when hidden. Submissions always
+replace the current new-tab page. Built-in providers use allowlisted HTTPS
+prompt-passthrough URLs. Each
 profile may also retain one custom search template and one custom chatbot
 template; both must be bounded HTTPS URLs containing exactly one `%s` query
 placeholder and no embedded credentials. Provider support does not use APIs,

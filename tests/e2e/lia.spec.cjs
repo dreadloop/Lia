@@ -59,6 +59,25 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.getByRole("radio", { name: "Right" })).toBeChecked();
 });
 
+test("search submission replaces the Lia tab without opening another tab", async ({
+  liaPage
+}) => {
+  await liaPage.route("https://duckduckgo.com/**", (route) => route.fulfill({
+    contentType: "text/html",
+    body: "<!doctype html><title>Search destination</title>"
+  }));
+  const pagesBeforeSubmission = liaPage.context().pages().length;
+
+  await liaPage.locator("#searchInput").fill("Lia current tab");
+  await Promise.all([
+    liaPage.waitForURL("https://duckduckgo.com/?q=Lia%20current%20tab"),
+    liaPage.locator("#searchInput").press("Enter")
+  ]);
+
+  expect(liaPage.context().pages()).toHaveLength(pagesBeforeSubmission);
+  await expect(liaPage).toHaveTitle("Search destination");
+});
+
 test("search and chat settings survive removal and restoration", async ({ liaPage }) => {
   await liaPage.locator("#searchConfigButton").click();
   await expect(liaPage.locator("#searchConfigDialog")).toHaveAttribute("open", "");
@@ -69,8 +88,8 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
     "Claude requires you to be signed in to its website."
   );
   await expect(liaPage.locator("#chatbotLoginNote")).toBeVisible();
-  await expect(liaPage.getByRole("radio", { name: "Current tab" })).toBeChecked();
-  await liaPage.getByText("New tab", { exact: true }).click();
+  await expect(liaPage.locator("#searchOpenCurrent")).toHaveCount(0);
+  await expect(liaPage.locator("#searchOpenNew")).toHaveCount(0);
   await liaPage.locator("#saveSearchConfigButton").click();
   await expect(liaPage.locator("#searchConfigDialog")).not.toHaveAttribute("open", "");
   await expect(liaPage.locator("#searchInput")).toHaveAttribute(
@@ -92,8 +111,7 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
   await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
     mode: "chat",
     engine: "brave",
-    chatbot: "claude",
-    openInNewTab: true
+    chatbot: "claude"
   });
 
   await liaPage.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
@@ -125,8 +143,6 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
   await expect(liaPage.locator("#searchEngineSelect")).toHaveValue("brave");
   await expect(liaPage.locator("#chatbotSelect")).toHaveValue("claude");
   await expect(liaPage.locator("#chatbotLoginNote")).toBeVisible();
-  await expect(liaPage.getByRole("radio", { name: "New tab" })).toBeChecked();
-  await expect(liaPage.getByRole("radio", { name: "Current tab" })).not.toBeChecked();
 });
 
 test("active mode icons open a persistent, keyboard-accessible provider switcher", async ({
@@ -190,44 +206,28 @@ test("active mode icons open a persistent, keyboard-accessible provider switcher
   );
 });
 
-test("chat mode submits only after confirmation with the selected provider URL", async ({
+test("chat provider changes only after the settings are confirmed", async ({
   liaPage
 }) => {
-  await liaPage.evaluate(() => {
-    window.__liaOpenedUrl = null;
-    window.open = (url) => {
-      window.__liaOpenedUrl = String(url);
-      return { opener: null };
-    };
-  });
   await liaPage.locator("#searchConfigButton").click();
   await liaPage.locator("#chatbotSelect").selectOption("grok");
   await expect(liaPage.locator("#chatbotLoginNote")).toHaveText(
     "Grok requires you to be signed in to its website."
   );
-  await liaPage.getByText("New tab", { exact: true }).click();
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget.chatbot).toBe(
+    "chatgpt"
+  );
   await liaPage.locator("#saveSearchConfigButton").click();
   await liaPage.locator("#chatModeButton").click();
-  await liaPage.locator("#searchInput").fill("Lia & chat");
-
-  await expect.poll(() => liaPage.evaluate(() => window.__liaOpenedUrl)).toBeNull();
-  await liaPage.locator("#searchInput").press("Enter");
-  await expect.poll(() => liaPage.evaluate(() => window.__liaOpenedUrl)).toBe(
-    "https://grok.com/?q=Lia%20%26%20chat"
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Chat with Grok"
   );
-  await expect(liaPage.locator("#searchInput")).toHaveValue("");
 });
 
-test("custom search and chatbot URLs are validated, named, retained, and submitted", async ({
+test("custom search and chatbot URLs are validated, named, and retained", async ({
   liaPage
 }) => {
-  await liaPage.evaluate(() => {
-    window.__liaOpenedUrl = null;
-    window.open = (url) => {
-      window.__liaOpenedUrl = String(url);
-      return { opener: null };
-    };
-  });
   await liaPage.locator("#searchConfigButton").click();
   await liaPage.locator("#searchEngineSelect").selectOption("custom");
   await expect(liaPage.locator("#customSearchFields")).toBeVisible();
@@ -248,7 +248,6 @@ test("custom search and chatbot URLs are validated, named, retained, and submitt
   await liaPage.locator("#customChatbotUrl").fill("https://assistant.example/chat?q=%s");
   await expect(liaPage.locator("#customChatbotName")).toHaveValue("Assistant");
   await liaPage.locator("#customChatbotName").fill("My Assistant");
-  await liaPage.getByText("New tab", { exact: true }).click();
   await liaPage.locator("#saveSearchConfigButton").click();
 
   await expect(liaPage.locator("#searchInput")).toHaveAttribute(
@@ -269,12 +268,6 @@ test("custom search and chatbot URLs are validated, named, retained, and submitt
     .toHaveAttribute("aria-checked", "true");
   await liaPage.keyboard.press("Escape");
 
-  await liaPage.locator("#searchInput").fill("Lia & custom");
-  await liaPage.locator("#searchInput").press("Enter");
-  await expect.poll(() => liaPage.evaluate(() => window.__liaOpenedUrl)).toBe(
-    "https://search.private-finder.com/?q=Lia%20%26%20custom"
-  );
-
   await liaPage.locator("#chatModeButton").click();
   await expect(liaPage.locator("#searchInput")).toHaveAttribute(
     "placeholder",
@@ -284,11 +277,6 @@ test("custom search and chatbot URLs are validated, named, retained, and submitt
   await expect(liaPage.getByRole("menuitemradio", { name: "My Assistant" }))
     .toHaveAttribute("aria-checked", "true");
   await liaPage.keyboard.press("Escape");
-  await liaPage.locator("#searchInput").fill("Another & prompt");
-  await liaPage.locator("#searchInput").press("Enter");
-  await expect.poll(() => liaPage.evaluate(() => window.__liaOpenedUrl)).toBe(
-    "https://assistant.example/chat?q=Another%20%26%20prompt"
-  );
 
   await liaPage.locator("#searchConfigButton").click();
   await liaPage.locator("#searchEngineSelect").selectOption("duckduckgo");
@@ -309,12 +297,9 @@ test("reset restores search mode and both provider defaults", async ({ liaPage }
   await liaPage.locator("#searchEngineSelect").selectOption("brave");
   await liaPage.locator("#chatbotSelect").selectOption("claude");
   await expect(liaPage.locator("#chatbotLoginNote")).toBeVisible();
-  await liaPage.getByText("New tab", { exact: true }).click();
   await liaPage.locator("#resetSearchConfigButton").click();
   await expect(liaPage.locator("#searchEngineSelect")).toHaveValue("duckduckgo");
   await expect(liaPage.locator("#chatbotSelect")).toHaveValue("chatgpt");
-  await expect(liaPage.getByRole("radio", { name: "Current tab" })).toBeChecked();
-  await expect(liaPage.getByRole("radio", { name: "New tab" })).not.toBeChecked();
   await expect(liaPage.locator("#chatbotLoginNote")).toBeHidden();
   await liaPage.locator("#saveSearchConfigButton").click();
 
@@ -325,8 +310,7 @@ test("reset restores search mode and both provider defaults", async ({ liaPage }
   await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
     mode: "search",
     engine: "duckduckgo",
-    chatbot: "chatgpt",
-    openInNewTab: false
+    chatbot: "chatgpt"
   });
 });
 
