@@ -406,6 +406,12 @@ h2 {
   box-shadow: none;
 }
 
+.grid.is-resizing-icons .tile {
+  transition:
+    box-shadow 140ms ease,
+    opacity 140ms ease;
+}
+
 .tile.dragging {
   z-index: 5;
   opacity: 0.88;
@@ -506,6 +512,10 @@ body.hide-labels .tile-title {
 
 .search-widget[hidden] {
   display: none;
+}
+
+.grid.is-resizing-icons .search-widget {
+  transition: opacity 140ms ease;
 }
 
 .search-widget.dragging {

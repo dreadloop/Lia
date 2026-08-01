@@ -205,6 +205,7 @@ const state = {
   stagedIconViewToken: null,
   iconPreloadRequestId: 0,
   iconCacheSaveTimer: 0,
+  iconResizeTransitionFrame: 0,
   iconCacheMaintenanceScheduled: false,
   failedIconUrlsSaveTimer: 0,
   backgroundValidationRequestId: 0,
@@ -2849,6 +2850,7 @@ function applySettings() {
   syncIconSizeControls();
   applyIconSize({ render: false });
   iconSizeSlider.addEventListener("input", () => {
+    suppressIconResizeTransitionsUntilPaint();
     state.settings.iconSize = snapIconSizeToSliderStep(iconSizeSlider.value);
     syncIconSizeControls();
     applyIconSize();
@@ -6383,6 +6385,25 @@ function applyIconSize({ render = true } = {}) {
     repositionTiles();
     renderSearchWidget();
   }
+}
+
+/**
+ * The centered grid changes its own origin immediately as its dimensions
+ * change. Keep tile positions in lockstep with that layout update instead of
+ * letting their transform transitions lag behind it. Two frames ensure the
+ * updated layout is painted before normal interaction transitions resume.
+ */
+function suppressIconResizeTransitionsUntilPaint() {
+  grid.classList.add("is-resizing-icons");
+  if (state.iconResizeTransitionFrame) {
+    cancelAnimationFrame(state.iconResizeTransitionFrame);
+  }
+  state.iconResizeTransitionFrame = requestAnimationFrame(() => {
+    state.iconResizeTransitionFrame = requestAnimationFrame(() => {
+      grid.classList.remove("is-resizing-icons");
+      state.iconResizeTransitionFrame = 0;
+    });
+  });
 }
 
 function applyLabelSize() {

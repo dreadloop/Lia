@@ -345,6 +345,36 @@ test("appearance settings persist across reloads", async ({ liaPage }) => {
   await expect(liaPage.locator("body")).toHaveClass(/hide-labels/);
 });
 
+test("icon sizing stays live while centered-grid position easing is suppressed", async ({ liaPage }) => {
+  const resizeState = await liaPage.evaluate(async () => {
+    const slider = document.querySelector("#iconSizeSlider");
+    const grid = document.querySelector("#grid");
+    const tile = document.querySelector(".tile");
+    const icon = document.querySelector(".icon-art");
+    slider.value = "100";
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const immediate = {
+      resizing: grid.classList.contains("is-resizing-icons"),
+      tileTransitionProperties: getComputedStyle(tile).transitionProperty,
+      iconWidth: getComputedStyle(icon).width
+    };
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const afterFirstFrame = grid.classList.contains("is-resizing-icons");
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const afterSecondFrame = grid.classList.contains("is-resizing-icons");
+    return { immediate, afterFirstFrame, afterSecondFrame };
+  });
+
+  expect(resizeState.immediate).toEqual({
+    resizing: true,
+    tileTransitionProperties: "box-shadow, opacity",
+    iconWidth: "100px"
+  });
+  expect(resizeState.afterFirstFrame).toBe(true);
+  expect(resizeState.afterSecondFrame).toBe(false);
+});
+
 test("control bar auto-hide can be enabled, disabled, and persists", async ({ liaPage }) => {
   const controlBar = liaPage.locator("#controlBar");
 
