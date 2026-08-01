@@ -13,6 +13,7 @@ titles and remote images.
 | Key or prefix | Contents |
 | --- | --- |
 | `liaProfilesEnabled:v1` | Whether the profile switcher is shown |
+| `liaControlBarPosition:v1` | Global control-bar edge (`top`, `right`, `bottom`, or `left`) |
 | `liaProfilesIndex:v3` | Ordered profile summaries and asset references |
 | `liaProfile:v2:<profile-id>` | One profile's name, settings, and shortcuts |
 | `liaActiveProfileId:v1` | Active profile ID |
@@ -112,11 +113,11 @@ Current exports have:
 }
 ```
 
-A configuration export also contains `profilesEnabled`, `activeProfileId`, and
-`profiles`. A profile export contains `profile`. Uploaded images appear as
-Base64 data URLs in the top-level `assets` table and profile fields refer to
-table IDs, preventing duplicate embedding. Remote-image cache bodies are never
-exported.
+A configuration export also contains `profilesEnabled`, `controlBarPosition`,
+`activeProfileId`, and `profiles`. A profile export contains `profile`.
+Uploaded images appear as Base64 data URLs in the top-level `assets` table and
+profile fields refer to table IDs, preventing duplicate embedding. Remote-image
+cache bodies are never exported.
 
 Import validation rejects wrong formats or versions, malformed and unused
 assets, duplicate IDs, unsupported URLs or images, overlapping or out-of-range

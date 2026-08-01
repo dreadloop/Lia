@@ -104,12 +104,13 @@ The search bar occupies five contiguous cells. Shortcuts cannot be placed
 inside it, and a visible search bar requires at least five grid columns. Lia
 rejects a grid size that cannot hold both the bar and every shortcut.
 
-Use **Settings → System → Show search bar** to hide or restore it. Hiding the
-bar frees its five cells but retains its mode, both providers, opening
-preference, and last position. If shortcuts later occupy that position, Lia
-moves them to available cells when the bar is restored. **Reset** in the search
-settings modal restores search mode, DuckDuckGo, ChatGPT, and current-tab
-opening without moving, hiding, or erasing either retained custom definition.
+Use **Settings → Profile Settings → Configuration → Show search bar** to hide
+or restore it. Hiding the bar frees its five cells but retains its mode, both
+providers, opening preference, and last position. If shortcuts later occupy
+that position, Lia moves them to available cells when the bar is restored.
+**Reset** in the search settings modal restores search mode, DuckDuckGo,
+ChatGPT, and current-tab opening without moving, hiding, or erasing either
+retained custom definition.
 
 Lia does not request suggestions or save search queries. A query is sent only
 when it is submitted, at which point the selected search or chatbot provider
@@ -124,14 +125,12 @@ provider-specific automation.
 
 Open **Settings**:
 
-- Toggle shortcut labels.
-- Choose whether the control bar stays visible or auto-hides. Auto-hide is off
-  by default.
-- Set icon size from 50–200 pixels in 5-pixel steps.
-- Set label size from 10–20 pixels.
-- Choose the default background, a solid color, a remote image URL, or an
-  uploaded image.
-- Apply grid, dot, stripe, or plaid patterns to default and solid backgrounds.
+- Under **Profile Settings**, toggle shortcut labels, set icon and label sizes,
+  choose the background, change the grid dimensions, and choose whether the
+  search bar and control bar remain visible. Auto-hide is off by default.
+- Under **System Settings**, enable profiles, place the control bar along the
+  top, right, bottom, or left edge, and open the import/export data tools. The
+  control-bar position applies across profiles and defaults to the right edge.
 
 Remote and uploaded backgrounds are validated before display. A failure or
 cache warning appears in Background settings.

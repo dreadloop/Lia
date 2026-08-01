@@ -2,7 +2,14 @@ const { test, expect } = require("./fixtures.cjs");
 
 async function revealControls(page) {
   const viewport = page.viewportSize() || { width: 1280, height: 720 };
-  await page.mouse.move(viewport.width - 1, Math.round(viewport.height / 2));
+  const position = await page.locator("#controlBar").getAttribute("data-position") || "right";
+  const points = {
+    top: [Math.round(viewport.width / 2), 1],
+    right: [viewport.width - 1, Math.round(viewport.height / 2)],
+    bottom: [Math.round(viewport.width / 2), viewport.height - 1],
+    left: [1, Math.round(viewport.height / 2)]
+  };
+  await page.mouse.move(...points[position]);
   await expect(page.locator("#controlBar")).toHaveClass(/is-revealed/);
 }
 
@@ -41,6 +48,15 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.locator("#profilesContainer")).toBeHidden();
   await expect(liaPage.locator("#autoHideControlBarToggle")).not.toBeChecked();
   await expect(liaPage.locator("#controlBar")).not.toHaveClass(/is-auto-hiding/);
+  await expect(liaPage.locator("#controlBar")).toHaveAttribute("data-position", "right");
+  await liaPage.locator("#settingsButton").click();
+  await expect(liaPage.getByRole("heading", { name: "Profile Settings" })).toBeVisible();
+  await expect(liaPage.getByRole("heading", { name: "System Settings" })).toBeVisible();
+  await expect(liaPage.getByRole("heading", { name: "Appearance" })).toBeVisible();
+  await expect(liaPage.getByRole("heading", { name: "Layout" })).toBeVisible();
+  await expect(liaPage.getByRole("heading", { name: "Configuration" })).toBeVisible();
+  await expect(liaPage.getByText("Customize Lia", { exact: true })).toHaveCount(0);
+  await expect(liaPage.getByRole("radio", { name: "Right" })).toBeChecked();
 });
 
 test("search and chat settings survive removal and restoration", async ({ liaPage }) => {
@@ -501,6 +517,110 @@ test("control bar auto-hide can be enabled, disabled, and persists", async ({ li
   await expect(controlBar).not.toHaveClass(/is-auto-hiding/);
 });
 
+test("control bar position supports every edge, centers flyouts, and persists", async ({
+  liaPage
+}) => {
+  const controlBar = liaPage.locator("#controlBar");
+  const settingsMenu = liaPage.locator("#settingsMenu");
+  await liaPage.locator("#settingsButton").click();
+
+  for (const position of ["right", "left", "top", "bottom"]) {
+    await liaPage.getByText(position[0].toUpperCase() + position.slice(1), { exact: true }).click();
+    await expect(controlBar).toHaveAttribute("data-position", position);
+    await expect(liaPage.getByRole("radio", {
+      name: position[0].toUpperCase() + position.slice(1)
+    })).toBeChecked();
+
+    await expect.poll(() => liaPage.evaluate((currentPosition) => {
+      const barRect = document.querySelector("#controlBar").getBoundingClientRect();
+      const menuRect = document.querySelector("#settingsMenu").getBoundingClientRect();
+      return currentPosition === "left" || currentPosition === "right"
+        ? Math.abs(
+          (menuRect.top + menuRect.bottom) / 2 - (barRect.top + barRect.bottom) / 2
+        )
+        : Math.abs(
+          (menuRect.left + menuRect.right) / 2 - (barRect.left + barRect.right) / 2
+        );
+    }, position)).toBeLessThan(0.6);
+
+    const geometry = await liaPage.evaluate(() => {
+      const bar = document.querySelector("#controlBar");
+      const menu = document.querySelector("#settingsMenu");
+      const barRect = bar.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      return {
+        direction: getComputedStyle(bar).flexDirection,
+        bar: {
+          top: barRect.top,
+          right: barRect.right,
+          bottom: barRect.bottom,
+          left: barRect.left
+        },
+        menu: {
+          top: menuRect.top,
+          right: menuRect.right,
+          bottom: menuRect.bottom,
+          left: menuRect.left
+        }
+      };
+    });
+
+    expect(geometry.direction).toBe(position === "left" || position === "right" ? "column" : "row");
+    if (position === "left" || position === "right") {
+      expect((geometry.menu.top + geometry.menu.bottom) / 2)
+        .toBeCloseTo((geometry.bar.top + geometry.bar.bottom) / 2, 0);
+    } else {
+      expect((geometry.menu.left + geometry.menu.right) / 2)
+        .toBeCloseTo((geometry.bar.left + geometry.bar.right) / 2, 0);
+    }
+    if (position === "left") expect(geometry.menu.left).toBeGreaterThan(geometry.bar.right);
+    if (position === "right") expect(geometry.menu.right).toBeLessThan(geometry.bar.left);
+    if (position === "top") expect(geometry.menu.top).toBeGreaterThan(geometry.bar.bottom);
+    if (position === "bottom") expect(geometry.menu.bottom).toBeLessThan(geometry.bar.top);
+  }
+
+  await expect.poll(async () => liaPage.evaluate(async () => {
+    const stored = await chrome.storage.local.get("liaControlBarPosition:v1");
+    return stored["liaControlBarPosition:v1"];
+  })).toBe("bottom");
+
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Enable profiles" })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#profilesContainer")).toBeVisible();
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#profilesButton").click();
+  const profileFlyoutGeometry = await liaPage.evaluate(() => {
+    const barRect = document.querySelector("#controlBar").getBoundingClientRect();
+    const menuRect = document.querySelector("#profilesMenu").getBoundingClientRect();
+    return {
+      barCenter: (barRect.left + barRect.right) / 2,
+      barTop: barRect.top,
+      menuCenter: (menuRect.left + menuRect.right) / 2,
+      menuBottom: menuRect.bottom
+    };
+  });
+  expect(profileFlyoutGeometry.menuCenter).toBeCloseTo(profileFlyoutGeometry.barCenter, 0);
+  expect(profileFlyoutGeometry.menuBottom).toBeLessThan(profileFlyoutGeometry.barTop);
+  await liaPage.locator("#profilesButton").click();
+  await liaPage.locator("#settingsButton").click();
+
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Auto-hide control bar" })
+    .locator("label.switch")
+    .click();
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.mouse.move(0, 0);
+  await expect(controlBar).not.toHaveClass(/is-revealed/);
+  await revealControls(liaPage);
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(controlBar).toHaveAttribute("data-position", "bottom");
+  await expect(liaPage.locator('input[name="controlBarPosition"][value="bottom"]')).toBeChecked();
+});
+
 test("dragging shortcuts into edge cells uses the full visible drop area and persists", async ({ liaPage }) => {
   const chromiumTile = liaPage.locator(".tile").filter({ hasText: "Chromium" });
   const mdnTile = liaPage.locator(".tile").filter({ hasText: "MDN" });
@@ -599,6 +719,10 @@ test("changes from one Lia tab synchronize into another", async ({ context, exte
   await secondPage.goto(`chrome-extension://${extensionId}/newtab.html`);
   await secondPage.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(secondPage.locator(".tile")).toHaveCount(2);
+
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.getByText("Left", { exact: true }).click();
+  await expect(secondPage.locator("#controlBar")).toHaveAttribute("data-position", "left");
 
   await addShortcut(liaPage, "synchronized.test", "Synchronized shortcut");
 

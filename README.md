@@ -47,8 +47,8 @@ open a fresh tab.
   swap them.
 - Search directly from the 5×1 grid widget. Select its three-dot handle to
   configure it, or drag that handle to move it.
-- Open **Settings** to change appearance, layout, profiles, or import/export
-  data.
+- Open **Settings** to customize the active profile, enable profiles, position
+  the control bar, or import/export data.
 - Right-click an HTTP(S) page and choose **Add page to Lia**. Lia adds it to the
   profile that was active when the command was used.
 

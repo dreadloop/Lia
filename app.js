@@ -1,4 +1,5 @@
 const PROFILES_ENABLED_KEY = "liaProfilesEnabled:v1";
+const CONTROL_BAR_POSITION_KEY = "liaControlBarPosition:v1";
 const LEGACY_PROFILES_LIST_KEY = "liaProfilesList:v1";
 const LEGACY_PROFILES_INDEX_KEY = "liaProfilesIndex:v2";
 const PROFILES_INDEX_KEY = "liaProfilesIndex:v3";
@@ -85,6 +86,8 @@ const MAX_PROFILES = 5;
 const LOCAL_STORAGE_CHANGE_TTL_MS = 10_000;
 const EXPORT_FORMAT = "lia-export";
 const EXPORT_VERSION = 2;
+const DEFAULT_CONTROL_BAR_POSITION = "right";
+const CONTROL_BAR_POSITIONS = new Set(["top", "right", "bottom", "left"]);
 const {
   selectIconEvictions,
   selectUnreferencedAssetRefs
@@ -186,6 +189,7 @@ const state = {
   suppressNextSearchConfigClick: false,
   suppressNextClick: false,
   profilesEnabled: false,
+  controlBarPosition: DEFAULT_CONTROL_BAR_POSITION,
   profiles: [],
   activeProfileId: null,
   activeProfile: null,
@@ -280,6 +284,7 @@ const profilesMenu = document.querySelector("#profilesMenu");
 const profilesList = document.querySelector("#profilesList");
 const addProfileButton = document.querySelector("#addProfileButton");
 const enableProfilesToggle = document.querySelector("#enableProfilesToggle");
+const controlBarPositionInputs = [...document.querySelectorAll('input[name="controlBarPosition"]')];
 const profileDeleteDialog = document.querySelector("#profileDeleteDialog");
 const profileDeleteName = document.querySelector("#profileDeleteName");
 const confirmProfileDeleteButton = document.querySelector("#confirmProfileDeleteButton");
@@ -502,6 +507,12 @@ async function init() {
       enableProfilesToggle.checked = state.profilesEnabled;
       throw error;
     }
+  });
+
+  controlBarPositionInputs.forEach((input) => {
+    input.addEventListener("change", () => {
+      if (input.checked) setControlBarPosition(input.value);
+    });
   });
 
   // Profiles dropdown button
@@ -804,6 +815,13 @@ async function processExternalStorageChanges(changes) {
     state.profilesEnabled = changes[PROFILES_ENABLED_KEY].newValue === true;
     updateProfilesVisibility();
     if (state.profilesEnabled) renderProfilesMenu();
+  }
+
+  if (changes[CONTROL_BAR_POSITION_KEY]) {
+    state.controlBarPosition = sanitizeControlBarPosition(
+      changes[CONTROL_BAR_POSITION_KEY].newValue
+    );
+    applyControlBarPosition();
   }
 
   const activeRecordKey = state.activeProfileId ? profileRecordKey(state.activeProfileId) : "";
@@ -2987,6 +3005,7 @@ function handlePointerMove(event) {
 
 function applySettings() {
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
+  applyControlBarPosition();
   applyControlBarAutoHide();
   const columnsInput = document.getElementById("columnsInput");
   const rowsInput = document.getElementById("rowsInput");
@@ -3763,8 +3782,8 @@ async function updateGridDimension(dimension, input) {
 
 function toggleSettingsMenu() {
   const willOpen = settingsMenu.hidden;
-  if (willOpen) positionControlFlyout(settingsMenu, settingsButton);
   settingsMenu.hidden = !willOpen;
+  if (willOpen) positionControlFlyout(settingsMenu);
   settingsButton.setAttribute("aria-expanded", String(willOpen));
   if (!willOpen) scheduleControlBarHide();
 }
@@ -3775,29 +3794,64 @@ function closeSettingsMenu() {
   scheduleControlBarHide();
 }
 
-function positionControlFlyout(menu, trigger) {
-  const triggerRect = trigger.getBoundingClientRect();
-  menu.style.top = `${triggerRect.top + triggerRect.height / 2}px`;
-  menu.style.right = `${window.innerWidth - triggerRect.left + 12}px`;
+function positionControlFlyout(menu) {
+  const controlBarRect = controlBar.getBoundingClientRect();
+  const menuRect = menu.getBoundingClientRect();
+  const gap = 12;
+  const viewportPadding = 12;
+  let left;
+  let top;
+
+  if (state.controlBarPosition === "left") {
+    left = controlBarRect.right + gap;
+    top = controlBarRect.top + controlBarRect.height / 2 - menuRect.height / 2;
+  } else if (state.controlBarPosition === "top") {
+    left = controlBarRect.left + controlBarRect.width / 2 - menuRect.width / 2;
+    top = controlBarRect.bottom + gap;
+  } else if (state.controlBarPosition === "bottom") {
+    left = controlBarRect.left + controlBarRect.width / 2 - menuRect.width / 2;
+    top = controlBarRect.top - gap - menuRect.height;
+  } else {
+    left = controlBarRect.left - gap - menuRect.width;
+    top = controlBarRect.top + controlBarRect.height / 2 - menuRect.height / 2;
+  }
+
+  const maxLeft = Math.max(viewportPadding, window.innerWidth - menuRect.width - viewportPadding);
+  const maxTop = Math.max(viewportPadding, window.innerHeight - menuRect.height - viewportPadding);
+  menu.style.left = `${Math.min(Math.max(viewportPadding, left), maxLeft)}px`;
+  menu.style.top = `${Math.min(Math.max(viewportPadding, top), maxTop)}px`;
+  menu.style.right = "auto";
+  menu.style.bottom = "auto";
+  menu.style.transform = "none";
 }
 
 function positionOpenControlFlyouts() {
-  if (!settingsMenu.hidden) positionControlFlyout(settingsMenu, settingsButton);
-  if (!profilesMenu.hidden) positionControlFlyout(profilesMenu, profilesButton);
+  if (!settingsMenu.hidden) positionControlFlyout(settingsMenu);
+  if (!profilesMenu.hidden) positionControlFlyout(profilesMenu);
 }
 
 function setupControlBarAutoHide() {
   const revealDistance = 48;
-  const revealHeight = 240;
+  const revealHalfSpan = 240;
 
   const revealControlBar = () => {
     controlBar.classList.add("is-revealed");
   };
 
   document.addEventListener("pointermove", (event) => {
-    const nearRightEdge = window.innerWidth - event.clientX <= revealDistance;
-    const nearScreenMiddle = Math.abs(event.clientY - window.innerHeight / 2) <= revealHeight;
-    if (nearRightEdge && nearScreenMiddle) {
+    const verticalPosition = state.controlBarPosition === "left"
+      || state.controlBarPosition === "right";
+    const nearSelectedEdge = state.controlBarPosition === "left"
+      ? event.clientX <= revealDistance
+      : state.controlBarPosition === "top"
+        ? event.clientY <= revealDistance
+        : state.controlBarPosition === "bottom"
+          ? window.innerHeight - event.clientY <= revealDistance
+          : window.innerWidth - event.clientX <= revealDistance;
+    const nearEdgeMiddle = verticalPosition
+      ? Math.abs(event.clientY - window.innerHeight / 2) <= revealHalfSpan
+      : Math.abs(event.clientX - window.innerWidth / 2) <= revealHalfSpan;
+    if (nearSelectedEdge && nearEdgeMiddle) {
       revealControlBar();
     } else if (!controlBar.matches(":hover")) {
       scheduleControlBarHide();
@@ -3814,6 +3868,45 @@ function setupControlBarAutoHide() {
   controlBar.addEventListener("pointerleave", scheduleControlBarHide);
   controlBar.addEventListener("focusin", revealControlBar);
   controlBar.addEventListener("focusout", scheduleControlBarHide);
+  controlBar.addEventListener("transitionend", (event) => {
+    if (event.propertyName === "transform") positionOpenControlFlyouts();
+  });
+}
+
+function sanitizeControlBarPosition(value) {
+  return CONTROL_BAR_POSITIONS.has(value) ? value : DEFAULT_CONTROL_BAR_POSITION;
+}
+
+function syncControlBarPositionToUI() {
+  for (const input of controlBarPositionInputs) {
+    input.checked = input.value === state.controlBarPosition;
+  }
+}
+
+function applyControlBarPosition() {
+  controlBar.dataset.position = state.controlBarPosition;
+  syncControlBarPositionToUI();
+  positionOpenControlFlyouts();
+}
+
+async function setControlBarPosition(value) {
+  const candidate = sanitizeControlBarPosition(value);
+  if (candidate === state.controlBarPosition) {
+    syncControlBarPositionToUI();
+    return;
+  }
+
+  for (const input of controlBarPositionInputs) input.disabled = true;
+  try {
+    await storageSet(CONTROL_BAR_POSITION_KEY, candidate);
+    state.controlBarPosition = candidate;
+    applyControlBarPosition();
+  } catch (error) {
+    syncControlBarPositionToUI();
+    throw error;
+  } finally {
+    for (const input of controlBarPositionInputs) input.disabled = false;
+  }
 }
 
 function applyControlBarAutoHide() {
@@ -3900,6 +3993,7 @@ async function exportConfig() {
           type: "config",
           exportedAt: new Date().toISOString(),
           profilesEnabled: state.profilesEnabled,
+          controlBarPosition: state.controlBarPosition,
           activeProfileId: state.activeProfileId,
           assets: sortedExportAssets(context.assets),
           profiles
@@ -4283,7 +4377,12 @@ function validateConfigExport(payload) {
     ? payload.activeProfileId
     : profiles[0].id;
   assertProfilesWithinStorageLimit(profiles);
-  return { profiles, activeProfileId, profilesEnabled: payload.profilesEnabled === true };
+  return {
+    profiles,
+    activeProfileId,
+    profilesEnabled: payload.profilesEnabled === true,
+    controlBarPosition: sanitizeControlBarPosition(payload.controlBarPosition)
+  };
 }
 
 function validateProfileExport(payload) {
@@ -4303,7 +4402,10 @@ async function applyImportedConfig(config) {
     nextView = prepareProfileView(nextActiveProfile);
     await saveAllProfileRecords(config.profiles, {
       activeProfileId: config.activeProfileId,
-      additionalItems: { [PROFILES_ENABLED_KEY]: config.profilesEnabled }
+      additionalItems: {
+        [PROFILES_ENABLED_KEY]: config.profilesEnabled,
+        [CONTROL_BAR_POSITION_KEY]: config.controlBarPosition
+      }
     });
   } catch (error) {
     scheduleProfileAssetCleanup(config.profiles.flatMap(
@@ -4315,6 +4417,7 @@ async function applyImportedConfig(config) {
   state.activeProfileId = config.activeProfileId;
   state.activeProfile = nextActiveProfile;
   state.profilesEnabled = config.profilesEnabled;
+  state.controlBarPosition = config.controlBarPosition;
   state.settings = nextView.settings;
   state.tiles = nextView.tiles;
   state.searchWidget = nextView.searchWidget;
@@ -4329,6 +4432,7 @@ async function applyImportedConfig(config) {
   }
   scheduleProfileAssetCleanup(previousAssetRefs);
   enableProfilesToggle.checked = state.profilesEnabled;
+  applyControlBarPosition();
   updateProfilesVisibility();
   syncSettingsToUI();
   updateBackgroundSettingsUI();
@@ -4391,6 +4495,7 @@ function syncSettingsToUI() {
     if (labelSizeValue) labelSizeValue.textContent = labelSizeSlider.value;
   }
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
+  applyControlBarPosition();
   applyControlBarAutoHide();
   applyLabelSize();
 }
@@ -4400,11 +4505,13 @@ function syncSettingsToUI() {
 async function loadProfilesState({ allowLegacyMigration = true } = {}) {
   const base = await storageGetItems([
     PROFILES_ENABLED_KEY,
+    CONTROL_BAR_POSITION_KEY,
     PROFILES_INDEX_KEY,
     ACTIVE_PROFILE_KEY,
     ...(allowLegacyMigration ? [LEGACY_PROFILES_INDEX_KEY, LEGACY_PROFILES_LIST_KEY] : [])
   ]);
   state.profilesEnabled = base[PROFILES_ENABLED_KEY] === true;
+  state.controlBarPosition = sanitizeControlBarPosition(base[CONTROL_BAR_POSITION_KEY]);
   const rawActiveProfileId = base[ACTIVE_PROFILE_KEY] ?? null;
   const index = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
 
@@ -5078,9 +5185,9 @@ function toggleProfilesMenu() {
   if (willOpen) {
     closeSettingsMenu(); // Only one dropdown open at a time
     renderProfilesMenu();
-    positionControlFlyout(profilesMenu, profilesButton);
   }
   profilesMenu.hidden = !willOpen;
+  if (willOpen) positionControlFlyout(profilesMenu);
   profilesButton.setAttribute("aria-expanded", String(willOpen));
 }
 

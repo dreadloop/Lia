@@ -30,11 +30,10 @@
               <span aria-hidden="true">&#9776;</span>
             </button>
             <div class="settings-menu" id="settingsMenu" hidden>
-              <div class="settings-inspector-head">
-                <h2>Customize Lia</h2>
-              </div>
+              <section class="settings-scope" aria-labelledby="profileSettingsTitle">
+                <h2 class="settings-scope-title" id="profileSettingsTitle">Profile Settings</h2>
 
-              <section class="settings-section" aria-labelledby="appearanceSettingsTitle">
+              <div class="settings-section" aria-labelledby="appearanceSettingsTitle">
                 <h3 class="settings-section-title" id="appearanceSettingsTitle">Appearance</h3>
                 <div class="settings-row">
                   <span id="showLabelsLabel">Show labels</span>
@@ -101,9 +100,9 @@
                     <p class="settings-background-status" id="bgStatus" role="status" aria-live="polite" hidden></p>
                   </div>
                 </div>
-              </section>
+              </div>
 
-              <section class="settings-section" aria-labelledby="layoutSettingsTitle">
+              <div class="settings-section" aria-labelledby="layoutSettingsTitle">
                 <h3 class="settings-section-title" id="layoutSettingsTitle">Layout</h3>
                 <div class="settings-row settings-row--slider">
                   <span id="columnsLabel">Columns</span>
@@ -119,17 +118,10 @@
                     <span id="rowsValue" class="settings-slider-value">6</span>
                   </div>
                 </div>
-              </section>
+              </div>
 
-              <section class="settings-section" aria-labelledby="systemSettingsTitle">
-                <h3 class="settings-section-title" id="systemSettingsTitle">System</h3>
-                <div class="settings-row">
-                  <span id="enableProfilesLabel">Enable profiles</span>
-                  <label class="switch">
-                    <input id="enableProfilesToggle" type="checkbox" aria-labelledby="enableProfilesLabel">
-                    <span class="slider"></span>
-                  </label>
-                </div>
+              <div class="settings-section" aria-labelledby="configurationSettingsTitle">
+                <h3 class="settings-section-title" id="configurationSettingsTitle">Configuration</h3>
                 <div class="settings-row">
                   <span id="autoHideControlBarLabel">Auto-hide control bar</span>
                   <label class="switch">
@@ -144,7 +136,42 @@
                     <span class="slider"></span>
                   </label>
                 </div>
-                <button class="settings-action" id="importExportButton" type="button">Import / export data...</button>
+              </div>
+              </section>
+
+              <section class="settings-scope" aria-labelledby="systemSettingsTitle">
+                <h2 class="settings-scope-title" id="systemSettingsTitle">System Settings</h2>
+                <div class="settings-section">
+                  <div class="settings-row">
+                    <span id="enableProfilesLabel">Enable profiles</span>
+                    <label class="switch">
+                      <input id="enableProfilesToggle" type="checkbox" aria-labelledby="enableProfilesLabel">
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+                  <fieldset class="control-bar-position">
+                    <legend>Control bar position</legend>
+                    <div class="control-bar-position-options">
+                      <label>
+                        <input type="radio" name="controlBarPosition" value="top">
+                        <span>Top</span>
+                      </label>
+                      <label>
+                        <input type="radio" name="controlBarPosition" value="right" checked>
+                        <span>Right</span>
+                      </label>
+                      <label>
+                        <input type="radio" name="controlBarPosition" value="bottom">
+                        <span>Bottom</span>
+                      </label>
+                      <label>
+                        <input type="radio" name="controlBarPosition" value="left">
+                        <span>Left</span>
+                      </label>
+                    </div>
+                  </fieldset>
+                  <button class="settings-action" id="importExportButton" type="button">Import / export data...</button>
+                </div>
               </section>
             </div>
           </div>

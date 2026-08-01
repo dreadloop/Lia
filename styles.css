@@ -111,12 +111,10 @@ button {
 }
 
 .control-bar {
+  --control-bar-edge-offset: 16px;
   position: fixed;
   z-index: 20;
-  top: 50%;
-  right: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 8px;
   padding: 6px;
@@ -126,19 +124,77 @@ button {
   box-shadow:
     0 12px 32px rgba(20, 26, 36, 0.12),
     inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent);
-  transform: translate(-16px, -50%);
   transition: transform 180ms ease;
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
 
-.control-bar.is-auto-hiding {
+.control-bar[data-position="right"],
+.control-bar:not([data-position]) {
+  top: 50%;
+  right: 0;
+  flex-direction: column;
+  transform: translate(calc(-1 * var(--control-bar-edge-offset)), -50%);
+}
+
+.control-bar[data-position="left"] {
+  top: 50%;
+  left: 0;
+  flex-direction: column;
+  transform: translate(var(--control-bar-edge-offset), -50%);
+}
+
+.control-bar[data-position="top"] {
+  top: 0;
+  left: 50%;
+  flex-direction: row;
+  transform: translate(-50%, var(--control-bar-edge-offset));
+}
+
+.control-bar[data-position="bottom"] {
+  bottom: 0;
+  left: 50%;
+  flex-direction: row;
+  transform: translate(-50%, calc(-1 * var(--control-bar-edge-offset)));
+}
+
+.control-bar.is-auto-hiding[data-position="right"],
+.control-bar.is-auto-hiding:not([data-position]) {
   transform: translate(100%, -50%);
 }
 
-.control-bar.is-auto-hiding.is-revealed,
-.control-bar.is-auto-hiding:hover {
-  transform: translate(-16px, -50%);
+.control-bar.is-auto-hiding.is-revealed[data-position="right"],
+.control-bar.is-auto-hiding:hover[data-position="right"],
+.control-bar.is-auto-hiding.is-revealed:not([data-position]),
+.control-bar.is-auto-hiding:hover:not([data-position]) {
+  transform: translate(calc(-1 * var(--control-bar-edge-offset)), -50%);
+}
+
+.control-bar.is-auto-hiding[data-position="left"] {
+  transform: translate(-100%, -50%);
+}
+
+.control-bar.is-auto-hiding.is-revealed[data-position="left"],
+.control-bar.is-auto-hiding:hover[data-position="left"] {
+  transform: translate(var(--control-bar-edge-offset), -50%);
+}
+
+.control-bar.is-auto-hiding[data-position="top"] {
+  transform: translate(-50%, -100%);
+}
+
+.control-bar.is-auto-hiding.is-revealed[data-position="top"],
+.control-bar.is-auto-hiding:hover[data-position="top"] {
+  transform: translate(-50%, var(--control-bar-edge-offset));
+}
+
+.control-bar.is-auto-hiding[data-position="bottom"] {
+  transform: translate(-50%, 100%);
+}
+
+.control-bar.is-auto-hiding.is-revealed[data-position="bottom"],
+.control-bar.is-auto-hiding:hover[data-position="bottom"] {
+  transform: translate(-50%, calc(-1 * var(--control-bar-edge-offset)));
 }
 
 @media (prefers-color-scheme: dark) {
@@ -200,7 +256,19 @@ h2 {
   gap: 10px;
 }
 
-.settings-inspector-head h2 {
+.settings-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-scope + .settings-scope {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+
+.settings-scope-title {
+  color: var(--ink);
   font-size: 1rem;
 }
 
@@ -222,6 +290,74 @@ h2 {
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.control-bar-position {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.control-bar-position legend {
+  margin-bottom: 7px;
+  padding: 0;
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 550;
+}
+
+.control-bar-position-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.control-bar-position-options label {
+  position: relative;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.control-bar-position-options input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+}
+
+.control-bar-position-options span {
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.control-bar-position-options label:hover span {
+  border-color: color-mix(in srgb, #2f6fed 42%, var(--line));
+}
+
+.control-bar-position-options input:checked + span {
+  border-color: color-mix(in srgb, #2f6fed 58%, var(--line));
+  background: color-mix(in srgb, #2f6fed 12%, transparent);
+  color: var(--ink);
+}
+
+.control-bar-position-options input:focus-visible + span {
+  outline: 2px solid #2f6fed;
+  outline-offset: 2px;
+}
+
+.control-bar-position-options input:disabled + span {
+  cursor: wait;
+  opacity: 0.62;
 }
 
 .settings-background,
@@ -1508,16 +1644,7 @@ input[type="color"] {
 
 @media (max-width: 520px) {
   .control-bar {
-    transform: translate(-10px, -50%);
-  }
-
-  .control-bar.is-auto-hiding {
-    transform: translate(100%, -50%);
-  }
-
-  .control-bar.is-auto-hiding.is-revealed,
-  .control-bar.is-auto-hiding:hover {
-    transform: translate(-10px, -50%);
+    --control-bar-edge-offset: 10px;
   }
 
   .settings-menu,
