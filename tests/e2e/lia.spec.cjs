@@ -77,6 +77,30 @@ test("light mode renders the low-glare canvas and slate surfaces", async ({ liaP
   );
 });
 
+test("dark mode renders distinct graphite canvas and elevated glass", async ({ liaPage }) => {
+  await liaPage.emulateMedia({ colorScheme: "dark" });
+
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(23, 26, 32)");
+  await expect(liaPage.locator("#settingsButton")).toHaveCSS(
+    "background-color",
+    "rgb(35, 40, 49)"
+  );
+  await expect(liaPage.locator("#controlBar")).toHaveCSS(
+    "background-color",
+    "rgba(31, 36, 45, 0.62)"
+  );
+  await expect(liaPage.locator(".search-widget-form")).toHaveCSS(
+    "background-color",
+    "rgba(31, 36, 45, 0.62)"
+  );
+
+  await liaPage.locator("#settingsButton").click();
+  await expect(liaPage.locator("#settingsMenu")).toHaveCSS(
+    "background-color",
+    "rgba(31, 36, 45, 0.62)"
+  );
+});
+
 test("label colors resolve against backgrounds and retain a custom profile color", async ({
   liaPage
 }) => {

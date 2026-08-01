@@ -7,7 +7,9 @@
   --panel-soft: #dfe4ea;
   --line: rgba(49, 58, 70, 0.2);
   --line-ultra-soft: rgba(49, 58, 70, 0.07);
-  --shadow: 0 18px 50px rgba(39, 48, 61, 0.16);
+  --glass-shadow-quiet: rgba(39, 48, 61, 0.1);
+  --glass-shadow-float: rgba(39, 48, 61, 0.16);
+  --glass-shadow-modal: rgba(39, 48, 61, 0.2);
   /* Light chrome stays comfortably below white and dense enough to remain
      legible over custom backgrounds; blur supplies the glass treatment. */
   --glass-surface: rgba(233, 237, 241, 0.88);
@@ -33,20 +35,22 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #14161b;
-    --ink: #f0f2f5;
-    --muted: #a2a9b5;
-    --panel: #20242d;
-    --panel-soft: #292e38;
-    --line: rgba(232, 237, 244, 0.14);
-    --line-ultra-soft: rgba(232, 237, 244, 0.04);
-    --shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
-    --glass-surface: rgba(0, 0, 0, 0.24);
-    --glass-surface-strong: rgba(0, 0, 0, 0.24);
-    --glass-border: rgba(255, 255, 255, 0.16);
-    --glass-highlight: rgba(255, 255, 255, 0.26);
-    --modal-backdrop: rgba(5, 7, 11, 0.52);
-    --switch-knob: #fff;
+    --bg: #171a20;
+    --ink: #eef1f5;
+    --muted: #a7afbb;
+    --panel: #232831;
+    --panel-soft: #2b313c;
+    --line: rgba(222, 229, 238, 0.13);
+    --line-ultra-soft: rgba(222, 229, 238, 0.05);
+    --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
+    --glass-shadow-float: rgba(0, 0, 0, 0.34);
+    --glass-shadow-modal: rgba(0, 0, 0, 0.44);
+    --glass-surface: rgba(25, 29, 37, 0.56);
+    --glass-surface-strong: rgba(31, 36, 45, 0.62);
+    --glass-border: rgba(222, 229, 238, 0.14);
+    --glass-highlight: rgba(255, 255, 255, 0.08);
+    --modal-backdrop: rgba(5, 7, 11, 0.58);
+    --switch-knob: #f3f5f7;
   }
 }
 
@@ -126,7 +130,7 @@ button {
   border-radius: 999px;
   background: var(--glass-surface-strong);
   box-shadow:
-    0 12px 32px rgba(39, 48, 61, 0.16),
+    0 12px 32px var(--glass-shadow-float),
     inset 0 1px 0 var(--glass-highlight);
   transition: transform 180ms ease;
   -webkit-backdrop-filter: var(--glass-blur);
@@ -201,14 +205,6 @@ button {
   transform: translate(-50%, calc(-1 * var(--control-bar-edge-offset)));
 }
 
-@media (prefers-color-scheme: dark) {
-  .control-bar {
-    box-shadow:
-      0 12px 32px rgba(20, 26, 36, 0.12),
-      inset 0 1px 0 var(--glass-highlight);
-  }
-}
-
 .control-bar.is-loading {
   visibility: hidden;
   transition: none;
@@ -241,7 +237,7 @@ h2 {
      that keeps the modal treatment legible against the live page. */
   background: var(--glass-surface-strong);
   box-shadow:
-    0 16px 42px rgba(20, 26, 36, 0.16),
+    0 16px 42px var(--glass-shadow-float),
     inset 0 1px 0 var(--glass-highlight);
   transform: translateY(-50%);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -741,7 +737,7 @@ body.hide-labels .tile-title {
   border-radius: 999px;
   background: var(--glass-surface-strong);
   box-shadow:
-    0 14px 38px rgba(20, 26, 36, 0.15),
+    0 14px 38px var(--glass-shadow-float),
     inset 0 1px 0 var(--glass-highlight);
   padding: 6px 7px 6px 9px;
   -webkit-backdrop-filter: var(--glass-blur);
@@ -782,7 +778,7 @@ body.hide-labels .tile-title {
 .search-widget-mode[aria-pressed="true"] {
   background: color-mix(in srgb, var(--panel) 82%, transparent);
   color: var(--ink);
-  box-shadow: 0 2px 8px rgba(20, 26, 36, 0.1);
+  box-shadow: 0 2px 8px var(--glass-shadow-quiet);
 }
 
 .search-widget-mode:focus-visible {
@@ -806,7 +802,7 @@ body.hide-labels .tile-title {
   border-radius: 14px;
   background: var(--glass-surface-strong);
   box-shadow:
-    0 16px 42px rgba(20, 26, 36, 0.16),
+    0 16px 42px var(--glass-shadow-float),
     inset 0 1px 0 var(--glass-highlight);
   padding: 6px;
   -webkit-backdrop-filter: var(--glass-blur);
@@ -880,7 +876,7 @@ body.hide-labels .tile-title {
 .search-widget-form:focus-within {
   border-color: color-mix(in srgb, var(--ink) 24%, var(--glass-border));
   box-shadow:
-    0 14px 38px rgba(20, 26, 36, 0.15),
+    0 14px 38px var(--glass-shadow-float),
     inset 0 1px 0 var(--glass-highlight);
 }
 
@@ -925,7 +921,7 @@ body.hide-labels .tile-title {
   background: var(--glass-surface);
   color: var(--ink);
   box-shadow:
-    0 24px 70px rgba(20, 26, 36, 0.2),
+    0 24px 70px var(--glass-shadow-modal),
     inset 0 1px 0 var(--glass-highlight);
   padding: 20px;
   -webkit-backdrop-filter: var(--glass-blur);
@@ -1345,7 +1341,7 @@ input[type="color"] {
   border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   background: var(--glass-surface);
-  box-shadow: 0 18px 55px rgba(20, 26, 36, 0.2);
+  box-shadow: 0 18px 55px var(--glass-shadow-modal);
   color: var(--ink);
   font-weight: 700;
   padding: 16px 20px;
@@ -1376,7 +1372,7 @@ input[type="color"] {
   border-radius: calc(var(--radius) + 6px);
   background: var(--glass-surface-strong);
   box-shadow:
-    0 16px 42px rgba(20, 26, 36, 0.18),
+    0 16px 42px var(--glass-shadow-float),
     inset 0 1px 0 var(--glass-highlight);
   padding: 7px 8px 7px 16px;
   transform: translateX(-50%);
