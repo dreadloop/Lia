@@ -38,20 +38,23 @@ before `app.js`.
 
 ## Startup sequence
 
-`app.js:init()` performs these stages in order:
+`app.js:init()` coordinates these startup stages:
 
-1. Load the profile index, enabled state, and active profile record.
-2. Migrate or conservatively recover older or damaged profile storage.
-3. Create the default profile when no valid profile exists.
-4. Sanitize the active profile's settings and shortcuts.
-5. Paint the empty startup canvas with the profile's solid background color or
-   its sanitized representative image color.
-6. Load remote-image cache metadata and failed-icon history.
-7. Restore the active profile's icon and background assets.
-8. Apply settings and perform the first grid render.
-9. Attach UI, storage-synchronization, context-queue, and idle-maintenance work.
+1. In parallel, begin loading remote-image cache metadata and failed-icon
+   history while loading the profile index, enabled state, and active profile
+   record.
+2. Migrate or conservatively recover older or damaged profile storage, or
+   create the default profile when no valid profile exists.
+3. Sanitize the active profile's settings and shortcuts, then paint the empty
+   startup canvas with its solid background color or sanitized representative
+   image color.
+4. Once both branches finish, sanitize or migrate the cache metadata and begin
+   cache maintenance with the complete profile state available.
+5. Restore the active profile's icon and background assets.
+6. Apply settings and perform the first grid render.
+7. Attach UI, storage-synchronization, context-queue, and idle-maintenance work.
 
-The preload barrier in step 7 is intentional. Initial tiles, icons, and
+The preload barrier in step 5 is intentional. Initial tiles, icons, and
 background appear as one complete view. Inactive profile records and assets are
 not loaded during normal startup. The representative color is derived from a
 bounded 32x32 center-crop sample when an image is already being validated, then

@@ -365,19 +365,9 @@ init().catch((error) => {
 });
 
 async function init() {
-  await loadProfilesState();
-  await ensureDefaultProfile();
-  const initialView = prepareProfileView(state.activeProfile);
-  state.settings = initialView.settings;
-  state.tiles = initialView.tiles;
-  state.searchWidget = initialView.searchWidget;
-  applyStartupBackgroundColor(state.settings);
-  activateIconView(state.tiles);
-  const backgroundCacheLoad = loadBackgroundCache().then(preloadActiveBackground);
-  const iconCacheLoad = Promise.all([
-    loadIconCache(),
-    loadFailedIconUrls()
-  ]).then(() => preloadActiveIcons());
+  await loadStartupPrerequisites();
+  const backgroundCacheLoad = preloadActiveBackground();
+  const iconCacheLoad = preloadActiveIcons();
   // Product decision: keep the first render behind both preload barriers so
   // the completed grid appears atomically instead of icons popping in one at
   // a time. See AGENTS.md; revisit only with measured startup evidence.
@@ -591,6 +581,53 @@ async function init() {
   }
   await processPendingAddRequests();
   await showPendingNotice();
+}
+
+async function loadStartupPrerequisites() {
+  // Overlap only the independent I/O. Cache sanitation and maintenance wait
+  // until profile recovery is complete because icon reconciliation reads the
+  // profile index when deciding which cached responses are still referenced.
+  const [, cacheState] = await Promise.all([
+    prepareInitialProfileState(),
+    readStartupCacheState()
+  ]);
+  await Promise.all([
+    loadIconCache(cacheState.iconCache),
+    loadFailedIconUrls(cacheState.failedIconUrls),
+    loadBackgroundCache(cacheState.backgroundCache)
+  ]);
+}
+
+async function prepareInitialProfileState() {
+  await loadProfilesState();
+  await ensureDefaultProfile();
+  const initialView = prepareProfileView(state.activeProfile);
+  state.settings = initialView.settings;
+  state.tiles = initialView.tiles;
+  state.searchWidget = initialView.searchWidget;
+  applyStartupBackgroundColor(state.settings);
+  activateIconView(state.tiles);
+}
+
+async function readStartupCacheState() {
+  state.iconResponseCachePromise = globalThis.caches?.open
+    ? globalThis.caches.open(ICON_RESPONSE_CACHE_NAME).catch((error) => {
+      console.warn("Unable to open persistent icon cache", error);
+      return null;
+    })
+    : Promise.resolve(null);
+  state.backgroundResponseCachePromise = globalThis.caches?.open
+    ? globalThis.caches.open(BACKGROUND_RESPONSE_CACHE_NAME).catch((error) => {
+      console.warn("Unable to open persistent background cache", error);
+      return null;
+    })
+    : Promise.resolve(null);
+  const [iconCache, failedIconUrls, backgroundCache] = await Promise.all([
+    storageGetItems([ICON_CACHE_KEY, LEGACY_ICON_CACHE_KEY]),
+    storageGet(FAILED_ICON_URLS_KEY),
+    storageGet(BACKGROUND_CACHE_KEY)
+  ]);
+  return { iconCache, failedIconUrls, backgroundCache };
 }
 
 async function loadTiles() {
@@ -2642,14 +2679,7 @@ async function readLimitedImageBlob(response, contentType, maxBytes, label) {
 
 /** Loads lightweight icon metadata. Image bytes stay in Cache Storage until
  * the active profile references them. */
-async function loadIconCache() {
-  state.iconResponseCachePromise = globalThis.caches?.open
-    ? globalThis.caches.open(ICON_RESPONSE_CACHE_NAME).catch((error) => {
-      console.warn("Unable to open persistent icon cache", error);
-      return null;
-    })
-    : Promise.resolve(null);
-  const stored = await storageGetItems([ICON_CACHE_KEY, LEGACY_ICON_CACHE_KEY]);
+async function loadIconCache(stored) {
   const raw = stored[ICON_CACHE_KEY];
   state.iconCache = {};
   let changed = false;
@@ -2896,8 +2926,7 @@ function releaseAllIconObjectUrls() {
 
 /** Restores URLs whose favicon fetch previously failed so they can use the
  * local fallback immediately, then be retried unobtrusively in the background. */
-async function loadFailedIconUrls() {
-  const raw = await storageGet(FAILED_ICON_URLS_KEY);
+async function loadFailedIconUrls(raw) {
   state.failedIconUrls.clear();
   const now = Date.now();
   let changed = false;
@@ -3822,14 +3851,7 @@ function backgroundLoadErrorMessage(error) {
   return message || "Lia could not load the background image. Check the URL and try again.";
 }
 
-async function loadBackgroundCache() {
-  state.backgroundResponseCachePromise = globalThis.caches?.open
-    ? globalThis.caches.open(BACKGROUND_RESPONSE_CACHE_NAME).catch((error) => {
-      console.warn("Unable to open persistent background cache", error);
-      return null;
-    })
-    : Promise.resolve(null);
-  const raw = await storageGet(BACKGROUND_CACHE_KEY);
+async function loadBackgroundCache(raw) {
   state.backgroundCache = {};
   let changed = false;
   if (raw && typeof raw === "object") {

@@ -71,6 +71,7 @@ The fast suite covers:
 | `storage-sync.test.cjs` | Same-page notification filtering and external-change retention |
 | `profile-switch.test.cjs` | Failed and superseded switches plus atomic view commit |
 | `profile-recovery.test.cjs` | Conservative repair, sanitization, and profile bounds |
+| `startup-orchestration.test.cjs` | Concurrent startup reads, ordering, and failure isolation |
 | `search-policy.test.cjs` | Search/chat providers, encoding, sanitation, and rectangular occupancy |
 | `search-persistence.test.cjs` | Search layout and mode persist-before-commit behavior |
 | `tile-drag.test.cjs` | Move, swap, invalid-drop, and failed-persistence rollback |
