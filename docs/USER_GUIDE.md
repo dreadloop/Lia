@@ -47,6 +47,8 @@ the current profile is used.
 
 - Drag a shortcut to an empty cell to move it.
 - Drag it onto another shortcut to swap their positions.
+- While dragging, Lia reveals the grid and outlines the current landing cell.
+  Blocked cells and movement beyond the grid use an invalid-target treatment.
 - Drag empty board space to pan when the configured grid is larger than the
   viewport.
 - Open the shortcut's three-dot control to edit, duplicate, or delete it.
@@ -100,8 +102,10 @@ control is its drag handle:
 
 - click or keyboard-activate it to choose the search engine and chatbot service;
 - drag it to move the complete 5×1 search bar;
+- use the outlined 5×1 preview to see whether its current destination is valid;
 - when a valid destination covers shortcuts, Lia moves those shortcuts into
-  the cells the search bar just vacated.
+  the cells the search bar just vacated. Those shortcuts are outlined before
+  the drop.
 
 The search bar occupies five contiguous cells. Shortcuts cannot be placed
 inside it, and a visible search bar requires at least five grid columns. Lia

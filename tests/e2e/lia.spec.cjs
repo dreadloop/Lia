@@ -731,6 +731,111 @@ test("dragging shortcuts into edge cells uses the full visible drop area and per
   expect(mdnReloaded.x).toBeCloseTo(chromiumStart.x, 0);
 });
 
+test("shortcut dragging reveals the grid and reports valid, blocked, and outside targets", async ({ liaPage }) => {
+  const grid = liaPage.locator("#grid");
+  const mdnTile = liaPage.locator(".tile").filter({ hasText: "MDN" });
+  const tileBox = await mdnTile.boundingBox();
+  const gridBox = await grid.boundingBox();
+  const metrics = await grid.evaluate(() => {
+    const styles = getComputedStyle(document.documentElement);
+    return {
+      cell: Number.parseFloat(styles.getPropertyValue("--cell")),
+      gap: Number.parseFloat(styles.getPropertyValue("--gap"))
+    };
+  });
+  const stride = metrics.cell + metrics.gap;
+  expect(tileBox).not.toBeNull();
+  expect(gridBox).not.toBeNull();
+
+  await liaPage.mouse.move(
+    tileBox.x + tileBox.width / 2,
+    tileBox.y + tileBox.height / 2
+  );
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(
+    gridBox.x + 2 * stride + tileBox.width / 2,
+    gridBox.y + tileBox.height / 2,
+    { steps: 4 }
+  );
+
+  await expect(grid).toHaveClass(/is-drop-previewing/);
+  await expect(grid).toHaveClass(/has-drop-target/);
+  await expect(grid).not.toHaveClass(/has-invalid-drop-target/);
+  await expect.poll(
+    () => grid.evaluate((element) => getComputedStyle(element, "::before").opacity)
+  ).toBe("1");
+  await expect(grid).toHaveCSS("--drop-preview-x", `${2 * stride}px`);
+
+  await liaPage.mouse.move(
+    gridBox.x + 3 * stride + tileBox.width / 2,
+    gridBox.y + 2 * stride + tileBox.height / 2,
+    { steps: 4 }
+  );
+  await expect(grid).toHaveClass(/has-invalid-drop-target/);
+  expect(await grid.evaluate((element) => getComputedStyle(element, "::after").left))
+    .toBe(`${3 * stride}px`);
+
+  await liaPage.mouse.move(gridBox.x - 8, gridBox.y + tileBox.height / 2, { steps: 4 });
+  await expect(grid).toHaveClass(/is-drop-outside/);
+  await expect(grid).not.toHaveClass(/has-drop-target/);
+
+  await liaPage.mouse.move(
+    gridBox.x + 2 * stride + tileBox.width / 2,
+    gridBox.y + stride + tileBox.height / 2,
+    { steps: 4 }
+  );
+  await expect(grid).toHaveClass(/has-drop-target/);
+  await expect(grid).not.toHaveClass(/has-invalid-drop-target/);
+  await liaPage.mouse.up();
+
+  await expect(grid).not.toHaveClass(/is-drop-previewing/);
+  expect(await grid.evaluate((element) => getComputedStyle(element, "::after").left))
+    .toBe(`${2 * stride}px`);
+  expect(await grid.evaluate((element) => getComputedStyle(element, "::after").top))
+    .toBe(`${stride}px`);
+  await expect.poll(async () => (await mdnTile.boundingBox()).x)
+    .toBeCloseTo(gridBox.x + 2 * stride, 0);
+  await expect.poll(async () => (await mdnTile.boundingBox()).y)
+    .toBeCloseTo(gridBox.y + stride, 0);
+});
+
+test("search dragging previews its full footprint and shortcuts that will relocate", async ({ liaPage }) => {
+  const grid = liaPage.locator("#grid");
+  const searchWidget = liaPage.locator("#searchWidget");
+  const searchHandle = liaPage.locator("#searchConfigButton");
+  const widgetBox = await searchWidget.boundingBox();
+  const handleBox = await searchHandle.boundingBox();
+  const gridBox = await grid.boundingBox();
+  const searchWidth = await searchWidget.evaluate((element) => element.offsetWidth);
+  expect(widgetBox).not.toBeNull();
+  expect(handleBox).not.toBeNull();
+  expect(gridBox).not.toBeNull();
+
+  const handleCenter = {
+    x: handleBox.x + handleBox.width / 2,
+    y: handleBox.y + handleBox.height / 2
+  };
+  await liaPage.mouse.move(handleCenter.x, handleCenter.y);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(
+    handleCenter.x + gridBox.x - widgetBox.x,
+    handleCenter.y + gridBox.y - widgetBox.y,
+    { steps: 8 }
+  );
+
+  await expect(grid).toHaveClass(/is-drop-previewing/);
+  await expect(grid).toHaveClass(/has-drop-target/);
+  await expect(grid).not.toHaveClass(/has-invalid-drop-target/);
+  await expect(grid).toHaveCSS("--drop-preview-width", `${searchWidth}px`);
+  await expect(liaPage.locator(".tile.will-relocate")).toHaveCount(2);
+  await liaPage.mouse.up();
+
+  await expect(grid).not.toHaveClass(/is-drop-previewing/);
+  await expect(liaPage.locator(".tile.will-relocate")).toHaveCount(0);
+  await expect(searchWidget).toHaveCSS("--search-x", "0px");
+  await expect(searchWidget).toHaveCSS("--search-y", "0px");
+});
+
 test("profiles preserve independent shortcut collections", async ({ liaPage }) => {
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();

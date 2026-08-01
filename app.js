@@ -113,6 +113,7 @@ const {
   MAX_CUSTOM_PROVIDER_NAME_LENGTH,
   MAX_CUSTOM_PROVIDER_URL_LENGTH,
   SEARCH_ENGINES,
+  SEARCH_WIDGET_HEIGHT,
   SEARCH_WIDGET_WIDTH,
   chatbot,
   chatbotProvider,
@@ -185,6 +186,8 @@ const state = {
   zoom: 1,
   dragging: null,
   searchDragging: null,
+  dropPreviewKey: "",
+  dropPreviewRelocatingIds: new Set(),
   searchSelectionSaving: false,
   suppressNextSearchConfigClick: false,
   suppressNextClick: false,
@@ -2035,6 +2038,7 @@ function handleSearchPointerMove(event) {
   if (!drag.moved) return;
   event.preventDefault();
   positionSearchWidgetPixels(searchWidgetElement, drag.pixelX + dx, drag.pixelY + dy);
+  updateSearchDropPreview(event, drag);
 }
 
 async function handleSearchPointerUp(event) {
@@ -2048,12 +2052,7 @@ async function handleSearchPointerUp(event) {
   setTimeout(() => {
     state.suppressNextSearchConfigClick = false;
   }, 0);
-  const { cell, gap } = gridMetrics();
-  const stride = cell + gap;
-  const target = {
-    x: Math.round((drag.pixelX + (event.clientX - drag.pointerX) / state.zoom) / stride),
-    y: Math.round((drag.pixelY + (event.clientY - drag.pointerY) / state.zoom) / stride)
-  };
+  const target = searchDragTarget(event, drag);
   const drop = prepareSearchDrop(state.tiles, state.searchWidget, target, gridBounds());
   if (!drop) {
     renderSearchWidget();
@@ -2082,7 +2081,37 @@ function stopSearchDrag() {
   document.removeEventListener("pointerup", handleSearchPointerUp);
   document.removeEventListener("pointercancel", handleSearchPointerCancel);
   searchWidgetElement.classList.remove("dragging");
+  clearDropPreview();
   state.searchDragging = null;
+}
+
+function searchDragTarget(event, drag) {
+  const { cell, gap } = gridMetrics();
+  const stride = cell + gap;
+  return {
+    x: Math.round((drag.pixelX + (event.clientX - drag.pointerX) / state.zoom) / stride),
+    y: Math.round((drag.pixelY + (event.clientY - drag.pointerY) / state.zoom) / stride)
+  };
+}
+
+function updateSearchDropPreview(event, drag) {
+  const target = searchDragTarget(event, drag);
+  const targetKey = `${target.x}:${target.y}`;
+  if (drag.previewTargetKey === targetKey) return;
+  drag.previewTargetKey = targetKey;
+  const bounds = gridBounds();
+  const fits = searchPositionFits(target, bounds);
+  const drop = fits
+    ? prepareSearchDrop(state.tiles, state.searchWidget, target, bounds)
+    : null;
+  showDropPreview({
+    target: fits ? target : null,
+    width: SEARCH_WIDGET_WIDTH,
+    height: SEARCH_WIDGET_HEIGHT,
+    valid: Boolean(drop)
+      || (target.x === state.searchWidget.x && target.y === state.searchWidget.y)
+  });
+  updateRelocationPreviews(drop?.changedTiles || []);
 }
 
 /**
@@ -3028,6 +3057,7 @@ function handlePointerMove(event) {
   if (!start.moved) return;
 
   positionTilePixels(tileElement, start.pixelX + dx, start.pixelY + dy);
+  updateTileDropPreview(state.dragging.tile, start, dx, dy);
 }
 
 function applySettings() {
@@ -5734,10 +5764,11 @@ function stopTileDrag() {
   document.removeEventListener("pointerup", handlePointerUp);
   document.removeEventListener("pointercancel", handlePointerCancel);
   drag.tileElement.classList.remove("dragging");
+  clearDropPreview();
   state.dragging = null;
 }
 
-function prepareTileDrop(tile, start, dx, dy) {
+function evaluateTileDrop(tile, start, dx, dy) {
   const { cell, gap } = gridMetrics();
   const { columns, rows } = gridBounds();
   const stride = cell + gap;
@@ -5757,23 +5788,35 @@ function prepareTileDrop(tile, start, dx, dy) {
   );
 
   if (!isInsideGrid) {
-    renderTile(tile, { forcePosition: true });
-    return null;
+    return { valid: false, target: null };
   }
 
   const targetX = Math.round(pixelX / stride);
   const targetY = Math.round(pixelY / stride);
+  const target = { x: targetX, y: targetY };
   if (targetX === start.tileX && targetY === start.tileY) {
-    renderTile(tile, { forcePosition: true });
-    return null;
+    return { valid: true, target };
   }
   if (searchCellKeys(state.searchWidget).has(positionKey(targetX, targetY))) {
+    return { valid: false, target };
+  }
+  return { valid: true, target };
+}
+
+function prepareTileDrop(tile, start, dx, dy) {
+  const evaluation = evaluateTileDrop(tile, start, dx, dy);
+  if (
+    !evaluation.valid
+    || !evaluation.target
+    || (evaluation.target.x === start.tileX && evaluation.target.y === start.tileY)
+  ) {
     renderTile(tile, { forcePosition: true });
     return null;
   }
-  const occupant = state.tiles.find((candidate) => {
-    return candidate.id !== tile.id && candidate.x === targetX && candidate.y === targetY;
-  });
+  const { x: targetX, y: targetY } = evaluation.target;
+  const occupant = state.tiles.find((candidate) => (
+    candidate.id !== tile.id && candidate.x === targetX && candidate.y === targetY
+  ));
   const changedTiles = [];
   const tiles = state.tiles.map((candidate) => {
     if (candidate.id === tile.id) {
@@ -5789,6 +5832,55 @@ function prepareTileDrop(tile, start, dx, dy) {
     return candidate;
   });
   return { tiles, changedTiles };
+}
+
+function updateTileDropPreview(tile, start, dx, dy) {
+  const evaluation = evaluateTileDrop(tile, start, dx, dy);
+  showDropPreview({
+    target: evaluation.target,
+    valid: evaluation.valid
+  });
+}
+
+function showDropPreview({ target, width = 1, height = 1, valid }) {
+  const { cell, gap } = gridMetrics();
+  const stride = cell + gap;
+  const previewKey = target
+    ? `${target.x}:${target.y}:${width}:${height}:${valid}`
+    : "outside";
+  if (previewKey === state.dropPreviewKey) return;
+  state.dropPreviewKey = previewKey;
+  grid.classList.add("is-drop-previewing");
+  grid.classList.toggle("is-drop-outside", !target);
+  grid.classList.toggle("has-drop-target", Boolean(target));
+  grid.classList.toggle("has-invalid-drop-target", Boolean(target) && !valid);
+  if (!target) return;
+  grid.style.setProperty("--drop-preview-x", `${target.x * stride}px`);
+  grid.style.setProperty("--drop-preview-y", `${target.y * stride}px`);
+  grid.style.setProperty("--drop-preview-width", `${width * cell + (width - 1) * gap}px`);
+  grid.style.setProperty("--drop-preview-height", `${height * cell + (height - 1) * gap}px`);
+}
+
+function updateRelocationPreviews(changedTiles) {
+  const nextIds = new Set(changedTiles.map((tile) => tile.id));
+  for (const id of state.dropPreviewRelocatingIds) {
+    if (!nextIds.has(id)) tileElements.get(id)?.classList.remove("will-relocate");
+  }
+  for (const id of nextIds) tileElements.get(id)?.classList.add("will-relocate");
+  state.dropPreviewRelocatingIds = nextIds;
+}
+
+function clearDropPreview() {
+  state.dropPreviewKey = "";
+  grid.classList.remove(
+    "is-drop-previewing",
+    "is-drop-outside",
+    "has-drop-target",
+    "has-invalid-drop-target"
+  );
+  // Retain the last geometry while the pseudo-element fades out. Clearing
+  // these variables here would briefly move the still-visible target to 0,0.
+  updateRelocationPreviews([]);
 }
 
 function openEditor(tile = null) {

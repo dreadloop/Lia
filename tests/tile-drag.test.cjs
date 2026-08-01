@@ -10,7 +10,7 @@ function createHarness(tiles) {
     layout: { cell: 100, gap: 10 },
     settings: { columns: 3, rows: 2 }
   };
-  const harness = loadFunctions(["prepareTileDrop"], {
+  const harness = loadFunctions(["evaluateTileDrop", "prepareTileDrop"], {
     state,
     gridMetrics: () => state.layout,
     gridBounds: () => state.settings,
@@ -24,6 +24,16 @@ function createHarness(tiles) {
 test("an out-of-grid drop is rejected and the original tile is restored", () => {
   const tile = { id: "one", x: 0, y: 0 };
   const { harness, reverts } = createHarness([tile]);
+
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(harness.policy.evaluateTileDrop(
+      tile,
+      { pixelX: 0, pixelY: 0, tileX: 0, tileY: 0 },
+      -60,
+      0
+    ))),
+    { valid: false, target: null }
+  );
 
   const result = harness.policy.prepareTileDrop(
     tile,
@@ -135,7 +145,7 @@ test("dropping a shortcut onto the search widget is rejected", () => {
     tiles: [tile],
     searchWidget: { enabled: true, x: 2, y: 0 }
   };
-  const harness = loadFunctions(["prepareTileDrop"], {
+  const harness = loadFunctions(["evaluateTileDrop", "prepareTileDrop"], {
     state,
     gridMetrics: () => ({ cell: 92, gap: 8 }),
     gridBounds: () => ({ columns: 12, rows: 6 }),
@@ -152,6 +162,15 @@ test("dropping a shortcut onto the search widget is rejected", () => {
   );
 
   assert.equal(result, null);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(harness.policy.evaluateTileDrop(
+      tile,
+      { tileX: 0, tileY: 0, pixelX: 0, pixelY: 0 },
+      200,
+      0
+    ))),
+    { valid: false, target: { x: 2, y: 0 } }
+  );
   assert.equal(rendered.length, 1);
   assert.equal(rendered[0][0], tile);
 });

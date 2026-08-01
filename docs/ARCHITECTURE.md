@@ -103,7 +103,12 @@ storage succeeds.
 A drag starts after a small movement threshold. A valid empty destination moves
 the shortcut; an occupied destination swaps shortcuts; an out-of-grid drop
 restores the original position. Persistence completes before the final
-rendered state is accepted.
+rendered state is accepted. The transient grid and landing-cell preview reuse
+the same target evaluation as the final shortcut drop. Search dragging calls
+`prepareSearchDrop()` only when its rounded target changes, previews the full
+5×1 footprint, and marks only shortcuts that the prepared drop would relocate.
+The grid lattice is CSS-generated, so pointer movement does not create or
+rebuild per-cell DOM nodes.
 
 The search input and search/chat mode buttons are never drag surfaces. The
 three-dot settings button is the only pointer drag handle; ordinary activation
