@@ -920,19 +920,85 @@ body.hide-labels .tile-title {
   display: flex;
   justify-content: center;
   align-items: center;
-  margin: 4px 0 8px;
+  margin: -4px 0;
 }
 
 .dialog-icon-preview {
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
+  position: relative;
+  width: 84px;
+  height: 84px;
+  overflow: hidden;
+  padding: 0;
+  border-radius: 18px;
   background-color: var(--panel-soft);
   background-position: center;
   background-size: contain;
   background-repeat: no-repeat;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
-  border: 1px solid var(--line);
+  border: 0;
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.06),
+    inset 0 0 0 1px var(--line);
+  cursor: pointer;
+}
+
+.dialog-icon-preview:disabled {
+  cursor: default;
+}
+
+.dialog-icon-preview[data-refresh-state="loading"],
+.dialog-icon-preview[data-refresh-state="successful"],
+.dialog-icon-preview[data-refresh-state="failed"] {
+  cursor: default;
+}
+
+.dialog-icon-preview:focus-visible {
+  outline: 2px solid #2f6fed;
+  outline-offset: 3px;
+}
+
+.dialog-icon-refresh-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: rgba(10, 13, 19, 0.52);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.dialog-icon-preview[data-refresh-state="idle"]:hover .dialog-icon-refresh-overlay,
+.dialog-icon-preview[data-refresh-state="idle"]:focus-visible .dialog-icon-refresh-overlay,
+.dialog-icon-preview[data-refresh-state="loading"] .dialog-icon-refresh-overlay,
+.dialog-icon-preview[data-refresh-state="successful"] .dialog-icon-refresh-overlay,
+.dialog-icon-preview[data-refresh-state="failed"] .dialog-icon-refresh-overlay {
+  opacity: 1;
+}
+
+.dialog-icon-preview[data-refresh-state="loading"] .dialog-icon-refresh-glyph {
+  animation: dialog-icon-refresh-spin 700ms linear infinite;
+}
+
+.dialog-icon-refresh-success-glyph,
+.dialog-icon-refresh-failed-glyph {
+  display: none;
+}
+
+.dialog-icon-preview[data-refresh-state="successful"] .dialog-icon-refresh-glyph,
+.dialog-icon-preview[data-refresh-state="failed"] .dialog-icon-refresh-glyph {
+  display: none;
+}
+
+.dialog-icon-preview[data-refresh-state="successful"] .dialog-icon-refresh-success-glyph,
+.dialog-icon-preview[data-refresh-state="failed"] .dialog-icon-refresh-failed-glyph {
+  display: block;
+}
+
+@keyframes dialog-icon-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .title-field {

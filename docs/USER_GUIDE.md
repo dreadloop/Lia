@@ -22,6 +22,10 @@ Choose one icon source:
 - **Custom URL** downloads an HTTP(S) image and keeps a validated local cache.
 - **Custom Upload** stores a processed copy as durable local extension data.
 
+For a default favicon or Custom URL, hover over or focus the icon preview and
+select the refresh symbol to request it again. Lia keeps the current icon if the
+refresh fails; uploaded icons do not show the refresh control.
+
 Select **Save** to commit the shortcut.
 
 ### Add many URLs

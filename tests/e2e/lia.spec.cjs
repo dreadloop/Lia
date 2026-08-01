@@ -386,6 +386,71 @@ test("shortcut changes persist across reloads", async ({ liaPage }) => {
   await expect(liaPage.locator(".tile")).toHaveCount(2);
 });
 
+test("remote icon previews show result glyphs and retain the current icon on failure", async ({
+  context,
+  liaPage
+}) => {
+  const iconUrl = "https://icons.test/shortcut.png";
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64"
+  );
+  let failRequests = false;
+  let requestCount = 0;
+  await context.route(iconUrl, async (route) => {
+    requestCount += 1;
+    if (failRequests) {
+      await route.abort();
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "image/png", body: png });
+  });
+
+  await liaPage.locator(".tile").filter({ hasText: "MDN" }).locator(".tile-edit").click();
+  const preview = liaPage.locator("#dialogIconPreview");
+  await expect(preview).toBeEnabled();
+  await expect(preview).toHaveAttribute("aria-label", "Refresh icon");
+  await preview.hover();
+  const overlayGeometry = await preview.evaluate((element) => {
+    const overlay = element.querySelector(".dialog-icon-refresh-overlay");
+    const previewRect = element.getBoundingClientRect();
+    const overlayRect = overlay.getBoundingClientRect();
+    return {
+      preview: [previewRect.x, previewRect.y, previewRect.width, previewRect.height],
+      overlay: [overlayRect.x, overlayRect.y, overlayRect.width, overlayRect.height]
+    };
+  });
+  expect(overlayGeometry.overlay).toEqual(overlayGeometry.preview);
+  await liaPage.getByRole("radio", { name: "Custom URL" }).click();
+  await liaPage.locator("#tileImage").fill(iconUrl);
+  await expect.poll(() => requestCount).toBe(1);
+  await expect(preview).toHaveAttribute("data-refresh-state", "idle");
+  await expect(preview).toBeEnabled();
+  await expect(preview).toHaveAttribute("aria-label", "Refresh icon");
+  await expect.poll(() => preview.evaluate((element) => element.style.backgroundImage))
+    .toContain("blob:");
+
+  const retainedBackground = await preview.evaluate((element) => element.style.backgroundImage);
+  failRequests = true;
+  await preview.click();
+  await expect(preview).toHaveAttribute("data-refresh-state", "failed");
+  await expect(liaPage.locator("#iconRefreshStatus")).toHaveText("Icon refresh failed.");
+  await expect.poll(() => preview.evaluate((element) => element.style.backgroundImage))
+    .toBe(retainedBackground);
+
+  await expect(preview).toHaveAttribute("data-refresh-state", "idle", { timeout: 3_000 });
+  failRequests = false;
+  await preview.click();
+  await expect.poll(() => requestCount).toBe(3);
+  await expect(liaPage.locator("#iconRefreshStatus")).toHaveText("Icon refreshed.");
+  await expect(preview).toHaveAttribute("data-refresh-state", "successful");
+  await expect(preview).toHaveAttribute("data-refresh-state", "idle", { timeout: 3_000 });
+
+  await liaPage.getByRole("radio", { name: "Custom Upload" }).click();
+  await expect(preview).toBeDisabled();
+  await expect(preview).toHaveAttribute("data-refresh-state", "unavailable");
+});
+
 test("a deleted shortcut can be undone and remains restored after reload", async ({ liaPage }) => {
   const tile = liaPage.locator(".tile").filter({ hasText: "MDN" });
   await tile.locator(".tile-edit").click();

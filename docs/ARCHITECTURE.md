@@ -166,7 +166,10 @@ The active icon view has a generation number. Profile switches, editor
 previews, detached elements, and superseded requests use generation and
 need-checks so late work cannot attach stale images or retain object URLs.
 Failed URLs are temporarily remembered. Valid stale cache content remains
-visible until a refresh succeeds.
+visible until a refresh succeeds. A user-triggered editor refresh bypasses the
+temporary failed-URL backoff but still shares the bounded request queue,
+validation pipeline, cache commit boundary, and cancellation checks. Requests
+for the same URL coalesce onto one completion result.
 
 Cache maintenance reconciles metadata with Cache Storage and applies
 priority-aware eviction:

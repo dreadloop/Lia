@@ -105,6 +105,9 @@ release:
   together on the first grid render.
 - Add a bare hostname and confirm it becomes HTTPS.
 - Add, edit, duplicate, delete, undo a deletion, move, and swap shortcuts.
+- Refresh default and Custom URL icons from the editor preview. Confirm the
+  hover and keyboard-focus affordance, success checkmark, retained icon and
+  blocked glyph on failure, immediate retry, and no control for uploads.
 - Try an unsupported scheme and a drop outside the grid; both are rejected
   without corrupting the current state.
 - Bulk-add valid and invalid URLs and fill a grid to its limit.

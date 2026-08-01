@@ -241,6 +241,8 @@ const tileElements = new Map();
 const renderedTileStates = new Map();
 const dialog = document.querySelector("#tileDialog");
 const form = document.querySelector("#tileForm");
+const dialogIconPreview = document.querySelector("#dialogIconPreview");
+const iconRefreshStatus = document.querySelector("#iconRefreshStatus");
 const addButton = document.querySelector("#addTileButton");
 const saveButton = document.querySelector("#saveTileButton");
 const deleteButton = document.querySelector("#deleteTileButton");
@@ -332,6 +334,9 @@ let shortcutUndoTimerId = 0;
 let shortcutUndoExitTimerId = 0;
 let shortcutUndoTimerStartedAt = 0;
 let shortcutUndoRemainingMs = 0;
+let editorIconPreviewRequestId = 0;
+let editorIconRefreshRequestId = 0;
+let editorIconRefreshFeedbackTimer = 0;
 const expectedLocalStorageChanges = new Map();
 
 // A backdrop-filtered ancestor becomes a backdrop root. Keep the flyouts at
@@ -451,6 +456,7 @@ async function init() {
   });
   fields.image.addEventListener("input", updateFaviconPreview);
   fields.file.addEventListener("change", updateFaviconPreview);
+  dialogIconPreview.addEventListener("click", handleEditorIconRefresh);
   document.querySelectorAll("[data-close-dialog]").forEach((button) => {
     button.addEventListener("click", closeEditor);
   });
@@ -2179,19 +2185,34 @@ function applyIconToElement(el, imageUrl) {
  * Queues an icon download so a large shortcut grid cannot flood the network.
  */
 function queueIconRefresh(imageUrl, { allowAuxiliary = false } = {}) {
-  if (state.failedIconUrls.has(imageUrl)) return;
-  if (state.pendingIconUrls.has(imageUrl)) return;
-  if (!iconUrlIsNeeded(imageUrl, allowAuxiliary)) return;
+  if (state.failedIconUrls.has(imageUrl)) return Promise.resolve("blocked");
+  const existingRequest = state.activeIconRequests.get(imageUrl)
+    || state.iconFetchQueue.find((request) => request.url === imageUrl);
+  if (existingRequest) return existingRequest.completion || Promise.resolve("pending");
+  if (!iconUrlIsNeeded(imageUrl, allowAuxiliary)) return Promise.resolve("cancelled");
+  let resolveCompletion;
+  const completion = new Promise((resolve) => {
+    resolveCompletion = resolve;
+  });
   const request = {
     url: imageUrl,
     generation: state.iconViewGeneration,
     allowAuxiliary,
     controller: null,
-    obsolete: false
+    obsolete: false,
+    completion,
+    resolveCompletion
   };
   state.pendingIconUrls.add(imageUrl);
   state.iconFetchQueue.push(request);
   processIconFetchQueue();
+  return completion;
+}
+
+function settleIconRequest(request, result) {
+  if (!request.resolveCompletion) return;
+  request.resolveCompletion(result);
+  request.resolveCompletion = null;
 }
 
 function processIconFetchQueue() {
@@ -2202,21 +2223,30 @@ function processIconFetchQueue() {
     const request = state.iconFetchQueue.shift();
     if (!iconRequestIsCurrent(request)) {
       state.pendingIconUrls.delete(request.url);
+      settleIconRequest(request, "cancelled");
       continue;
     }
     state.activeIconFetches += 1;
-    refreshIconCache(request).finally(() => {
-      state.activeIconFetches -= 1;
-      state.pendingIconUrls.delete(request.url);
-      if (state.activeIconViewUrls.has(request.url)
-          && !state.iconCache[request.url]
-          && !state.failedIconUrls.has(request.url)) {
-        queueIconRefresh(request.url);
-      }
-      scheduleIconCacheMaintenance();
-      processIconFetchQueue();
-    });
+    refreshIconCache(request).then(
+      (result) => finishIconFetch(request, result),
+      () => finishIconFetch(request, "failed")
+    );
   }
+}
+
+function finishIconFetch(request, result) {
+  state.activeIconFetches -= 1;
+  state.pendingIconUrls.delete(request.url);
+  if (state.activeIconViewUrls.has(request.url)
+      && !state.iconCache[request.url]
+      && !state.failedIconUrls.has(request.url)) {
+    queueIconRefresh(request.url);
+  }
+  scheduleIconCacheMaintenance();
+  processIconFetchQueue();
+  // Resolve observers only after queue bookkeeping, so an immediate manual
+  // retry cannot overlap the request that just finished.
+  settleIconRequest(request, result);
 }
 
 /** Downloads, validates, and caches a single remote icon. */
@@ -2302,16 +2332,19 @@ async function refreshIconCache(request) {
     revokeObjectUrlsAfterPaint([previousObjectUrl, transientObjectUrl]);
     replacementObjectUrl = "";
     scheduleIconCacheMaintenance();
+    return "refreshed";
   } catch {
     if (replacementObjectUrl) URL.revokeObjectURL(replacementObjectUrl);
-    if (!iconRequestIsCurrent(request)) return;
+    if (!iconRequestIsCurrent(request)) return "cancelled";
     state.failedIconUrls.set(imageUrl, Date.now());
     scheduleFailedIconUrlsSave();
     // A previously cached icon remains useful when a refresh temporarily fails.
-    if (state.iconCache[imageUrl] || state.transientIconObjectUrls.has(imageUrl)) return;
-    document.querySelectorAll("[data-remote-icon-url]").forEach((el) => {
-      if (el.dataset.remoteIconUrl === imageUrl) applyFallbackIcon(el);
-    });
+    if (!state.iconCache[imageUrl] && !state.transientIconObjectUrls.has(imageUrl)) {
+      document.querySelectorAll("[data-remote-icon-url]").forEach((el) => {
+        if (el.dataset.remoteIconUrl === imageUrl) applyFallbackIcon(el);
+      });
+    }
+    return "failed";
   } finally {
     if (state.activeIconRequests.get(imageUrl) === request) {
       state.activeIconRequests.delete(imageUrl);
@@ -2327,7 +2360,10 @@ function activateIconView(tiles = state.tiles) {
   state.iconPreloadRequestId += 1;
 
   state.iconFetchQueue = state.iconFetchQueue.filter((request) => {
-    if (!iconUrlIsNeeded(request.url, request.allowAuxiliary)) return false;
+    if (!iconUrlIsNeeded(request.url, request.allowAuxiliary)) {
+      settleIconRequest(request, "cancelled");
+      return false;
+    }
     request.generation = generation;
     return true;
   });
@@ -2386,9 +2422,11 @@ function iconElementStillNeedsUrl(element, imageUrl, allowAuxiliary = false) {
 }
 
 function pruneObsoleteAuxiliaryIconWork() {
-  state.iconFetchQueue = state.iconFetchQueue.filter((request) => (
-    !request.allowAuxiliary || iconUrlIsNeeded(request.url, true)
-  ));
+  state.iconFetchQueue = state.iconFetchQueue.filter((request) => {
+    const keep = !request.allowAuxiliary || iconUrlIsNeeded(request.url, true);
+    if (!keep) settleIconRequest(request, "cancelled");
+    return keep;
+  });
   for (const request of state.activeIconRequests.values()) {
     if (!request.allowAuxiliary || iconUrlIsNeeded(request.url, true)) continue;
     request.obsolete = true;
@@ -2407,6 +2445,7 @@ function stopAllIconWork() {
   state.iconPreloadRequestId += 1;
   state.activeIconViewUrls.clear();
   clearStagedIconView();
+  state.iconFetchQueue.forEach((request) => settleIconRequest(request, "cancelled"));
   state.iconFetchQueue = [];
   state.pendingIconUrls.clear();
   for (const request of state.activeIconRequests.values()) {
@@ -5893,9 +5932,74 @@ function updateImageSourceUI() {
   }
 }
 
+function setEditorIconRefreshState(refreshState, statusMessage = "") {
+  const refreshable = refreshState !== "unavailable";
+  const busy = refreshState === "loading";
+  const feedbackVisible = refreshState === "successful" || refreshState === "failed";
+  dialogIconPreview.dataset.refreshState = refreshState;
+  dialogIconPreview.disabled = !refreshable;
+  dialogIconPreview.setAttribute("aria-busy", String(busy));
+  dialogIconPreview.setAttribute("aria-disabled", String(busy || feedbackVisible));
+  dialogIconPreview.setAttribute("aria-label", refreshable ? "Refresh icon" : "Icon preview");
+  dialogIconPreview.title = refreshable ? "Refresh icon" : "";
+  iconRefreshStatus.textContent = statusMessage;
+}
+
+function resetEditorIconRefresh() {
+  editorIconRefreshRequestId += 1;
+  clearTimeout(editorIconRefreshFeedbackTimer);
+  editorIconRefreshFeedbackTimer = 0;
+  delete dialogIconPreview.dataset.editorRemoteIconUrl;
+  setEditorIconRefreshState("unavailable");
+}
+
+function requestManualIconRefresh(imageUrl) {
+  if (state.failedIconUrls.delete(imageUrl)) scheduleFailedIconUrlsSave();
+  return queueIconRefresh(imageUrl, { allowAuxiliary: true });
+}
+
+async function handleEditorIconRefresh() {
+  const imageUrl = dialogIconPreview.dataset.editorRemoteIconUrl;
+  if (!isHttpUrl(imageUrl) || dialogIconPreview.dataset.refreshState !== "idle") return;
+
+  const requestId = ++editorIconRefreshRequestId;
+  clearTimeout(editorIconRefreshFeedbackTimer);
+  // A failed uncached request removes the pipeline's display marker. Restore it
+  // so an explicit retry remains eligible while this preview still owns the URL.
+  dialogIconPreview.dataset.remoteIconUrl = imageUrl;
+  setEditorIconRefreshState("loading", "Refreshing icon.");
+  const result = await requestManualIconRefresh(imageUrl);
+  if (requestId !== editorIconRefreshRequestId
+      || !dialog.open
+      || dialogIconPreview.dataset.editorRemoteIconUrl !== imageUrl) return;
+
+  if (result === "refreshed") {
+    setEditorIconRefreshState("successful", "Icon refreshed.");
+    editorIconRefreshFeedbackTimer = setTimeout(() => {
+      if (requestId !== editorIconRefreshRequestId
+          || dialogIconPreview.dataset.editorRemoteIconUrl !== imageUrl) return;
+      setEditorIconRefreshState("idle");
+      editorIconRefreshFeedbackTimer = 0;
+    }, 1200);
+    return;
+  }
+  if (result !== "failed") {
+    setEditorIconRefreshState("idle");
+    return;
+  }
+
+  setEditorIconRefreshState("failed", "Icon refresh failed.");
+  editorIconRefreshFeedbackTimer = setTimeout(() => {
+    if (requestId !== editorIconRefreshRequestId
+        || dialogIconPreview.dataset.editorRemoteIconUrl !== imageUrl) return;
+    setEditorIconRefreshState("idle");
+    editorIconRefreshFeedbackTimer = 0;
+  }, 1400);
+}
+
 async function updateFaviconPreview() {
-  const previewEl = document.getElementById("dialogIconPreview");
-  if (!previewEl) return;
+  const previewRequestId = ++editorIconPreviewRequestId;
+  resetEditorIconRefresh();
 
   const selectedSource = document.querySelector('input[name="imageSource"]:checked')?.value || "none";
   let imageSrc = "";
@@ -5922,8 +6026,13 @@ async function updateFaviconPreview() {
     }
   }
 
-  if (imageSrc) applyIconToElement(previewEl, imageSrc);
-  else applyFallbackIcon(previewEl);
+  if (previewRequestId !== editorIconPreviewRequestId) return;
+  if (imageSrc) applyIconToElement(dialogIconPreview, imageSrc);
+  else applyFallbackIcon(dialogIconPreview);
+  if (isHttpUrl(imageSrc) && isValidTileImage(imageSrc)) {
+    dialogIconPreview.dataset.editorRemoteIconUrl = imageSrc;
+    setEditorIconRefreshState("idle");
+  }
 }
 
 async function handleSave(event) {
@@ -6323,6 +6432,8 @@ function closeEditor() {
 // button handlers above. Keep the page state in sync for every close path.
 dialog.addEventListener("close", () => {
   cancelTitleFetch();
+  editorIconPreviewRequestId += 1;
+  resetEditorIconRefresh();
   pruneObsoleteAuxiliaryIconWork();
   document.body.classList.remove("modal-open");
   const triggerButton = editorTriggerButton;

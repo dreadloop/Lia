@@ -257,7 +257,30 @@
         </div>
 
         <div class="dialog-preview-container">
-          <div class="dialog-icon-preview" id="dialogIconPreview"></div>
+          <button class="dialog-icon-preview" id="dialogIconPreview" type="button"
+                  aria-label="Icon preview" data-refresh-state="unavailable" disabled>
+            <span class="dialog-icon-refresh-overlay" aria-hidden="true">
+              <svg class="dialog-icon-refresh-glyph" width="24" height="24" viewBox="0 0 24 24"
+                   fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                   stroke-linejoin="round">
+                <path d="M20 11a8 8 0 0 0-14.9-4M4 4v5h5"/>
+                <path d="M4 13a8 8 0 0 0 14.9 4M20 20v-5h-5"/>
+              </svg>
+              <svg class="dialog-icon-refresh-success-glyph" width="24" height="24" viewBox="0 0 24 24"
+                   fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                   stroke-linejoin="round">
+                <path d="m5 12.5 4.5 4.5L19 7.5"/>
+              </svg>
+              <svg class="dialog-icon-refresh-failed-glyph" width="24" height="24" viewBox="0 0 24 24"
+                   fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                   stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="m6.5 6.5 11 11"/>
+              </svg>
+            </span>
+          </button>
+          <span class="visually-hidden" id="iconRefreshStatus" role="status"
+                aria-live="polite" aria-atomic="true"></span>
         </div>
 
         <input type="hidden" id="tileId">

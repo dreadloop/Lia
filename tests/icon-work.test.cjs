@@ -54,6 +54,7 @@ function loadIconWorkPolicy(state, elements = []) {
     extractFunction("iconRequestIsCurrent"),
     extractFunction("iconUrlIsNeeded"),
     extractFunction("iconElementStillNeedsUrl"),
+    extractFunction("settleIconRequest"),
     extractFunction("pruneObsoleteAuxiliaryIconWork"),
     extractFunction("activeRemoteIconUrls"),
     extractFunction("visibleRemoteIconUrls"),
