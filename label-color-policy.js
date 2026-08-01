@@ -5,7 +5,7 @@
 }(typeof globalThis === "object" ? globalThis : this, () => {
   const DEFAULT_LABEL_COLOR_MODE = "auto";
   const DEFAULT_LABEL_CUSTOM_COLOR = "";
-  const DARK_LABEL_COLOR = "#1b1f28";
+  const DARK_LABEL_COLOR = "#252b34";
   const LIGHT_LABEL_COLOR = "#f0f2f5";
   const LABEL_COLOR_MODES = new Set(["auto", "white", "black", "custom"]);
 

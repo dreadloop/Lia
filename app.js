@@ -156,6 +156,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   labelCustomColor: DEFAULT_LABEL_CUSTOM_COLOR,
   labelCustomColorSet: false
 });
+const DEFAULT_SOLID_BACKGROUND_COLOR = "#dce2e9";
 const ICON_SIZE_MIN = 50;
 const ICON_SIZE_MAX = 200;
 const ICON_SIZE_SLIDER_STEP = 5;
@@ -3279,7 +3280,9 @@ function applySettings() {
 
   // Populate from settings state
   bgTypeSelect.value = state.settings.bgType || "default";
-  bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal) ? state.settings.bgVal : "#f7f8fb";
+  bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal)
+    ? state.settings.bgVal
+    : DEFAULT_SOLID_BACKGROUND_COLOR;
   bgTextureSelect.value = state.settings.bgTexture || "none";
   bgUrlInput.value = state.settings.bgType === "url" ? (state.settings.bgVal || "") : "";
 
@@ -3295,7 +3298,7 @@ function applySettings() {
     state.settings.bgType = val;
 
     if (val === "solid") {
-      state.settings.bgVal = bgColorInput.value || "#f7f8fb";
+      state.settings.bgVal = bgColorInput.value || DEFAULT_SOLID_BACKGROUND_COLOR;
     } else if (val === "url") {
       const url = bgUrlInput.value.trim();
       state.settings.bgVal = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? url : "";
@@ -3512,7 +3515,7 @@ function renderBackground() {
   // Apply new background based on type
   if (bgType === "solid") {
     setBackgroundStatus("");
-    document.body.style.backgroundColor = bgVal || "#f7f8fb";
+    document.body.style.backgroundColor = bgVal || DEFAULT_SOLID_BACKGROUND_COLOR;
   } else if (bgType === "url") {
     if (bgVal) applyRemoteBackground(bgVal, backgroundRequestId);
   } else if (bgType === "upload") {
@@ -4850,7 +4853,11 @@ function syncSettingsToUI() {
   if (autoHideControlBarToggle) autoHideControlBarToggle.checked = state.settings.autoHideControlBar;
   if (showSearchWidgetToggle) showSearchWidgetToggle.checked = state.searchWidget.enabled;
   if (bgTypeSelect) bgTypeSelect.value = state.settings.bgType;
-  if (bgColorInput) bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal) ? state.settings.bgVal : "#f7f8fb";
+  if (bgColorInput) {
+    bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal)
+      ? state.settings.bgVal
+      : DEFAULT_SOLID_BACKGROUND_COLOR;
+  }
   if (bgTextureSelect) bgTextureSelect.value = state.settings.bgTexture;
   if (bgUrlInput) bgUrlInput.value = state.settings.bgType === "url" ? state.settings.bgVal : "";
   if (iconSizeSlider) {

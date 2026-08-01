@@ -42,7 +42,7 @@ test("automatic label color maximizes contrast for solid backgrounds", () => {
   assert.equal(resolveLabelColor({
     labelColorMode: "auto",
     bgType: "solid",
-    bgVal: "#f7f8fb"
+    bgVal: "#dce2e9"
   }), DARK_LABEL_COLOR);
   assert.equal(resolveLabelColor({
     labelColorMode: "auto",

@@ -1,19 +1,21 @@
 :root {
   color-scheme: light dark;
-  --bg: #f7f8fb;
-  --ink: #1b1f28;
-  --muted: #69707d;
-  --panel: #ffffff;
-  --panel-soft: #edeff3;
-  --line: rgba(33, 37, 44, 0.14);
-  --line-ultra-soft: rgba(33, 37, 44, 0.04);
-  --shadow: 0 18px 50px rgba(20, 26, 36, 0.12);
-  /* Match the control bar's neutral glass tint across every glass surface. */
-  --glass-surface: rgba(255, 255, 255, 0.26);
-  --glass-surface-strong: rgba(255, 255, 255, 0.26);
-  --glass-border: rgba(255, 255, 255, 0.48);
-  --glass-highlight: rgba(255, 255, 255, 0.26);
-  --modal-backdrop: rgba(11, 14, 20, 0.38);
+  --bg: #dce2e9;
+  --ink: #252b34;
+  --muted: #626c78;
+  --panel: #edf0f3;
+  --panel-soft: #dfe4ea;
+  --line: rgba(49, 58, 70, 0.2);
+  --line-ultra-soft: rgba(49, 58, 70, 0.07);
+  --shadow: 0 18px 50px rgba(39, 48, 61, 0.16);
+  /* Light chrome stays comfortably below white and dense enough to remain
+     legible over custom backgrounds; blur supplies the glass treatment. */
+  --glass-surface: rgba(233, 237, 241, 0.88);
+  --glass-surface-strong: rgba(233, 237, 241, 0.94);
+  --glass-border: rgba(75, 85, 99, 0.28);
+  --glass-highlight: rgba(255, 255, 255, 0.72);
+  --modal-backdrop: rgba(28, 35, 45, 0.48);
+  --switch-knob: #f7f8fa;
   --glass-blur: blur(28px);
   --cell: 92px;
   --gap: 8px;
@@ -44,6 +46,7 @@
     --glass-border: rgba(255, 255, 255, 0.16);
     --glass-highlight: rgba(255, 255, 255, 0.26);
     --modal-backdrop: rgba(5, 7, 11, 0.52);
+    --switch-knob: #fff;
   }
 }
 
@@ -119,12 +122,12 @@ button {
   align-items: center;
   gap: 8px;
   padding: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.48);
+  border: 1px solid var(--glass-border);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.26);
+  background: var(--glass-surface-strong);
   box-shadow:
-    0 12px 32px rgba(20, 26, 36, 0.12),
-    inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent);
+    0 12px 32px rgba(39, 48, 61, 0.16),
+    inset 0 1px 0 var(--glass-highlight);
   transition: transform 180ms ease;
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -200,8 +203,9 @@ button {
 
 @media (prefers-color-scheme: dark) {
   .control-bar {
-    border-color: rgba(255, 255, 255, 0.16);
-    background: rgba(0, 0, 0, 0.24);
+    box-shadow:
+      0 12px 32px rgba(20, 26, 36, 0.12),
+      inset 0 1px 0 var(--glass-highlight);
   }
 }
 
@@ -429,7 +433,7 @@ h2 {
   width: 14px;
   left: 3px;
   bottom: 3px;
-  background-color: #fff;
+  background-color: var(--switch-knob);
   transition: .15s ease-in-out;
   border-radius: 50%;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);

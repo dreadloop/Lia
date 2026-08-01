@@ -62,6 +62,21 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.getByRole("radio", { name: "Right" })).toBeChecked();
 });
 
+test("light mode renders the low-glare canvas and slate surfaces", async ({ liaPage }) => {
+  await liaPage.emulateMedia({ colorScheme: "light" });
+
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(220, 226, 233)");
+  await expect(liaPage.locator("#settingsButton")).toHaveCSS(
+    "background-color",
+    "rgb(237, 240, 243)"
+  );
+  await expect(liaPage.locator(".tile-title").first()).toHaveCSS("color", "rgb(37, 43, 52)");
+  await expect(liaPage.locator("#controlBar")).toHaveCSS(
+    "background-color",
+    "rgba(233, 237, 241, 0.94)"
+  );
+});
+
 test("label colors resolve against backgrounds and retain a custom profile color", async ({
   liaPage
 }) => {
