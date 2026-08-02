@@ -34,7 +34,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --bg: #171a20;
     --ink: #eef1f5;
     --muted: #a7afbb;
@@ -52,6 +53,32 @@
     --modal-backdrop: rgba(5, 7, 11, 0.58);
     --switch-knob: #f3f5f7;
   }
+}
+
+/* The explicit dark palette must stay identical to the auto block above; the
+   theme drift test in tests/dark-theme.test.cjs guards that equivalence. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #171a20;
+  --ink: #eef1f5;
+  --muted: #a7afbb;
+  --panel: #232831;
+  --panel-soft: #2b313c;
+  --line: rgba(222, 229, 238, 0.13);
+  --line-ultra-soft: rgba(222, 229, 238, 0.05);
+  --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
+  --glass-shadow-float: rgba(0, 0, 0, 0.34);
+  --glass-shadow-modal: rgba(0, 0, 0, 0.44);
+  --glass-surface: rgba(25, 29, 37, 0.56);
+  --glass-surface-strong: rgba(31, 36, 45, 0.62);
+  --glass-border: rgba(222, 229, 238, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.08);
+  --modal-backdrop: rgba(5, 7, 11, 0.58);
+  --switch-knob: #f3f5f7;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 * {
@@ -293,7 +320,8 @@ h2 {
   text-transform: uppercase;
 }
 
-.control-bar-position {
+.control-bar-position,
+.theme {
   display: grid;
   gap: 7px;
   min-width: 0;
@@ -302,7 +330,8 @@ h2 {
   border: 0;
 }
 
-.control-bar-position legend {
+.control-bar-position legend,
+.theme legend {
   margin-bottom: 7px;
   padding: 0;
   color: var(--ink);
@@ -310,26 +339,37 @@ h2 {
   font-weight: 550;
 }
 
-.control-bar-position-options {
+.control-bar-position-options,
+.theme-options {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
 
-.control-bar-position-options label {
+.control-bar-position-options {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.theme-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.control-bar-position-options label,
+.theme-options label {
   position: relative;
   min-width: 0;
   cursor: pointer;
 }
 
-.control-bar-position-options input {
+.control-bar-position-options input,
+.theme-options input {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
   opacity: 0;
 }
 
-.control-bar-position-options span {
+.control-bar-position-options span,
+.theme-options span {
   display: grid;
   place-items: center;
   min-height: 34px;
@@ -341,22 +381,26 @@ h2 {
   transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
 }
 
-.control-bar-position-options label:hover span {
+.control-bar-position-options label:hover span,
+.theme-options label:hover span {
   border-color: color-mix(in srgb, #2f6fed 42%, var(--line));
 }
 
-.control-bar-position-options input:checked + span {
+.control-bar-position-options input:checked + span,
+.theme-options input:checked + span {
   border-color: color-mix(in srgb, #2f6fed 58%, var(--line));
   background: color-mix(in srgb, #2f6fed 12%, transparent);
   color: var(--ink);
 }
 
-.control-bar-position-options input:focus-visible + span {
+.control-bar-position-options input:focus-visible + span,
+.theme-options input:focus-visible + span {
   outline: 2px solid #2f6fed;
   outline-offset: 2px;
 }
 
-.control-bar-position-options input:disabled + span {
+.control-bar-position-options input:disabled + span,
+.theme-options input:disabled + span {
   cursor: wait;
   opacity: 0.62;
 }

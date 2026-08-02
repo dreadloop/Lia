@@ -1,6 +1,7 @@
 const PROFILES_ENABLED_KEY = "liaProfilesEnabled:v1";
 const CONTROL_BAR_POSITION_KEY = "liaControlBarPosition:v1";
 const PROFILE_KEYBOARD_SHORTCUTS_KEY = "liaProfileKeyboardShortcuts:v1";
+const THEME_KEY = "liaTheme:v1";
 const LEGACY_PROFILES_LIST_KEY = "liaProfilesList:v1";
 const LEGACY_PROFILES_INDEX_KEY = "liaProfilesIndex:v2";
 const PROFILES_INDEX_KEY = "liaProfilesIndex:v3";
@@ -141,6 +142,11 @@ const {
   sanitizeLabelCustomColor,
   resolveLabelColor
 } = globalThis.LiaLabelColorPolicy;
+const {
+  DEFAULT_THEME,
+  sanitizeTheme,
+  resolveEffectiveTheme
+} = globalThis.LiaThemePolicy;
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
   autoHideControlBar: false,
@@ -206,6 +212,7 @@ const state = {
   suppressNextClick: false,
   profilesEnabled: false,
   controlBarPosition: DEFAULT_CONTROL_BAR_POSITION,
+  theme: DEFAULT_THEME,
   profileKeyboardShortcutsEnabled: true,
   profiles: [],
   activeProfileId: null,
@@ -307,6 +314,7 @@ const addProfileButton = document.querySelector("#addProfileButton");
 const enableProfilesToggle = document.querySelector("#enableProfilesToggle");
 const profileKeyboardShortcutsToggle = document.querySelector("#profileKeyboardShortcutsToggle");
 const controlBarPositionInputs = [...document.querySelectorAll('input[name="controlBarPosition"]')];
+const themeInputs = [...document.querySelectorAll('input[name="theme"]')];
 const profileDeleteDialog = document.querySelector("#profileDeleteDialog");
 const profileDeleteName = document.querySelector("#profileDeleteName");
 const confirmProfileDeleteButton = document.querySelector("#confirmProfileDeleteButton");
@@ -543,6 +551,12 @@ async function init() {
   controlBarPositionInputs.forEach((input) => {
     input.addEventListener("change", () => {
       if (input.checked) setControlBarPosition(input.value);
+    });
+  });
+
+  themeInputs.forEach((input) => {
+    input.addEventListener("change", () => {
+      if (input.checked) void setTheme(input.value).catch(reportStorageChangeError);
     });
   });
 
@@ -930,6 +944,11 @@ async function processExternalStorageChanges(changes) {
       changes[CONTROL_BAR_POSITION_KEY].newValue
     );
     applyControlBarPosition();
+  }
+
+  if (changes[THEME_KEY]) {
+    state.theme = sanitizeTheme(changes[THEME_KEY].newValue);
+    applyTheme();
   }
 
   if (changes[PROFILE_KEYBOARD_SHORTCUTS_KEY]) {
@@ -3170,6 +3189,7 @@ function applySettings() {
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
   applyLabelColor();
   applyControlBarPosition();
+  applyTheme();
   applyControlBarAutoHide();
   const columnsInput = document.getElementById("columnsInput");
   const rowsInput = document.getElementById("rowsInput");
@@ -3459,7 +3479,7 @@ function appliedLabelColor() {
   const applied = document.documentElement.style.getPropertyValue("--tile-label-color").trim();
   return sanitizeLabelCustomColor(applied)
     || resolveLabelColor({ ...state.settings, labelColorMode: "auto" }, {
-      prefersDark: preferredColorScheme?.matches === true
+      prefersDark: effectiveThemeIsDark()
     });
 }
 
@@ -4255,6 +4275,42 @@ async function setControlBarPosition(value) {
   }
 }
 
+function effectiveThemeIsDark() {
+  return resolveEffectiveTheme(state.theme, preferredColorScheme?.matches === true) === "dark";
+}
+
+function syncThemeToUI() {
+  for (const input of themeInputs) {
+    input.checked = input.value === state.theme;
+  }
+}
+
+function applyTheme() {
+  document.documentElement.dataset.theme = state.theme;
+  syncThemeToUI();
+  applyLabelColor();
+}
+
+async function setTheme(value) {
+  const candidate = sanitizeTheme(value);
+  if (candidate === state.theme) {
+    syncThemeToUI();
+    return;
+  }
+
+  for (const input of themeInputs) input.disabled = true;
+  try {
+    await storageSet(THEME_KEY, candidate);
+    state.theme = candidate;
+    applyTheme();
+  } catch (error) {
+    syncThemeToUI();
+    throw error;
+  } finally {
+    for (const input of themeInputs) input.disabled = false;
+  }
+}
+
 async function setProfileKeyboardShortcutsEnabled(value) {
   const candidate = value === true;
   if (candidate === state.profileKeyboardShortcutsEnabled) {
@@ -4360,6 +4416,7 @@ async function exportConfig() {
           exportedAt: new Date().toISOString(),
           profilesEnabled: state.profilesEnabled,
           controlBarPosition: state.controlBarPosition,
+          theme: state.theme,
           profileKeyboardShortcutsEnabled: state.profileKeyboardShortcutsEnabled,
           activeProfileId: state.activeProfileId,
           assets: sortedExportAssets(context.assets),
@@ -4749,6 +4806,7 @@ function validateConfigExport(payload) {
     activeProfileId,
     profilesEnabled: payload.profilesEnabled === true,
     controlBarPosition: sanitizeControlBarPosition(payload.controlBarPosition),
+    theme: sanitizeTheme(payload.theme),
     profileKeyboardShortcutsEnabled: payload.profileKeyboardShortcutsEnabled !== false
   };
 }
@@ -4773,6 +4831,7 @@ async function applyImportedConfig(config) {
       additionalItems: {
         [PROFILES_ENABLED_KEY]: config.profilesEnabled,
         [CONTROL_BAR_POSITION_KEY]: config.controlBarPosition,
+        [THEME_KEY]: config.theme,
         [PROFILE_KEYBOARD_SHORTCUTS_KEY]: config.profileKeyboardShortcutsEnabled
       }
     });
@@ -4787,6 +4846,7 @@ async function applyImportedConfig(config) {
   state.activeProfile = nextActiveProfile;
   state.profilesEnabled = config.profilesEnabled;
   state.controlBarPosition = config.controlBarPosition;
+  state.theme = config.theme;
   state.profileKeyboardShortcutsEnabled = config.profileKeyboardShortcutsEnabled;
   state.settings = nextView.settings;
   state.tiles = nextView.tiles;
@@ -4804,6 +4864,7 @@ async function applyImportedConfig(config) {
   enableProfilesToggle.checked = state.profilesEnabled;
   profileKeyboardShortcutsToggle.checked = state.profileKeyboardShortcutsEnabled;
   applyControlBarPosition();
+  applyTheme();
   updateProfilesVisibility();
   syncSettingsToUI();
   updateBackgroundSettingsUI();
@@ -4874,6 +4935,7 @@ function syncSettingsToUI() {
   updateLabelColorSettingsUI();
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
   applyControlBarPosition();
+  applyTheme();
   applyControlBarAutoHide();
   applyLabelSize();
   applyLabelColor();
@@ -4885,6 +4947,7 @@ async function loadProfilesState({ allowLegacyMigration = true } = {}) {
   const base = await storageGetItems([
     PROFILES_ENABLED_KEY,
     CONTROL_BAR_POSITION_KEY,
+    THEME_KEY,
     PROFILE_KEYBOARD_SHORTCUTS_KEY,
     PROFILES_INDEX_KEY,
     ACTIVE_PROFILE_KEY,
@@ -4892,6 +4955,7 @@ async function loadProfilesState({ allowLegacyMigration = true } = {}) {
   ]);
   state.profilesEnabled = base[PROFILES_ENABLED_KEY] === true;
   state.controlBarPosition = sanitizeControlBarPosition(base[CONTROL_BAR_POSITION_KEY]);
+  state.theme = sanitizeTheme(base[THEME_KEY]);
   state.profileKeyboardShortcutsEnabled = base[PROFILE_KEYBOARD_SHORTCUTS_KEY] !== false;
   const rawActiveProfileId = base[ACTIVE_PROFILE_KEY] ?? null;
   const index = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
@@ -7294,7 +7358,7 @@ function applyLabelColor({ backgroundColorHint = "" } = {}) {
     ? { ...state.settings, bgColorHint: backgroundColorHint }
     : state.settings;
   const color = resolveLabelColor(settings, {
-    prefersDark: preferredColorScheme?.matches === true
+    prefersDark: effectiveThemeIsDark()
   });
   document.documentElement.style.setProperty("--tile-label-color", color);
 }

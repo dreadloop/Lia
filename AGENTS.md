@@ -124,6 +124,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `url-policy.js` | URL normalization and allowed shortcut protocols |
 | `search-policy.js` | Search providers, widget sanitation, rectangular occupancy and relocation |
 | `label-color-policy.js` | Label-color sanitation and background contrast selection |
+| `theme-policy.js` | Theme sanitation and effective (Auto/Light/Dark) resolution |
 | `image-policy.js` | Header-level raster dimension parsing and limits |
 | `cache-policy.js` | Pure cache eviction/reference policies |
 | `transfer-policy.js` | Base64 asset byte accounting |
@@ -174,6 +175,7 @@ extension.
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup |
 | Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup |
 | Label colors | Automatic solid/image contrast; White, Black, and retained Custom values |
+| Theme | Auto follows the OS scheme; Light/Dark override persists before commit and survives import; label colors track the effective theme |
 | Imports/exports | v2 shape, shared-asset deduplication, limits, destructive confirmation |
 | Profiles | Maximum five; cannot delete the last; inactive records stay lazily loaded |
 | Context menu | Only HTTP(S); request is queued for the profile active at click time |

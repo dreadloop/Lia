@@ -28,6 +28,7 @@ worker exists to accept context-menu commands when no Lia page is active.
 | `url-policy.js` | Pure URL normalization and validation |
 | `search-policy.js` | Pure search-provider, rectangular occupancy, and relocation rules |
 | `label-color-policy.js` | Pure label-color sanitation and contrast selection |
+| `theme-policy.js` | Pure theme sanitation and effective-theme resolution |
 | `image-policy.js` | Pure PNG/JPEG/WebP/ICO dimension parsing |
 | `cache-policy.js` | Pure asset-reference and icon-eviction selection |
 | `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |

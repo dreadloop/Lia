@@ -138,11 +138,12 @@ Open **Settings**:
   choose the label color and background, change the grid dimensions, and choose
   whether the search bar and control bar remain visible. Auto-hide is off by
   default.
-- Under **System Settings**, enable profiles, control Option/Alt + 1–5 profile
-  switching, place the control bar along the top, right, bottom,
+- Under **System Settings**, choose the **Theme** (Auto follows the browser or
+  operating system appearance), enable profiles, control Option/Alt + 1–5
+  profile switching, place the control bar along the top, right, bottom,
   or left edge, and open the import/export data tools. These preferences apply
-  across profiles; keyboard profile switching defaults on and the control bar
-  defaults to the right edge.
+  across profiles; the theme defaults to Auto, keyboard profile switching
+  defaults on, and the control bar defaults to the right edge.
 
 **Label color** is stored per profile. **Automatic** uses Lia's normal
 system-matched text color on the default background. For a solid background it

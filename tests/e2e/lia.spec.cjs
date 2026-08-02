@@ -60,6 +60,8 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.locator("#labelCustomColorOptions")).toBeHidden();
   await expect(liaPage.getByText("Customize Lia", { exact: true })).toHaveCount(0);
   await expect(liaPage.getByRole("radio", { name: "Right" })).toBeChecked();
+  await expect(liaPage.getByRole("radio", { name: "Auto", exact: true })).toBeChecked();
+  await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "auto");
 });
 
 test("light mode renders the low-glare canvas and slate surfaces", async ({ liaPage }) => {
@@ -1176,4 +1178,31 @@ test("an invalid configuration import leaves the current profile untouched", asy
 
   await expect.poll(() => alertMessage).not.toBe("");
   await expect(liaPage.locator(".tile")).toHaveCount(2);
+});
+
+test("the theme override forces a palette that survives reload and returns to Auto", async ({ liaPage }) => {
+  await liaPage.emulateMedia({ colorScheme: "light" });
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(220, 226, 233)");
+
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.getByRole("radio", { name: "Dark", exact: true }).check();
+  await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(23, 26, 32)");
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(23, 26, 32)");
+
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.getByRole("radio", { name: "Auto", exact: true }).check();
+  await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "auto");
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(220, 226, 233)");
+
+  await liaPage.emulateMedia({ colorScheme: "dark" });
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(23, 26, 32)");
+  await liaPage.getByRole("radio", { name: "Dark", exact: true }).check();
+  await liaPage.getByRole("radio", { name: "Light", exact: true }).check();
+  await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(220, 226, 233)");
 });
