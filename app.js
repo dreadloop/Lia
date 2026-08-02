@@ -150,14 +150,14 @@ const {
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
   autoHideControlBar: false,
-  columns: 12,
-  rows: 6,
+  columns: 11,
+  rows: 7,
   bgType: "default",
   bgVal: "",
   bgColorHint: "",
   bgTexture: "none",
-  iconSize: 64,
-  labelSize: 12,
+  iconSize: 100,
+  labelSize: 14,
   labelColorMode: DEFAULT_LABEL_COLOR_MODE,
   labelCustomColor: DEFAULT_LABEL_CUSTOM_COLOR,
   labelCustomColorSet: false

@@ -858,7 +858,7 @@ test("dragging shortcuts into edge cells uses the full visible drop area and per
       .map(({ title, x, y }) => ({ title, x, y }))
       .sort((a, b) => a.title.localeCompare(b.title));
   }).toEqual([
-    { title: "Chromium", x: 11, y: 0 },
+    { title: "Chromium", x: 10, y: 0 },
     { title: "MDN", x: 0, y: 0 }
   ]);
 
@@ -913,6 +913,8 @@ test("shortcut dragging reveals the grid and reports valid, blocked, and outside
   await expect(grid).toHaveClass(/has-invalid-drop-target/);
   expect(await grid.evaluate((element) => getComputedStyle(element, "::after").left))
     .toBe(`${3 * stride}px`);
+  expect(await grid.evaluate((element) => getComputedStyle(element, "::after").top))
+    .toBe(`${2 * stride}px`);
 
   await liaPage.mouse.move(gridBox.x - 8, gridBox.y + tileBox.height / 2, { steps: 4 });
   await expect(grid).toHaveClass(/is-drop-outside/);

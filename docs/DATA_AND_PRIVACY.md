@@ -73,14 +73,14 @@ A current profile record is conceptually:
   "settings": {
     "showLabels": true,
     "autoHideControlBar": false,
-    "columns": 12,
-    "rows": 6,
+    "columns": 11,
+    "rows": 7,
     "bgType": "default",
     "bgVal": "",
     "bgColorHint": "",
     "bgTexture": "none",
-    "iconSize": 64,
-    "labelSize": 12,
+    "iconSize": 100,
+    "labelSize": 14,
     "labelColorMode": "auto",
     "labelCustomColor": "",
     "labelCustomColorSet": false

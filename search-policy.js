@@ -170,7 +170,7 @@
     const rows = Math.max(1, Math.trunc(Number(bounds?.rows)) || 1);
     return {
       x: Math.max(0, Math.floor((columns - SEARCH_WIDGET_WIDTH) / 2)),
-      y: Math.floor((rows - SEARCH_WIDGET_HEIGHT) / 2)
+      y: Math.max(0, Math.trunc(rows / 2) - 1)
     };
   }
 
