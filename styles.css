@@ -684,11 +684,9 @@ h2 {
   width: var(--icon);
   height: var(--icon);
   border-radius: 15px;
-  background-color: var(--panel);
   background-position: center;
   background-size: contain;
   background-repeat: no-repeat;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
   color: var(--ink);
 }
 
@@ -1040,14 +1038,10 @@ body.hide-labels .tile-title {
   overflow: hidden;
   padding: 0;
   border-radius: 18px;
-  background-color: var(--panel-soft);
   background-position: center;
   background-size: contain;
   background-repeat: no-repeat;
   border: 0;
-  box-shadow:
-    0 4px 12px rgba(0, 0, 0, 0.06),
-    inset 0 0 0 1px var(--line);
   cursor: pointer;
 }
 
