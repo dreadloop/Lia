@@ -1906,7 +1906,16 @@ input[type="color"] {
   font-size: 0.72rem;
   color: var(--muted);
   text-align: center;
+  margin: -8px 0 0;
   padding: 2px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: center;
+}
+
+.profiles-limit-note svg {
+  flex: 0 0 auto;
 }
 
 /* Active profile name label in button tooltip area */
