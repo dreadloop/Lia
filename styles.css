@@ -1792,7 +1792,7 @@ input[type="color"] {
 }
 
 .profile-row.active {
-  background: color-mix(in srgb, #2f6fed 12%, transparent);
+  background: color-mix(in srgb, #2f6fed 20%, transparent);
 }
 
 .profile-row.dragging {
@@ -1820,8 +1820,7 @@ input[type="color"] {
 }
 
 .profile-row.active .profile-row-name {
-  color: #2f6fed;
-  font-weight: 750;
+  font-weight: 800;
 }
 
 .profile-row-actions {
