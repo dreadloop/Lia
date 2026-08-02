@@ -160,9 +160,10 @@ const DEFAULT_SETTINGS = Object.freeze({
   labelSize: 14,
   labelColorMode: DEFAULT_LABEL_COLOR_MODE,
   labelCustomColor: DEFAULT_LABEL_CUSTOM_COLOR,
-  labelCustomColorSet: false
+  labelCustomColorSet: false,
+  lastSolidColor: ""
 });
-const DEFAULT_SOLID_BACKGROUND_COLOR = "#dce2e9";
+const DEFAULT_SOLID_BACKGROUND_COLOR = "#808080";
 const ICON_SIZE_MIN = 50;
 const ICON_SIZE_MAX = 200;
 const ICON_SIZE_SLIDER_STEP = 5;
@@ -739,7 +740,8 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
     labelCustomColor: labelCustomColorSet
       ? sanitizedLabelCustomColor
       : DEFAULT_LABEL_CUSTOM_COLOR,
-    labelCustomColorSet
+    labelCustomColorSet,
+    lastSolidColor: isHexColor(source.lastSolidColor) ? source.lastSolidColor.toLowerCase() : ""
   };
 }
 
@@ -3302,7 +3304,7 @@ function applySettings() {
   bgTypeSelect.value = state.settings.bgType || "default";
   bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal)
     ? state.settings.bgVal
-    : DEFAULT_SOLID_BACKGROUND_COLOR;
+    : (state.settings.lastSolidColor || DEFAULT_SOLID_BACKGROUND_COLOR);
   bgTextureSelect.value = state.settings.bgTexture || "none";
   bgUrlInput.value = state.settings.bgType === "url" ? (state.settings.bgVal || "") : "";
 
@@ -3349,6 +3351,7 @@ function applySettings() {
   const updateSolidBackground = async () => {
     if (state.settings.bgType === "solid") {
       state.settings.bgVal = bgColorInput.value;
+      state.settings.lastSolidColor = bgColorInput.value;
       renderBackground();
       await saveSettings();
     }
@@ -4917,7 +4920,7 @@ function syncSettingsToUI() {
   if (bgColorInput) {
     bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal)
       ? state.settings.bgVal
-      : DEFAULT_SOLID_BACKGROUND_COLOR;
+      : (state.settings.lastSolidColor || DEFAULT_SOLID_BACKGROUND_COLOR);
   }
   if (bgTextureSelect) bgTextureSelect.value = state.settings.bgTexture;
   if (bgUrlInput) bgUrlInput.value = state.settings.bgType === "url" ? state.settings.bgVal : "";

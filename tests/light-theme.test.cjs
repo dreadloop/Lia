@@ -37,9 +37,8 @@ test("the control bar consumes theme surfaces instead of hardcoded light glass",
   assert.match(controlBar, /inset 0 1px 0 var\(--glass-highlight\);/);
 });
 
-test("new solid backgrounds start from the low-glare light canvas color", () => {
-  assert.match(appSource, /const DEFAULT_SOLID_BACKGROUND_COLOR = "#dce2e9";/);
-  assert.doesNotMatch(appSource, /"#f7f8fb"/);
+test("new solid backgrounds default to neutral mid-gray as an intentful default", () => {
+  assert.match(appSource, /const DEFAULT_SOLID_BACKGROUND_COLOR = "#808080";/);
 });
 
 test("automatic dark labels share the softer light-theme ink", () => {
