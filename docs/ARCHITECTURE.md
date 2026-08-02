@@ -158,8 +158,12 @@ A switch request:
 Request IDs prevent an older, slower switch from overwriting a newer choice.
 Storage-triggered refreshes also capture one coherent profile, recheck the
 authoritative active ID after preloading, and verify it again at the animation
-frame boundary so stale cross-tab work cannot repaint a newer switch. Staged
-icon protection is released when the request finishes.
+frame boundary so stale cross-tab work cannot repaint a newer switch. The
+refresh rebaselines live `settings`, `tiles`, and `searchWidget` on the freshly
+loaded active record, so a concurrent switch's current-profile snapshot cannot
+capture a half-synchronized profile and persist another profile's tiles onto
+the inactive record. Staged icon protection is released when the request
+finishes.
 
 The optional global profile-switching shortcut maps physical `Digit1` through
 `Digit5` keys to the ordered profile summaries and delegates to the same switch

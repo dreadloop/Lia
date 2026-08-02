@@ -1138,6 +1138,25 @@ test("a stale storage refresh cannot repaint the profile selected by keyboard", 
   expect(await liaPage.evaluate(() => (
     globalThis.__profileRaceCommits.every(({ tileCount }) => tileCount === 0)
   ))).toBe(true);
+
+  const profileRecords = await liaPage.evaluate(async () => {
+    const active = await chrome.storage.local.get("liaActiveProfileId:v1");
+    const activeId = active["liaActiveProfileId:v1"];
+    const records = {};
+    for (const summary of state.profiles) {
+      const recordKey = `liaProfile:v2:${summary.id}`;
+      const stored = await chrome.storage.local.get(recordKey);
+      records[summary.name] = {
+        active: summary.id === activeId,
+        tiles: (stored[recordKey]?.tiles || []).map((tile) => tile.title)
+      };
+    }
+    return records;
+  });
+  expect(profileRecords["Profile 2"].active).toBe(true);
+  expect(profileRecords["Profile 2"].tiles).toEqual([]);
+  expect(profileRecords["Externally refreshed Default"].active).toBe(false);
+  expect(profileRecords["Externally refreshed Default"].tiles).toEqual(["Chromium", "MDN"]);
 });
 
 test("changes from one Lia tab synchronize into another", async ({ context, extensionId, liaPage }) => {

@@ -4975,6 +4975,10 @@ async function loadProfilesState({ allowLegacyMigration = true } = {}) {
       await recoverIndexedProfiles(index, rawActiveProfileId);
       return;
     }
+    const activeProfileView = prepareProfileView(state.activeProfile);
+    state.settings = activeProfileView.settings;
+    state.tiles = activeProfileView.tiles;
+    state.searchWidget = activeProfileView.searchWidget;
     const activeSummary = profileSummaryFromRecord(state.activeProfile);
     const summaryIndex = state.profiles.findIndex((entry) => entry.id === state.activeProfileId);
     const indexChanged = !profileSummariesMatch(state.profiles[summaryIndex], activeSummary)
@@ -5908,7 +5912,10 @@ async function switchProfile(profileId, {
     ]);
     if (switchRequestId !== profileSwitchRequestId) return;
 
-    await commitProfileView(newProfile, destination, { closeMenu: true });
+    await commitProfileView(newProfile, destination, {
+      closeMenu: true,
+      retainIf: () => switchRequestId === profileSwitchRequestId
+    });
   } finally {
     clearStagedIconView(stageToken);
   }
