@@ -145,6 +145,13 @@ Open **Settings**:
   across profiles; the theme defaults to Auto, keyboard profile switching
   defaults on, and the control bar defaults to the right edge.
 
+**Glass effect** is stored per profile and controls the translucency of Lia's
+control bar, flyout menus, search bar, and dialogs. **Glass** (the default)
+lets the background show through with a frosted blur in both light and dark
+themes. **Opaque** uses a denser, near-solid fill for sharper legibility.
+Because the setting travels with each profile, one profile can stay Glass while
+another is Opaque.
+
 **Label color** is stored per profile. **Automatic** uses Lia's normal
 system-matched text color on the default background. For a solid background it
 chooses whichever of Lia's near-white and near-black label colors has greater

@@ -81,6 +81,7 @@ A current profile record is conceptually:
     "bgTexture": "none",
     "iconSize": 100,
     "labelSize": 14,
+    "glassMode": "glass",
     "labelColorMode": "auto",
     "labelCustomColor": "",
     "labelCustomColorSet": false

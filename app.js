@@ -147,6 +147,10 @@ const {
   sanitizeTheme,
   resolveEffectiveTheme
 } = globalThis.LiaThemePolicy;
+const {
+  DEFAULT_GLASS_MODE,
+  sanitizeGlassMode
+} = globalThis.LiaGlassPolicy;
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
   autoHideControlBar: false,
@@ -158,6 +162,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   bgTexture: "none",
   iconSize: 100,
   labelSize: 14,
+  glassMode: DEFAULT_GLASS_MODE,
   labelColorMode: DEFAULT_LABEL_COLOR_MODE,
   labelCustomColor: DEFAULT_LABEL_CUSTOM_COLOR,
   labelCustomColorSet: false,
@@ -315,6 +320,7 @@ const addProfileButton = document.querySelector("#addProfileButton");
 const enableProfilesToggle = document.querySelector("#enableProfilesToggle");
 const profileKeyboardShortcutsToggle = document.querySelector("#profileKeyboardShortcutsToggle");
 const controlBarPositionInputs = [...document.querySelectorAll('input[name="controlBarPosition"]')];
+const glassModeInputs = [...document.querySelectorAll('input[name="glassMode"]')];
 const themeInputs = [...document.querySelectorAll('input[name="theme"]')];
 const profileDeleteDialog = document.querySelector("#profileDeleteDialog");
 const profileDeleteName = document.querySelector("#profileDeleteName");
@@ -734,6 +740,7 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
     bgTexture,
     iconSize: clampInteger(source.iconSize, ICON_SIZE_MIN, ICON_SIZE_MAX, DEFAULT_SETTINGS.iconSize),
     labelSize: clampInteger(source.labelSize, 10, 20, DEFAULT_SETTINGS.labelSize),
+    glassMode: sanitizeGlassMode(source.glassMode),
     labelColorMode: sanitizedLabelColorMode === "custom" && !labelCustomColorSet
       ? DEFAULT_LABEL_COLOR_MODE
       : sanitizedLabelColorMode,
@@ -3192,6 +3199,7 @@ function applySettings() {
   applyLabelColor();
   applyControlBarPosition();
   applyTheme();
+  applyGlassMode();
   applyControlBarAutoHide();
   const columnsInput = document.getElementById("columnsInput");
   const rowsInput = document.getElementById("rowsInput");
@@ -3292,6 +3300,16 @@ function applySettings() {
   labelCustomColorInput.addEventListener("input", scheduleCustomLabelColorUpdate);
   labelCustomColorInput.addEventListener("change", () => scheduleCustomLabelColorUpdate.flush());
   labelCustomColorInput.addEventListener("blur", () => scheduleCustomLabelColorUpdate.flush());
+
+  for (const input of glassModeInputs) {
+    input.checked = input.value === state.settings.glassMode;
+    input.addEventListener("change", async () => {
+      if (!input.checked) return;
+      state.settings.glassMode = sanitizeGlassMode(input.value);
+      applyGlassMode();
+      await saveSettings();
+    });
+  }
 
   // Background Settings DOM Elements
   const bgTypeSelect = document.getElementById("bgTypeSelect");
@@ -4294,6 +4312,17 @@ function applyTheme() {
   applyLabelColor();
 }
 
+function syncGlassModeToUI() {
+  for (const input of glassModeInputs) {
+    input.checked = input.value === state.settings.glassMode;
+  }
+}
+
+function applyGlassMode() {
+  document.documentElement.dataset.glass = state.settings.glassMode;
+  syncGlassModeToUI();
+}
+
 async function setTheme(value) {
   const candidate = sanitizeTheme(value);
   if (candidate === state.theme) {
@@ -4939,6 +4968,7 @@ function syncSettingsToUI() {
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
   applyControlBarPosition();
   applyTheme();
+  applyGlassMode();
   applyControlBarAutoHide();
   applyLabelSize();
   applyLabelColor();

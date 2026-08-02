@@ -10,10 +10,11 @@
   --glass-shadow-quiet: rgba(39, 48, 61, 0.1);
   --glass-shadow-float: rgba(39, 48, 61, 0.16);
   --glass-shadow-modal: rgba(39, 48, 61, 0.2);
-  /* Light chrome stays comfortably below white and dense enough to remain
-     legible over custom backgrounds; blur supplies the glass treatment. */
-  --glass-surface: rgba(233, 237, 241, 0.88);
-  --glass-surface-strong: rgba(233, 237, 241, 0.94);
+  /* Glass is the default surface treatment across both themes. The default
+     alphas match the dark glass density so backgrounds read through cleanly;
+     [data-glass="opaque"] restores the denser light-mode fill below. */
+  --glass-surface: rgba(233, 237, 241, 0.56);
+  --glass-surface-strong: rgba(233, 237, 241, 0.62);
   --glass-border: rgba(75, 85, 99, 0.28);
   --glass-highlight: rgba(255, 255, 255, 0.72);
   --modal-backdrop: rgba(28, 35, 45, 0.48);
@@ -31,6 +32,13 @@
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
+}
+
+/* Opaque keeps surfaces comfortably below white and dense enough to remain
+   legible over custom backgrounds without visible translucency. */
+:root[data-glass="opaque"] {
+  --glass-surface: rgba(233, 237, 241, 0.88);
+  --glass-surface-strong: rgba(233, 237, 241, 0.94);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -52,6 +60,11 @@
     --glass-highlight: rgba(255, 255, 255, 0.08);
     --modal-backdrop: rgba(5, 7, 11, 0.58);
     --switch-knob: #f3f5f7;
+  }
+
+  :root:not([data-theme="light"])[data-glass="opaque"] {
+    --glass-surface: rgba(25, 29, 37, 0.88);
+    --glass-surface-strong: rgba(31, 36, 45, 0.94);
   }
 }
 
@@ -75,6 +88,11 @@
   --glass-highlight: rgba(255, 255, 255, 0.08);
   --modal-backdrop: rgba(5, 7, 11, 0.58);
   --switch-knob: #f3f5f7;
+}
+
+:root[data-theme="dark"][data-glass="opaque"] {
+  --glass-surface: rgba(25, 29, 37, 0.88);
+  --glass-surface-strong: rgba(31, 36, 45, 0.94);
 }
 
 :root[data-theme="light"] {
@@ -321,6 +339,7 @@ h2 {
 }
 
 .control-bar-position,
+.glass-mode,
 .theme {
   display: grid;
   gap: 7px;
@@ -331,6 +350,7 @@ h2 {
 }
 
 .control-bar-position legend,
+.glass-mode legend,
 .theme legend {
   margin-bottom: 7px;
   padding: 0;
@@ -340,6 +360,7 @@ h2 {
 }
 
 .control-bar-position-options,
+.glass-mode-options,
 .theme-options {
   display: grid;
   gap: 6px;
@@ -349,11 +370,16 @@ h2 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.glass-mode-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .theme-options {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .control-bar-position-options label,
+.glass-mode-options label,
 .theme-options label {
   position: relative;
   min-width: 0;
@@ -361,6 +387,7 @@ h2 {
 }
 
 .control-bar-position-options input,
+.glass-mode-options input,
 .theme-options input {
   position: absolute;
   inline-size: 1px;
@@ -369,6 +396,7 @@ h2 {
 }
 
 .control-bar-position-options span,
+.glass-mode-options span,
 .theme-options span {
   display: grid;
   place-items: center;
@@ -382,11 +410,13 @@ h2 {
 }
 
 .control-bar-position-options label:hover span,
+.glass-mode-options label:hover span,
 .theme-options label:hover span {
   border-color: color-mix(in srgb, #2f6fed 42%, var(--line));
 }
 
 .control-bar-position-options input:checked + span,
+.glass-mode-options input:checked + span,
 .theme-options input:checked + span {
   border-color: color-mix(in srgb, #2f6fed 58%, var(--line));
   background: color-mix(in srgb, #2f6fed 12%, transparent);
@@ -394,12 +424,14 @@ h2 {
 }
 
 .control-bar-position-options input:focus-visible + span,
+.glass-mode-options input:focus-visible + span,
 .theme-options input:focus-visible + span {
   outline: 2px solid #2f6fed;
   outline-offset: 2px;
 }
 
 .control-bar-position-options input:disabled + span,
+.glass-mode-options input:disabled + span,
 .theme-options input:disabled + span {
   cursor: wait;
   opacity: 0.62;

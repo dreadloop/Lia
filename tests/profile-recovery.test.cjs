@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const urlPolicy = require("../url-policy.js");
 const searchPolicy = require("../search-policy.js");
 const labelColorPolicy = require("../label-color-policy.js");
+const glassPolicy = require("../glass-policy.js");
 const { loadFunctions } = require("./app-source-helper.cjs");
 
 const DEFAULT_SETTINGS = Object.freeze({
@@ -16,6 +17,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   bgTexture: "none",
   iconSize: 64,
   labelSize: 12,
+  glassMode: glassPolicy.DEFAULT_GLASS_MODE,
   labelColorMode: "auto",
   labelCustomColor: "",
   labelCustomColorSet: false
@@ -56,6 +58,7 @@ function createHarness() {
     DEFAULT_LABEL_CUSTOM_COLOR: labelColorPolicy.DEFAULT_LABEL_CUSTOM_COLOR,
     sanitizeLabelColorMode: labelColorPolicy.sanitizeLabelColorMode,
     sanitizeLabelCustomColor: labelColorPolicy.sanitizeLabelCustomColor,
+    sanitizeGlassMode: glassPolicy.sanitizeGlassMode,
     ICON_SIZE_MIN: 50,
     ICON_SIZE_MAX: 200,
     MAX_SHORTCUT_URL_LENGTH: 2048,
