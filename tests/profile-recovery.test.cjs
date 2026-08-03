@@ -170,6 +170,44 @@ test("profile recovery retains only bounded image startup colors", () => {
   assert.equal(malformed.bgColorHint, "");
 });
 
+test("sanitizeSettings preserves a valid background URL draft and migrates legacy URL profiles", () => {
+  const harness = createHarness();
+
+  const preserved = harness.policy.sanitizeSettings({
+    bgType: "solid",
+    bgVal: "#101820",
+    lastBgUrl: "https://example.com/wallpaper.jpg"
+  });
+  assert.equal(preserved.lastBgUrl, "https://example.com/wallpaper.jpg");
+
+  const migrated = harness.policy.sanitizeSettings({
+    bgType: "url",
+    bgVal: "https://example.com/legacy.jpg"
+  });
+  assert.equal(migrated.lastBgUrl, "https://example.com/legacy.jpg");
+
+  const clearedByEmpty = harness.policy.sanitizeSettings({
+    bgType: "solid",
+    bgVal: "#ffcc00",
+    lastBgUrl: ""
+  });
+  assert.equal(clearedByEmpty.lastBgUrl, "");
+
+  const rejected = harness.policy.sanitizeSettings({
+    bgType: "solid",
+    bgVal: "#ffcc00",
+    lastBgUrl: "javascript:alert(1)"
+  });
+  assert.equal(rejected.lastBgUrl, "");
+
+  const overlong = harness.policy.sanitizeSettings({
+    bgType: "solid",
+    bgVal: "#ffcc00",
+    lastBgUrl: `https://example.com/${"a".repeat(2100)}`
+  });
+  assert.equal(overlong.lastBgUrl, "");
+});
+
 test("profile recovery keeps valid label colors and repairs malformed values", () => {
   const harness = createHarness();
   const valid = harness.policy.sanitizeSettings({

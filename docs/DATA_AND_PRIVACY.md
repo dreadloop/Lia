@@ -84,7 +84,9 @@ A current profile record is conceptually:
     "glassMode": "glass",
     "labelColorMode": "auto",
     "labelCustomColor": "",
-    "labelCustomColorSet": false
+    "labelCustomColorSet": false,
+    "lastSolidColor": "",
+    "lastBgUrl": ""
   },
   "searchWidget": {
     "enabled": true,

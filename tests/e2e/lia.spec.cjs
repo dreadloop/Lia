@@ -1257,3 +1257,27 @@ test("the glass effect toggle persists per profile and survives reload", async (
     "rgba(233, 237, 241, 0.62)"
   );
 });
+
+test("a typed background URL survives switching to another background type and back", async ({ liaPage }) => {
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  await liaPage.locator("#bgUrlInput").fill("https://example.com/wallpaper.jpg");
+  await liaPage.locator("#bgUrlInput").blur();
+  await liaPage.locator("#bgTypeSelect").selectOption("solid");
+  await expect(liaPage.locator("#bgUrlOptions")).toBeHidden();
+  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  await expect(liaPage.locator("#bgUrlOptions")).toBeVisible();
+  await expect(liaPage.locator("#bgUrlInput")).toHaveValue("https://example.com/wallpaper.jpg");
+
+  await liaPage.locator("#bgTypeSelect").selectOption("solid");
+  await liaPage.locator("#bgTypeSelect").selectOption("default");
+  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  await expect(liaPage.locator("#bgUrlInput")).toHaveValue("https://example.com/wallpaper.jpg");
+
+  await liaPage.locator("#bgUrlInput").fill("");
+  await liaPage.locator("#bgUrlInput").blur();
+  await liaPage.locator("#bgTypeSelect").selectOption("solid");
+  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  await expect(liaPage.locator("#bgUrlInput")).toHaveValue("");
+});

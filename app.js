@@ -166,7 +166,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   labelColorMode: DEFAULT_LABEL_COLOR_MODE,
   labelCustomColor: DEFAULT_LABEL_CUSTOM_COLOR,
   labelCustomColorSet: false,
-  lastSolidColor: ""
+  lastSolidColor: "",
+  lastBgUrl: ""
 });
 const DEFAULT_SOLID_BACKGROUND_COLOR = "#808080";
 const ICON_SIZE_MIN = 50;
@@ -748,7 +749,12 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
       ? sanitizedLabelCustomColor
       : DEFAULT_LABEL_CUSTOM_COLOR,
     labelCustomColorSet,
-    lastSolidColor: isHexColor(source.lastSolidColor) ? source.lastSolidColor.toLowerCase() : ""
+    lastSolidColor: isHexColor(source.lastSolidColor) ? source.lastSolidColor.toLowerCase() : "",
+    lastBgUrl: typeof source.lastBgUrl === "string"
+        && source.lastBgUrl.length <= MAX_SHORTCUT_URL_LENGTH
+        && isHttpUrl(source.lastBgUrl)
+      ? source.lastBgUrl
+      : (bgType === "url" && bgVal ? bgVal : "")
   };
 }
 
@@ -3324,7 +3330,9 @@ function applySettings() {
     ? state.settings.bgVal
     : (state.settings.lastSolidColor || DEFAULT_SOLID_BACKGROUND_COLOR);
   bgTextureSelect.value = state.settings.bgTexture || "none";
-  bgUrlInput.value = state.settings.bgType === "url" ? (state.settings.bgVal || "") : "";
+  bgUrlInput.value = state.settings.bgType === "url"
+    ? (state.settings.bgVal || state.settings.lastBgUrl || "")
+    : (state.settings.lastBgUrl || "");
 
   // Show/Hide relevant options & Apply current background
   updateBackgroundSettingsUI();
@@ -3332,6 +3340,7 @@ function applySettings() {
 
   // Background Type change
   bgTypeSelect.addEventListener("change", async () => {
+    scheduleRemoteBackgroundUpdate.flush();
     const val = bgTypeSelect.value;
     const previousBackground = state.settings.bgVal;
     const previousBackgroundType = state.settings.bgType;
@@ -3340,7 +3349,11 @@ function applySettings() {
     if (val === "solid") {
       state.settings.bgVal = bgColorInput.value || DEFAULT_SOLID_BACKGROUND_COLOR;
     } else if (val === "url") {
-      const url = bgUrlInput.value.trim();
+      let url = bgUrlInput.value.trim();
+      if (!url && state.settings.lastBgUrl) {
+        url = state.settings.lastBgUrl;
+        bgUrlInput.value = url;
+      }
       state.settings.bgVal = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? url : "";
       setBackgroundStatus(url && !state.settings.bgVal
         ? "Enter a valid HTTP or HTTPS background URL."
@@ -3393,6 +3406,8 @@ function applySettings() {
       const nextUrl = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? url : "";
       if (nextUrl !== state.settings.bgVal) state.settings.bgColorHint = "";
       state.settings.bgVal = nextUrl;
+      if (nextUrl) state.settings.lastBgUrl = nextUrl;
+      else if (url === "") state.settings.lastBgUrl = "";
       setBackgroundStatus(url && !state.settings.bgVal
         ? "Enter a valid HTTP or HTTPS background URL."
         : "");
@@ -4952,7 +4967,11 @@ function syncSettingsToUI() {
       : (state.settings.lastSolidColor || DEFAULT_SOLID_BACKGROUND_COLOR);
   }
   if (bgTextureSelect) bgTextureSelect.value = state.settings.bgTexture;
-  if (bgUrlInput) bgUrlInput.value = state.settings.bgType === "url" ? state.settings.bgVal : "";
+  if (bgUrlInput) {
+    bgUrlInput.value = state.settings.bgType === "url"
+      ? (state.settings.bgVal || state.settings.lastBgUrl || "")
+      : (state.settings.lastBgUrl || "");
+  }
   if (iconSizeSlider) {
     const iconSize = state.settings.iconSize ?? DEFAULT_SETTINGS.iconSize;
     iconSizeSlider.value = snapIconSizeToSliderStep(iconSize);
