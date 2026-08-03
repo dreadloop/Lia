@@ -45,7 +45,8 @@ function createHarness() {
     "clampInteger",
     "clamp",
     "positionKey",
-    "profilesStorageBytes"
+    "profilesStorageBytes",
+    "utf8ByteLength"
   ], {
     crypto: {
       randomUUID: () => `recovered-${++nextId}`
@@ -308,4 +309,29 @@ test("profile recovery preserves safe custom providers and clears unsafe templat
   assert.equal(recovered.profiles[1].searchWidget.chatbot, "chatgpt");
   assert.equal(recovered.profiles[1].searchWidget.customChatbotName, "");
   assert.equal(recovered.profiles[1].searchWidget.customChatbotUrl, "");
+});
+
+test("utf8ByteLength matches the Blob UTF-8 size used for metadata limits", () => {
+  const { policy } = createHarness();
+  const samples = [
+    "",
+    "abc",
+    "café résumé",
+    "日本語テキスト",
+    "🌍🚀🌟",
+    "a\u0000b",
+    "mixed 日本 🚀 text",
+    JSON.stringify({ name: "héllo", tiles: [] })
+  ];
+  for (const sample of samples) {
+    assert.equal(
+      policy.utf8ByteLength(sample),
+      new Blob([sample]).size,
+      `length mismatch for ${JSON.stringify(sample)}`
+    );
+  }
+  assert.equal(
+    policy.profilesStorageBytes([{ id: "p", name: "日本語" }]),
+    new Blob([JSON.stringify([{ id: "p", name: "日本語" }])]).size
+  );
 });

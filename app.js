@@ -2980,12 +2980,12 @@ async function preloadActiveIcons(tiles = state.tiles, {
   retainIf: viewStillCurrent = () => true
 } = {}) {
   const preloadRequestId = ++state.iconPreloadRequestId;
-  const remoteUrls = new Set(tiles
-    .map((tile) => tile.image)
-    .filter((url) => isHttpUrl(url) && state.iconCache[url]));
-  const uploadedRefs = new Set(tiles
-    .map((tile) => tile.image)
-    .filter(isProfileAssetRef));
+  const remoteUrls = new Set();
+  const uploadedRefs = new Set();
+  for (const tile of tiles) {
+    if (isHttpUrl(tile.image) && state.iconCache[tile.image]) remoteUrls.add(tile.image);
+    else if (isProfileAssetRef(tile.image)) uploadedRefs.add(tile.image);
+  }
   await Promise.allSettled([
     ...[...remoteUrls].map((url) => preloadIconUrl(url, {
       retainIf: () => (
@@ -3294,7 +3294,8 @@ function handlePointerDown(event) {
     tileY: tile.y,
     pixelX: tile.x * (gridMetrics().cell + gridMetrics().gap),
     pixelY: tile.y * (gridMetrics().cell + gridMetrics().gap),
-    moved: false
+    moved: false,
+    searchCells: searchCellKeys(state.searchWidget)
   };
 
   state.dragging = { tile, tileElement, start };
@@ -5680,7 +5681,7 @@ function profileSummaryFromRecord(profile) {
   return {
     id: profile.id,
     name: profile.name,
-    metadataBytes: new Blob([JSON.stringify(profile)]).size,
+    metadataBytes: utf8ByteLength(JSON.stringify(profile)),
     assetRefs: [...assetRefs]
   };
 }
@@ -5708,6 +5709,10 @@ async function loadProfileRecord(profileId) {
   if (state.activeProfile?.id === profileId) return state.activeProfile;
   const rawProfile = await storageGet(profileRecordKey(profileId));
   if (!rawProfile) return null;
+  return sanitizeProfileRecord(rawProfile, profileId);
+}
+
+function sanitizeProfileRecord(rawProfile, profileId) {
   const profileIndex = Math.max(0, state.profiles.findIndex((entry) => entry.id === profileId));
   const profile = sanitizeStoredProfile(
     rawProfile,
@@ -5721,10 +5726,25 @@ async function loadProfileRecord(profileId) {
 }
 
 async function loadAllProfileRecords() {
-  return Promise.all(state.profiles.map(async (summary) => {
-    if (summary.id === state.activeProfileId && state.activeProfile) return state.activeProfile;
-    return loadProfileRecord(summary.id);
-  })).then((profiles) => profiles.filter(Boolean));
+  const summaries = state.profiles;
+  const recordKeys = summaries
+    .filter((summary) => !(summary.id === state.activeProfileId && state.activeProfile))
+    .map((summary) => profileRecordKey(summary.id));
+  const stored = recordKeys.length
+    ? await storageGetItems(recordKeys)
+    : {};
+  const profiles = [];
+  for (const summary of summaries) {
+    if (summary.id === state.activeProfileId && state.activeProfile) {
+      profiles.push(state.activeProfile);
+      continue;
+    }
+    const rawProfile = stored[profileRecordKey(summary.id)];
+    if (!rawProfile) continue;
+    const profile = sanitizeProfileRecord(rawProfile, summary.id);
+    if (profile) profiles.push(profile);
+  }
+  return profiles;
 }
 
 function assertProfileHasNoInlineAssets(profile) {
@@ -5883,7 +5903,21 @@ function assertEmbeddedImagesWithinStorageLimit(profiles) {
 }
 
 function profilesStorageBytes(profiles) {
-  return new Blob([JSON.stringify(profiles)]).size;
+  return utf8ByteLength(JSON.stringify(profiles));
+}
+
+function utf8ByteLength(string) {
+  let bytes = 0;
+  for (let index = 0; index < string.length; index += 1) {
+    const code = string.charCodeAt(index);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdfff) {
+      bytes += 4;
+      index += 1;
+    } else bytes += 3;
+  }
+  return bytes;
 }
 
 function profileMetadataStorageBytes(profiles) {
@@ -5898,7 +5932,7 @@ function profileMetadataStorageBytes(profiles) {
         ))
       : profile?.tiles
   }));
-  return new Blob([JSON.stringify(metadataOnly)]).size;
+  return utf8ByteLength(JSON.stringify(metadataOnly));
 }
 
 function formatByteLimit(bytes) {
@@ -5959,10 +5993,12 @@ function toggleProfilesMenu() {
   const willOpen = profilesMenu.hidden;
   if (willOpen) {
     closeSettingsMenu(); // Only one dropdown open at a time
+    profilesMenu.hidden = false;
     renderProfilesMenu();
+    positionControlFlyout(profilesMenu);
+  } else {
+    profilesMenu.hidden = true;
   }
-  profilesMenu.hidden = !willOpen;
-  if (willOpen) positionControlFlyout(profilesMenu);
   profilesButton.setAttribute("aria-expanded", String(willOpen));
 }
 
@@ -5974,6 +6010,7 @@ function closeProfilesMenu() {
 
 function renderProfilesMenu() {
   updateProfileSwitcher();
+  if (profilesMenu.hidden) return;
   profilesList.innerHTML = "";
   const atLimit = state.profiles.length >= MAX_PROFILES;
 
@@ -6545,7 +6582,7 @@ function stopTileDrag() {
   state.dragging = null;
 }
 
-function evaluateTileDrop(tile, start, dx, dy) {
+function evaluateTileDrop(tile, start, dx, dy, searchCells = start.searchCells) {
   const { cell, gap } = gridMetrics();
   const { columns, rows } = gridBounds();
   const stride = cell + gap;
@@ -6574,14 +6611,20 @@ function evaluateTileDrop(tile, start, dx, dy) {
   if (targetX === start.tileX && targetY === start.tileY) {
     return { valid: true, target };
   }
-  if (searchCellKeys(state.searchWidget).has(positionKey(targetX, targetY))) {
+  if (searchCells.has(positionKey(targetX, targetY))) {
     return { valid: false, target };
   }
   return { valid: true, target };
 }
 
 function prepareTileDrop(tile, start, dx, dy) {
-  const evaluation = evaluateTileDrop(tile, start, dx, dy);
+  const evaluation = evaluateTileDrop(
+    tile,
+    start,
+    dx,
+    dy,
+    searchCellKeys(state.searchWidget)
+  );
   if (
     !evaluation.valid
     || !evaluation.target

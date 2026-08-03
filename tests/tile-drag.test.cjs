@@ -28,7 +28,7 @@ test("an out-of-grid drop is rejected and the original tile is restored", () => 
   assert.deepEqual(
     JSON.parse(JSON.stringify(harness.policy.evaluateTileDrop(
       tile,
-      { pixelX: 0, pixelY: 0, tileX: 0, tileY: 0 },
+      { pixelX: 0, pixelY: 0, tileX: 0, tileY: 0, searchCells: new Set() },
       -60,
       0
     ))),
@@ -37,7 +37,7 @@ test("an out-of-grid drop is rejected and the original tile is restored", () => 
 
   const result = harness.policy.prepareTileDrop(
     tile,
-    { pixelX: 0, pixelY: 0, tileX: 0, tileY: 0 },
+    { pixelX: 0, pixelY: 0, tileX: 0, tileY: 0, searchCells: new Set() },
     -60,
     0
   );
@@ -55,7 +55,7 @@ test("a drop slightly beyond the left anchor snaps to the left edge cell", () =>
 
   const result = harness.policy.prepareTileDrop(
     tile,
-    { pixelX: 110, pixelY: 0, tileX: 1, tileY: 0 },
+    { pixelX: 110, pixelY: 0, tileX: 1, tileY: 0, searchCells: new Set() },
     -130,
     0
   );
@@ -76,7 +76,7 @@ test("a drop slightly beyond the right anchor snaps to the right edge cell", () 
 
   const result = harness.policy.prepareTileDrop(
     tile,
-    { pixelX: 110, pixelY: 0, tileX: 1, tileY: 0 },
+    { pixelX: 110, pixelY: 0, tileX: 1, tileY: 0, searchCells: new Set() },
     130,
     0
   );
@@ -98,7 +98,7 @@ test("dropping on an empty cell moves only the dragged tile", () => {
 
   const result = harness.policy.prepareTileDrop(
     first,
-    { pixelX: 0, pixelY: 0, tileX: 0, tileY: 0 },
+    { pixelX: 0, pixelY: 0, tileX: 0, tileY: 0, searchCells: new Set() },
     220,
     110
   );
@@ -121,7 +121,7 @@ test("dropping on an occupied cell swaps the two positions", () => {
 
   const result = harness.policy.prepareTileDrop(
     first,
-    { pixelX: 0, pixelY: 0, tileX: 0, tileY: 0 },
+    { pixelX: 0, pixelY: 0, tileX: 0, tileY: 0, searchCells: new Set() },
     110,
     0
   );
@@ -156,7 +156,7 @@ test("dropping a shortcut onto the search widget is rejected", () => {
 
   const result = harness.policy.prepareTileDrop(
     tile,
-    { tileX: 0, tileY: 0, pixelX: 0, pixelY: 0 },
+    { tileX: 0, tileY: 0, pixelX: 0, pixelY: 0, searchCells: new Set(["2:0", "3:0", "4:0", "5:0", "6:0"]) },
     200,
     0
   );
@@ -165,7 +165,7 @@ test("dropping a shortcut onto the search widget is rejected", () => {
   assert.deepEqual(
     JSON.parse(JSON.stringify(harness.policy.evaluateTileDrop(
       tile,
-      { tileX: 0, tileY: 0, pixelX: 0, pixelY: 0 },
+      { tileX: 0, tileY: 0, pixelX: 0, pixelY: 0, searchCells: new Set(["2:0", "3:0", "4:0", "5:0", "6:0"]) },
       200,
       0
     ))),
@@ -173,6 +173,42 @@ test("dropping a shortcut onto the search widget is rejected", () => {
   );
   assert.equal(rendered.length, 1);
   assert.equal(rendered[0][0], tile);
+});
+
+test("a drop is re-validated against the live search widget at commit time", () => {
+  const tile = { id: "tile-a", x: 0, y: 0 };
+  const state = {
+    tiles: [tile],
+    searchWidget: { enabled: true, x: 2, y: 0 }
+  };
+  const harness = loadFunctions(["evaluateTileDrop", "prepareTileDrop"], {
+    state,
+    gridMetrics: () => ({ cell: 92, gap: 8 }),
+    gridBounds: () => ({ columns: 12, rows: 6 }),
+    searchCellKeys: () => new Set(["2:0", "3:0", "4:0", "5:0", "6:0"]),
+    positionKey: (x, y) => `${x}:${y}`,
+    renderTile: () => {}
+  });
+
+  // The drag snapshot predates a widget move to (2,0) and is stale, but the
+  // commit-time evaluation must still reject the drop onto the widget.
+  const result = harness.policy.prepareTileDrop(
+    tile,
+    { tileX: 0, tileY: 0, pixelX: 0, pixelY: 0, searchCells: new Set() },
+    200,
+    0
+  );
+
+  assert.equal(result, null);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(harness.policy.evaluateTileDrop(
+      tile,
+      { tileX: 0, tileY: 0, pixelX: 0, pixelY: 0, searchCells: new Set() },
+      200,
+      0
+    ))),
+    { valid: true, target: { x: 2, y: 0 } }
+  );
 });
 
 test("a persistence failure after dragging restores the original rendered position", async () => {
