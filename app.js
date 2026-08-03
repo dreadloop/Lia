@@ -941,12 +941,22 @@ function filterExpectedLocalStorageChanges(changes) {
   return externalChanges;
 }
 
+function deepSortKeys(value) {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(deepSortKeys);
+  const sorted = {};
+  for (const key of Object.keys(value).sort()) {
+    sorted[key] = deepSortKeys(value[key]);
+  }
+  return sorted;
+}
+
 function storageValueFingerprint(value) {
   if (value === undefined) return "removed";
   if (typeof value === "string" && value.length > 4_096) {
     return `large-string:${value.length}:${value.slice(0, 64)}:${value.slice(-64)}`;
   }
-  return `value:${JSON.stringify(value)}`;
+  return `value:${JSON.stringify(deepSortKeys(value))}`;
 }
 
 async function processExternalStorageChanges(changes) {

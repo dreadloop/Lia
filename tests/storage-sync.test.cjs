@@ -4,6 +4,7 @@ const { loadFunctions } = require("./app-source-helper.cjs");
 
 function createHarness() {
   return loadFunctions([
+    "deepSortKeys",
     "trackExpectedLocalStorageChanges",
     "trackExpectedLocalStorageRemovals",
     "trackExpectedLocalStorageChange",
@@ -84,4 +85,73 @@ test("failed writes discard their expectations so a real external change is not 
       profile: { oldValue: { id: "profile-1" } }
     }
   );
+});
+
+test("matching same-page writes are filtered even when Chrome reorders object keys", () => {
+  const harness = createHarness();
+  harness.policy.trackExpectedLocalStorageChanges({
+    // Insertion order (as written by this tab): name, then tiles, settings,
+    // searchWidget before id. Chrome's storage.local round-trip alphabetizes
+    // object keys, so the change.newValue arrives as id, name, searchWidget,
+    // settings, tiles. A naive JSON.stringify fingerprint would mismatch.
+    profileRecord: {
+      name: "Default",
+      tiles: [{ id: "tile-1", name: "GitHub", url: "https://github.com" }],
+      settings: { columns: 6, rows: 4, bgType: "url", bgVal: "https://example.com/bg.jpg" },
+      searchWidget: { enabled: true, mode: "web-search", engine: "google" },
+      id: "profile-1"
+    }
+  });
+
+  const external = harness.policy.filterExpectedLocalStorageChanges({
+    profileRecord: {
+      oldValue: null,
+      newValue: {
+        id: "profile-1",
+        name: "Default",
+        searchWidget: { enabled: true, mode: "web-search", engine: "google" },
+        settings: { columns: 6, rows: 4, bgType: "url", bgVal: "https://example.com/bg.jpg" },
+        tiles: [{ id: "tile-1", name: "GitHub", url: "https://github.com" }]
+      }
+    }
+  });
+
+  assert.deepEqual(JSON.parse(JSON.stringify(external)), {});
+});
+
+test("external object writes with reordered keys still surface when not expected", () => {
+  const harness = createHarness();
+
+  const external = harness.policy.filterExpectedLocalStorageChanges({
+    profileRecord: {
+      oldValue: null,
+      newValue: { name: "Other", id: "profile-2" }
+    }
+  });
+
+  assert.deepEqual(JSON.parse(JSON.stringify(external)), {
+    profileRecord: { oldValue: null, newValue: { name: "Other", id: "profile-2" } }
+  });
+});
+
+test("matching same-page writes are filtered for nested reordered keys", () => {
+  const harness = createHarness();
+  harness.policy.trackExpectedLocalStorageChanges({
+    // Nested objects with insertion order differing from alphabetical order.
+    profileIndex: [
+      { name: "Default", id: "profile-1", metadataBytes: 128, assetRefs: [] }
+    ]
+  });
+
+  // Chrome alphabetizes nested keys too: assetRefs, id, metadataBytes, name.
+  const external = harness.policy.filterExpectedLocalStorageChanges({
+    profileIndex: {
+      oldValue: null,
+      newValue: [
+        { assetRefs: [], id: "profile-1", metadataBytes: 128, name: "Default" }
+      ]
+    }
+  });
+
+  assert.deepEqual(JSON.parse(JSON.stringify(external)), {});
 });
