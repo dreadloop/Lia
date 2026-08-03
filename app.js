@@ -1812,12 +1812,14 @@ function renderSearchWidget() {
   searchWidgetElement.hidden = !widget.enabled;
   showSearchWidgetToggle.checked = widget.enabled;
   const chatMode = widget.mode === "chat";
+  const search = searchProvider(widget);
+  const chat = chatbotProvider(widget);
   searchModeButton.setAttribute("aria-pressed", String(!chatMode));
   chatModeButton.setAttribute("aria-pressed", String(chatMode));
   searchModeButton.disabled = state.searchSelectionSaving;
   chatModeButton.disabled = state.searchSelectionSaving;
   searchForm.setAttribute("aria-busy", String(state.searchSelectionSaving));
-  updateSearchModeButtonLabels();
+  updateSearchModeButtonLabels(search, chat);
   if (!widget.enabled) return;
 
   const { cell, gap } = gridMetrics();
@@ -1826,16 +1828,16 @@ function renderSearchWidget() {
     widget.x * (cell + gap),
     widget.y * (cell + gap)
   );
-  const provider = chatMode ? chatbotProvider(widget) : searchProvider(widget);
+  const provider = chatMode ? chat : search;
   const action = chatMode ? "Chat" : "Search";
   const label = `${action} with ${provider.name}`;
   searchInput.placeholder = label;
   searchInput.setAttribute("aria-label", label);
 }
 
-function updateSearchModeButtonLabels() {
-  const search = searchProvider(state.searchWidget);
-  const chat = chatbotProvider(state.searchWidget);
+function updateSearchModeButtonLabels(search, chat) {
+  if (!search) search = searchProvider(state.searchWidget);
+  if (!chat) chat = chatbotProvider(state.searchWidget);
   const searchActive = state.searchWidget.mode === "search";
   const chatActive = state.searchWidget.mode === "chat";
   searchModeButton.setAttribute("aria-haspopup", searchActive ? "menu" : "false");
@@ -3366,14 +3368,14 @@ function applySettings() {
   applyTheme();
   applyGlassMode();
   applyControlBarAutoHide();
-  const columnsInput = document.getElementById("columnsInput");
-  const rowsInput = document.getElementById("rowsInput");
-  const columnsValue = document.getElementById("columnsValue");
-  const rowsValue = document.getElementById("rowsValue");
-  const iconSizeSlider = document.getElementById("iconSizeSlider");
-  const iconSizeValue = document.getElementById("iconSizeValue");
-  const labelSizeSlider = document.getElementById("labelSizeSlider");
-  const labelSizeValue = document.getElementById("labelSizeValue");
+  const columnsInput = settingsElement("columnsInput");
+  const rowsInput = settingsElement("rowsInput");
+  const columnsValue = settingsElement("columnsValue");
+  const rowsValue = settingsElement("rowsValue");
+  const iconSizeSlider = settingsElement("iconSizeSlider");
+  const iconSizeValue = settingsElement("iconSizeValue");
+  const labelSizeSlider = settingsElement("labelSizeSlider");
+  const labelSizeValue = settingsElement("labelSizeValue");
 
   showLabelsToggle.checked = state.settings.showLabels;
   showLabelsToggle.addEventListener("change", async () => {
