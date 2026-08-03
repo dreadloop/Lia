@@ -1084,6 +1084,10 @@ test("a stale storage refresh cannot repaint the profile selected by keyboard", 
   await liaPage.locator("#settingsButton").click();
   await liaPage.locator("#profilesButton").click();
   await liaPage.locator("#addProfileButton").click();
+  // Wait for the add/switch to Profile 2 to commit before issuing the
+  // keyboard switch back; the aria-label updates atomically with
+  // state.activeProfileId inside commitProfileView.
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
   await liaPage.keyboard.press("Alt+Digit1");
   await expect(liaPage.locator(".tile")).toHaveCount(2);
 
