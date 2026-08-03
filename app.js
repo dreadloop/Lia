@@ -237,6 +237,7 @@ const state = {
   failedIconUrls: new Map(),
   iconFetchQueue: [],
   pendingIconUrls: new Set(),
+  pendingIconRequests: new Map(),
   activeIconFetches: 0,
   activeIconRequests: new Map(),
   iconViewGeneration: 0,
@@ -278,6 +279,7 @@ const boardWrap = document.querySelector(".board-wrap");
 const template = document.querySelector("#tileTemplate");
 const tileElements = new Map();
 const renderedTileStates = new Map();
+const tileChildRefs = new WeakMap();
 const dialog = document.querySelector("#tileDialog");
 const form = document.querySelector("#tileForm");
 const dialogIconPreview = document.querySelector("#dialogIconPreview");
@@ -1096,7 +1098,13 @@ function dataUrlToBlob(dataUrl) {
   if (!match) throw new Error("Invalid uploaded image data.");
   const binary = atob(match[2]);
   const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  const chunkSize = 0x8000;
+  for (let index = 0; index < binary.length; index += chunkSize) {
+    const chunk = binary.slice(index, index + chunkSize);
+    for (let offset = 0; offset < chunk.length; offset += 1) {
+      bytes[index + offset] = chunk.charCodeAt(offset);
+    }
+  }
   return new Blob([bytes], { type: match[1].toLowerCase() });
 }
 
@@ -1614,6 +1622,12 @@ function renderTiles() {
   }
 }
 
+function tileChild(element, selector) {
+  let refs = tileChildRefs.get(element);
+  if (!refs) tileChildRefs.set(element, (refs = {}));
+  return refs[selector] || (refs[selector] = element.querySelector(selector));
+}
+
 function renderTile(tile, { forcePosition = false } = {}) {
   let element = tileElements.get(tile.id);
   if (!element || element.parentElement !== grid) {
@@ -1625,15 +1639,15 @@ function renderTile(tile, { forcePosition = false } = {}) {
   }
 
   const previous = renderedTileStates.get(tile.id);
-  const link = element.querySelector(".tile-link");
+  const link = tileChild(element, ".tile-link");
 
   if (!previous || previous.url !== tile.url) link.href = normalizeUrl(tile.url);
   if (!previous || previous.title !== tile.title) {
     link.title = tile.title;
-    element.querySelector(".tile-title").textContent = tile.title;
+    tileChild(element, ".tile-title").textContent = tile.title;
   }
   if (!previous || previous.image !== tile.image) {
-    const icon = element.querySelector(".icon-art");
+    const icon = tileChild(element, ".icon-art");
     if (tile.image) applyIconToElement(icon, tile.image);
     else applyFallbackIcon(icon);
   }
@@ -2409,10 +2423,8 @@ function applyIconToElement(el, imageUrl) {
  */
 function queueIconRefresh(imageUrl, { allowAuxiliary = false } = {}) {
   if (state.failedIconUrls.has(imageUrl)) return Promise.resolve("blocked");
-  const existingRequest = state.activeIconRequests.get(imageUrl)
-    || (state.pendingIconUrls.has(imageUrl)
-      ? state.iconFetchQueue.find((request) => request.url === imageUrl)
-      : null);
+  const pendingIconRequests = state.pendingIconRequests || (state.pendingIconRequests = new Map());
+  const existingRequest = state.activeIconRequests.get(imageUrl) || pendingIconRequests.get(imageUrl);
   if (existingRequest) return existingRequest.completion || Promise.resolve("pending");
   if (!iconUrlIsNeeded(imageUrl, allowAuxiliary)) return Promise.resolve("cancelled");
   let resolveCompletion;
@@ -2429,6 +2441,7 @@ function queueIconRefresh(imageUrl, { allowAuxiliary = false } = {}) {
     resolveCompletion
   };
   state.pendingIconUrls.add(imageUrl);
+  pendingIconRequests.set(imageUrl, request);
   state.iconFetchQueue.push(request);
   processIconFetchQueue();
   return completion;
@@ -2446,6 +2459,7 @@ function processIconFetchQueue() {
     && state.iconFetchQueue.length > 0
   ) {
     const request = state.iconFetchQueue.shift();
+    state.pendingIconRequests?.delete(request.url);
     if (!iconRequestIsCurrent(request)) {
       state.pendingIconUrls.delete(request.url);
       settleIconRequest(request, "cancelled");
@@ -2614,6 +2628,9 @@ function activateIconView(tiles = state.tiles) {
     ...state.iconFetchQueue.map((request) => request.url),
     ...state.activeIconRequests.keys()
   ]);
+  state.pendingIconRequests = new Map(
+    state.iconFetchQueue.map((request) => [request.url, request])
+  );
   processIconFetchQueue();
 }
 
@@ -2674,6 +2691,9 @@ function pruneObsoleteAuxiliaryIconWork() {
     ...state.iconFetchQueue.map((request) => request.url),
     ...state.activeIconRequests.keys()
   ]);
+  state.pendingIconRequests = new Map(
+    state.iconFetchQueue.map((request) => [request.url, request])
+  );
   releaseInactiveIconObjectUrls();
   processIconFetchQueue();
 }
@@ -2686,6 +2706,7 @@ function stopAllIconWork() {
   state.iconFetchQueue.forEach((request) => settleIconRequest(request, "cancelled"));
   state.iconFetchQueue = [];
   state.pendingIconUrls.clear();
+  state.pendingIconRequests?.clear();
   for (const request of state.activeIconRequests.values()) {
     request.obsolete = true;
     request.controller?.abort();
@@ -2886,6 +2907,7 @@ async function getIconResponseCache() {
 }
 
 const ICON_CACHE_MAINTENANCE_DEBOUNCE_MS = 250;
+const ICON_RECONCILE_BATCH_SIZE = 4;
 function scheduleIconCacheMaintenance() {
   if (state.iconCacheMaintenanceScheduled) return;
   state.iconCacheMaintenanceScheduled = true;
@@ -2927,42 +2949,57 @@ async function reconcileIconCache() {
     changed = true;
     if (referencedUrls.has(url)) queueIconRefresh(url);
   }
-  for (const request of requests) {
-    if (state.activeIconRequests.has(request.url)) continue;
-    const response = await responseCache.match(request);
-    const existing = state.iconCache[request.url];
-    if (iconCacheResponseMetadataMatchesEntry(request.url, response, existing)) continue;
-    const blob = await response?.blob();
-    const contentType = blob?.type;
-    if (!blob?.size
-        || blob.size > MAX_STORED_ICON_BYTES
-        || !SUPPORTED_ICON_TYPES.has(contentType)
-        || !isSupportedStaticIconBytes(new Uint8Array(await blob.arrayBuffer()), contentType)) {
-      await responseCache.delete(request);
-      if (existing) {
-        preserveOrRevokeEvictedIconObjectUrl(request.url, existing);
-        delete state.iconCache[request.url];
-        changed = true;
+  // Reconcile in small bounded batches so many cached entries cannot drive an
+  // unbounded burst of blob reads and Cache Storage writes on the main thread.
+  for (let start = 0; start < requests.length; start += ICON_RECONCILE_BATCH_SIZE) {
+    const batch = requests.slice(start, start + ICON_RECONCILE_BATCH_SIZE);
+    const results = await Promise.allSettled(batch.map((request) => (
+      reconcileIconCacheEntry(responseCache, request, referencedUrls)
+    )));
+    for (const result of results) {
+      if (result.status === "rejected") {
+        console.warn("Unable to reconcile an icon cache entry", result.reason);
+        continue;
       }
-      if (referencedUrls.has(request.url)) queueIconRefresh(request.url);
-      continue;
+      if (result.value) changed = true;
     }
-    await responseCache.put(request, new Response(blob, {
-      headers: {
-        "content-type": contentType,
-        [ICON_CACHE_BYTE_SIZE_HEADER]: String(blob.size)
-      }
-    }));
-    state.iconCache[request.url] = {
-      ...existing,
-      cachedAt: existing?.cachedAt || 0,
-      byteSize: blob.size,
-      contentType
-    };
-    changed = true;
   }
   if (changed) scheduleIconCacheSave();
   return referencedUrls;
+}
+
+async function reconcileIconCacheEntry(responseCache, request, referencedUrls) {
+  if (state.activeIconRequests.has(request.url)) return false;
+  const response = await responseCache.match(request);
+  const existing = state.iconCache[request.url];
+  if (iconCacheResponseMetadataMatchesEntry(request.url, response, existing)) return false;
+  const blob = await response?.blob();
+  const contentType = blob?.type;
+  if (!blob?.size
+      || blob.size > MAX_STORED_ICON_BYTES
+      || !SUPPORTED_ICON_TYPES.has(contentType)
+      || !isSupportedStaticIconBytes(new Uint8Array(await blob.arrayBuffer()), contentType)) {
+    await responseCache.delete(request);
+    if (existing) {
+      preserveOrRevokeEvictedIconObjectUrl(request.url, existing);
+      delete state.iconCache[request.url];
+    }
+    if (referencedUrls.has(request.url)) queueIconRefresh(request.url);
+    return Boolean(existing);
+  }
+  await responseCache.put(request, new Response(blob, {
+    headers: {
+      "content-type": contentType,
+      [ICON_CACHE_BYTE_SIZE_HEADER]: String(blob.size)
+    }
+  }));
+  state.iconCache[request.url] = {
+    ...existing,
+    cachedAt: existing?.cachedAt || 0,
+    byteSize: blob.size,
+    contentType
+  };
+  return true;
 }
 
 function iconCacheResponseMetadataMatchesEntry(url, response, entry) {
@@ -5124,19 +5161,25 @@ function safeFileName(name) {
   return (name || "profile").replace(/[^a-z0-9_-]+/gi, "-").replace(/^-+|-+$/g, "") || "profile";
 }
 
+const settingsElementCache = {};
+function settingsElement(id) {
+  return settingsElementCache[id]
+    || (settingsElementCache[id] = document.getElementById(id));
+}
+
 function syncSettingsToUI() {
-  const columnsInput = document.getElementById("columnsInput");
-  const rowsInput = document.getElementById("rowsInput");
-  const columnsValue = document.getElementById("columnsValue");
-  const rowsValue = document.getElementById("rowsValue");
-  const bgTypeSelect = document.getElementById("bgTypeSelect");
-  const bgColorInput = document.getElementById("bgColorInput");
-  const bgTextureSelect = document.getElementById("bgTextureSelect");
-  const bgUrlInput = document.getElementById("bgUrlInput");
-  const iconSizeSlider = document.getElementById("iconSizeSlider");
-  const iconSizeValue = document.getElementById("iconSizeValue");
-  const labelSizeSlider = document.getElementById("labelSizeSlider");
-  const labelSizeValue = document.getElementById("labelSizeValue");
+  const columnsInput = settingsElement("columnsInput");
+  const rowsInput = settingsElement("rowsInput");
+  const columnsValue = settingsElement("columnsValue");
+  const rowsValue = settingsElement("rowsValue");
+  const bgTypeSelect = settingsElement("bgTypeSelect");
+  const bgColorInput = settingsElement("bgColorInput");
+  const bgTextureSelect = settingsElement("bgTextureSelect");
+  const bgUrlInput = settingsElement("bgUrlInput");
+  const iconSizeSlider = settingsElement("iconSizeSlider");
+  const iconSizeValue = settingsElement("iconSizeValue");
+  const labelSizeSlider = settingsElement("labelSizeSlider");
+  const labelSizeValue = settingsElement("labelSizeValue");
 
   if (columnsInput) columnsInput.value = state.settings.columns;
   if (columnsValue) columnsValue.textContent = state.settings.columns;
@@ -7663,7 +7706,9 @@ function gridBounds() {
 }
 
 function updateGridLayout() {
-  const compact = matchMedia("(max-width: 760px)").matches;
+  const compactQuery = state.compactLayoutQuery
+    || (state.compactLayoutQuery = matchMedia("(max-width: 760px)"));
+  const compact = compactQuery.matches;
   const iconSize = state.settings.iconSize ?? 64;
   // Keep a fixed margin around the icon (matches the original 92-64=28 / 82-58=24)
   const cellPad = compact ? 24 : 28;

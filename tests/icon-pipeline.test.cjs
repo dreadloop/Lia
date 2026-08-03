@@ -73,11 +73,18 @@ test("cache maintenance protects active and staged views and avoids active write
 });
 
 test("cache reconciliation repairs stale byte metadata without racing a refresh", () => {
-  const source = extractFunction("reconcileIconCache");
+  const source = extractFunction("reconcileIconCacheEntry");
 
   assert.match(source, /state\.activeIconRequests\.has\(request\.url\)/);
   assert.match(source, /iconCacheResponseMetadataMatchesEntry\(request\.url, response, existing\)/);
   assert.match(source, /\[ICON_CACHE_BYTE_SIZE_HEADER\]: String\(blob\.size\)/);
+});
+
+test("cache reconciliation runs in bounded batches off the hot path", () => {
+  const source = extractFunction("reconcileIconCache");
+
+  assert.match(source, /ICON_RECONCILE_BATCH_SIZE/);
+  assert.match(source, /Promise\.allSettled\(batch\.map/);
 });
 
 test("cache maintenance coalesces bursts and reuses the reference scan", () => {

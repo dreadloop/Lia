@@ -130,6 +130,132 @@ test("queue dedupe ignores queued entries whose URL is no longer pending", async
   assert.equal(state.pendingIconUrls.has(imageUrl), true);
 });
 
+test("queue dedupe resolves through the pending-request map index", async () => {
+  const imageUrl = "https://icons.example/icon.png";
+  const queued = {
+    url: imageUrl,
+    generation: 3,
+    allowAuxiliary: false,
+    controller: null,
+    obsolete: false,
+    completion: Promise.resolve("queued"),
+    resolveCompletion: null
+  };
+  const state = {
+    failedIconUrls: new Map(),
+    pendingIconUrls: new Set([imageUrl]),
+    pendingIconRequests: new Map([[imageUrl, queued]]),
+    activeIconRequests: new Map(),
+    iconFetchQueue: [queued],
+    iconViewGeneration: 3,
+    activeIconViewUrls: new Set([imageUrl]),
+    activeIconFetches: 0
+  };
+  const context = {
+    state,
+    MAX_CONCURRENT_ICON_FETCHES: 0,
+    iconUrlIsNeeded: (url) => state.activeIconViewUrls.has(url)
+  };
+  vm.runInNewContext([
+    extractFunction("settleIconRequest"),
+    extractFunction("processIconFetchQueue"),
+    extractFunction("queueIconRefresh"),
+    "this.policy = { queueIconRefresh, settleIconRequest };"
+  ].join("\n"), context);
+
+  const completion = context.policy.queueIconRefresh(imageUrl);
+  assert.equal(completion, queued.completion);
+  assert.equal(state.iconFetchQueue.length, 1);
+});
+
+test("pruning auxiliary work drops stale queue entries from the pending map", async () => {
+  const staleUrl = "https://preview.example/icon.png";
+  const stale = {
+    url: staleUrl,
+    generation: 5,
+    allowAuxiliary: true,
+    controller: null,
+    obsolete: false,
+    completion: Promise.resolve("cancelled"),
+    resolveCompletion: null
+  };
+  const state = {
+    failedIconUrls: new Map(),
+    pendingIconUrls: new Set([staleUrl]),
+    pendingIconRequests: new Map([[staleUrl, stale]]),
+    activeIconRequests: new Map(),
+    iconFetchQueue: [stale],
+    iconViewGeneration: 5,
+    activeIconViewUrls: new Set(),
+    activeIconFetches: 0
+  };
+  let needed = false;
+  const context = {
+    state,
+    MAX_CONCURRENT_ICON_FETCHES: 0,
+    iconUrlIsNeeded: () => needed,
+    releaseInactiveIconObjectUrls: () => {},
+    processIconFetchQueue: () => {}
+  };
+  vm.runInNewContext([
+    extractFunction("settleIconRequest"),
+    extractFunction("queueIconRefresh"),
+    extractFunction("pruneObsoleteAuxiliaryIconWork"),
+    "this.policy = { queueIconRefresh, pruneObsoleteAuxiliaryIconWork };"
+  ].join("\n"), context);
+
+  context.policy.pruneObsoleteAuxiliaryIconWork();
+  assert.equal(state.iconFetchQueue.length, 0);
+  assert.equal(state.pendingIconRequests.size, 0);
+
+  needed = true;
+  const completion = context.policy.queueIconRefresh(staleUrl, { allowAuxiliary: true });
+  assert.notEqual(completion, stale.completion);
+  assert.equal(state.iconFetchQueue.length, 1);
+  assert.equal(state.pendingIconRequests.has(staleUrl), true);
+});
+
+test("stopping all icon work clears the pending-request index", async () => {
+  const url = "https://icons.example/icon.png";
+  const queued = {
+    url,
+    generation: 5,
+    allowAuxiliary: false,
+    controller: null,
+    obsolete: false,
+    completion: Promise.resolve("cancelled"),
+    resolveCompletion: null
+  };
+  const state = {
+    iconViewGeneration: 5,
+    iconPreloadRequestId: 2,
+    activeIconViewUrls: new Set([url]),
+    iconFetchQueue: [queued],
+    pendingIconRequests: new Map([[url, queued]]),
+    pendingIconUrls: new Set([url]),
+    activeIconRequests: new Map(),
+    stagedIconViewToken: null,
+    stagedIconViewUrls: new Set()
+  };
+  const context = {
+    state,
+    clearStagedIconView: () => {
+      state.stagedIconViewToken = null;
+      state.stagedIconViewUrls.clear();
+    },
+    releaseInactiveIconObjectUrls: () => {}
+  };
+  vm.runInNewContext([
+    extractFunction("settleIconRequest"),
+    extractFunction("stopAllIconWork"),
+    "this.policy = { stopAllIconWork };"
+  ].join("\n"), context);
+
+  context.policy.stopAllIconWork();
+  assert.equal(state.iconFetchQueue.length, 0);
+  assert.equal(state.pendingIconRequests.size, 0);
+});
+
 test("icon cache metadata writes are skipped when their content is unchanged", async () => {
   const writes = [];
   const timers = new Map();
