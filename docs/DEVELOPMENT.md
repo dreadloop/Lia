@@ -159,7 +159,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | URL rules | `url-policy.js` | all entry points and URL tests |
 | Search widget | `search-policy.js`, `app.js` | profile storage, rectangular occupancy, imports, accessibility |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
-| Theme | `theme-policy.js`, `app.js`, `styles.css` | system settings, label colors, imports, cross-tab sync |
+| Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync, legacy global migration |
 | Icons | `app.js`, `image-policy.js`, `cache-policy.js` | three icon/image test files |
 | Backgrounds | `app.js`, `image-policy.js` | cache/storage limits and manual offline test |
 | Imports/exports | `app.js`, `transfer-policy.js` | format docs and import/export tests |

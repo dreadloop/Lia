@@ -1,10 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadFunctions } = require("./app-source-helper.cjs");
+const { DEFAULT_THEME } = require("../theme-policy.js");
 
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
-  autoHideControlBar: false,
   columns: 12,
   rows: 6,
   bgType: "default",
@@ -13,6 +13,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   bgTexture: "none",
   iconSize: 64,
   labelSize: 12,
+  theme: DEFAULT_THEME,
   labelColorMode: "auto",
   labelCustomColor: "",
   labelCustomColorSet: false

@@ -35,6 +35,23 @@
 
               <div class="settings-section" aria-labelledby="appearanceSettingsTitle">
                 <h3 class="settings-section-title" id="appearanceSettingsTitle">Appearance</h3>
+                <fieldset class="theme">
+                  <legend>Theme</legend>
+                  <div class="theme-options">
+                    <label>
+                      <input type="radio" name="theme" value="auto" checked>
+                      <span>Auto</span>
+                    </label>
+                    <label>
+                      <input type="radio" name="theme" value="light">
+                      <span>Light</span>
+                    </label>
+                    <label>
+                      <input type="radio" name="theme" value="dark">
+                      <span>Dark</span>
+                    </label>
+                  </div>
+                </fieldset>
                 <div class="settings-row">
                   <span id="showLabelsLabel">Show labels</span>
                   <label class="switch">
@@ -154,13 +171,6 @@
               <div class="settings-section" aria-labelledby="configurationSettingsTitle">
                 <h3 class="settings-section-title" id="configurationSettingsTitle">Configuration</h3>
                 <div class="settings-row">
-                  <span id="autoHideControlBarLabel">Auto-hide control bar</span>
-                  <label class="switch">
-                    <input id="autoHideControlBarToggle" type="checkbox" aria-labelledby="autoHideControlBarLabel">
-                    <span class="slider"></span>
-                  </label>
-                </div>
-                <div class="settings-row">
                   <span id="showSearchWidgetLabel">Show search bar</span>
                   <label class="switch">
                     <input id="showSearchWidgetToggle" type="checkbox" aria-labelledby="showSearchWidgetLabel">
@@ -187,23 +197,13 @@
                       <span class="slider"></span>
                     </label>
                   </div>
-                  <fieldset class="theme">
-                    <legend>Theme</legend>
-                    <div class="theme-options">
-                      <label>
-                        <input type="radio" name="theme" value="auto" checked>
-                        <span>Auto</span>
-                      </label>
-                      <label>
-                        <input type="radio" name="theme" value="light">
-                        <span>Light</span>
-                      </label>
-                      <label>
-                        <input type="radio" name="theme" value="dark">
-                        <span>Dark</span>
-                      </label>
-                    </div>
-                  </fieldset>
+                  <div class="settings-row">
+                    <span id="autoHideControlBarLabel">Auto-hide control bar</span>
+                    <label class="switch">
+                      <input id="autoHideControlBarToggle" type="checkbox" aria-labelledby="autoHideControlBarLabel">
+                      <span class="slider"></span>
+                    </label>
+                  </div>
                   <fieldset class="control-bar-position">
                     <legend>Control bar position</legend>
                     <div class="control-bar-position-options">

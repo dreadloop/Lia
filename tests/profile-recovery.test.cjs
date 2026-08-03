@@ -4,11 +4,11 @@ const urlPolicy = require("../url-policy.js");
 const searchPolicy = require("../search-policy.js");
 const labelColorPolicy = require("../label-color-policy.js");
 const glassPolicy = require("../glass-policy.js");
+const themePolicy = require("../theme-policy.js");
 const { loadFunctions } = require("./app-source-helper.cjs");
 
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
-  autoHideControlBar: false,
   columns: 12,
   rows: 6,
   bgType: "default",
@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   bgTexture: "none",
   iconSize: 64,
   labelSize: 12,
+  theme: themePolicy.DEFAULT_THEME,
   glassMode: glassPolicy.DEFAULT_GLASS_MODE,
   labelColorMode: "auto",
   labelCustomColor: "",
@@ -58,6 +59,8 @@ function createHarness() {
     DEFAULT_LABEL_CUSTOM_COLOR: labelColorPolicy.DEFAULT_LABEL_CUSTOM_COLOR,
     sanitizeLabelColorMode: labelColorPolicy.sanitizeLabelColorMode,
     sanitizeLabelCustomColor: labelColorPolicy.sanitizeLabelCustomColor,
+    DEFAULT_THEME: themePolicy.DEFAULT_THEME,
+    sanitizeTheme: themePolicy.sanitizeTheme,
     sanitizeGlassMode: glassPolicy.sanitizeGlassMode,
     ICON_SIZE_MIN: 50,
     ICON_SIZE_MAX: 200,
@@ -138,7 +141,7 @@ test("stored profile recovery keeps valid data while repairing unsafe and confli
   assert.equal(first.settings.bgVal, "");
   assert.equal(first.settings.bgColorHint, "");
   assert.equal(first.settings.iconSize, 200);
-  assert.equal(first.settings.autoHideControlBar, false);
+  assert.equal(first.settings.theme, "auto");
   assert.equal(first.settings.labelColorMode, "auto");
   assert.equal(first.settings.labelCustomColor, "");
   assert.equal(first.settings.labelCustomColorSet, false);

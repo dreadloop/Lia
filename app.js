@@ -1,7 +1,11 @@
 const PROFILES_ENABLED_KEY = "liaProfilesEnabled:v1";
 const CONTROL_BAR_POSITION_KEY = "liaControlBarPosition:v1";
+const AUTO_HIDE_CONTROL_BAR_KEY = "liaAutoHideControlBar:v1";
 const PROFILE_KEYBOARD_SHORTCUTS_KEY = "liaProfileKeyboardShortcuts:v1";
-const THEME_KEY = "liaTheme:v1";
+// Legacy global theme key. The theme now travels with each profile record's
+// settings.theme. This constant is retained only to read and migrate a
+// previously-global preference once, then remove the old key.
+const LEGACY_GLOBAL_THEME_KEY = "liaTheme:v1";
 const LEGACY_PROFILES_LIST_KEY = "liaProfilesList:v1";
 const LEGACY_PROFILES_INDEX_KEY = "liaProfilesIndex:v2";
 const PROFILES_INDEX_KEY = "liaProfilesIndex:v3";
@@ -153,7 +157,6 @@ const {
 } = globalThis.LiaGlassPolicy;
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
-  autoHideControlBar: false,
   columns: 11,
   rows: 7,
   bgType: "default",
@@ -162,6 +165,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   bgTexture: "none",
   iconSize: 100,
   labelSize: 14,
+  theme: DEFAULT_THEME,
   glassMode: DEFAULT_GLASS_MODE,
   labelColorMode: DEFAULT_LABEL_COLOR_MODE,
   labelCustomColor: DEFAULT_LABEL_CUSTOM_COLOR,
@@ -219,7 +223,7 @@ const state = {
   suppressNextClick: false,
   profilesEnabled: false,
   controlBarPosition: DEFAULT_CONTROL_BAR_POSITION,
-  theme: DEFAULT_THEME,
+  autoHideControlBar: false,
   profileKeyboardShortcutsEnabled: true,
   profiles: [],
   activeProfileId: null,
@@ -730,9 +734,6 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
 
   return {
     showLabels: typeof source.showLabels === "boolean" ? source.showLabels : DEFAULT_SETTINGS.showLabels,
-    autoHideControlBar: typeof source.autoHideControlBar === "boolean"
-      ? source.autoHideControlBar
-      : DEFAULT_SETTINGS.autoHideControlBar,
     columns: clampInteger(source.columns, 1, 25, DEFAULT_SETTINGS.columns),
     rows: clampInteger(source.rows, 1, 25, DEFAULT_SETTINGS.rows),
     bgType,
@@ -741,6 +742,7 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
     bgTexture,
     iconSize: clampInteger(source.iconSize, ICON_SIZE_MIN, ICON_SIZE_MAX, DEFAULT_SETTINGS.iconSize),
     labelSize: clampInteger(source.labelSize, 10, 20, DEFAULT_SETTINGS.labelSize),
+    theme: sanitizeTheme(source.theme),
     glassMode: sanitizeGlassMode(source.glassMode),
     labelColorMode: sanitizedLabelColorMode === "custom" && !labelCustomColorSet
       ? DEFAULT_LABEL_COLOR_MODE
@@ -961,9 +963,12 @@ async function processExternalStorageChanges(changes) {
     applyControlBarPosition();
   }
 
-  if (changes[THEME_KEY]) {
-    state.theme = sanitizeTheme(changes[THEME_KEY].newValue);
-    applyTheme();
+  if (changes[AUTO_HIDE_CONTROL_BAR_KEY]) {
+    state.autoHideControlBar = sanitizeAutoHideControlBar(
+      changes[AUTO_HIDE_CONTROL_BAR_KEY].newValue
+    );
+    syncAutoHideControlBarToUI();
+    applyControlBarAutoHide();
   }
 
   if (changes[PROFILE_KEYBOARD_SHORTCUTS_KEY]) {
@@ -3223,11 +3228,10 @@ function applySettings() {
     await saveSettings();
   });
 
-  autoHideControlBarToggle.checked = state.settings.autoHideControlBar;
-  autoHideControlBarToggle.addEventListener("change", async () => {
-    state.settings.autoHideControlBar = autoHideControlBarToggle.checked;
-    applyControlBarAutoHide();
-    await saveSettings();
+  autoHideControlBarToggle.checked = state.autoHideControlBar;
+  autoHideControlBarToggle.addEventListener("change", () => {
+    void setAutoHideControlBarEnabled(autoHideControlBarToggle.checked)
+      .catch(reportStorageChangeError);
   });
 
   showSearchWidgetToggle.checked = state.searchWidget.enabled;
@@ -4279,6 +4283,39 @@ function sanitizeControlBarPosition(value) {
   return CONTROL_BAR_POSITIONS.has(value) ? value : DEFAULT_CONTROL_BAR_POSITION;
 }
 
+function sanitizeAutoHideControlBar(value) {
+  return value === true;
+}
+
+function syncAutoHideControlBarToUI() {
+  if (autoHideControlBarToggle) autoHideControlBarToggle.checked = state.autoHideControlBar;
+}
+
+async function setAutoHideControlBarEnabled(value) {
+  const candidate = sanitizeAutoHideControlBar(value);
+  if (candidate === state.autoHideControlBar) {
+    syncAutoHideControlBarToUI();
+    return;
+  }
+
+  autoHideControlBarToggle.disabled = true;
+  const previous = state.autoHideControlBar;
+  state.autoHideControlBar = candidate;
+  applyControlBarAutoHide();
+  try {
+    await storageSet(AUTO_HIDE_CONTROL_BAR_KEY, candidate);
+  } catch (error) {
+    if (state.autoHideControlBar === candidate) {
+      state.autoHideControlBar = previous;
+      applyControlBarAutoHide();
+    }
+    syncAutoHideControlBarToUI();
+    throw error;
+  } finally {
+    autoHideControlBarToggle.disabled = false;
+  }
+}
+
 function syncControlBarPositionToUI() {
   for (const input of controlBarPositionInputs) {
     input.checked = input.value === state.controlBarPosition;
@@ -4312,17 +4349,17 @@ async function setControlBarPosition(value) {
 }
 
 function effectiveThemeIsDark() {
-  return resolveEffectiveTheme(state.theme, preferredColorScheme?.matches === true) === "dark";
+  return resolveEffectiveTheme(state.settings.theme, preferredColorScheme?.matches === true) === "dark";
 }
 
 function syncThemeToUI() {
   for (const input of themeInputs) {
-    input.checked = input.value === state.theme;
+    input.checked = input.value === state.settings.theme;
   }
 }
 
 function applyTheme() {
-  document.documentElement.dataset.theme = state.theme;
+  document.documentElement.dataset.theme = state.settings.theme;
   syncThemeToUI();
   applyLabelColor();
 }
@@ -4340,18 +4377,22 @@ function applyGlassMode() {
 
 async function setTheme(value) {
   const candidate = sanitizeTheme(value);
-  if (candidate === state.theme) {
+  if (candidate === state.settings.theme) {
     syncThemeToUI();
     return;
   }
 
   for (const input of themeInputs) input.disabled = true;
+  const previousTheme = state.settings.theme;
+  state.settings.theme = candidate;
+  applyTheme();
   try {
-    await storageSet(THEME_KEY, candidate);
-    state.theme = candidate;
-    applyTheme();
+    await saveSettings();
   } catch (error) {
-    syncThemeToUI();
+    if (state.settings.theme === candidate) {
+      state.settings.theme = previousTheme;
+      applyTheme();
+    }
     throw error;
   } finally {
     for (const input of themeInputs) input.disabled = false;
@@ -4379,8 +4420,8 @@ async function setProfileKeyboardShortcutsEnabled(value) {
 }
 
 function applyControlBarAutoHide() {
-  controlBar.classList.toggle("is-auto-hiding", state.settings.autoHideControlBar);
-  if (!state.settings.autoHideControlBar) {
+  controlBar.classList.toggle("is-auto-hiding", state.autoHideControlBar);
+  if (!state.autoHideControlBar) {
     controlBar.classList.remove("is-revealed");
     return;
   }
@@ -4392,7 +4433,7 @@ function applyControlBarAutoHide() {
 }
 
 function scheduleControlBarHide({ force = false } = {}) {
-  if (!state.settings.autoHideControlBar) return;
+  if (!state.autoHideControlBar) return;
   const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden;
   if ((force || !controlBar.matches(":hover")) && !menuIsOpen) {
     controlBar.classList.remove("is-revealed");
@@ -4463,7 +4504,7 @@ async function exportConfig() {
           exportedAt: new Date().toISOString(),
           profilesEnabled: state.profilesEnabled,
           controlBarPosition: state.controlBarPosition,
-          theme: state.theme,
+          autoHideControlBar: state.autoHideControlBar,
           profileKeyboardShortcutsEnabled: state.profileKeyboardShortcutsEnabled,
           activeProfileId: state.activeProfileId,
           assets: sortedExportAssets(context.assets),
@@ -4731,7 +4772,7 @@ function hydrateImportedAssets(payload, rawProfiles) {
   return { profiles, trustedBackgrounds, trustedIcons };
 }
 
-function sanitizeImportedProfile(raw, trustedAssets) {
+function sanitizeImportedProfile(raw, trustedAssets, { legacyGlobalTheme = null } = {}) {
   if (!raw || typeof raw !== "object" || typeof raw.name !== "string" || !raw.name.trim()) {
     throw new Error("The export file contains an invalid profile.");
   }
@@ -4740,7 +4781,14 @@ function sanitizeImportedProfile(raw, trustedAssets) {
       && !isSafeImageDataUrl(raw.settings.bgVal)) {
     throw new Error("The export file contains an invalid uploaded background.");
   }
-  const settings = sanitizeSettings(raw.settings, trustedAssets?.trustedBackgrounds);
+  // Older exports stored theme as a single top-level field on the configuration
+  // rather than per profile. Carry it into each profile that did not set its
+  // own theme, so importing an older file preserves the prior preference.
+  const rawHasTheme = raw.settings && Object.prototype.hasOwnProperty.call(raw.settings, "theme");
+  const settings = rawHasTheme || !legacyGlobalTheme
+    ? sanitizeSettings(raw.settings, trustedAssets?.trustedBackgrounds)
+    : { ...sanitizeSettings(raw.settings, trustedAssets?.trustedBackgrounds),
+        theme: legacyGlobalTheme };
   const tiles = Array.isArray(raw.tiles) ? raw.tiles : null;
   if (!tiles) throw new Error("The export file contains invalid shortcuts.");
   const bounds = { columns: settings.columns, rows: settings.rows };
@@ -4839,8 +4887,15 @@ function validateConfigExport(payload) {
   if (!Array.isArray(payload.profiles) || !payload.profiles.length || payload.profiles.length > MAX_PROFILES) {
     throw new Error(`Configuration must contain between 1 and ${MAX_PROFILES} profiles.`);
   }
+  // Older exports stored the theme once at the configuration root. Carry it
+  // into each profile that lacks its own theme field during sanitization.
+  const legacyGlobalTheme = payload.theme !== undefined && payload.theme !== null
+    ? sanitizeTheme(payload.theme)
+    : null;
   const hydrated = hydrateImportedAssets(payload, payload.profiles);
-  const profiles = hydrated.profiles.map((profile) => sanitizeImportedProfile(profile, hydrated));
+  const profiles = hydrated.profiles.map(
+    (profile) => sanitizeImportedProfile(profile, hydrated, { legacyGlobalTheme })
+  );
   if (new Set(profiles.map((profile) => profile.id)).size !== profiles.length) {
     throw new Error("The export file contains duplicate profile IDs.");
   }
@@ -4848,14 +4903,27 @@ function validateConfigExport(payload) {
     ? payload.activeProfileId
     : profiles[0].id;
   assertProfilesWithinStorageLimit(profiles);
+  // Auto-hide moved from per-profile settings to a global preference. Newer
+  // exports carry it at the configuration root; older ones kept it on each
+  // profile. Prefer the explicit root value, falling back to the active (or
+  // first) profile's legacy value when only the older shape is present.
+  const autoHideControlBar = payload.autoHideControlBar !== undefined
+    ? payload.autoHideControlBar === true
+    : resolveLegacyAutoHideControlBar(payload.profiles, activeProfileId);
   return {
     profiles,
     activeProfileId,
     profilesEnabled: payload.profilesEnabled === true,
     controlBarPosition: sanitizeControlBarPosition(payload.controlBarPosition),
-    theme: sanitizeTheme(payload.theme),
+    autoHideControlBar,
     profileKeyboardShortcutsEnabled: payload.profileKeyboardShortcutsEnabled !== false
   };
+}
+
+function resolveLegacyAutoHideControlBar(rawProfiles, activeProfileId) {
+  const active = rawProfiles.find((profile) => profile?.id === activeProfileId)
+    ?? rawProfiles[0];
+  return active?.settings?.autoHideControlBar === true;
 }
 
 function validateProfileExport(payload) {
@@ -4878,7 +4946,7 @@ async function applyImportedConfig(config) {
       additionalItems: {
         [PROFILES_ENABLED_KEY]: config.profilesEnabled,
         [CONTROL_BAR_POSITION_KEY]: config.controlBarPosition,
-        [THEME_KEY]: config.theme,
+        [AUTO_HIDE_CONTROL_BAR_KEY]: config.autoHideControlBar,
         [PROFILE_KEYBOARD_SHORTCUTS_KEY]: config.profileKeyboardShortcutsEnabled
       }
     });
@@ -4893,7 +4961,7 @@ async function applyImportedConfig(config) {
   state.activeProfile = nextActiveProfile;
   state.profilesEnabled = config.profilesEnabled;
   state.controlBarPosition = config.controlBarPosition;
-  state.theme = config.theme;
+  state.autoHideControlBar = config.autoHideControlBar;
   state.profileKeyboardShortcutsEnabled = config.profileKeyboardShortcutsEnabled;
   state.settings = nextView.settings;
   state.tiles = nextView.tiles;
@@ -4958,7 +5026,7 @@ function syncSettingsToUI() {
   if (rowsInput) rowsInput.value = state.settings.rows;
   if (rowsValue) rowsValue.textContent = state.settings.rows;
   if (showLabelsToggle) showLabelsToggle.checked = state.settings.showLabels;
-  if (autoHideControlBarToggle) autoHideControlBarToggle.checked = state.settings.autoHideControlBar;
+  if (autoHideControlBarToggle) autoHideControlBarToggle.checked = state.autoHideControlBar;
   if (showSearchWidgetToggle) showSearchWidgetToggle.checked = state.searchWidget.enabled;
   if (bgTypeSelect) bgTypeSelect.value = state.settings.bgType;
   if (bgColorInput) {
@@ -4999,21 +5067,34 @@ async function loadProfilesState({ allowLegacyMigration = true } = {}) {
   const base = await storageGetItems([
     PROFILES_ENABLED_KEY,
     CONTROL_BAR_POSITION_KEY,
-    THEME_KEY,
+    AUTO_HIDE_CONTROL_BAR_KEY,
     PROFILE_KEYBOARD_SHORTCUTS_KEY,
     PROFILES_INDEX_KEY,
     ACTIVE_PROFILE_KEY,
-    ...(allowLegacyMigration ? [LEGACY_PROFILES_INDEX_KEY, LEGACY_PROFILES_LIST_KEY] : [])
+    ...(allowLegacyMigration
+      ? [LEGACY_GLOBAL_THEME_KEY, LEGACY_PROFILES_INDEX_KEY, LEGACY_PROFILES_LIST_KEY]
+      : [])
   ]);
   state.profilesEnabled = base[PROFILES_ENABLED_KEY] === true;
   state.controlBarPosition = sanitizeControlBarPosition(base[CONTROL_BAR_POSITION_KEY]);
-  state.theme = sanitizeTheme(base[THEME_KEY]);
   state.profileKeyboardShortcutsEnabled = base[PROFILE_KEYBOARD_SHORTCUTS_KEY] !== false;
+  // The auto-hide preference is now a single global key. On the first launch
+  // after this change the key is absent; we seed it below from the legacy
+  // per-profile value so existing users keep their prior preference.
+  state.autoHideControlBar = sanitizeAutoHideControlBar(base[AUTO_HIDE_CONTROL_BAR_KEY]);
+  const legacyGlobalTheme = allowLegacyMigration
+    ? sanitizeTheme(base[LEGACY_GLOBAL_THEME_KEY])
+    : null;
+  const sawLegacyGlobalThemeKey = allowLegacyMigration
+    && Object.prototype.hasOwnProperty.call(base, LEGACY_GLOBAL_THEME_KEY);
   const rawActiveProfileId = base[ACTIVE_PROFILE_KEY] ?? null;
   const index = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
 
   if (index.length) {
     if (!profilesIndexIsComplete(base[PROFILES_INDEX_KEY], index)) {
+      // Recovery writes records through sanitization, which strips the legacy
+      // auto-hide field and assigns the default theme. The global seeding
+      // below still runs on the next normal launch.
       await recoverIndexedProfiles(index, rawActiveProfileId);
       return;
     }
@@ -5026,6 +5107,19 @@ async function loadProfilesState({ allowLegacyMigration = true } = {}) {
     if (!state.activeProfile) {
       await recoverIndexedProfiles(index, rawActiveProfileId);
       return;
+    }
+    // One-shot storage migrations: spread the former global theme across every
+    // profile record, and seed the new global auto-hide key from the active
+    // profile's legacy per-profile value. Both are no-ops after the first run.
+    if (sawLegacyGlobalThemeKey) {
+      await migrateLegacyGlobalThemeIntoProfiles({
+        knownProfileIds: index.map((entry) => entry.id),
+        legacyTheme: legacyGlobalTheme
+      });
+    }
+    if (state.autoHideControlBar === false
+        && !Object.prototype.hasOwnProperty.call(base, AUTO_HIDE_CONTROL_BAR_KEY)) {
+      await seedGlobalAutoHideControlBarFromLegacyProfile();
     }
     const activeProfileView = prepareProfileView(state.activeProfile);
     state.settings = activeProfileView.settings;
@@ -5068,6 +5162,70 @@ async function loadProfilesState({ allowLegacyMigration = true } = {}) {
   state.profiles = [];
   state.activeProfileId = null;
   state.activeProfile = null;
+}
+
+async function migrateLegacyGlobalThemeIntoProfiles({ knownProfileIds, legacyTheme }) {
+  // Spread the pre-profiles global theme into each profile record's
+  // settings.theme. We touch the raw records in storage directly so we don't
+  // disturb the inline-asset externalization invariant or the cached profile
+  // summaries; only a small metadata field is added.
+  const recordKeys = knownProfileIds.map(profileRecordKey);
+  const records = await storageGetItems(recordKeys);
+  const items = {};
+  const patchedIds = new Set();
+  for (const id of knownProfileIds) {
+    const key = profileRecordKey(id);
+    const record = records[key];
+    if (!record || typeof record !== "object") continue;
+    const settings = record.settings && typeof record.settings === "object"
+      ? record.settings
+      : {};
+    // The default theme applied during sanitization would mask the legacy
+    // preference, so only count records that did not carry their own theme.
+    if (!Object.prototype.hasOwnProperty.call(settings, "theme")) {
+      items[key] = { ...record, settings: { ...settings, theme: legacyTheme } };
+      patchedIds.add(id);
+    }
+  }
+  if (Object.keys(items).length) {
+    try {
+      await storageSetItems(items);
+    } catch (error) {
+      console.warn(
+        "Unable to migrate the legacy global theme into profile records; will retry next launch",
+        error
+      );
+      return;
+    }
+  }
+  await storageRemove(LEGACY_GLOBAL_THEME_KEY);
+  // Patch the in-memory active profile so the rest of this load sees the
+  // newly written value without re-reading from storage.
+  if (state.activeProfile && patchedIds.has(state.activeProfile.id)) {
+    state.activeProfile = {
+      ...state.activeProfile,
+      settings: { ...state.activeProfile.settings, theme: legacyTheme }
+    };
+  }
+}
+
+async function seedGlobalAutoHideControlBarFromLegacyProfile() {
+  // Control-bar auto-hide moved from per-profile settings to a single global
+  // preference. Seed the new key from the active profile's legacy value so
+  // existing users keep their prior preference. After this one-time write
+  // the legacy field stops appearing in sanitized settings on its own.
+  if (state.activeProfileId === null) return;
+  const rawActiveRecord = await storageGet(profileRecordKey(state.activeProfileId));
+  const legacyValue = rawActiveRecord?.settings?.autoHideControlBar === true;
+  try {
+    await storageSet(AUTO_HIDE_CONTROL_BAR_KEY, legacyValue);
+    state.autoHideControlBar = legacyValue;
+  } catch (error) {
+    console.warn(
+      "Unable to seed the global control-bar auto-hide preference from a legacy profile setting",
+      error
+    );
+  }
 }
 
 function normalizeProfilesIndex(rawIndex) {

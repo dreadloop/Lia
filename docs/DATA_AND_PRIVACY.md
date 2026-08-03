@@ -14,7 +14,7 @@ titles and remote images.
 | --- | --- |
 | `liaProfilesEnabled:v1` | Whether the profile switcher is shown |
 | `liaControlBarPosition:v1` | Global control-bar edge (`top`, `right`, `bottom`, or `left`) |
-| `liaTheme:v1` | Global theme preference (`auto`, `light`, or `dark`) |
+| `liaAutoHideControlBar:v1` | Global control-bar auto-hide preference (`true` or `false`) |
 | `liaProfileKeyboardShortcuts:v1` | Whether Option/Alt + 1–5 profile switching is enabled |
 | `liaProfilesIndex:v3` | Ordered profile summaries and asset references |
 | `liaProfile:v2:<profile-id>` | One profile's name, settings, and shortcuts |
@@ -28,7 +28,12 @@ titles and remote images.
 | `liaPendingNotice:v1` | Deferred user notice |
 | `liaCorruptProfilesBackup:v1` | Bounded recovery copy when damaged data is repaired |
 
-Older profile and cache keys may be read temporarily for migration.
+Older profile and cache keys may be read temporarily for migration. The
+previously-global `liaTheme:v1` key is read once and then removed after its
+value is folded into every existing profile's `settings.theme`. The
+formerly-per-profile `autoHideControlBar` setting is read once from the active
+profile to seed the new `liaAutoHideControlBar:v1` key, and then stops appearing
+in profile records as they are rewritten.
 
 When `chrome.storage.local` is unavailable in a direct source-file preview,
 configuration helpers fall back to the page's `localStorage`. That preview is
@@ -72,7 +77,6 @@ A current profile record is conceptually:
   ],
   "settings": {
     "showLabels": true,
-    "autoHideControlBar": false,
     "columns": 11,
     "rows": 7,
     "bgType": "default",
@@ -81,6 +85,7 @@ A current profile record is conceptually:
     "bgTexture": "none",
     "iconSize": 100,
     "labelSize": 14,
+    "theme": "auto",
     "glassMode": "glass",
     "labelColorMode": "auto",
     "labelCustomColor": "",
@@ -132,16 +137,22 @@ Current exports have:
 ```
 
 A configuration export also contains `profilesEnabled`, `controlBarPosition`,
-`profileKeyboardShortcutsEnabled`, `activeProfileId`, and `profiles`. A profile
-export contains `profile`.
-Uploaded images appear as Base64 data URLs in the top-level `assets` table and
-profile fields refer to table IDs, preventing duplicate embedding. Remote-image
-cache bodies are never exported.
+`autoHideControlBar`, `profileKeyboardShortcutsEnabled`, `activeProfileId`, and
+`profiles`. A profile export contains `profile`. Theme travels inside each
+profile's `settings.theme`, not at the configuration root. Uploaded images
+appear as Base64 data URLs in the top-level `assets` table and profile fields
+refer to table IDs, preventing duplicate embedding. Remote-image cache bodies
+are never exported.
 
 Import validation rejects wrong formats or versions, malformed and unused
 assets, duplicate IDs, unsupported URLs or images, overlapping or out-of-range
 positions, overfilled grids, and any applicable aggregate limit. Imported
-profiles receive new profile and shortcut IDs. Configuration import replaces
+profiles receive new profile and shortcut IDs. Older exports that carried a
+single top-level `theme` field are accepted: the value is applied to every
+imported profile that did not set its own theme. Older exports that carried
+`autoHideControlBar` on each profile's settings are accepted too: the active (or
+first) profile's value is promoted to the configuration root during import.
+Configuration import replaces
 the full existing configuration only after confirmation.
 
 Exports are sensitive backup files. They can expose browsing destinations,

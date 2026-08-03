@@ -176,8 +176,9 @@ extension.
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup |
 | Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup |
 | Label colors | Automatic solid/image contrast; White, Black, and retained Custom values |
-| Theme | Auto follows the OS scheme; Light/Dark override persists before commit and survives import; label colors track the effective theme |
+| Theme | Auto follows the OS scheme; per-profile Light/Dark override persists before commit and survives import and profile switch; label colors track the effective theme |
 | Glass effect | Glass/Opaque persists per profile before commit; both themes honor the setting; survives import and profile switch |
+| Control bar auto-hide | Global on/off toggle (formerly per-profile); persists before commit, survives import and profile switch, and applies from cross-tab storage changes |
 | Imports/exports | v2 shape, shared-asset deduplication, limits, destructive confirmation |
 | Profiles | Maximum five; cannot delete the last; inactive records stay lazily loaded |
 | Context menu | Only HTTP(S); request is queued for the profile active at click time |

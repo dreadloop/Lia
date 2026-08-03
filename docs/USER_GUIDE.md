@@ -134,16 +134,17 @@ provider-specific automation.
 
 Open **Settings**:
 
-- Under **Profile Settings**, toggle shortcut labels, set icon and label sizes,
-  choose the label color and background, change the grid dimensions, and choose
-  whether the search bar and control bar remain visible. Auto-hide is off by
-  default.
-- Under **System Settings**, choose the **Theme** (Auto follows the browser or
-  operating system appearance), enable profiles, control Option/Alt + 1–5
-  profile switching, place the control bar along the top, right, bottom,
-  or left edge, and open the import/export data tools. These preferences apply
-  across profiles; the theme defaults to Auto, keyboard profile switching
-  defaults on, and the control bar defaults to the right edge.
+- Under **Profile Settings**, choose the **Theme** (Auto follows the browser or
+  operating system appearance), toggle shortcut labels, set icon and label
+  sizes, choose the label color and background, change the grid dimensions, and
+  choose whether the search bar remains visible. Theme and appearance carry per
+  profile; auto-hide is off by default.
+- Under **System Settings**, enable profiles, control Option/Alt + 1–5
+  profile switching, toggle control-bar **auto-hide**, place the control bar
+  along the top, right, bottom, or left edge, and open the import/export data
+  tools. These preferences apply across profiles; the control bar defaults to
+  the right edge, keyboard profile switching defaults on, and auto-hide defaults
+  off.
 
 **Glass effect** is stored per profile and controls the translucency of Lia's
 control bar, flyout menus, search bar, and dialogs. **Glass** (the default)
@@ -151,6 +152,14 @@ lets the background show through with a frosted blur in both light and dark
 themes. **Opaque** uses a denser, near-solid fill for sharper legibility.
 Because the setting travels with each profile, one profile can stay Glass while
 another is Opaque.
+
+**Theme** is stored per profile. **Auto** (the default) follows the browser or
+operating system appearance, while **Light** and **Dark** pin a profile to one
+palette regardless of the system scheme. Because the setting travels with each
+profile, one profile can stay light for daytime work while another defaults to
+dark. Lia carries the previously-global theme into every existing profile the
+first time it runs after this change, and the same field is exported and
+imported with each profile.
 
 **Label color** is stored per profile. **Automatic** uses Lia's normal
 system-matched text color on the default background. For a solid background it
