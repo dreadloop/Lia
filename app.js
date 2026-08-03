@@ -245,8 +245,10 @@ const state = {
   stagedIconViewToken: null,
   iconPreloadRequestId: 0,
   iconCacheSaveTimer: 0,
+  iconCacheMetadataFingerprint: "",
   iconResizeTransitionFrame: 0,
   iconCacheMaintenanceScheduled: false,
+  iconCacheMaintenanceTimer: 0,
   failedIconUrlsSaveTimer: 0,
   backgroundValidationRequestId: 0,
   backgroundPreloadRequestId: 0,
@@ -2408,7 +2410,9 @@ function applyIconToElement(el, imageUrl) {
 function queueIconRefresh(imageUrl, { allowAuxiliary = false } = {}) {
   if (state.failedIconUrls.has(imageUrl)) return Promise.resolve("blocked");
   const existingRequest = state.activeIconRequests.get(imageUrl)
-    || state.iconFetchQueue.find((request) => request.url === imageUrl);
+    || (state.pendingIconUrls.has(imageUrl)
+      ? state.iconFetchQueue.find((request) => request.url === imageUrl)
+      : null);
   if (existingRequest) return existingRequest.completion || Promise.resolve("pending");
   if (!iconUrlIsNeeded(imageUrl, allowAuxiliary)) return Promise.resolve("cancelled");
   let resolveCompletion;
@@ -2881,19 +2885,28 @@ async function getIconResponseCache() {
   return state.iconResponseCache;
 }
 
+const ICON_CACHE_MAINTENANCE_DEBOUNCE_MS = 250;
 function scheduleIconCacheMaintenance() {
   if (state.iconCacheMaintenanceScheduled) return;
   state.iconCacheMaintenanceScheduled = true;
+  // A fetch burst can complete several requests in quick succession. Coalesce
+  // them into one maintenance pass so a full cache reconcile does not run once
+  // per completion. The single delayed pass also lets reconcileIconCache's
+  // reference scan feed trimRemoteIconCache instead of reading every profile a
+  // second time.
   const run = () => {
     state.iconCacheMaintenanceScheduled = false;
     void reconcileIconCache()
-      .then(trimRemoteIconCache)
+      .then((referencedUrls) => trimRemoteIconCache(referencedUrls))
       .catch((error) => {
         console.warn("Unable to reconcile icon cache", error);
       });
   };
-  if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 5_000 });
-  else setTimeout(run, 2_000);
+  clearTimeout(state.iconCacheMaintenanceTimer);
+  state.iconCacheMaintenanceTimer = setTimeout(() => {
+    if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 5_000 });
+    else setTimeout(run, 2_000);
+  }, ICON_CACHE_MAINTENANCE_DEBOUNCE_MS);
 }
 
 async function reconcileIconCache() {
@@ -3011,12 +3024,24 @@ async function preloadIconUrl(url, {
     return false;
   }
   try {
-    const blob = await normalizeIconBlob(
-      cachedBlob,
+    // Stored blobs were normalized before caching. Reuse the already-validated
+    // blob when no further normalization is needed instead of re-running the
+    // format and pre-decode dimension checks inside normalizeIconBlob. The same
+    // header-based decision keeps oversized legacy blobs on the resize path.
+    const blob = imageNeedsNormalization(
       bytes,
       cachedBlob.type,
+      cachedBlob.size,
+      ICON_OUTPUT_LIMITS,
       MAX_STORED_ICON_BYTES
-    );
+    )
+      ? await normalizeIconBlob(
+        cachedBlob,
+        bytes,
+        cachedBlob.type,
+        MAX_STORED_ICON_BYTES
+      )
+      : cachedBlob;
     if (blob !== cachedBlob) {
       await responseCache.put(url, new Response(blob, {
         headers: {
@@ -3032,6 +3057,12 @@ async function preloadIconUrl(url, {
     if (!retainIf()) {
       URL.revokeObjectURL(objectUrl);
       return false;
+    }
+    // A concurrent refresh may have replaced this cache entry while the blob
+    // was being decoded. Never attach a stale object URL to the new entry.
+    if (state.iconCache[url] !== entry) {
+      URL.revokeObjectURL(objectUrl);
+      return Boolean(state.iconCache[url]?.objectUrl);
     }
     entry.objectUrl = objectUrl;
     return true;
@@ -3121,12 +3152,14 @@ async function referencedRemoteIconUrls() {
   )));
 }
 
-async function trimRemoteIconCache() {
+async function trimRemoteIconCache(referencedUrls = null) {
   const responseCache = await getIconResponseCache();
   if (!responseCache) return;
-  // Resolve references and live-view protection immediately before selection;
-  // profile state may have changed while reconciliation inspected the cache.
-  const referencedUrls = await referencedRemoteIconUrls();
+  // Live-view protection is resolved immediately before selection. References
+  // normally come from the reconciliation pass's own scan (the caller avoids
+  // reading every profile twice per maintenance pass); a standalone call still
+  // derives them fresh.
+  const referenced = referencedUrls || await referencedRemoteIconUrls();
   const visibleUrls = visibleRemoteIconUrls();
   const protectedUrls = new Set([
     ...visibleUrls,
@@ -3135,7 +3168,7 @@ async function trimRemoteIconCache() {
   const evictedUrls = selectIconEvictions(
     state.iconCache,
     {
-      referencedUrls,
+      referencedUrls: referenced,
       protectedUrls,
       // A response currently being replaced must not race a Cache Storage
       // deletion. Its completion schedules another maintenance pass.
@@ -3186,7 +3219,19 @@ function scheduleIconCacheSave() {
       byteSize: entry.byteSize,
       contentType: entry.contentType
     }]));
-    storageSet(ICON_CACHE_KEY, metadata);
+    const fingerprint = JSON.stringify(metadata);
+    if (fingerprint === state.iconCacheMetadataFingerprint) return;
+    storageSet(ICON_CACHE_KEY, metadata).then(
+      () => {
+        // Only suppress a later identical write once this one has landed.
+        state.iconCacheMetadataFingerprint = fingerprint;
+      },
+      (error) => {
+        // Leave the fingerprint unchanged so a later save retries the write,
+        // and surface the failure exactly as the global handler would have.
+        reportStorageError(error);
+      }
+    );
   }, 250);
 }
 

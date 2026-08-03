@@ -79,3 +79,33 @@ test("cache reconciliation repairs stale byte metadata without racing a refresh"
   assert.match(source, /iconCacheResponseMetadataMatchesEntry\(request\.url, response, existing\)/);
   assert.match(source, /\[ICON_CACHE_BYTE_SIZE_HEADER\]: String\(blob\.size\)/);
 });
+
+test("cache maintenance coalesces bursts and reuses the reference scan", () => {
+  const scheduleSource = extractFunction("scheduleIconCacheMaintenance");
+  const trimSource = extractFunction("trimRemoteIconCache");
+
+  assert.match(scheduleSource, /clearTimeout\(state\.iconCacheMaintenanceTimer\)/);
+  assert.match(scheduleSource, /ICON_CACHE_MAINTENANCE_DEBOUNCE_MS/);
+  assert.match(scheduleSource, /\.then\(\(referencedUrls\) => trimRemoteIconCache\(referencedUrls\)\)/);
+  assert.match(trimSource, /referencedUrls = null/);
+  assert.match(trimSource, /referencedUrls \|\| await referencedRemoteIconUrls\(\)/);
+});
+
+test("preloadIconUrl reuses validated blobs and never overrides a newer entry", () => {
+  const source = extractFunction("preloadIconUrl");
+
+  assert.match(source, /imageNeedsNormalization\(/);
+  assert.match(source, /await normalizeIconBlob\(/);
+  assert.match(source, /: cachedBlob;/);
+  assert.match(source, /state\.iconCache\[url\] !== entry/);
+});
+
+test("preloadIconUrl keeps stored limits and revokes rejected object URLs", () => {
+  const source = extractFunction("preloadIconUrl");
+
+  assert.match(source, /cachedBlob\.size > MAX_STORED_ICON_BYTES/);
+  assert.match(source, /SUPPORTED_ICON_TYPES\.has\(cachedBlob\.type\)/);
+  assert.match(source, /isSupportedStaticIconBytes\(bytes, cachedBlob\.type\)/);
+  assert.match(source, /URL\.revokeObjectURL\(objectUrl\)/);
+  assert.match(source, /queueIconRefresh\(url, \{ allowAuxiliary \}\)/);
+});
