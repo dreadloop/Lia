@@ -5895,7 +5895,18 @@ function renderProfilesMenu() {
       }
     });
 
-    // Name button (click to switch)
+    // Switch to the profile when the click lands anywhere in the row
+    // outside the controls region (rename/duplicate/delete/drag handle)
+    // or the inline rename input. The name <button> below keeps the
+    // row keyboard accessible; switchProfile is idempotent, so the
+    // occasional double invocation from both handlers is harmless.
+    row.addEventListener("click", (event) => {
+      if (event.target.closest(".profile-row-actions")) return;
+      if (event.target.closest(".profile-rename-input")) return;
+      if (!isActive) switchProfile(profile.id);
+    });
+
+    // Name button (keyboard accessibility + explicit affordance)
     const nameBtn = document.createElement("button");
     nameBtn.className = "profile-row-name";
     nameBtn.type = "button";
