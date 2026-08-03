@@ -32,12 +32,33 @@ function extractFunction(name) {
   throw new Error(`Could not extract ${name}`);
 }
 
+function indexElements(elements) {
+  const index = new Map();
+  for (const element of elements) {
+    const url = element.dataset?.remoteIconUrl;
+    if (!url) continue;
+    if (!index.has(url)) index.set(url, new Set());
+    index.get(url).add(element);
+  }
+  return index;
+}
+
 function loadIconWorkPolicy(state, elements = []) {
+  // Each context observes only the elements passed to it (mirroring the
+  // per-context document.querySelectorAll stub this replaces) while all
+  // other state reads and writes still land on the caller's shared object.
+  const remoteIconElements = indexElements(elements);
+  const policyState = new Proxy(state, {
+    get: (target, prop) => prop === "remoteIconElements"
+      ? remoteIconElements
+      : target[prop],
+    set: (target, prop, value) => {
+      if (prop !== "remoteIconElements") target[prop] = value;
+      return true;
+    }
+  });
   const context = {
-    state,
-    document: {
-      querySelectorAll: () => elements
-    },
+    state: policyState,
     isHttpUrl: (value) => /^https?:\/\//.test(value),
     processIconFetchQueue: () => {
       context.queueProcessed = true;

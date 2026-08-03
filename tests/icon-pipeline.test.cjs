@@ -65,7 +65,7 @@ test("uploaded icons use the shared source and stored ceilings", () => {
 test("cache maintenance protects active and staged views and avoids active writes", () => {
   const source = extractFunction("trimRemoteIconCache");
 
-  assert.match(source, /\.\.\.visibleRemoteIconUrls\(\)/);
+  assert.match(source, /visibleRemoteIconUrls\(\)/);
   assert.match(source, /\.\.\.state\.stagedIconViewUrls/);
   assert.match(source, /excludedUrls: state\.activeIconRequests\.keys\(\)/);
   assert.match(source, /maxEntries: MAX_ICON_CACHE_ENTRIES/);

@@ -230,6 +230,7 @@ const state = {
   activeProfile: null,
   iconCache: {},
   transientIconObjectUrls: new Map(),
+  remoteIconElements: new Map(),
   iconResponseCache: null,
   iconResponseCachePromise: null,
   backgroundCache: {},
@@ -1597,6 +1598,7 @@ function renderTiles() {
 
   for (const [id, element] of tileElements) {
     if (activeIds.has(id)) continue;
+    clearRemoteIconUrl(element);
     element.remove();
     tileElements.delete(id);
     renderedTileStates.delete(id);
@@ -1613,6 +1615,7 @@ function renderTiles() {
 function renderTile(tile, { forcePosition = false } = {}) {
   let element = tileElements.get(tile.id);
   if (!element || element.parentElement !== grid) {
+    if (element) clearRemoteIconUrl(element);
     element = template.content.firstElementChild.cloneNode(true);
     element.dataset.id = tile.id;
     tileElements.set(tile.id, element);
@@ -1660,7 +1663,11 @@ function renderChangedTiles(tiles) {
 }
 
 function removeRenderedTile(id) {
-  tileElements.get(id)?.remove();
+  const element = tileElements.get(id);
+  if (element) {
+    clearRemoteIconUrl(element);
+    element.remove();
+  }
   tileElements.delete(id);
   renderedTileStates.delete(id);
 }
@@ -2283,12 +2290,46 @@ function updateSearchDropPreview(event, drag) {
  * @param {HTMLElement} el - The icon element to update
  * @param {string} imageUrl - The image URL to cache/display
  */
+function indexRemoteIconElement(el, url) {
+  let elements = state.remoteIconElements.get(url);
+  if (!elements) {
+    elements = new Set();
+    state.remoteIconElements.set(url, elements);
+  }
+  elements.add(el);
+}
+
+function unindexRemoteIconElement(el) {
+  const url = el.dataset.remoteIconUrl;
+  if (!url) return;
+  const elements = state.remoteIconElements.get(url);
+  if (!elements) return;
+  elements.delete(el);
+  if (!elements.size) state.remoteIconElements.delete(url);
+}
+
+// data-remote-icon-url assignments go through these helpers so the reverse
+// index stays in sync. Readers tolerate staleness via element.isConnected and
+// re-check the dataset, so a missed helper call cannot silently serve stale
+// work; it would only be filtered at read time.
+function setRemoteIconUrl(el, url) {
+  if (el.dataset.remoteIconUrl === url) return;
+  unindexRemoteIconElement(el);
+  el.dataset.remoteIconUrl = url;
+  indexRemoteIconElement(el, url);
+}
+
+function clearRemoteIconUrl(el) {
+  unindexRemoteIconElement(el);
+  delete el.dataset.remoteIconUrl;
+}
+
 function applyIconToElement(el, imageUrl) {
   const allowAuxiliary = !el.closest(".tile");
   const previousRemoteIconUrl = el.dataset.remoteIconUrl;
   // Invalidate async work for a previously rendered source before reusing the
   // icon element for a changed tile.
-  delete el.dataset.remoteIconUrl;
+  clearRemoteIconUrl(el);
   delete el.dataset.profileAssetRef;
   if (allowAuxiliary && previousRemoteIconUrl) {
     queueMicrotask(pruneObsoleteAuxiliaryIconWork);
@@ -2308,7 +2349,7 @@ function applyIconToElement(el, imageUrl) {
   // Inline uploads are already bounded and validated before reaching here.
   if (!imageUrl.startsWith("http://") && !imageUrl.startsWith("https://")) {
     if (isSafeTileImageDataUrl(imageUrl)) {
-      delete el.dataset.remoteIconUrl;
+      clearRemoteIconUrl(el);
       el.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
       el.style.backgroundColor = "transparent";
     } else {
@@ -2326,17 +2367,17 @@ function applyIconToElement(el, imageUrl) {
   const now = Date.now();
 
   if (transientObjectUrl) {
-    el.dataset.remoteIconUrl = imageUrl;
+    setRemoteIconUrl(el, imageUrl);
     el.style.backgroundImage = `url("${cssUrl(transientObjectUrl)}")`;
     el.style.backgroundColor = "transparent";
   } else if (cached) {
-    el.dataset.remoteIconUrl = imageUrl;
+    setRemoteIconUrl(el, imageUrl);
     if (cached.objectUrl) {
       el.style.backgroundImage = `url("${cssUrl(cached.objectUrl)}")`;
       el.style.backgroundColor = "transparent";
     } else {
       applyFallbackIcon(el);
-      el.dataset.remoteIconUrl = imageUrl;
+      setRemoteIconUrl(el, imageUrl);
       void preloadIconUrl(imageUrl, {
         allowAuxiliary,
         retainIf: () => iconElementStillNeedsUrl(el, imageUrl, allowAuxiliary)
@@ -2356,7 +2397,7 @@ function applyIconToElement(el, imageUrl) {
     // second browser-managed request outside the queue, timeout, and size/MIME
     // checks. Keep the local fallback visible until the controlled fetch wins.
     applyFallbackIcon(el);
-    el.dataset.remoteIconUrl = imageUrl;
+    setRemoteIconUrl(el, imageUrl);
     queueIconRefresh(imageUrl, { allowAuxiliary });
   }
 }
@@ -2500,12 +2541,15 @@ async function refreshIconCache(request) {
     // Commit the replacement only after it has downloaded, validated, decoded,
     // reached persistent cache storage, and is still needed by the live view.
     if (retainObjectUrl) {
-      document.querySelectorAll("[data-remote-icon-url]").forEach((el) => {
-        if (el.dataset.remoteIconUrl === imageUrl) {
-          el.style.backgroundImage = `url("${cssUrl(replacementObjectUrl)}")`;
-          el.style.backgroundColor = "transparent";
+      const elements = state.remoteIconElements.get(imageUrl);
+      if (elements) {
+        for (const el of elements) {
+          if (el.isConnected && el.dataset.remoteIconUrl === imageUrl) {
+            el.style.backgroundImage = `url("${cssUrl(replacementObjectUrl)}")`;
+            el.style.backgroundColor = "transparent";
+          }
         }
-      });
+      }
     } else {
       URL.revokeObjectURL(replacementObjectUrl);
     }
@@ -2520,9 +2564,13 @@ async function refreshIconCache(request) {
     scheduleFailedIconUrlsSave();
     // A previously cached icon remains useful when a refresh temporarily fails.
     if (!state.iconCache[imageUrl] && !state.transientIconObjectUrls.has(imageUrl)) {
-      document.querySelectorAll("[data-remote-icon-url]").forEach((el) => {
-        if (el.dataset.remoteIconUrl === imageUrl) applyFallbackIcon(el);
-      });
+      // Iterate a copy: applyFallbackIcon removes elements from the index.
+      const elements = state.remoteIconElements.get(imageUrl);
+      if (elements) {
+        for (const el of [...elements]) {
+          if (el.isConnected && el.dataset.remoteIconUrl === imageUrl) applyFallbackIcon(el);
+        }
+      }
     }
     return "failed";
   } finally {
@@ -2588,11 +2636,17 @@ function iconRequestIsCurrent(request) {
 function iconUrlIsNeeded(imageUrl, allowAuxiliary = false) {
   if (state.activeIconViewUrls.has(imageUrl)) return true;
   if (!allowAuxiliary) return false;
-  return [...document.querySelectorAll("[data-remote-icon-url]")].some((element) => {
-    if (element.closest(".tile") || element.dataset.remoteIconUrl !== imageUrl) return false;
+  const elements = state.remoteIconElements.get(imageUrl);
+  if (!elements) return false;
+  for (const element of elements) {
+    if (element.closest(".tile")
+        || element.dataset.remoteIconUrl !== imageUrl) {
+      continue;
+    }
     const ownerDialog = element.closest("dialog");
-    return !ownerDialog || ownerDialog.open;
-  });
+    if (!ownerDialog || ownerDialog.open) return true;
+  }
+  return false;
 }
 
 function iconElementStillNeedsUrl(element, imageUrl, allowAuxiliary = false) {
@@ -2742,7 +2796,7 @@ function revokeObjectUrlsAfterPaint(objectUrls) {
 }
 
 function applyFallbackIcon(el) {
-  delete el.dataset.remoteIconUrl;
+  clearRemoteIconUrl(el);
   delete el.dataset.profileAssetRef;
   el.style.backgroundImage = 'url("globe.svg")';
   el.style.backgroundColor = "rgba(128, 128, 128, 0.15)";
@@ -2849,9 +2903,13 @@ async function reconcileIconCache() {
   const cachedUrls = new Set(requests.map((request) => request.url));
   const referencedUrls = await referencedRemoteIconUrls();
   let changed = false;
+  // The first loop is fully synchronous, so one visible-URL snapshot is
+  // exactly equivalent to re-deriving it per eviction. The await-heavy loop
+  // below keeps a fresh default because the DOM may change between awaits.
+  const visibleUrls = visibleRemoteIconUrls();
   for (const url of Object.keys(state.iconCache)) {
     if (cachedUrls.has(url)) continue;
-    preserveOrRevokeEvictedIconObjectUrl(url, state.iconCache[url]);
+    preserveOrRevokeEvictedIconObjectUrl(url, state.iconCache[url], visibleUrls);
     delete state.iconCache[url];
     changed = true;
     if (referencedUrls.has(url)) queueIconRefresh(url);
@@ -2992,13 +3050,15 @@ function activeRemoteIconUrls() {
 
 function visibleRemoteIconUrls() {
   const urls = activeRemoteIconUrls();
-  document.querySelectorAll("[data-remote-icon-url]").forEach((element) => {
-    if (element.closest(".tile")) return;
-    const ownerDialog = element.closest("dialog");
-    if (ownerDialog && !ownerDialog.open) return;
-    const url = element.dataset.remoteIconUrl;
-    if (isHttpUrl(url)) urls.add(url);
-  });
+  for (const [url, elements] of state.remoteIconElements) {
+    for (const element of elements) {
+      if (element.closest(".tile")) continue;
+      const ownerDialog = element.closest("dialog");
+      if (ownerDialog && !ownerDialog.open) continue;
+      if (isHttpUrl(url)) urls.add(url);
+      break;
+    }
+  }
   return urls;
 }
 
@@ -3067,8 +3127,9 @@ async function trimRemoteIconCache() {
   // Resolve references and live-view protection immediately before selection;
   // profile state may have changed while reconciliation inspected the cache.
   const referencedUrls = await referencedRemoteIconUrls();
+  const visibleUrls = visibleRemoteIconUrls();
   const protectedUrls = new Set([
-    ...visibleRemoteIconUrls(),
+    ...visibleUrls,
     ...state.stagedIconViewUrls
   ]);
   const evictedUrls = selectIconEvictions(
@@ -3085,7 +3146,7 @@ async function trimRemoteIconCache() {
   );
   for (const url of evictedUrls) {
     const entry = state.iconCache[url];
-    preserveOrRevokeEvictedIconObjectUrl(url, entry);
+    preserveOrRevokeEvictedIconObjectUrl(url, entry, visibleUrls);
     delete state.iconCache[url];
   }
   if (!evictedUrls.length) return;
@@ -3093,9 +3154,9 @@ async function trimRemoteIconCache() {
   scheduleIconCacheSave();
 }
 
-function preserveOrRevokeEvictedIconObjectUrl(url, entry) {
+function preserveOrRevokeEvictedIconObjectUrl(url, entry, visibleUrls = visibleRemoteIconUrls()) {
   if (!entry.objectUrl) return;
-  if (visibleRemoteIconUrls().has(url)) {
+  if (visibleUrls.has(url)) {
     state.transientIconObjectUrls.set(url, entry.objectUrl);
   } else {
     URL.revokeObjectURL(entry.objectUrl);
@@ -6717,7 +6778,7 @@ async function handleEditorIconRefresh() {
   clearTimeout(editorIconRefreshFeedbackTimer);
   // A failed uncached request removes the pipeline's display marker. Restore it
   // so an explicit retry remains eligible while this preview still owns the URL.
-  dialogIconPreview.dataset.remoteIconUrl = imageUrl;
+  setRemoteIconUrl(dialogIconPreview, imageUrl);
   setEditorIconRefreshState("loading", "Refreshing icon.");
   const result = await requestManualIconRefresh(imageUrl);
   if (requestId !== editorIconRefreshRequestId
@@ -7494,10 +7555,10 @@ function faviconForUrl(parsedUrl) {
 }
 
 function gridMetrics() {
-  return {
-    cell: state.layout.cell,
-    gap: state.layout.gap
-  };
+  // state.layout already carries the live cell/gap. Returning the reference
+  // avoids allocating a fresh object on every tile render and drag frame;
+  // callers only destructure cell and gap.
+  return state.layout;
 }
 
 function handleResize() {
