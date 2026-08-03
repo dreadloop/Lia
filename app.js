@@ -7730,9 +7730,6 @@ function updateGridLayout() {
     "--search-width",
     `${SEARCH_WIDGET_WIDTH * cell + (SEARCH_WIDGET_WIDTH - 1) * gap}px`
   );
-  
-  grid.style.zoom = 1;
-  state.zoom = 1;
 }
 
 /**
