@@ -18,30 +18,36 @@
     const referencedSet = new Set(referencedUrls);
     const protectedSet = new Set(protectedUrls);
     const excludedSet = new Set(excludedUrls);
-    const remaining = Object.entries(entries);
-    let totalBytes = remaining.reduce((total, [, entry]) => (
-      total + (Number.isFinite(entry?.byteSize) && entry.byteSize > 0 ? entry.byteSize : 0)
-    ), 0);
-    const candidates = remaining
-      .filter(([url]) => !excludedSet.has(url))
-      .sort(([leftUrl, left], [rightUrl, right]) => {
-        const leftPriority = protectedSet.has(leftUrl) ? 2 : referencedSet.has(leftUrl) ? 1 : 0;
-        const rightPriority = protectedSet.has(rightUrl) ? 2 : referencedSet.has(rightUrl) ? 1 : 0;
-        return leftPriority - rightPriority || left.cachedAt - right.cachedAt;
-      });
+    const remainingCount = Object.keys(entries).length;
+    let totalBytes = 0;
+    const candidates = [];
+
+    for (const [url, entry] of Object.entries(entries)) {
+      const byteSize = Number.isFinite(entry?.byteSize) && entry.byteSize > 0 ? entry.byteSize : 0;
+      totalBytes += byteSize;
+      if (excludedSet.has(url)) continue;
+      const priority = protectedSet.has(url) ? 2 : referencedSet.has(url) ? 1 : 0;
+      candidates.push({ url, byteSize, priority, cachedAt: entry.cachedAt });
+    }
+
+    candidates.sort((left, right) => (
+      left.priority - right.priority || left.cachedAt - right.cachedAt
+    ));
+
     const evicted = [];
     let candidateIndex = 0;
-    let remainingCount = remaining.length;
+    let count = remainingCount;
+    let bytes = totalBytes;
 
     while (
-      (remainingCount > maxEntries || totalBytes > maxBytes)
+      (count > maxEntries || bytes > maxBytes)
       && candidateIndex < candidates.length
     ) {
-      const [url, entry] = candidates[candidateIndex];
+      const candidate = candidates[candidateIndex];
       candidateIndex += 1;
-      totalBytes -= Number.isFinite(entry?.byteSize) && entry.byteSize > 0 ? entry.byteSize : 0;
-      remainingCount -= 1;
-      evicted.push(url);
+      bytes -= candidate.byteSize;
+      count -= 1;
+      evicted.push(candidate.url);
     }
     return evicted;
   }
