@@ -269,6 +269,8 @@ const state = {
   profileAssetCleanupCandidates: new Set(),
   profileAssetDurabilityAuditScheduled: false
 };
+let _layoutColumns, _layoutRows, _layoutCell, _layoutGap,
+    _layoutIconSize, _layoutSearchWidth;
 const preferredColorScheme = globalThis.matchMedia?.("(prefers-color-scheme: dark)") || null;
 const scheduleSettingsSave = debounce(() => {
   void saveSettings();
@@ -1816,8 +1818,6 @@ function renderSearchWidget() {
   const chat = chatbotProvider(widget);
   searchModeButton.setAttribute("aria-pressed", String(!chatMode));
   chatModeButton.setAttribute("aria-pressed", String(chatMode));
-  searchModeButton.disabled = state.searchSelectionSaving;
-  chatModeButton.disabled = state.searchSelectionSaving;
   searchForm.setAttribute("aria-busy", String(state.searchSelectionSaving));
   updateSearchModeButtonLabels(search, chat);
   if (!widget.enabled) return;
@@ -7721,15 +7721,31 @@ function updateGridLayout() {
   const rows = state.settings.rows;
 
   state.layout = { columns, rows, cell, gap };
-  document.documentElement.style.setProperty("--columns", String(columns));
-  document.documentElement.style.setProperty("--rows", String(rows));
-  document.documentElement.style.setProperty("--cell", `${cell}px`);
-  document.documentElement.style.setProperty("--gap", `${gap}px`);
-  document.documentElement.style.setProperty("--icon", `${iconSize}px`);
-  document.documentElement.style.setProperty(
-    "--search-width",
-    `${SEARCH_WIDGET_WIDTH * cell + (SEARCH_WIDGET_WIDTH - 1) * gap}px`
-  );
+  if (_layoutColumns !== columns) {
+    document.documentElement.style.setProperty("--columns", String(columns));
+    _layoutColumns = columns;
+  }
+  if (_layoutRows !== rows) {
+    document.documentElement.style.setProperty("--rows", String(rows));
+    _layoutRows = rows;
+  }
+  if (_layoutCell !== cell) {
+    document.documentElement.style.setProperty("--cell", `${cell}px`);
+    _layoutCell = cell;
+  }
+  if (_layoutGap !== gap) {
+    document.documentElement.style.setProperty("--gap", `${gap}px`);
+    _layoutGap = gap;
+  }
+  if (_layoutIconSize !== iconSize) {
+    document.documentElement.style.setProperty("--icon", `${iconSize}px`);
+    _layoutIconSize = iconSize;
+  }
+  const searchWidth = SEARCH_WIDGET_WIDTH * cell + (SEARCH_WIDGET_WIDTH - 1) * gap;
+  if (_layoutSearchWidth !== searchWidth) {
+    document.documentElement.style.setProperty("--search-width", `${searchWidth}px`);
+    _layoutSearchWidth = searchWidth;
+  }
 }
 
 /**
