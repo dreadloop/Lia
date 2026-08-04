@@ -22,9 +22,8 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-test("startup overlaps profile restoration with independent cache reads", async () => {
+test("cache storage opens start before profile state is awaited", async () => {
   const profile = deferred();
-  const cacheRead = deferred();
   const restorations = {
     iconCache: deferred(),
     failedIconUrls: deferred(),
@@ -37,13 +36,19 @@ test("startup overlaps profile restoration with independent cache reads", async 
     backgroundCache: { current: true }
   };
   const harness = loadFunctions(["loadStartupPrerequisites"], {
+    state: {},
+    ICON_RESPONSE_CACHE_NAME: "icons",
+    BACKGROUND_RESPONSE_CACHE_NAME: "backgrounds",
+    console,
+    caches: {
+      open: (name) => {
+        calls.push(["open", name]);
+        return Promise.resolve({ name });
+      }
+    },
     prepareInitialProfileState: () => {
       calls.push("profile");
-      return profile.promise;
-    },
-    readStartupCacheState: () => {
-      calls.push("cache-read");
-      return cacheRead.promise;
+      return profile.promise.then(() => cacheState);
     },
     loadIconCache: (value) => {
       calls.push(["icon-cache", value]);
@@ -60,22 +65,18 @@ test("startup overlaps profile restoration with independent cache reads", async 
   });
 
   const startup = harness.policy.loadStartupPrerequisites();
-  assert.deepEqual(calls, ["profile", "cache-read"]);
-
-  cacheRead.resolve(cacheState);
-  await Promise.resolve();
-  assert.deepEqual(calls, ["profile", "cache-read"]);
+  assert.deepEqual(calls, [["open", "icons"], ["open", "backgrounds"], "profile"]);
 
   profile.resolve();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(calls.slice(2).map(([name]) => name), [
+  assert.deepEqual(calls.slice(3).map(([name]) => name), [
     "icon-cache",
     "failed-icons",
     "background-cache"
   ]);
-  assert.equal(calls[2][1], cacheState.iconCache);
-  assert.equal(calls[3][1], cacheState.failedIconUrls);
-  assert.equal(calls[4][1], cacheState.backgroundCache);
+  assert.equal(calls[3][1], cacheState.iconCache);
+  assert.equal(calls[4][1], cacheState.failedIconUrls);
+  assert.equal(calls[5][1], cacheState.backgroundCache);
 
   let completed = false;
   startup.then(() => { completed = true; });
@@ -92,12 +93,14 @@ test("startup does not process cache state when profile restoration fails", asyn
   const failure = new Error("profile read failed");
   let cacheProcessed = false;
   const harness = loadFunctions(["loadStartupPrerequisites"], {
+    state: {},
+    ICON_RESPONSE_CACHE_NAME: "icons",
+    BACKGROUND_RESPONSE_CACHE_NAME: "backgrounds",
+    console,
+    caches: {
+      open: () => Promise.resolve({ name: "mock" })
+    },
     prepareInitialProfileState: async () => { throw failure; },
-    readStartupCacheState: async () => ({
-      iconCache: {},
-      failedIconUrls: [],
-      backgroundCache: {}
-    }),
     loadIconCache: () => { cacheProcessed = true; },
     loadFailedIconUrls: () => { cacheProcessed = true; },
     loadBackgroundCache: () => { cacheProcessed = true; }
@@ -107,27 +110,28 @@ test("startup does not process cache state when profile restoration fails", asyn
   assert.equal(cacheProcessed, false);
 });
 
-test("startup cache reads and persistent cache opens begin together", async () => {
+test("loadProfilesState batches the profile record with cache metadata when includeCacheState is true", () => {
+  const source = extractFunction("loadProfilesState");
+
+  assert.match(source, /includeCacheState/);
+  assert.match(source, /profileRecordKey\(state\.activeProfileId\)/);
+  assert.match(source, /ICON_CACHE_KEY/);
+  assert.match(source, /LEGACY_ICON_CACHE_KEY/);
+  assert.match(source, /FAILED_ICON_URLS_KEY/);
+  assert.match(source, /BACKGROUND_CACHE_KEY/);
+  assert.match(source, /readCacheMetadataKeysForStartup/);
+});
+
+test("readCacheMetadataKeysForStartup assembles icon and background cache state", async () => {
   const iconRead = deferred();
   const failedRead = deferred();
   const backgroundRead = deferred();
   const calls = [];
-  const state = {};
-  const harness = loadFunctions(["readStartupCacheState"], {
-    state,
-    ICON_RESPONSE_CACHE_NAME: "icons",
-    BACKGROUND_RESPONSE_CACHE_NAME: "backgrounds",
+  const harness = loadFunctions(["readCacheMetadataKeysForStartup"], {
     ICON_CACHE_KEY: "icon-cache",
     LEGACY_ICON_CACHE_KEY: "legacy-icon-cache",
     FAILED_ICON_URLS_KEY: "failed-icons",
     BACKGROUND_CACHE_KEY: "background-cache",
-    caches: {
-      open: (name) => {
-        calls.push(["open", name]);
-        return Promise.resolve({ name });
-      }
-    },
-    console,
     storageGetItems: (keys) => {
       calls.push(["items", [...keys]]);
       return iconRead.promise;
@@ -138,10 +142,8 @@ test("startup cache reads and persistent cache opens begin together", async () =
     }
   });
 
-  const read = harness.policy.readStartupCacheState();
+  const read = harness.policy.readCacheMetadataKeysForStartup();
   assert.equal(JSON.stringify(calls), JSON.stringify([
-    ["open", "icons"],
-    ["open", "backgrounds"],
     ["items", ["icon-cache", "legacy-icon-cache"]],
     ["item", "failed-icons"],
     ["item", "background-cache"]
@@ -149,13 +151,11 @@ test("startup cache reads and persistent cache opens begin together", async () =
 
   iconRead.resolve({ "icon-cache": { icon: true } });
   failedRead.resolve([["https://example.com/icon.png", 1]]);
-  backgroundRead.resolve({ background: true });
+  backgroundRead.resolve({ bg: true });
   const result = await read;
   assert.equal(JSON.stringify(result), JSON.stringify({
     iconCache: { "icon-cache": { icon: true } },
     failedIconUrls: [["https://example.com/icon.png", 1]],
-    backgroundCache: { background: true }
+    backgroundCache: { bg: true }
   }));
-  assert.ok(state.iconResponseCachePromise);
-  assert.ok(state.backgroundResponseCachePromise);
 });

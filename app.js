@@ -668,32 +668,10 @@ async function init() {
 }
 
 async function loadStartupPrerequisites() {
-  // Overlap only the independent I/O. Cache sanitation and maintenance wait
-  // until profile recovery is complete because icon reconciliation reads the
-  // profile index when deciding which cached responses are still referenced.
-  const [, cacheState] = await Promise.all([
-    prepareInitialProfileState(),
-    readStartupCacheState()
-  ]);
-  await Promise.all([
-    loadIconCache(cacheState.iconCache),
-    loadFailedIconUrls(cacheState.failedIconUrls),
-    loadBackgroundCache(cacheState.backgroundCache)
-  ]);
-}
-
-async function prepareInitialProfileState() {
-  await loadProfilesState();
-  await ensureDefaultProfile();
-  const initialView = prepareProfileView(state.activeProfile);
-  state.settings = initialView.settings;
-  state.tiles = initialView.tiles;
-  state.searchWidget = initialView.searchWidget;
-  applyStartupBackgroundColor(state.settings);
-  activateIconView(state.tiles);
-}
-
-async function readStartupCacheState() {
+  // Cache sanitation and maintenance wait until profile recovery is complete
+  // because icon reconciliation reads the profile index when deciding which
+  // cached responses are still referenced. Cache Storage opens start
+  // immediately so they overlap with profile state restoration.
   state.iconResponseCachePromise = globalThis.caches?.open
     ? globalThis.caches.open(ICON_RESPONSE_CACHE_NAME).catch((error) => {
       console.warn("Unable to open persistent icon cache", error);
@@ -706,12 +684,25 @@ async function readStartupCacheState() {
       return null;
     })
     : Promise.resolve(null);
-  const [iconCache, failedIconUrls, backgroundCache] = await Promise.all([
-    storageGetItems([ICON_CACHE_KEY, LEGACY_ICON_CACHE_KEY]),
-    storageGet(FAILED_ICON_URLS_KEY),
-    storageGet(BACKGROUND_CACHE_KEY)
+
+  const cacheState = await prepareInitialProfileState({ includeCacheState: true });
+  await Promise.all([
+    loadIconCache(cacheState.iconCache),
+    loadFailedIconUrls(cacheState.failedIconUrls),
+    loadBackgroundCache(cacheState.backgroundCache)
   ]);
-  return { iconCache, failedIconUrls, backgroundCache };
+}
+
+async function prepareInitialProfileState({ includeCacheState = false } = {}) {
+  const cacheState = await loadProfilesState({ includeCacheState });
+  await ensureDefaultProfile();
+  const initialView = prepareProfileView(state.activeProfile);
+  state.settings = initialView.settings;
+  state.tiles = initialView.tiles;
+  state.searchWidget = initialView.searchWidget;
+  applyStartupBackgroundColor(state.settings);
+  activateIconView(state.tiles);
+  return cacheState ?? null;
 }
 
 async function loadTiles() {
@@ -5384,7 +5375,19 @@ function syncSettingsToUI() {
 
 // ── Profiles ──────────────────────────────────────────────────────────────
 
-async function loadProfilesState({ allowLegacyMigration = true } = {}) {
+async function readCacheMetadataKeysForStartup() {
+  const [iconCache, failedIconUrls, backgroundCache] = await Promise.all([
+    storageGetItems([ICON_CACHE_KEY, LEGACY_ICON_CACHE_KEY]),
+    storageGet(FAILED_ICON_URLS_KEY),
+    storageGet(BACKGROUND_CACHE_KEY)
+  ]);
+  return { iconCache, failedIconUrls, backgroundCache };
+}
+
+async function loadProfilesState({
+  allowLegacyMigration = true,
+  includeCacheState = false
+} = {}) {
   const base = await storageGetItems([
     PROFILES_ENABLED_KEY,
     CONTROL_BAR_POSITION_KEY,
@@ -5416,18 +5419,48 @@ async function loadProfilesState({ allowLegacyMigration = true } = {}) {
       // Recovery writes records through sanitization, which strips the legacy
       // auto-hide field and assigns the default theme. The global seeding
       // below still runs on the next normal launch.
+      const cacheState = includeCacheState
+        ? await readCacheMetadataKeysForStartup()
+        : null;
       await recoverIndexedProfiles(index, rawActiveProfileId);
-      return;
+      return cacheState;
     }
     state.activeProfile = null;
     state.profiles = index;
     state.activeProfileId = index.some((entry) => entry.id === rawActiveProfileId)
       ? rawActiveProfileId
       : index[0].id;
-    state.activeProfile = await loadProfileRecord(state.activeProfileId);
+
+    let cacheState = null;
+    if (includeCacheState) {
+      const recordKey = profileRecordKey(state.activeProfileId);
+      const batch = await storageGetItems([
+        recordKey,
+        ICON_CACHE_KEY,
+        LEGACY_ICON_CACHE_KEY,
+        FAILED_ICON_URLS_KEY,
+        BACKGROUND_CACHE_KEY
+      ]);
+      // Include both v2 and legacy icon keys under the iconCache property so
+      // loadIconCache can handle the legacy migration just like before.
+      cacheState = {
+        iconCache: batch,
+        failedIconUrls: batch[FAILED_ICON_URLS_KEY],
+        backgroundCache: batch[BACKGROUND_CACHE_KEY]
+      };
+      state.activeProfile = batch[recordKey]
+        ? sanitizeProfileRecord(batch[recordKey], state.activeProfileId)
+        : null;
+    } else {
+      state.activeProfile = await loadProfileRecord(state.activeProfileId);
+    }
+
     if (!state.activeProfile) {
+      if (includeCacheState && !cacheState) {
+        cacheState = await readCacheMetadataKeysForStartup();
+      }
       await recoverIndexedProfiles(index, rawActiveProfileId);
-      return;
+      return cacheState;
     }
     // One-shot storage migrations: spread the former global theme across every
     // profile record, and seed the new global auto-hide key from the active
@@ -5456,32 +5489,40 @@ async function loadProfilesState({ allowLegacyMigration = true } = {}) {
     } else if (indexChanged) {
       await saveProfilesIndex({ includeActiveProfile: true });
     }
-    return;
+    return cacheState;
   }
 
   const legacyIndex = allowLegacyMigration
     ? normalizeLegacyProfilesIndex(base[LEGACY_PROFILES_INDEX_KEY])
     : [];
   if (legacyIndex.length) {
+    const cacheState = includeCacheState
+      ? await readCacheMetadataKeysForStartup()
+      : null;
     const records = await storageGetItems(legacyIndex.map((entry) => profileRecordKey(entry.id)));
     const rawProfiles = legacyIndex
       .map((entry) => records[profileRecordKey(entry.id)])
       .filter((profile) => profile != null);
     await migrateProfilesToLightweightIndex(rawProfiles, rawActiveProfileId);
     await storageRemove(LEGACY_PROFILES_INDEX_KEY);
-    return;
+    return cacheState;
   }
 
   const legacyProfiles = allowLegacyMigration ? base[LEGACY_PROFILES_LIST_KEY] : null;
   if (legacyProfiles != null) {
+    const cacheState = includeCacheState
+      ? await readCacheMetadataKeysForStartup()
+      : null;
     await migrateProfilesToLightweightIndex(legacyProfiles, rawActiveProfileId);
     await storageRemove(LEGACY_PROFILES_LIST_KEY);
-    return;
+    return cacheState;
   }
 
   state.profiles = [];
   state.activeProfileId = null;
   state.activeProfile = null;
+
+  return includeCacheState ? await readCacheMetadataKeysForStartup() : null;
 }
 
 async function migrateLegacyGlobalThemeIntoProfiles({ knownProfileIds, legacyTheme }) {
