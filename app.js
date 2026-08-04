@@ -3883,7 +3883,6 @@ function renderBackground() {
         if (state.preloadedBackground?.assetRef === bgVal) {
           const colorHint = state.preloadedBackground.colorHint;
           state.backgroundObjectUrl = state.preloadedBackground.objectUrl;
-          state.backgroundDecodedImage = state.preloadedBackground.image;
           state.preloadedBackground = null;
           setBackgroundStatus(state.backgroundPreloadError);
           applyBackgroundImage(state.backgroundObjectUrl);
@@ -4030,7 +4029,6 @@ async function loadAndApplyUploadedBackground(assetRef, requestId) {
     }
     releaseBackgroundObjectUrl();
     state.backgroundObjectUrl = decoded.objectUrl;
-    state.backgroundDecodedImage = decoded.image;
     setBackgroundStatus("");
     applyBackgroundImage(decoded.objectUrl);
     rememberDisplayedBackground("upload", assetRef);
@@ -4300,7 +4298,6 @@ function applyDecodedBackground(decodedBackground, imageUrl, requestId) {
   }
   releaseBackgroundObjectUrl();
   state.backgroundObjectUrl = decodedBackground.objectUrl;
-  state.backgroundDecodedImage = decodedBackground.image;
   setBackgroundStatus("");
   applyBackgroundImage(decodedBackground.objectUrl);
   rememberDisplayedBackground("url", imageUrl);
