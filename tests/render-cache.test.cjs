@@ -65,3 +65,19 @@ test("syncSettingsToUI caches its settings element lookups", () => {
   assert.doesNotMatch(source, /document\.getElementById/);
   assert.match(source, /settingsElement\("/);
 });
+
+test("updateTilePosition only touches pixel position and never inspects tile content", () => {
+  const source = extractFunction("updateTilePosition");
+
+  assert.match(source, /gridMetrics\(\)/);
+  assert.match(source, /renderedTileStates\.get\(tile\.id\)/);
+  assert.match(source, /positionTilePixels\(/);
+  assert.match(source, /previous\.pixelX = pixelX/);
+  assert.match(source, /previous\.pixelY = pixelY/);
+  // Should not mutate the state map entry — only its cached pixel fields.
+  assert.doesNotMatch(source, /renderedTileStates\.set\(/);
+  // Must not inspect or change title, url, or image content.
+  assert.doesNotMatch(source, /\.title/);
+  assert.doesNotMatch(source, /\.url/);
+  assert.doesNotMatch(source, /applyIconToElement|applyFallbackIcon|clearRemoteIconUrl/);
+});
