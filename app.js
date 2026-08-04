@@ -4513,7 +4513,9 @@ function syncControlBarPositionToUI() {
 function applyControlBarPosition() {
   controlBar.dataset.position = state.controlBarPosition;
   syncControlBarPositionToUI();
-  positionOpenControlFlyouts();
+  if (!settingsMenu.hidden || !profilesMenu.hidden) {
+    positionOpenControlFlyouts();
+  }
 }
 
 async function setControlBarPosition(value) {
