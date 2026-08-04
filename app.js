@@ -665,7 +665,7 @@ function bindSecondaryListeners() {
     const dy = e.clientY - panState.startY;
     boardWrap.scrollLeft = panState.scrollLeft - dx;
     boardWrap.scrollTop = panState.scrollTop - dy;
-  });
+  }, { passive: true });
   const stopPan = (e) => {
     if (!panState) return;
     boardWrap.releasePointerCapture(e.pointerId);
@@ -3169,14 +3169,47 @@ async function processCachedIconBlob(url, entry, cachedBlob, responseCache, {
   retainIf = () => true,
   allowAuxiliary = false
 } = {}) {
-  const bytes = new Uint8Array(await cachedBlob.arrayBuffer());
-  // Entries recorded as static were validated and normalized by this pipeline
-  // at write time, so their stored bytes keep that verdict here. The header
-  // reads inside imageNeedsNormalization below still run before decoding, and
-  // reconcileIconCacheEntry re-validates the stored bytes independently.
-  // Untrusted or legacy metadata without the flag is fully re-scanned to
-  // reject unsupported or animated data before any decode.
+  // Entries recorded as static were validated, normalized, and re-encoded
+  // at write time. Their stored bytes already satisfy the output limits and
+  // format checks, so we can skip the arrayBuffer copy, header rescan, and
+  // normalization step here. reconcileIconCacheEntry re-validates stored
+  // bytes independently during periodic maintenance.
   const trustedStatic = entry.static === true;
+  if (trustedStatic) {
+    if (!cachedBlob.size
+        || cachedBlob.size > MAX_STORED_ICON_BYTES
+        || !SUPPORTED_ICON_TYPES.has(cachedBlob.type)) {
+      delete state.iconCache[url];
+      await responseCache.delete(url);
+      scheduleIconCacheSave();
+      queueIconRefresh(url, { allowAuxiliary });
+      return false;
+    }
+    try {
+      const objectUrl = await decodeIconBlob(cachedBlob);
+      if (!retainIf()) {
+        URL.revokeObjectURL(objectUrl);
+        return false;
+      }
+      if (state.iconCache[url] !== entry) {
+        URL.revokeObjectURL(objectUrl);
+        return Boolean(state.iconCache[url]?.objectUrl);
+      }
+      entry.objectUrl = objectUrl;
+      return true;
+    } catch {
+      delete state.iconCache[url];
+      await responseCache.delete(url);
+      scheduleIconCacheSave();
+      queueIconRefresh(url, { allowAuxiliary });
+      return false;
+    }
+  }
+
+  // Untrusted or legacy metadata without the static flag is fully re-scanned
+  // to reject unsupported or animated data before any decode, and may still
+  // need renormalization to satisfy the output limits.
+  const bytes = new Uint8Array(await cachedBlob.arrayBuffer());
   if (!cachedBlob.size
       || cachedBlob.size > MAX_STORED_ICON_BYTES
       || !SUPPORTED_ICON_TYPES.has(cachedBlob.type)
@@ -3467,7 +3500,7 @@ function handlePointerDown(event) {
   };
 
   state.dragging = { tile, tileElement, start };
-  document.addEventListener("pointermove", handlePointerMove);
+  document.addEventListener("pointermove", handlePointerMove, { passive: true });
   document.addEventListener("pointerup", handlePointerUp);
   document.addEventListener("pointercancel", handlePointerCancel);
 }

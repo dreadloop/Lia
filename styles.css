@@ -664,10 +664,11 @@ h2 {
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  contain: layout style;
+  contain: layout style paint;
   touch-action: none;
   transform: translate(var(--tile-x, 0), var(--tile-y, 0)) scale(var(--tile-scale, 1));
   user-select: none;
+  backface-visibility: hidden;
   transition:
     box-shadow 140ms ease,
     transform 140ms ease,
