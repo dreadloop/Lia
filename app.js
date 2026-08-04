@@ -1530,7 +1530,7 @@ async function cleanupProfileAssets(candidateRefs) {
   if (!confirmedRefs.length) return;
   const cache = await getProfileAssetCache();
   if (cache) {
-    await Promise.all(confirmedRefs.map((ref) => (
+    await Promise.allSettled(confirmedRefs.map((ref) => (
       cache.delete(profileAssetRequestUrl(profileAssetId(ref)))
     )));
   }
@@ -3036,28 +3036,29 @@ async function loadIconCache(stored) {
 async function migrateLegacyIconCache(legacyCache) {
   const responseCache = await getIconResponseCache();
   if (!responseCache) return;
-  for (const [url, entry] of Object.entries(legacyCache)) {
-    if (!isValidLegacyIconCacheEntry(url, entry)) continue;
-    try {
-      const blob = dataUrlToBlob(entry.dataUrl);
-      await responseCache.put(url, new Response(blob, {
-        headers: {
-          "content-type": blob.type,
-          [ICON_CACHE_BYTE_SIZE_HEADER]: String(blob.size)
+  await Promise.allSettled(
+    Object.entries(legacyCache)
+      .filter(([url, entry]) => isValidLegacyIconCacheEntry(url, entry))
+      .map(async ([url, entry]) => {
+        try {
+          const blob = dataUrlToBlob(entry.dataUrl);
+          await responseCache.put(url, new Response(blob, {
+            headers: {
+              "content-type": blob.type,
+              [ICON_CACHE_BYTE_SIZE_HEADER]: String(blob.size)
+            }
+          }));
+          state.iconCache[url] = {
+            cachedAt: entry.cachedAt,
+            byteSize: blob.size,
+            contentType: blob.type,
+            static: true
+          };
+        } catch {
+          // A bad legacy entry is simply discarded; icons are refetched on demand.
         }
-      }));
-      state.iconCache[url] = {
-        cachedAt: entry.cachedAt,
-        byteSize: blob.size,
-        contentType: blob.type,
-        // isValidLegacyIconCacheEntry re-scanned the embedded bytes above, so
-        // the migrated entry carries the validated-static verdict.
-        static: true
-      };
-    } catch {
-      // A bad legacy entry is simply discarded; icons are refetched on demand.
-    }
-  }
+      })
+  );
 }
 
 async function getIconResponseCache() {
@@ -3461,7 +3462,7 @@ function preserveOrRevokeEvictedIconObjectUrl(url, entry, visibleUrls = visibleR
 async function deleteIconResponses(urls, cache = null) {
   if (!urls.length) return;
   const responseCache = cache || await getIconResponseCache();
-  await Promise.all(urls.map((url) => responseCache?.delete(url)));
+  await Promise.allSettled(urls.map((url) => responseCache?.delete(url)));
 }
 
 function isValidLegacyIconCacheEntry(url, entry) {
@@ -4521,7 +4522,7 @@ async function deleteBackgroundResponses(urls) {
   if (!urls.length) return;
   const responseCache = await getBackgroundResponseCache();
   if (!responseCache) return;
-  await Promise.all(urls.map((url) => responseCache.delete(url)));
+  await Promise.allSettled(urls.map((url) => responseCache.delete(url)));
 }
 
 function backgroundCacheKey(imageUrl) {
