@@ -16,6 +16,7 @@ const PROFILE_ASSET_DURABILITY_KEY = "liaProfileAssetDurability:v1";
 const PROFILE_ASSET_CACHE_NAME = "lia-profile-assets-v1";
 const PROFILE_ASSET_CACHE_URL_PREFIX = "https://lia-profile-assets.invalid/v1/";
 const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
+const HOT_PROFILE_RECORD_KEY = "liaHotProfileRecord:v1";
 const CORRUPT_PROFILES_BACKUP_KEY = "liaCorruptProfilesBackup:v1";
 const LEGACY_ICON_CACHE_KEY = "liaIconCache:v1";
 const ICON_CACHE_KEY = "liaIconCacheMetadata:v2";
@@ -222,6 +223,7 @@ const state = {
   dropPreviewKey: "",
   dropPreviewRelocatingIds: new Set(),
   searchSelectionSaving: false,
+  searchProviderOptionsPopulated: false,
   suppressNextSearchConfigClick: false,
   suppressNextClick: false,
   profilesEnabled: false,
@@ -433,7 +435,6 @@ async function init() {
       bgColorHint: state.preloadedBackground.colorHint
     });
   }
-  populateSearchProviderOptions();
   applySettings();
   preferredColorScheme?.addEventListener("change", applyLabelColor);
   renderSearchWidget();
@@ -1665,11 +1666,17 @@ function renderTiles() {
     renderedTileStates.delete(id);
   }
 
-  let nextElement = grid.firstElementChild;
-  for (const tile of state.tiles) {
-    const element = renderTile(tile);
-    if (element !== nextElement) grid.insertBefore(element, nextElement);
-    nextElement = element.nextElementSibling;
+  if (tileElements.size === 0) {
+    const fragment = document.createDocumentFragment();
+    for (const tile of state.tiles) fragment.append(renderTile(tile));
+    grid.append(fragment);
+  } else {
+    let nextElement = grid.firstElementChild;
+    for (const tile of state.tiles) {
+      const element = renderTile(tile);
+      if (element !== nextElement) grid.insertBefore(element, nextElement);
+      nextElement = element.nextElementSibling;
+    }
   }
 }
 
@@ -2186,6 +2193,10 @@ async function handleSearchProviderChange(mode, providerId) {
 }
 
 function openSearchConfigDialog() {
+  if (!state.searchProviderOptionsPopulated) {
+    populateSearchProviderOptions();
+    state.searchProviderOptionsPopulated = true;
+  }
   searchConfigForm.dataset.mode = state.searchWidget.mode;
   searchEngineSelect.value = state.searchWidget.engine;
   chatbotSelect.value = state.searchWidget.chatbot;
@@ -5427,6 +5438,14 @@ async function readCacheMetadataKeysForStartup() {
   return { iconCache, failedIconUrls, backgroundCache };
 }
 
+function extractCacheState(base) {
+  return {
+    iconCache: base,
+    failedIconUrls: base[FAILED_ICON_URLS_KEY],
+    backgroundCache: base[BACKGROUND_CACHE_KEY]
+  };
+}
+
 async function loadProfilesState({
   allowLegacyMigration = true,
   includeCacheState = false
@@ -5438,6 +5457,10 @@ async function loadProfilesState({
     PROFILE_KEYBOARD_SHORTCUTS_KEY,
     PROFILES_INDEX_KEY,
     ACTIVE_PROFILE_KEY,
+    HOT_PROFILE_RECORD_KEY,
+    ...(includeCacheState
+      ? [ICON_CACHE_KEY, LEGACY_ICON_CACHE_KEY, FAILED_ICON_URLS_KEY, BACKGROUND_CACHE_KEY]
+      : []),
     ...(allowLegacyMigration
       ? [LEGACY_GLOBAL_THEME_KEY, LEGACY_PROFILES_INDEX_KEY, LEGACY_PROFILES_LIST_KEY]
       : [])
@@ -5462,9 +5485,7 @@ async function loadProfilesState({
       // Recovery writes records through sanitization, which strips the legacy
       // auto-hide field and assigns the default theme. The global seeding
       // below still runs on the next normal launch.
-      const cacheState = includeCacheState
-        ? await readCacheMetadataKeysForStartup()
-        : null;
+      const cacheState = includeCacheState ? extractCacheState(base) : null;
       await recoverIndexedProfiles(index, rawActiveProfileId);
       return cacheState;
     }
@@ -5474,36 +5495,28 @@ async function loadProfilesState({
       ? rawActiveProfileId
       : index[0].id;
 
-    let cacheState = null;
+    let cacheState;
     if (includeCacheState) {
-      const recordKey = profileRecordKey(state.activeProfileId);
-      const batch = await storageGetItems([
-        recordKey,
-        ICON_CACHE_KEY,
-        LEGACY_ICON_CACHE_KEY,
-        FAILED_ICON_URLS_KEY,
-        BACKGROUND_CACHE_KEY
-      ]);
-      // Include both v2 and legacy icon keys under the iconCache property so
-      // loadIconCache can handle the legacy migration just like before.
-      cacheState = {
-        iconCache: batch,
-        failedIconUrls: batch[FAILED_ICON_URLS_KEY],
-        backgroundCache: batch[BACKGROUND_CACHE_KEY]
-      };
-      state.activeProfile = batch[recordKey]
-        ? sanitizeProfileRecord(batch[recordKey], state.activeProfileId)
-        : null;
+      cacheState = extractCacheState(base);
+      const hotRecord = base[HOT_PROFILE_RECORD_KEY];
+      if (hotRecord?.id === state.activeProfileId) {
+        state.activeProfile = sanitizeProfileRecord(hotRecord, state.activeProfileId);
+      } else {
+        const record = await storageGet(profileRecordKey(state.activeProfileId));
+        state.activeProfile = record
+          ? sanitizeProfileRecord(record, state.activeProfileId)
+          : null;
+      }
     } else {
       state.activeProfile = await loadProfileRecord(state.activeProfileId);
     }
 
     if (!state.activeProfile) {
-      if (includeCacheState && !cacheState) {
-        cacheState = await readCacheMetadataKeysForStartup();
-      }
+      // cacheState is already populated from extractCacheState when
+      // includeCacheState is true; the branch that sets profile to null
+      // above (missing record) still has it.
       await recoverIndexedProfiles(index, rawActiveProfileId);
-      return cacheState;
+      return includeCacheState ? cacheState : null;
     }
     // One-shot storage migrations: spread the former global theme across every
     // profile record, and seed the new global auto-hide key from the active
@@ -5539,9 +5552,7 @@ async function loadProfilesState({
     ? normalizeLegacyProfilesIndex(base[LEGACY_PROFILES_INDEX_KEY])
     : [];
   if (legacyIndex.length) {
-    const cacheState = includeCacheState
-      ? await readCacheMetadataKeysForStartup()
-      : null;
+    const cacheState = includeCacheState ? extractCacheState(base) : null;
     const records = await storageGetItems(legacyIndex.map((entry) => profileRecordKey(entry.id)));
     const rawProfiles = legacyIndex
       .map((entry) => records[profileRecordKey(entry.id)])
@@ -5553,9 +5564,7 @@ async function loadProfilesState({
 
   const legacyProfiles = allowLegacyMigration ? base[LEGACY_PROFILES_LIST_KEY] : null;
   if (legacyProfiles != null) {
-    const cacheState = includeCacheState
-      ? await readCacheMetadataKeysForStartup()
-      : null;
+    const cacheState = includeCacheState ? extractCacheState(base) : null;
     await migrateProfilesToLightweightIndex(legacyProfiles, rawActiveProfileId);
     await storageRemove(LEGACY_PROFILES_LIST_KEY);
     return cacheState;
@@ -5565,7 +5574,7 @@ async function loadProfilesState({
   state.activeProfileId = null;
   state.activeProfile = null;
 
-  return includeCacheState ? await readCacheMetadataKeysForStartup() : null;
+  return includeCacheState ? extractCacheState(base) : null;
 }
 
 async function migrateLegacyGlobalThemeIntoProfiles({ knownProfileIds, legacyTheme }) {
@@ -6060,7 +6069,11 @@ async function saveProfileRecords(profiles, {
   }
   assertProfileSummariesWithinStorageLimit(nextSummaries);
   items[PROFILES_INDEX_KEY] = profileIndexValue(nextSummaries);
-  if (includeActiveProfile) items[ACTIVE_PROFILE_KEY] = activeProfileId;
+  if (includeActiveProfile) {
+    items[ACTIVE_PROFILE_KEY] = activeProfileId;
+  }
+  const activeRecord = profiles.find((p) => p.id === activeProfileId);
+  if (activeRecord) items[HOT_PROFILE_RECORD_KEY] = activeRecord;
   await persistThenCommit(
     { items, summaries: nextSummaries },
     (candidate) => storageSetItems(candidate.items),
@@ -6078,7 +6091,12 @@ async function saveProfilesIndex({
 } = {}) {
   assertProfileSummariesWithinStorageLimit(summaries);
   const items = { [PROFILES_INDEX_KEY]: profileIndexValue(summaries) };
-  if (includeActiveProfile) items[ACTIVE_PROFILE_KEY] = activeProfileId;
+  if (includeActiveProfile) {
+    items[ACTIVE_PROFILE_KEY] = activeProfileId;
+    if (state.activeProfile?.id === activeProfileId) {
+      items[HOT_PROFILE_RECORD_KEY] = state.activeProfile;
+    }
+  }
   await persistThenCommit(
     { items, summaries },
     (candidate) => storageSetItems(candidate.items),
@@ -6100,6 +6118,8 @@ async function saveAllProfileRecords(profiles, {
     [PROFILES_INDEX_KEY]: profileIndexValue(summaries),
     [ACTIVE_PROFILE_KEY]: activeProfileId
   };
+  const activeRecord = profiles.find((p) => p.id === activeProfileId);
+  if (activeRecord) items[HOT_PROFILE_RECORD_KEY] = activeRecord;
   for (const profile of profiles) {
     assertProfileHasNoInlineAssets(profile);
     items[profileRecordKey(profile.id)] = profile;

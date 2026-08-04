@@ -119,7 +119,8 @@ test("loadProfilesState batches the profile record with cache metadata when incl
   assert.match(source, /LEGACY_ICON_CACHE_KEY/);
   assert.match(source, /FAILED_ICON_URLS_KEY/);
   assert.match(source, /BACKGROUND_CACHE_KEY/);
-  assert.match(source, /readCacheMetadataKeysForStartup/);
+  assert.match(source, /HOT_PROFILE_RECORD_KEY/);
+  assert.match(source, /extractCacheState/);
 });
 
 test("readCacheMetadataKeysForStartup assembles icon and background cache state", async () => {
