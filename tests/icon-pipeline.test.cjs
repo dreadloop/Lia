@@ -116,3 +116,34 @@ test("preloadIconUrl keeps stored limits and revokes rejected object URLs", () =
   assert.match(source, /URL\.revokeObjectURL\(objectUrl\)/);
   assert.match(source, /queueIconRefresh\(url, \{ allowAuxiliary \}\)/);
 });
+
+test("preloadIconUrl trusts self-written static entries but re-scans untrusted ones", () => {
+  const source = extractFunction("preloadIconUrl");
+
+  assert.match(source, /trustedStatic = entry\.static === true/);
+  assert.match(
+    source,
+    /\(!trustedStatic && !isSupportedStaticIconBytes\(bytes, cachedBlob\.type\)\)/
+  );
+  assert.match(source, /imageNeedsNormalization\(/);
+});
+
+test("icon cache write sites record the validated-static verdict", () => {
+  const refresh = extractFunction("refreshIconCache");
+  const migrate = extractFunction("migrateLegacyIconCache");
+  const reconcile = extractFunction("reconcileIconCacheEntry");
+  const preload = extractFunction("preloadIconUrl");
+  const save = extractFunction("scheduleIconCacheSave");
+
+  assert.match(refresh, /static: true/);
+  assert.match(migrate, /static: true/);
+  assert.match(reconcile, /static: true/);
+  assert.match(preload, /entry\.static = true/);
+  assert.match(save, /entry\.static === true/);
+});
+
+test("icon refreshes revalidate with the origin instead of forcing a download", () => {
+  const source = extractFunction("refreshIconCache");
+
+  assert.match(source, /fetch\(imageUrl, \{ cache: "no-cache", signal: controller\.signal \}\)/);
+});

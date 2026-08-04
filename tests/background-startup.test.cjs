@@ -1,6 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { loadFunctions } = require("./app-source-helper.cjs");
+const { extractFunction, loadFunctions } = require("./app-source-helper.cjs");
+
+test("background refreshes revalidate with the origin instead of forcing a download", () => {
+  const source = extractFunction("refreshBackgroundCache");
+
+  assert.match(source, /fetch\(imageUrl, \{ cache: "no-cache", signal: controller\.signal \}\)/);
+});
 
 test("startup colors use exact solid values and sanitized image hints", () => {
   const document = { body: { style: { backgroundColor: "" } } };

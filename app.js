@@ -2501,7 +2501,9 @@ async function refreshIconCache(request) {
     const timeoutId = setTimeout(() => controller.abort(), ICON_FETCH_TIMEOUT_MS);
     let downloadedBlob;
     try {
-      const resp = await fetch(imageUrl, { cache: "reload", signal: controller.signal });
+      // Revalidate with the origin instead of forcing a full re-download. A 304
+      // resolves to the cached body, which is re-validated and re-cached below.
+      const resp = await fetch(imageUrl, { cache: "no-cache", signal: controller.signal });
       if (!resp.ok) throw new Error(`Icon request failed with status ${resp.status}`);
 
       const contentType = resp.headers.get("content-type")?.split(";", 1)[0].toLowerCase();
@@ -2550,7 +2552,11 @@ async function refreshIconCache(request) {
     const entry = {
       cachedAt: Date.now(),
       byteSize: blob.size,
-      contentType: normalizedContentType
+      contentType: normalizedContentType,
+      // The blob was just validated and normalized above. Record the verdict so
+      // a later preload can trust it instead of re-scanning the stored bytes;
+      // reconcileIconCacheEntry still re-validates independently.
+      static: true
     };
     if (retainObjectUrl) entry.objectUrl = replacementObjectUrl;
     state.iconCache[imageUrl] = entry;
@@ -2894,7 +2900,10 @@ async function migrateLegacyIconCache(legacyCache) {
       state.iconCache[url] = {
         cachedAt: entry.cachedAt,
         byteSize: blob.size,
-        contentType: blob.type
+        contentType: blob.type,
+        // isValidLegacyIconCacheEntry re-scanned the embedded bytes above, so
+        // the migrated entry carries the validated-static verdict.
+        static: true
       };
     } catch {
       // A bad legacy entry is simply discarded; icons are refetched on demand.
@@ -2999,7 +3008,10 @@ async function reconcileIconCacheEntry(responseCache, request, referencedUrls) {
     ...existing,
     cachedAt: existing?.cachedAt || 0,
     byteSize: blob.size,
-    contentType
+    contentType,
+    // The blob was fully re-validated above, so the reconciled entry keeps the
+    // validated-static verdict for later preloads.
+    static: true
   };
   return true;
 }
@@ -3052,10 +3064,17 @@ async function preloadIconUrl(url, {
   }
   const cachedBlob = await response.blob();
   const bytes = new Uint8Array(await cachedBlob.arrayBuffer());
+  // Entries recorded as static were validated and normalized by this pipeline
+  // at write time, so their stored bytes keep that verdict here. The header
+  // reads inside imageNeedsNormalization below still run before decoding, and
+  // reconcileIconCacheEntry re-validates the stored bytes independently.
+  // Untrusted or legacy metadata without the flag is fully re-scanned to
+  // reject unsupported or animated data before any decode.
+  const trustedStatic = entry.static === true;
   if (!cachedBlob.size
       || cachedBlob.size > MAX_STORED_ICON_BYTES
       || !SUPPORTED_ICON_TYPES.has(cachedBlob.type)
-      || !isSupportedStaticIconBytes(bytes, cachedBlob.type)) {
+      || (!trustedStatic && !isSupportedStaticIconBytes(bytes, cachedBlob.type))) {
     delete state.iconCache[url];
     await responseCache.delete(url);
     scheduleIconCacheSave();
@@ -3090,6 +3109,7 @@ async function preloadIconUrl(url, {
       }));
       entry.byteSize = blob.size;
       entry.contentType = blob.type;
+      entry.static = true;
       scheduleIconCacheSave();
     }
     const objectUrl = await decodeIconBlob(blob);
@@ -3256,7 +3276,10 @@ function scheduleIconCacheSave() {
     const metadata = Object.fromEntries(Object.entries(state.iconCache).map(([url, entry]) => [url, {
       cachedAt: entry.cachedAt,
       byteSize: entry.byteSize,
-      contentType: entry.contentType
+      contentType: entry.contentType,
+      // Persist the validated-static verdict only when it is known, so legacy
+      // metadata stays byte-identical until a write site re-validates it.
+      ...(entry.static === true ? { static: true } : {})
     }]));
     const fingerprint = JSON.stringify(metadata);
     if (fingerprint === state.iconCacheMetadataFingerprint) return;
@@ -3921,7 +3944,7 @@ async function refreshBackgroundCache(imageUrl, cacheKey, requestId) {
   state.backgroundFetchController = controller;
   const timeoutId = setTimeout(() => controller.abort(), BACKGROUND_FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(imageUrl, { cache: "reload", signal: controller.signal });
+    const response = await fetch(imageUrl, { cache: "no-cache", signal: controller.signal });
     if (!response.ok) throw new Error(`The background URL returned HTTP ${response.status}.`);
 
     const contentLength = Number(response.headers.get("content-length"));
@@ -5283,10 +5306,9 @@ async function loadProfilesState({ allowLegacyMigration = true } = {}) {
         && !Object.prototype.hasOwnProperty.call(base, AUTO_HIDE_CONTROL_BAR_KEY)) {
       await seedGlobalAutoHideControlBarFromLegacyProfile();
     }
-    const activeProfileView = prepareProfileView(state.activeProfile);
-    state.settings = activeProfileView.settings;
-    state.tiles = activeProfileView.tiles;
-    state.searchWidget = activeProfileView.searchWidget;
+    // The caller builds the profile view exactly once after this load returns.
+    // Keep view construction here out so startup and cross-tab synchronization
+    // do not sanitize and normalize the same profile twice per load.
     const activeSummary = profileSummaryFromRecord(state.activeProfile);
     const summaryIndex = state.profiles.findIndex((entry) => entry.id === state.activeProfileId);
     const indexChanged = !profileSummariesMatch(state.profiles[summaryIndex], activeSummary)
