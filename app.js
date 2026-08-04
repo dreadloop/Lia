@@ -3158,40 +3158,25 @@ async function preloadActiveIcons(tiles = state.tiles, {
     else if (isProfileAssetRef(tile.image)) uploadedRefs.add(tile.image);
   }
 
-  const remoteUrlArr = [...remoteUrls];
-
-  // Phase 1: retrieve all cached blobs in parallel so Cache Storage reads
-  // complete without being interleaved with CPU-bound byte validation.
   const responseCache = await getIconResponseCache();
-  const phase1Results = await Promise.allSettled(
-    remoteUrlArr.map(async (url) => {
-      const entry = state.iconCache[url];
-      if (!entry || entry.objectUrl) return { url, entry, blob: null, skipped: true };
-      const response = await responseCache?.match(url);
-      if (!response) return { url, entry, blob: null };
-      const blob = await response.blob();
-      return { url, entry, blob, responseCache };
-    })
+  const retainIf = () => (
+    preloadRequestId === state.iconPreloadRequestId
+    && viewStillCurrent()
   );
 
-  // Phase 2: validate and decode all blobs in parallel, plus uploaded assets.
   await Promise.allSettled([
-    ...phase1Results.map(async (result) => {
-      if (result.status === "rejected") return;
-      const { url, entry, blob, skipped } = result.value;
-      if (skipped) return;
-      if (!blob) {
+    ...[...remoteUrls].map(async (url) => {
+      const entry = state.iconCache[url];
+      if (!entry || entry.objectUrl) return;
+      const response = await responseCache?.match(url);
+      if (!response) {
         delete state.iconCache[url];
         scheduleIconCacheSave();
         queueIconRefresh(url);
-        return false;
+        return;
       }
-      return processCachedIconBlob(url, entry, blob, responseCache, {
-        retainIf: () => (
-          preloadRequestId === state.iconPreloadRequestId
-          && viewStillCurrent()
-        )
-      });
+      const blob = await response.blob();
+      return processCachedIconBlob(url, entry, blob, responseCache, { retainIf });
     }),
     ...[...uploadedRefs].map(getProfileAssetObjectUrl)
   ]);
