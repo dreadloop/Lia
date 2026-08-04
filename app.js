@@ -438,6 +438,45 @@ async function init() {
   preferredColorScheme?.addEventListener("change", applyLabelColor);
   renderSearchWidget();
   renderTiles();
+
+  // Critical: interaction listeners that must respond in the first frame.
+  document.addEventListener("keydown", handleProfileKeyboardShortcut);
+  grid.addEventListener("pointerdown", handlePointerDown);
+  grid.addEventListener("click", handleGridClick);
+  grid.addEventListener("auxclick", handleGridAuxClick);
+  searchForm.addEventListener("submit", handleSearchSubmit);
+  searchModeButton.addEventListener("click", (event) => {
+    handleSearchModeClick(event, "search");
+  });
+  chatModeButton.addEventListener("click", (event) => {
+    handleSearchModeClick(event, "chat");
+  });
+  searchProviderMenu.addEventListener("click", handleSearchProviderClick);
+  searchProviderMenu.addEventListener("keydown", handleSearchProviderMenuKeydown);
+  searchConfigButton.addEventListener("pointerdown", handleSearchPointerDown);
+  searchConfigButton.addEventListener("click", handleSearchConfigClick);
+
+  if (globalThis.chrome?.storage?.onChanged) {
+    // Startup migrations can write before this page begins listening. They
+    // cannot trigger this listener, so do not leave their expectations around.
+    expectedLocalStorageChanges.clear();
+    chrome.storage.onChanged.addListener((changes, namespace) => {
+      if (namespace !== "local") return;
+      const externalChanges = filterExpectedLocalStorageChanges(changes);
+      if (!Object.keys(externalChanges).length) return;
+      storageChangeProcessing = storageChangeProcessing
+        .then(() => processExternalStorageChanges(externalChanges))
+        .catch(reportStorageChangeError);
+    });
+  }
+
+  // Let the grid paint before wiring up secondary UI (dialogs, settings,
+  // profiles, panning, resize observers). Human interaction can arrive
+  // earlier but the first-frame cost matters more.
+  requestAnimationFrame(() => bindSecondaryListeners());
+}
+
+function bindSecondaryListeners() {
   scheduleProfileAssetDurabilityAudit();
   addButton.addEventListener("click", openUrlPrompt);
   form.addEventListener("submit", handleSave);
@@ -451,7 +490,6 @@ async function init() {
     }
   });
   document.addEventListener("click", handleDocumentClick);
-  document.addEventListener("keydown", handleProfileKeyboardShortcut);
   setupControlBarAutoHide();
   document.querySelectorAll("dialog").forEach((modal) => {
     modal.addEventListener("close", hideControlBarAfterModal);
@@ -519,20 +557,6 @@ async function init() {
   // Escape and other native dialog-dismissal paths bypass closeBulkAddDialog.
   // Always clear the page-level fallback backdrop and scroll lock when it closes.
   bulkAddDialog.addEventListener("close", () => document.body.classList.remove("modal-open"));
-  grid.addEventListener("pointerdown", handlePointerDown);
-  grid.addEventListener("click", handleGridClick);
-  grid.addEventListener("auxclick", handleGridAuxClick);
-  searchForm.addEventListener("submit", handleSearchSubmit);
-  searchModeButton.addEventListener("click", (event) => {
-    handleSearchModeClick(event, "search");
-  });
-  chatModeButton.addEventListener("click", (event) => {
-    handleSearchModeClick(event, "chat");
-  });
-  searchProviderMenu.addEventListener("click", handleSearchProviderClick);
-  searchProviderMenu.addEventListener("keydown", handleSearchProviderMenuKeydown);
-  searchConfigButton.addEventListener("pointerdown", handleSearchPointerDown);
-  searchConfigButton.addEventListener("click", handleSearchConfigClick);
   searchEngineSelect.addEventListener("change", updateCustomProviderFields);
   chatbotSelect.addEventListener("change", () => {
     updateCustomProviderFields();
@@ -650,21 +674,7 @@ async function init() {
   boardWrap.addEventListener("pointerup", stopPan);
   boardWrap.addEventListener("pointercancel", stopPan);
 
-  if (globalThis.chrome?.storage?.onChanged) {
-    // Startup migrations can write before this page begins listening. They
-    // cannot trigger this listener, so do not leave their expectations around.
-    expectedLocalStorageChanges.clear();
-    chrome.storage.onChanged.addListener((changes, namespace) => {
-      if (namespace !== "local") return;
-      const externalChanges = filterExpectedLocalStorageChanges(changes);
-      if (!Object.keys(externalChanges).length) return;
-      storageChangeProcessing = storageChangeProcessing
-        .then(() => processExternalStorageChanges(externalChanges))
-        .catch(reportStorageChangeError);
-    });
-  }
-  await processPendingAddRequests();
-  await showPendingNotice();
+  void processPendingAddRequests().then(showPendingNotice).catch(() => {});
 }
 
 async function loadStartupPrerequisites() {

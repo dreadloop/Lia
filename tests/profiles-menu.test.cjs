@@ -27,7 +27,9 @@ test("renderProfilesMenu batches DOM inserts via DocumentFragment", () => {
 });
 
 test("init registers delegated profiles list handlers", () => {
-  const source = extractFunction("init");
+  // Profiling defers secondary listener bindings past the first paint.
+  // Delegated profile row handlers live in bindSecondaryListeners now.
+  const source = extractFunction("bindSecondaryListeners");
   assert.match(source, /profilesList\.addEventListener\("click"/);
   assert.match(source, /handleProfilesListClick/);
   assert.match(source, /profilesList\.addEventListener\("dragstart"/);
