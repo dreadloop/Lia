@@ -1299,35 +1299,56 @@ async function prepareProfileAssetFromDataUrl(dataUrl, kind) {
 }
 
 async function externalizeProfilesAssets(profiles) {
-  const migrated = new Map();
-  const storageItems = {};
-  const pendingCacheOps = [];
-
+  // Phase 1: collect unique data URLs and their assignment targets.
+  const uniqueAssets = new Map();
   for (const profile of profiles) {
     if (profile.settings?.bgType === "upload" && profile.settings.bgVal?.startsWith("data:")) {
       const dataUrl = profile.settings.bgVal;
-      let ref = migrated.get(dataUrl);
-      if (!ref) {
-        const prepared = await prepareProfileAssetFromDataUrl(dataUrl, "background");
-        ref = prepared.ref;
-        migrated.set(dataUrl, ref);
-        storageItems[prepared.storageKey] = prepared.dataUrlForStorage;
-        pendingCacheOps.push({ assetId: prepared.assetId, blob: prepared.blob });
+      let entry = uniqueAssets.get(dataUrl);
+      if (!entry) {
+        entry = { kind: "background", targets: [] };
+        uniqueAssets.set(dataUrl, entry);
       }
-      profile.settings = { ...profile.settings, bgVal: ref };
+      entry.targets.push({ type: "background", profile });
     }
     for (const tile of profile.tiles || []) {
       if (!tile.image?.startsWith("data:")) continue;
       const dataUrl = tile.image;
-      let ref = migrated.get(dataUrl);
-      if (!ref) {
-        const prepared = await prepareProfileAssetFromDataUrl(dataUrl, "icon");
-        ref = prepared.ref;
-        migrated.set(dataUrl, ref);
-        storageItems[prepared.storageKey] = prepared.dataUrlForStorage;
-        pendingCacheOps.push({ assetId: prepared.assetId, blob: prepared.blob });
+      let entry = uniqueAssets.get(dataUrl);
+      if (!entry) {
+        entry = { kind: "icon", targets: [] };
+        uniqueAssets.set(dataUrl, entry);
       }
-      tile.image = ref;
+      entry.targets.push({ type: "tile", tile });
+    }
+  }
+
+  // Phase 2: process all unique assets in parallel.
+  const results = new Map();
+  const storageItems = {};
+  const pendingCacheOps = [];
+  const outcomes = await Promise.allSettled(
+    [...uniqueAssets.entries()].map(async ([dataUrl, { kind }]) => {
+      const prepared = await prepareProfileAssetFromDataUrl(dataUrl, kind);
+      results.set(dataUrl, prepared);
+      storageItems[prepared.storageKey] = prepared.dataUrlForStorage;
+      pendingCacheOps.push({ assetId: prepared.assetId, blob: prepared.blob });
+    })
+  );
+  for (const outcome of outcomes) {
+    if (outcome.status === "rejected") throw outcome.reason;
+  }
+
+  // Phase 3: assign refs back to profiles and tiles.
+  for (const [dataUrl, { targets }] of uniqueAssets) {
+    const prepared = results.get(dataUrl);
+    if (!prepared) continue;
+    for (const target of targets) {
+      if (target.type === "background") {
+        target.profile.settings = { ...target.profile.settings, bgVal: prepared.ref };
+      } else {
+        target.tile.image = prepared.ref;
+      }
     }
   }
 
@@ -1438,33 +1459,41 @@ async function runProfileAssetDurabilityAudit() {
 
 async function ensureReferencedProfileAssetsDurable() {
   const refs = await referencedProfileAssetRefs();
+  const cache = await getProfileAssetCache();
+  const storageWrites = {};
   let complete = true;
-  for (const ref of refs) {
+  const outcomes = await Promise.allSettled(refs.map(async (ref) => {
     const assetId = profileAssetId(ref);
     const storageKey = profileAssetStorageKey(assetId);
     const durableData = await storageGet(storageKey);
     if (typeof durableData === "string") {
       try {
-        if (profileAssetBlobMatchesRef(dataUrlToBlob(durableData), ref)) continue;
+        if (profileAssetBlobMatchesRef(dataUrlToBlob(durableData), ref)) return;
       } catch {
         // Repair an invalid durable copy from the validated cache copy below.
       }
     }
-    const cache = await getProfileAssetCache();
     const response = await cache?.match(profileAssetRequestUrl(assetId));
     if (!response) {
       console.warn("An uploaded image referenced by a profile is missing", ref);
-      complete = false;
-      continue;
+      return false;
     }
     const blob = await response.blob();
     if (!profileAssetBlobMatchesRef(blob, ref)) {
       console.warn("An uploaded image referenced by a profile is invalid", ref);
-      complete = false;
-      continue;
+      return false;
     }
-    await storageSet(storageKey, await blobToDataUrl(blob));
+    storageWrites[storageKey] = await blobToDataUrl(blob);
+  }));
+  for (const outcome of outcomes) {
+    if (outcome.status === "rejected") {
+      console.warn("Unable to verify an uploaded image", outcome.reason);
+      complete = false;
+    } else if (outcome.value === false) {
+      complete = false;
+    }
   }
+  if (Object.keys(storageWrites).length > 0) await storageSetItems(storageWrites);
   return complete;
 }
 
