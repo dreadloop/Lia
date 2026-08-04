@@ -377,6 +377,7 @@ let activeProfileSaveOperation = Promise.resolve();
 let searchSelectionChangeOperation = Promise.resolve(true);
 let storageChangeProcessing = Promise.resolve();
 let pendingShortcutDeletion = null;
+let isControlBarHovered = false;
 let shortcutUndoTimerId = 0;
 let shortcutUndoExitTimerId = 0;
 let shortcutUndoTimerStartedAt = 0;
@@ -4440,7 +4441,7 @@ function setupControlBarAutoHide() {
       : Math.abs(event.clientX - window.innerWidth / 2) <= revealHalfSpan;
     if (nearSelectedEdge && nearEdgeMiddle) {
       revealControlBar();
-    } else if (!controlBar.matches(":hover")) {
+    } else if (!isControlBarHovered) {
       scheduleControlBarHide();
     }
   });
@@ -4451,8 +4452,14 @@ function setupControlBarAutoHide() {
     if (event.relatedTarget === null) scheduleControlBarHide({ force: true });
   });
 
-  controlBar.addEventListener("pointerenter", revealControlBar);
-  controlBar.addEventListener("pointerleave", scheduleControlBarHide);
+  controlBar.addEventListener("pointerenter", () => {
+    isControlBarHovered = true;
+    revealControlBar();
+  });
+  controlBar.addEventListener("pointerleave", () => {
+    isControlBarHovered = false;
+    scheduleControlBarHide();
+  });
   controlBar.addEventListener("focusin", revealControlBar);
   controlBar.addEventListener("focusout", scheduleControlBarHide);
   controlBar.addEventListener("transitionend", (event) => {
@@ -4608,7 +4615,7 @@ function applyControlBarAutoHide() {
   }
 
   const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden;
-  const barHasInteraction = controlBar.matches(":hover")
+  const barHasInteraction = isControlBarHovered
     || controlBar.contains(document.activeElement);
   controlBar.classList.toggle("is-revealed", menuIsOpen || barHasInteraction);
 }
@@ -4616,7 +4623,7 @@ function applyControlBarAutoHide() {
 function scheduleControlBarHide({ force = false } = {}) {
   if (!state.autoHideControlBar) return;
   const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden;
-  if ((force || !controlBar.matches(":hover")) && !menuIsOpen) {
+  if ((force || !isControlBarHovered) && !menuIsOpen) {
     controlBar.classList.remove("is-revealed");
   }
 }
@@ -7944,12 +7951,7 @@ function snapIconSizeToSliderStep(value) {
 }
 
 function isHttpUrl(value) {
-  try {
-    const url = new URL(value);
-    return /^https?:$/.test(url.protocol);
-  } catch {
-    return false;
-  }
+  return /^https?:\/\//.test(value);
 }
 
 function isSupportedShortcutUrl(value) {
