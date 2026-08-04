@@ -375,6 +375,26 @@ test("manual refresh keeps the validated stale icon until replacement succeeds",
   assert.doesNotMatch(source.slice(failureRetention), /delete state\.iconCache\[imageUrl\]/);
 });
 
+test("editor preview applies cached icons immediately without the debounce", () => {
+  const source = extractFunction("updateFaviconPreview");
+  const httpBranch = source.indexOf("isHttpUrl(imageSrc)");
+  const idleCall = source.indexOf('setEditorIconRefreshState("idle")', httpBranch);
+  const debounceFallback = source.indexOf("applyFallbackIcon(dialogIconPreview)", idleCall);
+  const debounceMarker = source.indexOf("setRemoteIconUrl(dialogIconPreview", debounceFallback);
+
+  const cacheCheck = source.indexOf("state.iconCache[imageSrc]", idleCall);
+  const directApply = source.indexOf("applyIconToElement(dialogIconPreview", idleCall);
+
+  assert.ok(cacheCheck > idleCall, "cache check must appear in the HTTP branch");
+  assert.ok(cacheCheck < debounceFallback, "cache check must precede the debounce fallback path");
+  assert.ok(directApply > cacheCheck, "direct applyIconToElement call must be after the cache check");
+  assert.ok(directApply < debounceFallback, "direct applyIconToElement call must be before the debounce fallback");
+
+  const scheduleIndex = source.indexOf("setTimeout", debounceMarker);
+  assert.ok(scheduleIndex > debounceMarker, "debounce timer must still exist for uncached icons");
+  assert.ok(directApply < scheduleIndex, "direct apply must not be inside the setTimeout callback");
+});
+
 test("editor preview defers remote fetches until the URL stabilizes", () => {
   const source = extractFunction("updateFaviconPreview");
   const debounceConst = source.indexOf("EDITOR_ICON_PREVIEW_DEBOUNCE_MS");

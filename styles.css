@@ -664,7 +664,7 @@ h2 {
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  contain: layout style paint;
+  contain: layout style;
   touch-action: none;
   transform: translate(var(--tile-x, 0), var(--tile-y, 0)) scale(var(--tile-scale, 1));
   user-select: none;

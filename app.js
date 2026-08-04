@@ -7303,6 +7303,10 @@ async function updateFaviconPreview() {
   if (isHttpUrl(imageSrc) && isValidTileImage(imageSrc)) {
     dialogIconPreview.dataset.editorRemoteIconUrl = imageSrc;
     setEditorIconRefreshState("idle");
+    if (state.iconCache[imageSrc]?.objectUrl) {
+      applyIconToElement(dialogIconPreview, imageSrc);
+      return;
+    }
     // Show the local fallback until the URL stabilizes; defer the actual
     // fetch (and any TTL-driven cache refresh) so each keystroke does not
     // start a remote download.
