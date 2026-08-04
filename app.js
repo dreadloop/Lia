@@ -72,7 +72,7 @@ const MAX_CONCURRENT_ICON_FETCHES = 4;
 const ICON_FETCH_TIMEOUT_MS = 10_000;
 // Defer editor preview fetches until the URL stabilizes so each keystroke does
 // not start a remote download.
-const EDITOR_ICON_PREVIEW_DEBOUNCE_MS = 300;
+const EDITOR_ICON_PREVIEW_DEBOUNCE_MS = 200;
 const BACKGROUND_FETCH_TIMEOUT_MS = ICON_FETCH_TIMEOUT_MS;
 const TITLE_FETCH_TIMEOUT_MS = 5_000;
 const MAX_IMPORT_FILE_BYTES = 150 * 1024 * 1024;
