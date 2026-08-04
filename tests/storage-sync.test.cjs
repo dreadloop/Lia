@@ -156,3 +156,150 @@ test("matching same-page writes are filtered for nested reordered keys", () => {
 
   assert.deepEqual(JSON.parse(JSON.stringify(external)), {});
 });
+
+test("profileViewNeedsCommit returns false when the destination matches live state", () => {
+  const { policy } = loadFunctions([
+    "profileViewNeedsCommit",
+    "settingsEqualForView",
+    "searchWidgetEqualForView"
+  ]);
+  const settings = { columns: 6, rows: 4, bgType: "url", bgVal: "https://example.com/bg.jpg" };
+  const tiles = [
+    { id: "tile-1", title: "GitHub", url: "https://github.com", image: "https://icons.test/1.png", x: 0, y: 0 }
+  ];
+  const searchWidget = { enabled: true, x: 3, y: 2, engine: "google" };
+  const destination = { settings: { ...settings }, tiles: tiles.map((t) => ({ ...t })), searchWidget: { ...searchWidget } };
+
+  assert.equal(policy.profileViewNeedsCommit("Default", settings, tiles, searchWidget, "Default", destination), false);
+});
+
+test("profileViewNeedsCommit detects tile position, image, and search widget changes", () => {
+  const { policy } = loadFunctions([
+    "profileViewNeedsCommit",
+    "settingsEqualForView",
+    "searchWidgetEqualForView"
+  ]);
+  const settings = { columns: 6, rows: 4, bgType: "url", bgVal: "https://example.com/bg.jpg" };
+  const tiles = [
+    { id: "tile-1", title: "GitHub", url: "https://github.com", image: "https://icons.test/1.png", x: 0, y: 0 }
+  ];
+  const searchWidget = { enabled: true, x: 3, y: 2, engine: "google" };
+
+  assert.equal(
+    policy.profileViewNeedsCommit(
+      "Default",
+      settings,
+      [{ id: "tile-1", title: "GitHub", url: "https://github.com", image: "https://icons.test/1.png", x: 0, y: 0 }],
+      searchWidget,
+      "Default",
+      { settings: { ...settings }, tiles: [{ ...tiles[0], x: 1 }], searchWidget: { ...searchWidget } }
+    ),
+    true
+  );
+  assert.equal(
+    policy.profileViewNeedsCommit(
+      "Default",
+      settings,
+      tiles,
+      searchWidget,
+      "Default",
+      { settings: { ...settings }, tiles: [{ ...tiles[0], image: "https://icons.test/2.png" }], searchWidget: { ...searchWidget } }
+    ),
+    true
+  );
+  assert.equal(
+    policy.profileViewNeedsCommit(
+      "Default",
+      settings,
+      tiles,
+      searchWidget,
+      "Default",
+      { settings: { ...settings }, tiles, searchWidget: { ...searchWidget, x: 4 } }
+    ),
+    true
+  );
+});
+
+test("profileViewNeedsCommit detects profile name changes", () => {
+  const { policy } = loadFunctions([
+    "profileViewNeedsCommit",
+    "settingsEqualForView",
+    "searchWidgetEqualForView"
+  ]);
+  const settings = { columns: 6, rows: 4, bgType: "url", bgVal: "https://example.com/bg.jpg" };
+  const tiles = [
+    { id: "tile-1", title: "GitHub", url: "https://github.com", image: "https://icons.test/1.png", x: 0, y: 0 }
+  ];
+  const searchWidget = { enabled: true, x: 3, y: 2, engine: "google" };
+  const destination = { settings: { ...settings }, tiles: tiles.map((t) => ({ ...t })), searchWidget: { ...searchWidget } };
+
+  assert.equal(
+    policy.profileViewNeedsCommit("Default", settings, tiles, searchWidget, "Externally refreshed Default", destination),
+    true
+  );
+});
+
+test("changedIconTiles returns only tiles whose image is new or changed", () => {
+  const { policy } = loadFunctions(["changedIconTiles"]);
+  const current = [
+    { id: "tile-1", image: "https://icons.test/1.png" },
+    { id: "tile-2", image: "https://icons.test/2.png" }
+  ];
+  const destination = [
+    { id: "tile-1", image: "https://icons.test/1b.png" },
+    { id: "tile-2", image: "https://icons.test/2.png" },
+    { id: "tile-3", image: "https://icons.test/3.png" }
+  ];
+
+  assert.deepEqual(
+    new Set(policy.changedIconTiles(current, destination).map((tile) => tile.id)),
+    new Set(["tile-1", "tile-3"])
+  );
+});
+
+test("backgroundConfigEqualForView compares only the image config", () => {
+  const { policy } = loadFunctions(["backgroundConfigEqualForView"]);
+  assert.equal(
+    policy.backgroundConfigEqualForView(
+      { bgType: "url", bgVal: "https://example.com/bg.jpg", columns: 12 },
+      { bgType: "url", bgVal: "https://example.com/bg.jpg", columns: 6 }
+    ),
+    true
+  );
+  assert.equal(
+    policy.backgroundConfigEqualForView(
+      { bgType: "url", bgVal: "https://example.com/bg.jpg" },
+      { bgType: "url", bgVal: "https://example.com/other.jpg" }
+    ),
+    false
+  );
+  assert.equal(
+    policy.backgroundConfigEqualForView(
+      { bgType: "url", bgVal: "https://example.com/bg.jpg" },
+      { bgType: "upload", bgVal: "https://example.com/bg.jpg" }
+    ),
+    false
+  );
+});
+
+test("processExternalStorageChanges skips preload and commit when the destination matches live state", () => {
+  const { extractFunction } = require("./app-source-helper.cjs");
+  const source = extractFunction("processExternalStorageChanges");
+  const needsCommit = source.indexOf("profileViewNeedsCommit");
+  const preloadAll = source.indexOf("preloadActiveIcons(destination.tiles)");
+  const preloadChanged = source.indexOf("preloadActiveIcons(preloadTiles)");
+
+  assert.notEqual(needsCommit, -1, "should consult the view diff before preloading");
+  assert.equal(preloadAll, -1, "should no longer preload every destination tile");
+  assert.notEqual(preloadChanged, -1, "should preload only changed tiles");
+});
+
+test("renderBackground reuses the existing decoded background when the config is unchanged", () => {
+  const { extractFunction } = require("./app-source-helper.cjs");
+  const source = extractFunction("renderBackground");
+  const reuseCheck = source.indexOf("state.displayedBackgroundKey === bgKey");
+  const releaseCall = source.indexOf("releaseBackgroundObjectUrl()");
+
+  assert.notEqual(reuseCheck, -1, "should short-circuit when the image config is unchanged");
+  assert.ok(releaseCall > reuseCheck, "release should only happen outside the reuse branch");
+});

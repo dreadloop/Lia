@@ -69,6 +69,9 @@ const MAX_BACKGROUND_DATA_URL_LENGTH = Math.ceil(MAX_BACKGROUND_UPLOAD_BYTES / 3
   + "data:image/webp;base64,".length;
 const MAX_CONCURRENT_ICON_FETCHES = 4;
 const ICON_FETCH_TIMEOUT_MS = 10_000;
+// Defer editor preview fetches until the URL stabilizes so each keystroke does
+// not start a remote download.
+const EDITOR_ICON_PREVIEW_DEBOUNCE_MS = 300;
 const BACKGROUND_FETCH_TIMEOUT_MS = ICON_FETCH_TIMEOUT_MS;
 const TITLE_FETCH_TIMEOUT_MS = 5_000;
 const MAX_IMPORT_FILE_BYTES = 150 * 1024 * 1024;
@@ -259,6 +262,7 @@ const state = {
   backgroundResponseCachePromise: null,
   backgroundObjectUrl: "",
   backgroundDecodedImage: null,
+  displayedBackgroundKey: "",
   preloadedBackground: null,
   backgroundPreloadError: "",
   profileAssetCache: null,
@@ -279,6 +283,7 @@ const scheduleSettingsSave = debounce(() => {
 const grid = document.querySelector("#grid");
 const boardWrap = document.querySelector(".board-wrap");
 const template = document.querySelector("#tileTemplate");
+const backgroundImageLayer = document.querySelector("#backgroundImageLayer");
 const tileElements = new Map();
 const renderedTileStates = new Map();
 const tileChildRefs = new WeakMap();
@@ -385,6 +390,7 @@ let shortcutUndoRemainingMs = 0;
 let editorIconPreviewRequestId = 0;
 let editorIconRefreshRequestId = 0;
 let editorIconRefreshFeedbackTimer = 0;
+let editorIconPreviewDebounceTimer = 0;
 const expectedLocalStorageChanges = new Map();
 
 // A backdrop-filtered ancestor becomes a backdrop root. Keep the flyouts at
@@ -1036,25 +1042,38 @@ async function processExternalStorageChanges(changes) {
     || changes[PROFILES_INDEX_KEY]
     || (activeRecordKey && changes[activeRecordKey]);
   if (profileStateChanged) {
+    // Snapshot the committed view before loadProfilesState overwrites
+    // state.activeProfile so the diff can detect changes that the load
+    // itself just absorbed (for example a profile name update).
+    const committedName = state.activeProfile?.name;
+    const committedSettings = state.settings;
+    const committedTiles = state.tiles;
+    const committedSearchWidget = state.searchWidget;
     await loadProfilesState({ allowLegacyMigration: false });
     await ensureDefaultProfile();
     if (state.activeProfile) {
       const synchronizedProfile = state.activeProfile;
       const destination = prepareProfileView(synchronizedProfile);
-      const stageToken = stageIconView(destination.tiles);
-      try {
-        await Promise.all([
-          preloadActiveIcons(destination.tiles),
-          preloadActiveBackground(destination.settings)
-        ]);
-        const storedActiveProfileId = await storageGet(ACTIVE_PROFILE_KEY);
-        if (storedActiveProfileId === synchronizedProfile.id) {
-          await commitProfileView(synchronizedProfile, destination, {
-            retainIf: () => state.activeProfileId === synchronizedProfile.id
-          });
+      // Skip preload and commit when the destination view is identical to
+      // the live committed state. No-op external writes cost nothing.
+      if (profileViewNeedsCommit(committedName, committedSettings, committedTiles, committedSearchWidget, synchronizedProfile.name, destination)) {
+        const stageToken = stageIconView(destination.tiles);
+        try {
+          const preloadTiles = changedIconTiles(state.tiles, destination.tiles);
+          const preloadBackground = !backgroundConfigEqualForView(state.settings, destination.settings);
+          await Promise.all([
+            preloadActiveIcons(preloadTiles),
+            preloadBackground ? preloadActiveBackground(destination.settings) : Promise.resolve()
+          ]);
+          const storedActiveProfileId = await storageGet(ACTIVE_PROFILE_KEY);
+          if (storedActiveProfileId === synchronizedProfile.id) {
+            await commitProfileView(synchronizedProfile, destination, {
+              retainIf: () => state.activeProfileId === synchronizedProfile.id
+            });
+          }
+        } finally {
+          clearStagedIconView(stageToken);
         }
-      } finally {
-        clearStagedIconView(stageToken);
       }
     }
   }
@@ -3825,45 +3844,63 @@ function renderBackground() {
   const backgroundRequestId = ++state.backgroundValidationRequestId;
   state.backgroundFetchController?.abort();
   state.backgroundFetchController = null;
-  releaseBackgroundObjectUrl();
+  const bgKey = `${bgType}:${bgVal}`;
 
-  // Reset body background styles
-  document.body.style.backgroundColor = "";
-  document.body.style.backgroundImage = "";
-  document.body.style.backgroundSize = "";
-  document.body.style.backgroundPosition = "";
-  document.body.style.backgroundAttachment = "";
-  applyStartupBackgroundColor(state.settings);
-
-  // Remove existing texture classes
-  document.body.classList.remove("bg-texture-grid", "bg-texture-dots", "bg-texture-hstripes", "bg-texture-vstripes", "bg-texture-plaid");
-
-  // Apply new background based on type
-  if (bgType === "solid") {
+  // If the image config is unchanged from what is already displayed and a
+  // decoded object URL is in hand, reuse it instead of re-decoding. Cross-tab
+  // tile drags and other no-image changes flow through this path.
+  if (state.backgroundObjectUrl && state.displayedBackgroundKey === bgKey
+      && (bgType === "url" || bgType === "upload")) {
     setBackgroundStatus("");
-    document.body.style.backgroundColor = bgVal || DEFAULT_SOLID_BACKGROUND_COLOR;
-  } else if (bgType === "url") {
-    if (bgVal) applyRemoteBackground(bgVal, backgroundRequestId);
-  } else if (bgType === "upload") {
-    if (bgVal) {
-      if (state.preloadedBackground?.assetRef === bgVal) {
-        const colorHint = state.preloadedBackground.colorHint;
-        state.backgroundObjectUrl = state.preloadedBackground.objectUrl;
-        state.backgroundDecodedImage = state.preloadedBackground.image;
-        state.preloadedBackground = null;
-        setBackgroundStatus(state.backgroundPreloadError);
-        applyBackgroundImage(state.backgroundObjectUrl);
-        queueBackgroundColorHintPersistence(colorHint, "upload", bgVal);
-      } else if (isProfileAssetRef(bgVal)) {
-        setBackgroundStatus("Loading uploaded background…", "loading");
-        void loadAndApplyUploadedBackground(bgVal, backgroundRequestId);
-      } else {
-        setBackgroundStatus(state.backgroundPreloadError);
-        applyBackgroundImage(bgVal);
-      }
-    }
   } else {
-    setBackgroundStatus("");
+    releaseBackgroundObjectUrl();
+
+    // Reset body background styles
+    document.body.style.backgroundColor = "";
+    document.body.style.backgroundImage = "";
+    document.body.style.backgroundSize = "";
+    document.body.style.backgroundPosition = "";
+    document.body.style.backgroundAttachment = "";
+    if (backgroundImageLayer) {
+      backgroundImageLayer.style.backgroundImage = "";
+      backgroundImageLayer.style.backgroundSize = "";
+      backgroundImageLayer.style.backgroundPosition = "";
+      backgroundImageLayer.style.backgroundAttachment = "";
+    }
+    applyStartupBackgroundColor(state.settings);
+
+    // Remove existing texture classes
+    document.body.classList.remove("bg-texture-grid", "bg-texture-dots", "bg-texture-hstripes", "bg-texture-vstripes", "bg-texture-plaid");
+
+    // Apply new background based on type
+    if (bgType === "solid") {
+      setBackgroundStatus("");
+      document.body.style.backgroundColor = bgVal || DEFAULT_SOLID_BACKGROUND_COLOR;
+    } else if (bgType === "url") {
+      if (bgVal) applyRemoteBackground(bgVal, backgroundRequestId);
+    } else if (bgType === "upload") {
+      if (bgVal) {
+        if (state.preloadedBackground?.assetRef === bgVal) {
+          const colorHint = state.preloadedBackground.colorHint;
+          state.backgroundObjectUrl = state.preloadedBackground.objectUrl;
+          state.backgroundDecodedImage = state.preloadedBackground.image;
+          state.preloadedBackground = null;
+          setBackgroundStatus(state.backgroundPreloadError);
+          applyBackgroundImage(state.backgroundObjectUrl);
+          rememberDisplayedBackground(bgType, bgVal);
+          queueBackgroundColorHintPersistence(colorHint, "upload", bgVal);
+        } else if (isProfileAssetRef(bgVal)) {
+          setBackgroundStatus("Loading uploaded background…", "loading");
+          void loadAndApplyUploadedBackground(bgVal, backgroundRequestId);
+        } else {
+          setBackgroundStatus(state.backgroundPreloadError);
+          applyBackgroundImage(bgVal);
+          rememberDisplayedBackground(bgType, bgVal);
+        }
+      }
+    } else {
+      setBackgroundStatus("");
+    }
   }
 
   // Textures can be applied on Default and Solid backgrounds
@@ -3872,11 +3909,16 @@ function renderBackground() {
   }
 }
 
+function rememberDisplayedBackground(bgType, bgVal) {
+  state.displayedBackgroundKey = `${bgType}:${bgVal}`;
+}
+
 function applyBackgroundImage(imageUrl) {
-  document.body.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
-  document.body.style.backgroundSize = "cover";
-  document.body.style.backgroundPosition = "center";
-  document.body.style.backgroundAttachment = "fixed";
+  if (!backgroundImageLayer) return;
+  backgroundImageLayer.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
+  backgroundImageLayer.style.backgroundSize = "cover";
+  backgroundImageLayer.style.backgroundPosition = "center";
+  backgroundImageLayer.style.backgroundAttachment = "scroll";
 }
 
 function applyRemoteBackground(imageUrl, requestId) {
@@ -3991,6 +4033,7 @@ async function loadAndApplyUploadedBackground(assetRef, requestId) {
     state.backgroundDecodedImage = decoded.image;
     setBackgroundStatus("");
     applyBackgroundImage(decoded.objectUrl);
+    rememberDisplayedBackground("upload", assetRef);
     applyLabelColor({ backgroundColorHint: decoded.colorHint });
     queueBackgroundColorHintPersistence(decoded.colorHint, "upload", assetRef);
   } catch {
@@ -4260,6 +4303,7 @@ function applyDecodedBackground(decodedBackground, imageUrl, requestId) {
   state.backgroundDecodedImage = decodedBackground.image;
   setBackgroundStatus("");
   applyBackgroundImage(decodedBackground.objectUrl);
+  rememberDisplayedBackground("url", imageUrl);
   applyLabelColor({ backgroundColorHint: decodedBackground.colorHint });
   queueBackgroundColorHintPersistence(decodedBackground.colorHint, "url", imageUrl);
 }
@@ -6480,6 +6524,66 @@ async function switchProfile(profileId, {
   }
 }
 
+function profileViewNeedsCommit(currentName, currentSettings, currentTiles, currentSearchWidget, destinationName, destination) {
+  if (!destination) return true;
+  if ((currentName ?? "") !== (destinationName ?? "")) return true;
+  if (!settingsEqualForView(currentSettings, destination.settings)) return true;
+  if (!searchWidgetEqualForView(currentSearchWidget, destination.searchWidget)) return true;
+  const currentById = new Map();
+  for (const tile of currentTiles) currentById.set(tile.id, tile);
+  if (currentById.size !== destination.tiles.length) return true;
+  for (const tile of destination.tiles) {
+    const current = currentById.get(tile.id);
+    if (!current
+        || current.title !== tile.title
+        || current.url !== tile.url
+        || current.image !== tile.image
+        || current.x !== tile.x
+        || current.y !== tile.y) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function changedIconTiles(currentTiles, destinationTiles) {
+  const currentById = new Map();
+  for (const tile of currentTiles) currentById.set(tile.id, tile);
+  const changed = [];
+  for (const tile of destinationTiles) {
+    const current = currentById.get(tile.id);
+    if (!current || current.image !== tile.image) changed.push(tile);
+  }
+  return changed;
+}
+
+function settingsEqualForView(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+function searchWidgetEqualForView(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  for (const key of aKeys) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+function backgroundConfigEqualForView(a, b) {
+  if (!a || !b) return false;
+  return a.bgType === b.bgType && a.bgVal === b.bgVal;
+}
+
 function prepareProfileView(profile) {
   const settings = sanitizeSettings(profile.settings);
   const bounds = { columns: settings.columns, rows: settings.rows };
@@ -7085,6 +7189,8 @@ async function handleEditorIconRefresh() {
 
 async function updateFaviconPreview() {
   const previewRequestId = ++editorIconPreviewRequestId;
+  clearTimeout(editorIconPreviewDebounceTimer);
+  editorIconPreviewDebounceTimer = 0;
   resetEditorIconRefresh();
 
   const selectedSource = document.querySelector('input[name="imageSource"]:checked')?.value || "none";
@@ -7113,12 +7219,23 @@ async function updateFaviconPreview() {
   }
 
   if (previewRequestId !== editorIconPreviewRequestId) return;
-  if (imageSrc) applyIconToElement(dialogIconPreview, imageSrc);
-  else applyFallbackIcon(dialogIconPreview);
   if (isHttpUrl(imageSrc) && isValidTileImage(imageSrc)) {
     dialogIconPreview.dataset.editorRemoteIconUrl = imageSrc;
     setEditorIconRefreshState("idle");
+    // Show the local fallback until the URL stabilizes; defer the actual
+    // fetch (and any TTL-driven cache refresh) so each keystroke does not
+    // start a remote download.
+    applyFallbackIcon(dialogIconPreview);
+    setRemoteIconUrl(dialogIconPreview, imageSrc);
+    editorIconPreviewDebounceTimer = setTimeout(() => {
+      editorIconPreviewDebounceTimer = 0;
+      if (previewRequestId !== editorIconPreviewRequestId || !dialog.open) return;
+      applyIconToElement(dialogIconPreview, imageSrc);
+    }, EDITOR_ICON_PREVIEW_DEBOUNCE_MS);
+    return;
   }
+  if (imageSrc) applyIconToElement(dialogIconPreview, imageSrc);
+  else applyFallbackIcon(dialogIconPreview);
 }
 
 async function handleSave(event) {
@@ -7519,6 +7636,8 @@ function closeEditor() {
 dialog.addEventListener("close", () => {
   cancelTitleFetch();
   editorIconPreviewRequestId += 1;
+  clearTimeout(editorIconPreviewDebounceTimer);
+  editorIconPreviewDebounceTimer = 0;
   resetEditorIconRefresh();
   pruneObsoleteAuxiliaryIconWork();
   document.body.classList.remove("modal-open");

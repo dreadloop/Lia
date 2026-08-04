@@ -1949,6 +1949,24 @@ input[type="color"] {
   content: none;
 }
 
+/* Background Image Layer
+   The remote or uploaded background image lives on a dedicated fixed
+   layer below the texture overlay (z-index: -2 here vs -1 for the
+   texture) and below all body content. This keeps the cover image
+   composited independently of grid panning. Solid colors stay on
+   body so the startup backdrop reads through the layer until the
+   image commits. */
+.background-image-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background-color: transparent;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
 /* Background Texture Overlays */
 body::before {
   content: "";

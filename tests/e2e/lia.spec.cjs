@@ -516,6 +516,41 @@ test("remote icon previews show result glyphs and retain the current icon on fai
   await expect(preview).toHaveAttribute("data-refresh-state", "unavailable");
 });
 
+test("editor preview debounces keystrokes and fetches only the stabilized URL", async ({
+  context,
+  liaPage
+}) => {
+  const partialUrl = "https://icons.test/partial.png";
+  const secondUrl = "https://icons.test/second.png";
+  const finalUrl = "https://icons.test/shortcut.png";
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64"
+  );
+  const counts = { [partialUrl]: 0, [secondUrl]: 0, [finalUrl]: 0 };
+  for (const url of Object.keys(counts)) {
+    await context.route(url, async (route) => {
+      counts[url] += 1;
+      await route.fulfill({ status: 200, contentType: "image/png", body: png });
+    });
+  }
+
+  await liaPage.locator(".tile").filter({ hasText: "MDN" }).locator(".tile-edit").click();
+  const preview = liaPage.locator("#dialogIconPreview");
+  await liaPage.getByRole("radio", { name: "Custom URL" }).click();
+
+  const tileImage = liaPage.locator("#tileImage");
+  await tileImage.fill(partialUrl);
+  await tileImage.fill(secondUrl);
+  await tileImage.fill(finalUrl);
+
+  await expect.poll(() => counts[finalUrl]).toBe(1);
+  expect(counts[partialUrl]).toBe(0);
+  expect(counts[secondUrl]).toBe(0);
+  await expect.poll(() => preview.evaluate((element) => element.style.backgroundImage))
+    .toContain("blob:");
+});
+
 test("a deleted shortcut can be undone and remains restored after reload", async ({ liaPage }) => {
   const tile = liaPage.locator(".tile").filter({ hasText: "MDN" });
   await tile.locator(".tile-edit").click();
@@ -574,7 +609,7 @@ test("an uploaded background colors the loading canvas before atomic render", as
     mimeType: "image/png",
     buffer: png
   });
-  await expect.poll(() => liaPage.evaluate(() => document.body.style.backgroundImage))
+  await expect.poll(() => liaPage.evaluate(() => document.querySelector("#backgroundImageLayer").style.backgroundImage))
     .toContain("blob:");
   await expect.poll(() => liaPage.evaluate(async () => {
     const stored = await chrome.storage.local.get(null);
@@ -617,6 +652,31 @@ test("an uploaded background colors the loading canvas before atomic render", as
   await expect.poll(() => liaPage.evaluate(() => globalThis.__liaStartupColorObservation))
     .toEqual({ color: normalizedColorHint, loading: true });
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+});
+
+test("the background image lives on a dedicated fixed layer below the texture overlay", async ({ liaPage }) => {
+  const layer = await liaPage.evaluate(() => {
+    const element = document.querySelector("#backgroundImageLayer");
+    if (!element) return null;
+    const style = getComputedStyle(element);
+    const bodyStyle = getComputedStyle(document.body);
+    return {
+      present: true,
+      position: style.position,
+      inset: [style.top, style.right, style.bottom, style.left],
+      zIndex: style.zIndex,
+      pointerEvents: style.pointerEvents,
+      bodyBackgroundImage: bodyStyle.backgroundImage
+    };
+  });
+  expect(layer).toEqual({
+    present: true,
+    position: "fixed",
+    inset: ["0px", "0px", "0px", "0px"],
+    zIndex: "-2",
+    pointerEvents: "none",
+    bodyBackgroundImage: "none"
+  });
 });
 
 test("icon sizing stays live while centered-grid position easing is suppressed", async ({ liaPage }) => {

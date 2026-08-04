@@ -374,3 +374,26 @@ test("manual refresh keeps the validated stale icon until replacement succeeds",
   assert.ok(failureRetention > liveReplacement);
   assert.doesNotMatch(source.slice(failureRetention), /delete state\.iconCache\[imageUrl\]/);
 });
+
+test("editor preview defers remote fetches until the URL stabilizes", () => {
+  const source = extractFunction("updateFaviconPreview");
+  const debounceConst = source.indexOf("EDITOR_ICON_PREVIEW_DEBOUNCE_MS");
+  const datasetWrite = source.indexOf("dataset.editorRemoteIconUrl");
+  const fallbackApply = source.indexOf("applyFallbackIcon(dialogIconPreview)", datasetWrite);
+  const remoteMarker = source.indexOf("setRemoteIconUrl(dialogIconPreview", fallbackApply);
+  const scheduleIndex = source.indexOf("setTimeout", remoteMarker);
+  const timerEnd = source.indexOf(", EDITOR_ICON_PREVIEW_DEBOUNCE_MS)", scheduleIndex);
+  const applyInsideTimer = source.indexOf("applyIconToElement(dialogIconPreview", scheduleIndex);
+  const applyBeforeTimerEnd = applyInsideTimer < timerEnd && applyInsideTimer !== -1;
+  const guardInTimer = source.lastIndexOf("previewRequestId !== editorIconPreviewRequestId", timerEnd);
+  const openGuardInTimer = source.lastIndexOf("!dialog.open", timerEnd);
+
+  assert.notEqual(debounceConst, -1, "preview should reference the debounce constant");
+  assert.ok(datasetWrite !== -1 && fallbackApply > datasetWrite);
+  assert.ok(remoteMarker > fallbackApply);
+  assert.ok(scheduleIndex > remoteMarker);
+  assert.ok(applyBeforeTimerEnd, "applyIconToElement must be inside the setTimeout callback");
+  assert.ok(guardInTimer > scheduleIndex, "preview request id guard must be inside the timer");
+  assert.ok(openGuardInTimer > scheduleIndex, "dialog.open guard must be inside the timer");
+  assert.match(source, /clearTimeout\(editorIconPreviewDebounceTimer\)/);
+});

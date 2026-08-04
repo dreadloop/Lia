@@ -166,6 +166,15 @@ capture a half-synchronized profile and persist another profile's tiles onto
 the inactive record. Staged icon protection is released when the request
 finishes.
 
+Before staging, a cross-tab refresh diffs the prepared view against the live
+committed `settings`/`tiles`/`searchWidget`. When the destination is
+identical to what is already rendered, the refresh short-circuits — no icon
+preload, no background preload, no commit. When the destination differs, only
+the tiles whose image ref is new or changed are preloaded (by tile id), and
+the background preload is skipped whenever `bgType` and `bgVal` are
+unchanged. Position-only or title-only cross-tab changes therefore skip icon
+re-decoding and background re-decoding entirely.
+
 The optional global profile-switching shortcut maps physical `Digit1` through
 `Digit5` keys to the ordered profile summaries and delegates to the same switch
 path. It requires Option/Alt without any other modifier, ignores AltGraph,
@@ -210,6 +219,13 @@ priority-aware eviction:
 2. icons referenced only by inactive profiles;
 3. active, staged, or auxiliary-preview icons when a hard limit requires it.
 
+Editor preview fetches are debounced so each keystroke does not start a
+remote download. The preview element updates synchronously (fallback
+display, `remoteIconUrl` marker, refresh state) and the actual
+`applyIconToElement` call — which queues a fetch or refreshes a stale
+cached entry — runs only after the URL has been stable for a short
+interval. The dialog `close` path cancels any pending preview timer.
+
 ## Background pipeline
 
 Remote backgrounds are loaded from a persistent cache when available. A cache
@@ -219,6 +235,14 @@ are read through the durable asset layer.
 
 Request IDs and abort controllers prevent an outdated background request from
 applying. Only the current decoded background object URL remains retained.
+
+The cover image paints on a dedicated `position: fixed; inset: 0; z-index: -2;
+pointer-events: none` layer (`#backgroundImageLayer`) rather than as a
+`background-attachment: fixed` image on `body`. This matches the visual
+(background stays put while the grid pans) while keeping the image on a
+compositor-friendly layer. Solid colors stay on `body` so the atomic-startup
+backdrop reads through, and the existing texture overlay (`body::before` at
+`z-index: -1`) continues to paint above the image.
 
 ## Context-menu queue
 
