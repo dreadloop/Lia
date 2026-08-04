@@ -582,6 +582,15 @@ async function init() {
   // Profiles dropdown button
   profilesButton.addEventListener("click", toggleProfilesMenu);
 
+  // Delegated profile row interactions — one set of listeners instead of
+  // per-row/per-button handlers, which matters when the menu rebuilds on every
+  // profile operation (rename, duplicate, delete, reorder).
+  profilesList.addEventListener("click", handleProfilesListClick);
+  profilesList.addEventListener("dragstart", handleProfilesListDragStart);
+  profilesList.addEventListener("dragend", handleProfilesListDragEnd);
+  profilesList.addEventListener("dragover", handleProfilesListDragOver);
+  profilesList.addEventListener("drop", handleProfilesListDrop);
+
   // Add profile button
   addProfileButton.addEventListener("click", handleAddProfile);
   confirmProfileDeleteButton.addEventListener("click", confirmProfileDeletion);
@@ -1098,16 +1107,9 @@ async function getProfileAssetCache() {
 function dataUrlToBlob(dataUrl) {
   const match = /^data:(image\/(?:png|jpeg|webp|x-icon|vnd\.microsoft\.icon));base64,([a-z\d+/=]+)$/i.exec(dataUrl);
   if (!match) throw new Error("Invalid uploaded image data.");
-  const binary = atob(match[2]);
-  const bytes = new Uint8Array(binary.length);
-  const chunkSize = 0x8000;
-  for (let index = 0; index < binary.length; index += chunkSize) {
-    const chunk = binary.slice(index, index + chunkSize);
-    for (let offset = 0; offset < chunk.length; offset += 1) {
-      bytes[index + offset] = chunk.charCodeAt(offset);
-    }
-  }
-  return new Blob([bytes], { type: match[1].toLowerCase() });
+  return new Blob([Uint8Array.from(atob(match[2]), (c) => c.charCodeAt(0))], {
+    type: match[1].toLowerCase()
+  });
 }
 
 function blobToDataUrl(blob) {
@@ -6075,11 +6077,83 @@ function closeProfilesMenu() {
   scheduleControlBarHide();
 }
 
+function handleProfilesListClick(event) {
+  const actionBtn = event.target.closest("[data-profile-action]");
+  if (actionBtn) {
+    const row = actionBtn.closest(".profile-row");
+    if (!row) return;
+    const profileId = row.dataset.profileId;
+    const profile = state.profiles.find((p) => p.id === profileId);
+    if (!profile) return;
+    const action = actionBtn.dataset.profileAction;
+    if (action === "rename") {
+      startInlineRename(row, profile);
+    } else if (action === "duplicate") {
+      handleDuplicateProfile(profileId);
+    } else if (action === "delete") {
+      openProfileDeleteDialog(profileId);
+    }
+    return;
+  }
+
+  // Row-level click outside the actions region and the inline rename input
+  // switches to that profile. The name <button> is inside the row but not inside
+  // .profile-row-actions, so it is covered by this delegated handler.
+  const row = event.target.closest(".profile-row");
+  if (!row) return;
+  if (event.target.closest(".profile-row-actions")) return;
+  if (event.target.closest(".profile-rename-input")) return;
+  const profileId = row.dataset.profileId;
+  if (profileId && profileId !== state.activeProfileId) {
+    switchProfile(profileId);
+  }
+}
+
+function handleProfilesListDragStart(event) {
+  const handle = event.target.closest(".profile-drag-handle");
+  if (!handle) return;
+  const row = handle.closest(".profile-row");
+  if (!row) return;
+  row.classList.add("dragging");
+  draggedProfileId = row.dataset.profileId;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", draggedProfileId);
+  }
+}
+
+function handleProfilesListDragEnd() {
+  draggedProfileId = null;
+  profilesList.querySelectorAll(".profile-row").forEach((item) => {
+    item.classList.remove("dragging", "drag-over");
+  });
+}
+
+function handleProfilesListDragOver(event) {
+  const row = event.target.closest(".profile-row");
+  if (!row || !draggedProfileId || draggedProfileId === row.dataset.profileId) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = "move";
+  profilesList.querySelectorAll(".profile-row.drag-over").forEach((r) => r.classList.remove("drag-over"));
+  row.classList.add("drag-over");
+}
+
+function handleProfilesListDrop(event) {
+  const row = event.target.closest(".profile-row");
+  if (!row || !draggedProfileId) return;
+  event.preventDefault();
+  row.classList.remove("drag-over");
+  const targetProfileId = row.dataset.profileId;
+  if (draggedProfileId !== targetProfileId) {
+    void reorderProfiles(draggedProfileId, targetProfileId);
+  }
+}
+
 function renderProfilesMenu() {
   updateProfileSwitcher();
   if (profilesMenu.hidden) return;
-  profilesList.innerHTML = "";
   const atLimit = state.profiles.length >= MAX_PROFILES;
+  const fragment = document.createDocumentFragment();
 
   for (const profile of state.profiles) {
     const isActive = profile.id === state.activeProfileId;
@@ -6087,44 +6161,14 @@ function renderProfilesMenu() {
     row.className = "profile-row" + (isActive ? " active" : "");
     row.dataset.profileId = profile.id;
 
-    row.addEventListener("dragover", (event) => {
-      if (!draggedProfileId || draggedProfileId === profile.id) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "move";
-      row.classList.add("drag-over");
-    });
-
-    row.addEventListener("dragleave", () => row.classList.remove("drag-over"));
-
-    row.addEventListener("drop", async (event) => {
-      event.preventDefault();
-      row.classList.remove("drag-over");
-      const sourceProfileId = draggedProfileId || event.dataTransfer?.getData("text/plain");
-      if (sourceProfileId && sourceProfileId !== profile.id) {
-        await reorderProfiles(sourceProfileId, profile.id);
-      }
-    });
-
-    // Switch to the profile when the click lands anywhere in the row
-    // outside the controls region (rename/duplicate/delete/drag handle)
-    // or the inline rename input. The name <button> below keeps the
-    // row keyboard accessible; switchProfile is idempotent, so the
-    // occasional double invocation from both handlers is harmless.
-    row.addEventListener("click", (event) => {
-      if (event.target.closest(".profile-row-actions")) return;
-      if (event.target.closest(".profile-rename-input")) return;
-      if (!isActive) switchProfile(profile.id);
-    });
-
-    // Name button (keyboard accessibility + explicit affordance)
+    // Name button (keyboard accessibility + explicit affordance).
+    // Row-level clicks outside .profile-row-actions switch the profile via the
+    // delegated handler on profilesList, so the name button needs no listener.
     const nameBtn = document.createElement("button");
     nameBtn.className = "profile-row-name";
     nameBtn.type = "button";
     nameBtn.textContent = profile.name;
     nameBtn.title = profile.name;
-    nameBtn.addEventListener("click", () => {
-      if (!isActive) switchProfile(profile.id);
-    });
 
     // Action buttons
     const actions = document.createElement("div");
@@ -6134,13 +6178,10 @@ function renderProfilesMenu() {
     const renameBtn = document.createElement("button");
     renameBtn.className = "profile-icon-btn";
     renameBtn.type = "button";
+    renameBtn.dataset.profileAction = "rename";
     renameBtn.title = "Rename";
     renameBtn.setAttribute("aria-label", `Rename ${profile.name}`);
     renameBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>`;
-    renameBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      startInlineRename(row, profile);
-    });
 
     actions.append(renameBtn);
 
@@ -6149,13 +6190,10 @@ function renderProfilesMenu() {
       const dupBtn = document.createElement("button");
       dupBtn.className = "profile-icon-btn";
       dupBtn.type = "button";
+      dupBtn.dataset.profileAction = "duplicate";
       dupBtn.title = "Duplicate";
       dupBtn.setAttribute("aria-label", `Duplicate ${profile.name}`);
       dupBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
-      dupBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        handleDuplicateProfile(profile.id);
-      });
       actions.append(dupBtn);
     }
 
@@ -6164,13 +6202,10 @@ function renderProfilesMenu() {
       const deleteBtn = document.createElement("button");
       deleteBtn.className = "profile-icon-btn danger";
       deleteBtn.type = "button";
+      deleteBtn.dataset.profileAction = "delete";
       deleteBtn.title = "Delete";
       deleteBtn.setAttribute("aria-label", `Delete ${profile.name}`);
       deleteBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>`;
-      deleteBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        openProfileDeleteDialog(profile.id);
-      });
       actions.append(deleteBtn);
 
       const dragHandle = document.createElement("button");
@@ -6180,26 +6215,16 @@ function renderProfilesMenu() {
       dragHandle.setAttribute("aria-label", `Drag ${profile.name} to reorder profiles`);
       dragHandle.title = "Drag to reorder";
       dragHandle.innerHTML = `<svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 3h.01M11 3h.01M5 8h.01M11 8h.01M5 13h.01M11 13h.01"/></svg>`;
-      dragHandle.addEventListener("dragstart", (event) => {
-        row.classList.add("dragging");
-        draggedProfileId = profile.id;
-        if (event.dataTransfer) {
-          event.dataTransfer.effectAllowed = "move";
-          event.dataTransfer.setData("text/plain", profile.id);
-        }
-      });
-      dragHandle.addEventListener("dragend", () => {
-        draggedProfileId = null;
-        profilesList.querySelectorAll(".profile-row").forEach((item) => {
-          item.classList.remove("dragging", "drag-over");
-        });
-      });
       actions.append(dragHandle);
     }
 
     row.append(nameBtn, actions);
-    profilesList.append(row);
+    fragment.append(row);
   }
+
+  // Batch: clear + insert in one reflow instead of appendChild per row
+  profilesList.innerHTML = "";
+  profilesList.append(fragment);
 
   // Update add button
   addProfileButton.disabled = atLimit;
