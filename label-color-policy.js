@@ -58,9 +58,17 @@
     return "";
   }
 
+  const LIGHT_LABEL_LUMINANCE = relativeLuminance(LIGHT_LABEL_COLOR);
+  const DARK_LABEL_LUMINANCE = relativeLuminance(DARK_LABEL_COLOR);
+
   function higherContrastLabelColor(backgroundColor) {
-    return contrastRatio(LIGHT_LABEL_COLOR, backgroundColor)
-      > contrastRatio(DARK_LABEL_COLOR, backgroundColor)
+    const bgLuminance = relativeLuminance(backgroundColor);
+    if (bgLuminance == null) return DARK_LABEL_COLOR;
+    const lightPair = Math.max(LIGHT_LABEL_LUMINANCE, bgLuminance) + 0.05;
+    const lightDiv = Math.min(LIGHT_LABEL_LUMINANCE, bgLuminance) + 0.05;
+    const darkPair = Math.max(DARK_LABEL_LUMINANCE, bgLuminance) + 0.05;
+    const darkDiv = Math.min(DARK_LABEL_LUMINANCE, bgLuminance) + 0.05;
+    return (lightPair / lightDiv) > (darkPair / darkDiv)
       ? LIGHT_LABEL_COLOR
       : DARK_LABEL_COLOR;
   }

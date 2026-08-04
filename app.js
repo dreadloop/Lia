@@ -735,6 +735,10 @@ function isHexColor(value) {
 }
 
 function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
+  if (!trustedUploadedBackgrounds && raw && typeof raw === "object") {
+    const cached = sanitizeSettings._cache?.get(raw);
+    if (cached) return cached;
+  }
   const source = raw && typeof raw === "object" ? raw : {};
   const bgType = BACKGROUND_TYPES.has(source.bgType) ? source.bgType : DEFAULT_SETTINGS.bgType;
   const bgTexture = BACKGROUND_TEXTURES.has(source.bgTexture)
@@ -766,7 +770,7 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
   const labelCustomColorSet = source.labelCustomColorSet === true
     && Boolean(sanitizedLabelCustomColor);
 
-  return {
+  const result = {
     showLabels: typeof source.showLabels === "boolean" ? source.showLabels : DEFAULT_SETTINGS.showLabels,
     columns: clampInteger(source.columns, 1, 25, DEFAULT_SETTINGS.columns),
     rows: clampInteger(source.rows, 1, 25, DEFAULT_SETTINGS.rows),
@@ -792,6 +796,11 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
       ? source.lastBgUrl
       : (bgType === "url" && bgVal ? bgVal : "")
   };
+  if (!trustedUploadedBackgrounds && raw && typeof raw === "object") {
+    if (!sanitizeSettings._cache) sanitizeSettings._cache = new WeakMap();
+    sanitizeSettings._cache.set(raw, result);
+  }
+  return result;
 }
 
 async function saveSettings() {
@@ -1199,22 +1208,6 @@ function profileAssetBlobMatchesRef(blob, ref) {
   return blob.size > 0 && blob.size === profileAssetByteSize(ref);
 }
 
-async function storeProfileAssetDataUrl(dataUrl, kind) {
-  const valid = kind === "background"
-    ? isSafeImageDataUrl(dataUrl)
-    : isSafeTileImageDataUrl(dataUrl);
-  if (!valid) throw new Error(`Invalid uploaded ${kind} image.`);
-  const blob = dataUrlToBlob(dataUrl);
-  if (kind !== "icon") return storeProfileAssetBlob(blob);
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  return storeProfileAssetBlob(await normalizeIconBlob(
-    blob,
-    bytes,
-    blob.type,
-    MAX_STORED_ICON_BYTES
-  ));
-}
-
 async function readProfileAssetBlob(ref) {
   const assetId = profileAssetId(ref);
   if (!assetId) throw new Error("Invalid uploaded-image reference.");
@@ -1282,15 +1275,44 @@ function releaseInactiveProfileAssetObjectUrls(settings = state.settings, tiles 
   }
 }
 
+async function prepareProfileAssetFromDataUrl(dataUrl, kind) {
+  const valid = kind === "background"
+    ? isSafeImageDataUrl(dataUrl)
+    : isSafeTileImageDataUrl(dataUrl);
+  if (!valid) throw new Error(`Invalid uploaded ${kind} image.`);
+  const blob = dataUrlToBlob(dataUrl);
+  let normalizedBlob = blob;
+  if (kind === "icon") {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    normalizedBlob = await normalizeIconBlob(
+      blob,
+      bytes,
+      blob.type,
+      MAX_STORED_ICON_BYTES
+    );
+  }
+  const assetId = crypto.randomUUID();
+  const ref = profileAssetRef(assetId, normalizedBlob.size);
+  const storageKey = profileAssetStorageKey(assetId);
+  const dataUrlForStorage = await blobToDataUrl(normalizedBlob);
+  return { ref, storageKey, dataUrlForStorage, assetId, blob: normalizedBlob };
+}
+
 async function externalizeProfilesAssets(profiles) {
   const migrated = new Map();
+  const storageItems = {};
+  const pendingCacheOps = [];
+
   for (const profile of profiles) {
     if (profile.settings?.bgType === "upload" && profile.settings.bgVal?.startsWith("data:")) {
       const dataUrl = profile.settings.bgVal;
       let ref = migrated.get(dataUrl);
       if (!ref) {
-        ref = await storeProfileAssetDataUrl(dataUrl, "background");
+        const prepared = await prepareProfileAssetFromDataUrl(dataUrl, "background");
+        ref = prepared.ref;
         migrated.set(dataUrl, ref);
+        storageItems[prepared.storageKey] = prepared.dataUrlForStorage;
+        pendingCacheOps.push({ assetId: prepared.assetId, blob: prepared.blob });
       }
       profile.settings = { ...profile.settings, bgVal: ref };
     }
@@ -1299,12 +1321,29 @@ async function externalizeProfilesAssets(profiles) {
       const dataUrl = tile.image;
       let ref = migrated.get(dataUrl);
       if (!ref) {
-        ref = await storeProfileAssetDataUrl(dataUrl, "icon");
+        const prepared = await prepareProfileAssetFromDataUrl(dataUrl, "icon");
+        ref = prepared.ref;
         migrated.set(dataUrl, ref);
+        storageItems[prepared.storageKey] = prepared.dataUrlForStorage;
+        pendingCacheOps.push({ assetId: prepared.assetId, blob: prepared.blob });
       }
       tile.image = ref;
     }
   }
+
+  const keys = Object.keys(storageItems);
+  if (keys.length > 0) {
+    await storageSetItems(storageItems);
+    const cache = await getProfileAssetCache();
+    if (cache) {
+      await Promise.allSettled(pendingCacheOps.map(({ assetId, blob }) =>
+        cacheProfileAssetBlob(cache, assetId, blob).catch((error) => {
+          console.warn("Unable to cache an uploaded image; the durable copy is intact", error);
+        })
+      ));
+    }
+  }
+
   return profiles;
 }
 
