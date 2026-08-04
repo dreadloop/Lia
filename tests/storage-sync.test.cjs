@@ -5,6 +5,7 @@ const { loadFunctions } = require("./app-source-helper.cjs");
 function createHarness() {
   return loadFunctions([
     "deepSortKeys",
+    "deepFingerprint",
     "trackExpectedLocalStorageChanges",
     "trackExpectedLocalStorageRemovals",
     "trackExpectedLocalStorageChange",

@@ -544,9 +544,18 @@ async function init() {
   searchConfigDialog.addEventListener("click", (event) => {
     if (event.target === searchConfigDialog) closeSearchConfigDialog();
   });
-  addEventListener("resize", debounce(handleResize, 150));
-  addEventListener("resize", positionSearchProviderMenu);
-  addEventListener("resize", positionOpenControlFlyouts);
+  if (globalThis.ResizeObserver) {
+    const resizeObserver = new ResizeObserver(() => {
+      handleResize();
+      positionSearchProviderMenu();
+      positionOpenControlFlyouts();
+    });
+    resizeObserver.observe(boardWrap);
+  } else {
+    addEventListener("resize", debounce(handleResize, 150));
+    addEventListener("resize", positionSearchProviderMenu);
+    addEventListener("resize", positionOpenControlFlyouts);
+  }
 
   // Profiles toggle
   enableProfilesToggle.checked = state.profilesEnabled;
@@ -968,12 +977,29 @@ function deepSortKeys(value) {
   return sorted;
 }
 
+function deepFingerprint(value) {
+  if (value === undefined) return "u";
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return "[" + value.map(deepFingerprint).join(",") + "]";
+  const keys = Object.keys(value).sort();
+  const parts = [];
+  for (const k of keys) {
+    if (value[k] === undefined) continue;
+    parts.push(JSON.stringify(k) + ":" + deepFingerprint(value[k]));
+  }
+  return "{" + parts.join(",") + "}";
+}
+
 function storageValueFingerprint(value) {
   if (value === undefined) return "removed";
   if (typeof value === "string" && value.length > 4_096) {
     return `large-string:${value.length}:${value.slice(0, 64)}:${value.slice(-64)}`;
   }
-  return `value:${JSON.stringify(deepSortKeys(value))}`;
+  const fingerprint = deepFingerprint(value);
+  if (fingerprint.length > 2_048) {
+    return `fp:${fingerprint.length}:${fingerprint.slice(0, 64)}:${fingerprint.slice(-64)}`;
+  }
+  return `value:${fingerprint}`;
 }
 
 async function processExternalStorageChanges(changes) {
@@ -1693,8 +1719,29 @@ function removeRenderedTile(id) {
   renderedTileStates.delete(id);
 }
 
+function updateTilePosition(tile, element) {
+  const { cell, gap } = gridMetrics();
+  const pixelX = tile.x * (cell + gap);
+  const pixelY = tile.y * (cell + gap);
+  const previous = renderedTileStates.get(tile.id);
+  if (!previous || previous.pixelX !== pixelX || previous.pixelY !== pixelY) {
+    positionTilePixels(element, pixelX, pixelY);
+  }
+  if (previous) {
+    previous.pixelX = pixelX;
+    previous.pixelY = pixelY;
+  }
+}
+
 function repositionTiles() {
-  for (const tile of state.tiles) renderTile(tile);
+  for (const tile of state.tiles) {
+    const element = tileElements.get(tile.id);
+    if (element) {
+      updateTilePosition(tile, element);
+    } else {
+      renderTile(tile);
+    }
+  }
 }
 
 function positionSearchWidgetPixels(element, pixelX, pixelY) {
@@ -3040,13 +3087,42 @@ async function preloadActiveIcons(tiles = state.tiles, {
     if (isHttpUrl(tile.image) && state.iconCache[tile.image]) remoteUrls.add(tile.image);
     else if (isProfileAssetRef(tile.image)) uploadedRefs.add(tile.image);
   }
+
+  const remoteUrlArr = [...remoteUrls];
+
+  // Phase 1: retrieve all cached blobs in parallel so Cache Storage reads
+  // complete without being interleaved with CPU-bound byte validation.
+  const responseCache = await getIconResponseCache();
+  const phase1Results = await Promise.allSettled(
+    remoteUrlArr.map(async (url) => {
+      const entry = state.iconCache[url];
+      if (!entry || entry.objectUrl) return { url, entry, blob: null, skipped: true };
+      const response = await responseCache?.match(url);
+      if (!response) return { url, entry, blob: null };
+      const blob = await response.blob();
+      return { url, entry, blob, responseCache };
+    })
+  );
+
+  // Phase 2: validate and decode all blobs in parallel, plus uploaded assets.
   await Promise.allSettled([
-    ...[...remoteUrls].map((url) => preloadIconUrl(url, {
-      retainIf: () => (
-        preloadRequestId === state.iconPreloadRequestId
-        && viewStillCurrent()
-      )
-    })),
+    ...phase1Results.map(async (result) => {
+      if (result.status === "rejected") return;
+      const { url, entry, blob, skipped } = result.value;
+      if (skipped) return;
+      if (!blob) {
+        delete state.iconCache[url];
+        scheduleIconCacheSave();
+        queueIconRefresh(url);
+        return false;
+      }
+      return processCachedIconBlob(url, entry, blob, responseCache, {
+        retainIf: () => (
+          preloadRequestId === state.iconPreloadRequestId
+          && viewStillCurrent()
+        )
+      });
+    }),
     ...[...uploadedRefs].map(getProfileAssetObjectUrl)
   ]);
 }
@@ -3065,7 +3141,14 @@ async function preloadIconUrl(url, {
     queueIconRefresh(url, { allowAuxiliary });
     return false;
   }
-  const cachedBlob = await response.blob();
+  const blob = await response.blob();
+  return processCachedIconBlob(url, entry, blob, responseCache, { retainIf, allowAuxiliary });
+}
+
+async function processCachedIconBlob(url, entry, cachedBlob, responseCache, {
+  retainIf = () => true,
+  allowAuxiliary = false
+} = {}) {
   const bytes = new Uint8Array(await cachedBlob.arrayBuffer());
   // Entries recorded as static were validated and normalized by this pipeline
   // at write time, so their stored bytes keep that verdict here. The header
@@ -3379,6 +3462,7 @@ function handlePointerMove(event) {
   if (Math.abs(dx) + Math.abs(dy) > 6) {
     start.moved = true;
     tileElement.classList.add("dragging");
+    tileElement.style.willChange = "transform";
   }
 
   if (!start.moved) return;
@@ -6679,6 +6763,7 @@ function stopTileDrag() {
   document.removeEventListener("pointerup", handlePointerUp);
   document.removeEventListener("pointercancel", handlePointerCancel);
   drag.tileElement.classList.remove("dragging");
+  drag.tileElement.style.willChange = "";
   clearDropPreview();
   state.dragging = null;
 }

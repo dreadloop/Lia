@@ -99,7 +99,7 @@ test("cache maintenance coalesces bursts and reuses the reference scan", () => {
 });
 
 test("preloadIconUrl reuses validated blobs and never overrides a newer entry", () => {
-  const source = extractFunction("preloadIconUrl");
+  const source = extractFunction("processCachedIconBlob");
 
   assert.match(source, /imageNeedsNormalization\(/);
   assert.match(source, /await normalizeIconBlob\(/);
@@ -108,7 +108,7 @@ test("preloadIconUrl reuses validated blobs and never overrides a newer entry", 
 });
 
 test("preloadIconUrl keeps stored limits and revokes rejected object URLs", () => {
-  const source = extractFunction("preloadIconUrl");
+  const source = extractFunction("processCachedIconBlob");
 
   assert.match(source, /cachedBlob\.size > MAX_STORED_ICON_BYTES/);
   assert.match(source, /SUPPORTED_ICON_TYPES\.has\(cachedBlob\.type\)/);
@@ -118,7 +118,7 @@ test("preloadIconUrl keeps stored limits and revokes rejected object URLs", () =
 });
 
 test("preloadIconUrl trusts self-written static entries but re-scans untrusted ones", () => {
-  const source = extractFunction("preloadIconUrl");
+  const source = extractFunction("processCachedIconBlob");
 
   assert.match(source, /trustedStatic = entry\.static === true/);
   assert.match(
@@ -132,7 +132,7 @@ test("icon cache write sites record the validated-static verdict", () => {
   const refresh = extractFunction("refreshIconCache");
   const migrate = extractFunction("migrateLegacyIconCache");
   const reconcile = extractFunction("reconcileIconCacheEntry");
-  const preload = extractFunction("preloadIconUrl");
+  const preload = extractFunction("processCachedIconBlob");
   const save = extractFunction("scheduleIconCacheSave");
 
   assert.match(refresh, /static: true/);
