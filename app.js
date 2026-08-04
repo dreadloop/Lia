@@ -804,12 +804,14 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
 }
 
 async function saveSettings() {
+  sanitizeSettings._cache?.delete(state.settings);
   const settingsSnapshot = sanitizeSettings(state.settings);
   const profileId = state.activeProfileId;
   return enqueueActiveProfileSave(async () => {
     const profile = state.activeProfile;
     if (!profile || profile.id !== profileId) return;
 
+    sanitizeSettings._cache?.delete(state.settings);
     const liveSettings = sanitizeSettings(state.settings);
     const settings = backgroundIdentityMatches(settingsSnapshot, liveSettings)
       ? { ...settingsSnapshot, bgColorHint: liveSettings.bgColorHint }
@@ -4331,6 +4333,7 @@ async function persistBackgroundColorHint(colorHint, bgType, bgVal) {
   const profileId = state.activeProfileId;
   await enqueueActiveProfileSave(async () => {
     const profile = state.activeProfile;
+    sanitizeSettings._cache?.delete(state.settings);
     const currentSettings = sanitizeSettings(state.settings);
     if (!profile
         || profile.id !== profileId
