@@ -114,6 +114,10 @@ Remote icon and background bytes are caches. Keep them bounded and recoverable.
 Remote icons use stale-while-revalidate behavior: retain the last valid icon
 until a validated replacement succeeds. Cache eviction must prefer
 unreferenced, then inactive-profile, then protected active or staged data.
+Cache metadata writes are disposable too: a failed write is logged to the
+console, not surfaced through the single-shot storage alert, so a recoverable
+cache miss can never mask a real profile-data save failure. Do not re-route
+these failures to `reportStorageError` without a product decision.
 
 ### Avoid unnecessary full-grid work
 

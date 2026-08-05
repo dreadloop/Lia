@@ -160,3 +160,12 @@ test("readCacheMetadataKeysForStartup assembles icon and background cache state"
     backgroundCache: { bg: true }
   }));
 });
+
+test("pending-add startup drain surfaces failures instead of swallowing them", () => {
+  const source = extractFunction("bindSecondaryListeners");
+  assert.match(
+    source,
+    /processPendingAddRequests\(\)\.then\(showPendingNotice\)\.catch\(reportStorageChangeError\)/
+  );
+  assert.doesNotMatch(source, /\.catch\(\(\) => \{\}\)/);
+});

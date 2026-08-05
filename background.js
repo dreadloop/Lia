@@ -24,17 +24,21 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  const rawUrl = info.menuItemId === ADD_PAGE_MENU_ID ? (info.pageUrl || tab?.url) : "";
-  const url = normalizeShortcutUrl(rawUrl);
-  if (!isSupportedShortcutUrl(url, MAX_SHORTCUT_URL_LENGTH)) return;
+  try {
+    const rawUrl = info.menuItemId === ADD_PAGE_MENU_ID ? (info.pageUrl || tab?.url) : "";
+    const url = normalizeShortcutUrl(rawUrl);
+    if (!isSupportedShortcutUrl(url, MAX_SHORTCUT_URL_LENGTH)) return;
 
-  const data = await chrome.storage.local.get(ACTIVE_PROFILE_KEY);
-  await enqueuePendingAddRequest({
-    id: crypto.randomUUID(),
-    title: (tab?.title || "New Shortcut").slice(0, MAX_SHORTCUT_TITLE_LENGTH),
-    url,
-    profileId: typeof data[ACTIVE_PROFILE_KEY] === "string" ? data[ACTIVE_PROFILE_KEY] : null
-  });
+    const data = await chrome.storage.local.get(ACTIVE_PROFILE_KEY);
+    await enqueuePendingAddRequest({
+      id: crypto.randomUUID(),
+      title: (tab?.title || "New Shortcut").slice(0, MAX_SHORTCUT_TITLE_LENGTH),
+      url,
+      profileId: typeof data[ACTIVE_PROFILE_KEY] === "string" ? data[ACTIVE_PROFILE_KEY] : null
+    });
+  } catch (error) {
+    console.error("Failed to queue a shortcut from the context menu", error);
+  }
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

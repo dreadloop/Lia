@@ -680,7 +680,7 @@ function bindSecondaryListeners() {
   boardWrap.addEventListener("pointerup", stopPan);
   boardWrap.addEventListener("pointercancel", stopPan);
 
-  void processPendingAddRequests().then(showPendingNotice).catch(() => {});
+  void processPendingAddRequests().then(showPendingNotice).catch(reportStorageChangeError);
 }
 
 async function loadStartupPrerequisites() {
@@ -1100,6 +1100,10 @@ async function processExternalStorageChanges(changes) {
 }
 
 function reportStorageChangeError(error) {
+  if (error?.name === "DataLimitError") {
+    alert(error.message);
+    return;
+  }
   if (error?.name === "StorageError") reportStorageError(error);
   else console.error("Failed to synchronize Lia storage changes", error);
 }
@@ -3510,9 +3514,11 @@ function scheduleIconCacheSave() {
         state.iconCacheMetadataFingerprint = fingerprint;
       },
       (error) => {
-        // Leave the fingerprint unchanged so a later save retries the write,
-        // and surface the failure exactly as the global handler would have.
-        reportStorageError(error);
+        // Leave the fingerprint unchanged so a later save retries the write.
+        // Cache metadata is disposable and recoverable, so a failed write is
+        // logged instead of arming the single-shot storage alert, which is
+        // reserved for real profile-data failures. See AGENTS.md.
+        console.warn("Failed to persist icon cache metadata", error);
       }
     );
   }, 250);
@@ -3522,7 +3528,9 @@ function scheduleFailedIconUrlsSave() {
   clearTimeout(state.failedIconUrlsSaveTimer);
   state.failedIconUrlsSaveTimer = setTimeout(() => {
     const failed = [...state.failedIconUrls.entries()].slice(-MAX_FAILED_ICON_URLS);
-    storageSet(FAILED_ICON_URLS_KEY, failed);
+    storageSet(FAILED_ICON_URLS_KEY, failed).catch((error) => {
+      console.warn("Failed to persist failed icon URLs", error);
+    });
   }, 250);
 }
 
@@ -4572,7 +4580,9 @@ function backgroundCacheKey(imageUrl) {
 function scheduleBackgroundCacheSave() {
   clearTimeout(state.backgroundCacheSaveTimer);
   state.backgroundCacheSaveTimer = setTimeout(() => {
-    storageSet(BACKGROUND_CACHE_KEY, state.backgroundCache);
+    storageSet(BACKGROUND_CACHE_KEY, state.backgroundCache).catch((error) => {
+      console.warn("Failed to persist background cache metadata", error);
+    });
   }, 250);
 }
 
@@ -6423,7 +6433,7 @@ function handleProfilesListClick(event) {
     if (action === "rename") {
       startInlineRename(row, profile);
     } else if (action === "duplicate") {
-      handleDuplicateProfile(profileId);
+      void handleDuplicateProfile(profileId).catch(reportStorageChangeError);
     } else if (action === "delete") {
       openProfileDeleteDialog(profileId);
     }
@@ -6439,7 +6449,7 @@ function handleProfilesListClick(event) {
   if (event.target.closest(".profile-rename-input")) return;
   const profileId = row.dataset.profileId;
   if (profileId && profileId !== state.activeProfileId) {
-    switchProfile(profileId);
+    void switchProfile(profileId).catch(reportStorageChangeError);
   }
 }
 

@@ -303,3 +303,32 @@ test("renderBackground reuses the existing decoded background when the config is
   assert.notEqual(reuseCheck, -1, "should short-circuit when the image config is unchanged");
   assert.ok(releaseCall > reuseCheck, "release should only happen outside the reuse branch");
 });
+
+test("reportStorageChangeError surfaces data-limit and storage errors like the global handler", () => {
+  const alerts = [];
+  const reported = [];
+  const logged = [];
+  const harness = loadFunctions(["reportStorageChangeError"], {
+    alert: (message) => alerts.push(message),
+    reportStorageError: (error) => reported.push(error),
+    console: {
+      error: (message, error) => logged.push([message, error])
+    }
+  });
+
+  const dataLimit = new Error("limit message");
+  dataLimit.name = "DataLimitError";
+  harness.policy.reportStorageChangeError(dataLimit);
+  assert.deepEqual(alerts, ["limit message"]);
+
+  const storage = new Error("storage failed");
+  storage.name = "StorageError";
+  harness.policy.reportStorageChangeError(storage);
+  assert.deepEqual(reported, [storage]);
+
+  const other = new Error("boom");
+  harness.policy.reportStorageChangeError(other);
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0][0], "Failed to synchronize Lia storage changes");
+  assert.equal(logged[0][1], other);
+});

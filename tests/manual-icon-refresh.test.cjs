@@ -305,11 +305,11 @@ test("icon cache metadata writes are skipped when their content is unchanged", a
   assert.equal(writes.length, 2);
 });
 
-test("a failed icon cache write keeps the fingerprint so the next save retries", async () => {
+test("a failed icon cache write keeps the fingerprint but logs instead of alerting", async () => {
   const writes = [];
   const timers = new Map();
   let timerId = 0;
-  const reported = [];
+  const warned = [];
   const state = {
     iconCacheSaveTimer: 0,
     iconCacheMetadataFingerprint: ""
@@ -330,8 +330,10 @@ test("a failed icon cache write keeps the fingerprint so the next save retries",
       writes.push([key, value]);
       return Promise.resolve();
     },
-    reportStorageError: (error) => {
-      reported.push(error);
+    console: {
+      warn: (message, error) => {
+        warned.push([message, error]);
+      }
     }
   };
   vm.runInNewContext([
@@ -353,7 +355,8 @@ test("a failed icon cache write keeps the fingerprint so the next save retries",
   timers.get(2)();
   await Promise.resolve();
   assert.equal(writes.length, 1);
-  assert.equal(reported.length, 1);
+  assert.equal(warned.length, 1);
+  assert.equal(warned[0][0], "Failed to persist icon cache metadata");
   assert.equal(state.iconCacheMetadataFingerprint, JSON.stringify(Object.fromEntries([
     ["https://a.example/icon.png", { cachedAt: 1, byteSize: 10, contentType: "image/png" }]
   ])));
@@ -361,7 +364,47 @@ test("a failed icon cache write keeps the fingerprint so the next save retries",
   context.policy.scheduleIconCacheSave();
   timers.get(3)();
   await Promise.resolve();
-  assert.equal(reported.length, 2);
+  assert.equal(warned.length, 2);
+});
+
+test("a failed failed-icon-URLs write logs instead of surfacing the storage alert", async () => {
+  const timers = new Map();
+  let timerId = 0;
+  const warned = [];
+  const state = {
+    failedIconUrlsSaveTimer: 0,
+    failedIconUrls: new Map([["https://a.example/icon.png", 1]])
+  };
+  const context = {
+    state,
+    MAX_FAILED_ICON_URLS: 150,
+    FAILED_ICON_URLS_KEY: "liaFailedIconUrls:v1",
+    setTimeout: (fn) => {
+      timerId += 1;
+      timers.set(timerId, fn);
+      return timerId;
+    },
+    clearTimeout: (id) => {
+      timers.delete(id);
+    },
+    storageSet: () => Promise.reject(new Error("boom")),
+    console: {
+      warn: (message, error) => {
+        warned.push([message, error]);
+      }
+    }
+  };
+  vm.runInNewContext([
+    extractFunction("scheduleFailedIconUrlsSave"),
+    "this.policy = { scheduleFailedIconUrlsSave };"
+  ].join("\n"), context);
+
+  context.policy.scheduleFailedIconUrlsSave();
+  timers.get(1)();
+  await Promise.resolve();
+  assert.equal(warned.length, 1);
+  assert.equal(warned[0][0], "Failed to persist failed icon URLs");
+  assert.equal(warned[0][1].message, "boom");
 });
 
 test("manual refresh keeps the validated stale icon until replacement succeeds", () => {

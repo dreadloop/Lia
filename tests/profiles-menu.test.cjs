@@ -58,7 +58,7 @@ test("handleProfilesListClick dispatches rename via delegated handler", () => {
 test("handleProfilesListClick dispatches duplicate via delegated handler", () => {
   const source = extractFunction("handleProfilesListClick");
   assert.match(source, /action === "duplicate"/);
-  assert.match(source, /handleDuplicateProfile/);
+  assert.match(source, /void handleDuplicateProfile\(profileId\)\.catch\(reportStorageChangeError\)/);
 });
 
 test("handleProfilesListClick dispatches delete via delegated handler", () => {
@@ -71,7 +71,7 @@ test("handleProfilesListClick switches profile on row click outside actions", ()
   const source = extractFunction("handleProfilesListClick");
   assert.match(source, /closest\("\.profile-row-actions"\)/);
   assert.match(source, /closest\("\.profile-rename-input"\)/);
-  assert.match(source, /switchProfile\(profileId\)/);
+  assert.match(source, /void switchProfile\(profileId\)\.catch\(reportStorageChangeError\)/);
 });
 
 test("handleProfilesListDragStart finds the row via closest", () => {

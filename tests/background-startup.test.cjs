@@ -133,6 +133,41 @@ test("a matching preloaded image exposes its label hint before the atomic render
   assert.equal(harness.policy.preloadedBackgroundColorHint(), "");
 });
 
+test("a failed background cache metadata write logs instead of surfacing the storage alert", async () => {
+  const timers = new Map();
+  let timerId = 0;
+  const warned = [];
+  const state = {
+    backgroundCacheSaveTimer: 0,
+    backgroundCache: { "https://a.example/bg.jpg": { cachedAt: 1, byteSize: 10 } }
+  };
+  const harness = loadFunctions(["scheduleBackgroundCacheSave"], {
+    state,
+    BACKGROUND_CACHE_KEY: "liaBackgroundCacheMetadata:v2",
+    setTimeout: (fn) => {
+      timerId += 1;
+      timers.set(timerId, fn);
+      return timerId;
+    },
+    clearTimeout: (id) => {
+      timers.delete(id);
+    },
+    storageSet: () => Promise.reject(new Error("boom")),
+    console: {
+      warn: (message, error) => {
+        warned.push([message, error]);
+      }
+    }
+  });
+
+  harness.policy.scheduleBackgroundCacheSave();
+  timers.get(1)();
+  await Promise.resolve();
+  assert.equal(warned.length, 1);
+  assert.equal(warned[0][0], "Failed to persist background cache metadata");
+  assert.equal(warned[0][1].message, "boom");
+});
+
 test("derived image hints do not enter live profile state before persistence", async () => {
   let resolveWrite;
   let labelColorApplications = 0;

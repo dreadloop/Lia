@@ -5,7 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const urlPolicy = require("../url-policy.js");
 
-function createBackgroundHarness() {
+function createBackgroundHarness({ failStorage = false, consoleOverride = null } = {}) {
   const installedListeners = [];
   const clickListeners = [];
   const messageListeners = [];
@@ -16,7 +16,7 @@ function createBackgroundHarness() {
   };
   let nextId = 0;
   const context = {
-    console,
+    console: consoleOverride ?? console,
     crypto: {
       randomUUID: () => `request-${++nextId}`
     },
@@ -45,8 +45,14 @@ function createBackgroundHarness() {
       },
       storage: {
         local: {
-          get: async (key) => ({ [key]: stored[key] }),
-          set: async (items) => Object.assign(stored, items)
+          get: async (key) => {
+            if (failStorage) throw new Error("storage read failed");
+            return { [key]: stored[key] };
+          },
+          set: async (items) => {
+            if (failStorage) throw new Error("storage write failed");
+            Object.assign(stored, items);
+          }
         }
       }
     }
@@ -114,4 +120,26 @@ test("context-menu clicks queue only HTTP/S pages", async () => {
     title: "Ignored"
   });
   assert.equal(harness.stored["liaPendingAddRequests:v1"].length, 1);
+});
+
+test("context-menu clicks log a storage failure instead of throwing or dropping silently", async () => {
+  const errors = [];
+  const harness = createBackgroundHarness({
+    failStorage: true,
+    consoleOverride: {
+      error: (...args) => {
+        errors.push(args);
+      }
+    }
+  });
+
+  await harness.click({
+    menuItemId: "add-page-to-lia",
+    pageUrl: "https://example.com/page"
+  }, {
+    title: "Example page"
+  });
+
+  assert.equal(harness.stored["liaPendingAddRequests:v1"].length, 0);
+  assert.ok(errors.some((args) => args[0] === "Failed to queue a shortcut from the context menu"));
 });
