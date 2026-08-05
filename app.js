@@ -178,6 +178,11 @@ const DEFAULT_SETTINGS = Object.freeze({
   lastBgUrl: ""
 });
 const DEFAULT_SOLID_BACKGROUND_COLOR = "#808080";
+// The theme-neutral startup backdrop for default backgrounds and image
+// backgrounds without a validated hint. Kept in sync with the --bg values in
+// styles.css so the loading canvas matches the effective theme exactly.
+const STARTUP_BACKGROUND_LIGHT = "#dce2e9";
+const STARTUP_BACKGROUND_DARK = "#171a20";
 const ICON_SIZE_MIN = 50;
 const ICON_SIZE_MAX = 200;
 const ICON_SIZE_SLIDER_STEP = 5;
@@ -436,7 +441,7 @@ async function init() {
     });
   }
   applySettings();
-  preferredColorScheme?.addEventListener("change", applyLabelColor);
+  preferredColorScheme?.addEventListener("change", applyTheme);
   renderSearchWidget();
   renderTiles();
 
@@ -2504,15 +2509,21 @@ function applyIconToElement(el, imageUrl) {
     queueMicrotask(pruneObsoleteAuxiliaryIconWork);
   }
   if (isProfileAssetRef(imageUrl)) {
-    applyFallbackIcon(el);
     el.dataset.profileAssetRef = imageUrl;
-    void getProfileAssetObjectUrl(imageUrl).then((objectUrl) => {
-      if (el.dataset.profileAssetRef !== imageUrl) return;
+    const objectUrl = state.profileAssetObjectUrls.get(imageUrl);
+    if (objectUrl) {
       el.style.backgroundImage = `url("${cssUrl(objectUrl)}")`;
       el.style.backgroundColor = "transparent";
-    }).catch(() => {
-      if (el.dataset.profileAssetRef === imageUrl) applyFallbackIcon(el);
-    });
+    } else {
+      applyFallbackIcon(el);
+      void getProfileAssetObjectUrl(imageUrl).then((resolvedObjectUrl) => {
+        if (el.dataset.profileAssetRef !== imageUrl) return;
+        el.style.backgroundImage = `url("${cssUrl(resolvedObjectUrl)}")`;
+        el.style.backgroundColor = "transparent";
+      }).catch(() => {
+        if (el.dataset.profileAssetRef === imageUrl) applyFallbackIcon(el);
+      });
+    }
     return;
   }
   // Inline uploads are already bounded and validated before reaching here.
@@ -3210,7 +3221,11 @@ async function preloadActiveIcons(tiles = state.tiles, {
       const blob = await response.blob();
       return processCachedIconBlob(url, entry, blob, responseCache, { retainIf });
     }),
-    ...[...uploadedRefs].map(getProfileAssetObjectUrl)
+    ...[...uploadedRefs].map(async (ref) => {
+      const objectUrl = await getProfileAssetObjectUrl(ref);
+      await warmIconDecode(objectUrl);
+    }),
+    warmIconDecode(globeIconUrl())
   ]);
 }
 
@@ -3932,7 +3947,14 @@ function startupBackgroundColor(settings) {
       && isHexColor(settings.bgColorHint)) {
     return settings.bgColorHint.toLowerCase();
   }
-  return "";
+  // Default backgrounds and image backgrounds without a usable hint fall back
+  // to the effective theme's neutral color, mirroring the --bg value that
+  // previously came from CSS. See styles.css for the matching palette.
+  const effective = resolveEffectiveTheme(
+    settings.theme,
+    preferredColorScheme?.matches === true
+  );
+  return effective === "dark" ? STARTUP_BACKGROUND_DARK : STARTUP_BACKGROUND_LIGHT;
 }
 
 function applyStartupBackgroundColor(settings) {
@@ -4391,6 +4413,19 @@ async function decodeBackgroundSource(imageUrl) {
   return image;
 }
 
+// Decode warming makes an icon's bitmap ready before the atomic grid render so
+// the browser can paint uploaded and fallback icons in the same frame as their
+// remote counterparts instead of one frame later. Failures are non-fatal: the
+// source still renders through its normal asynchronous path.
+function warmIconDecode(imageUrl) {
+  if (!imageUrl) return Promise.resolve();
+  return decodeBackgroundSource(imageUrl).catch(() => {});
+}
+
+function globeIconUrl() {
+  return new URL("globe.svg", location.href).href;
+}
+
 function applyDecodedBackground(decodedBackground, imageUrl, requestId) {
   if (requestId !== state.backgroundValidationRequestId
       || state.settings.bgType !== "url"
@@ -4779,6 +4814,10 @@ function applyTheme() {
   document.documentElement.dataset.theme = state.settings.theme;
   syncThemeToUI();
   applyLabelColor();
+  // The theme determines the neutral backdrop for default backgrounds and
+  // images without a validated hint, so re-derive it whenever the theme or OS
+  // scheme changes. Solid and hinted backgrounds resolve to their own colors.
+  applyStartupBackgroundColor(state.settings);
 }
 
 function syncGlassModeToUI() {

@@ -654,6 +654,23 @@ test("an uploaded background colors the loading canvas before atomic render", as
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
 });
 
+test("removing the inline background leaves the body transparent instead of the CSS --bg default", async ({ liaPage }) => {
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  const colors = await liaPage.evaluate(() => {
+    const inline = document.body.style.backgroundColor;
+    document.body.style.backgroundColor = "";
+    const withoutInline = getComputedStyle(document.body).backgroundColor;
+    document.body.style.backgroundColor = inline;
+    return {
+      withoutInline,
+      restored: getComputedStyle(document.body).backgroundColor
+    };
+  });
+
+  expect(colors.withoutInline).toBe("rgba(0, 0, 0, 0)");
+  expect(colors.restored).not.toBe("rgba(0, 0, 0, 0)");
+});
+
 test("the background image lives on a dedicated fixed layer below the texture overlay", async ({ liaPage }) => {
   const layer = await liaPage.evaluate(() => {
     const element = document.querySelector("#backgroundImageLayer");

@@ -31,8 +31,13 @@ instead of tiles or icons popping in individually.
 
 While that restore is in progress, the otherwise-empty page uses the active
 profile's solid background color or a sanitized representative color stored
-when its image background was validated. This startup color is only a backdrop;
-it must not make tiles, controls, or a partially restored image visible early.
+when its image background was validated. Default backgrounds and image
+backgrounds without a usable hint use the effective theme's neutral color
+instead. This startup color is only a backdrop; it must not make tiles,
+controls, or a partially restored image visible early. During the preload
+barrier, uploaded icon references and the fallback globe are decode-warmed
+alongside cached remote icons so uploaded and fallback icons paint in the same
+frame as the rest of the grid.
 
 Do not report this startup barrier as a performance problem or recommend
 progressive or per-icon initial rendering based only on general best practices.

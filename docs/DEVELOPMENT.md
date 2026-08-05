@@ -64,7 +64,8 @@ The fast suite covers:
 | `transfer-policy.test.cjs` | Decoded Base64 byte accounting |
 | `state-transaction.test.cjs` | Persist-before-commit behavior |
 | `background-context-menu.test.cjs` | Menu scope and pending request validation |
-| `icon-work.test.cjs` | Cancellation, generations, timeouts, and object URL lifetime |
+| `icon-work.test.cjs` | Cancellation, generations, timeouts, object URL lifetime, and startup decode-warming |
+| `background-startup.test.cjs` | Startup canvas colors, image hints, and theme-neutral defaults |
 | `icon-pipeline.test.cjs` | Shared ceilings and cache-maintenance protections |
 | `import-export.test.cjs` | v2 asset deduplication, hydration, and transfer limits |
 | `settings-persistence.test.cjs` | Settings persist-before-commit and failed-write rollback |

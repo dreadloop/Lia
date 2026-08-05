@@ -175,6 +175,8 @@ Remote and uploaded backgrounds are validated before display. A failure or
 cache warning appears in Background settings. After Lia has validated an image
 background, new tabs use a representative color from that image while the
 complete profile is restored, reducing the contrast before the atomic render.
+Uploaded and fallback shortcut icons are decode-warmed with the rest of the
+grid so the complete tile set appears at once.
 
 ## Use profiles
 

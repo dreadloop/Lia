@@ -49,8 +49,9 @@ before `app.js`.
 2. Migrate or conservatively recover older or damaged profile storage, or
    create the default profile when no valid profile exists.
 3. Sanitize the active profile's settings and shortcuts, then paint the empty
-   startup canvas with its solid background color or sanitized representative
-   image color.
+   startup canvas with its solid background color, sanitized representative
+   image color, or the effective theme's neutral color for default backgrounds
+   and images without a usable hint.
 4. Once both branches finish, sanitize or migrate the cache metadata and begin
    cache maintenance with the complete profile state available.
 5. Restore the active profile's icon and background assets.
@@ -65,6 +66,12 @@ stored with the profile so startup does not reanalyze that image on every tab.
 Automatic label color compares Lia's near-white and near-black colors against
 the exact solid background or this representative image color. Default
 backgrounds and images without a usable hint fall back to system appearance.
+The startup color is always applied to `body` from settings via
+`applyStartupBackgroundColor`; the CSS theme palette no longer paints the page
+before the profile read resolves. Within the preload barrier, uploaded icon
+references and the fallback globe are decode-warmed alongside cached remote
+icons so uploaded and fallback icons paint in the same frame as the rest of the
+grid.
 
 ## State and persistence
 

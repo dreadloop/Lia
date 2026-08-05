@@ -1,6 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { extractFunction, loadFunctions } = require("./app-source-helper.cjs");
+const fs = require("node:fs");
+const path = require("node:path");
+const { appSource, extractFunction, loadFunctions } = require("./app-source-helper.cjs");
+const { resolveEffectiveTheme } = require("../theme-policy.js");
 
 test("background refreshes revalidate with the origin instead of forcing a download", () => {
   const source = extractFunction("refreshBackgroundCache");
@@ -14,7 +17,13 @@ test("startup colors use exact solid values and sanitized image hints", () => {
     "isHexColor",
     "startupBackgroundColor",
     "applyStartupBackgroundColor"
-  ], { document });
+  ], {
+    document,
+    resolveEffectiveTheme,
+    preferredColorScheme: { matches: false },
+    STARTUP_BACKGROUND_LIGHT: "#dce2e9",
+    STARTUP_BACKGROUND_DARK: "#171a20"
+  });
 
   harness.policy.applyStartupBackgroundColor({
     bgType: "solid",
@@ -35,7 +44,41 @@ test("startup colors use exact solid values and sanitized image hints", () => {
     bgVal: "https://example.com/background.jpg",
     bgColorHint: "not-a-color"
   });
-  assert.equal(document.body.style.backgroundColor, "");
+  assert.equal(document.body.style.backgroundColor, "#dce2e9");
+});
+
+test("default backgrounds use the effective theme's neutral startup color", () => {
+  const harness = loadFunctions([
+    "isHexColor",
+    "startupBackgroundColor"
+  ], {
+    resolveEffectiveTheme,
+    preferredColorScheme: { matches: false },
+    STARTUP_BACKGROUND_LIGHT: "#dce2e9",
+    STARTUP_BACKGROUND_DARK: "#171a20"
+  });
+
+  assert.equal(
+    harness.policy.startupBackgroundColor({ bgType: "default", theme: "auto" }),
+    "#dce2e9"
+  );
+  assert.equal(
+    harness.policy.startupBackgroundColor({ bgType: "default", theme: "light" }),
+    "#dce2e9"
+  );
+  assert.equal(
+    harness.policy.startupBackgroundColor({ bgType: "default", theme: "dark" }),
+    "#171a20"
+  );
+});
+
+test("the JS startup neutrals mirror the styles.css theme --bg values", () => {
+  const stylesSource = fs.readFileSync(path.join(__dirname, "../styles.css"), "utf8");
+
+  assert.match(appSource, /STARTUP_BACKGROUND_LIGHT = "#dce2e9"/);
+  assert.match(appSource, /STARTUP_BACKGROUND_DARK = "#171a20"/);
+  assert.match(stylesSource, /--bg:\s*#dce2e9;/);
+  assert.match(stylesSource, /--bg:\s*#171a20;/);
 });
 
 test("image hints sample the center crop that will cover the viewport", () => {

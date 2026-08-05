@@ -308,3 +308,35 @@ test("superseded profile preloads cannot retain late decoded icons", () => {
     /retainIf:\s*\(\) => switchRequestId === profileSwitchRequestId/
   );
 });
+
+test("uploaded and fallback icons are decode-warmed inside the preload barrier", () => {
+  const preloadSource = extractFunction("preloadActiveIcons");
+
+  assert.match(
+    preloadSource,
+    /\[\.\.\.uploadedRefs\]\.map\(async \(ref\) => \{\s*const objectUrl = await getProfileAssetObjectUrl\(ref\);\s*await warmIconDecode\(objectUrl\);\s*\}\)/
+  );
+  assert.match(preloadSource, /warmIconDecode\(globeIconUrl\(\)\)/);
+});
+
+test("applyIconToElement renders warmed uploaded icons synchronously", () => {
+  const applySource = extractFunction("applyIconToElement");
+
+  assert.match(
+    applySource,
+    /const objectUrl = state\.profileAssetObjectUrls\.get\(imageUrl\);\s*if \(objectUrl\)/
+  );
+});
+
+test("warmIconDecode treats decode failures as non-fatal", async () => {
+  const context = {
+    decodeBackgroundSource: async () => { throw new Error("decode failed"); }
+  };
+  vm.runInNewContext([
+    extractFunction("warmIconDecode"),
+    "this.policy = { warmIconDecode };"
+  ].join("\n"), context);
+
+  await context.policy.warmIconDecode("blob:example");
+  assert.equal(await context.policy.warmIconDecode(""), undefined);
+});
