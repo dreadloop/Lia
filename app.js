@@ -1700,7 +1700,7 @@ async function saveTiles(tiles) {
 
 function enqueueActiveProfileSave(save) {
   const operation = activeProfileSaveOperation.then(save);
-  activeProfileSaveOperation = operation.catch(() => {});
+  activeProfileSaveOperation = operation.catch((err) => { console.warn('Active profile save serialization failed:', err); });
   return operation;
 }
 
@@ -4406,7 +4406,7 @@ async function decodeBackgroundSource(imageUrl) {
 // source still renders through its normal asynchronous path.
 function warmIconDecode(imageUrl) {
   if (!imageUrl) return Promise.resolve();
-  return decodeBackgroundSource(imageUrl).catch(() => {});
+  return decodeBackgroundSource(imageUrl).catch((err) => { console.warn('Background decode warming failed:', err); });
 }
 
 function globeIconUrl() {
@@ -6681,7 +6681,7 @@ async function switchProfile(profileId, {
       }
       return switchRequestId === profileSwitchRequestId;
     });
-    profileSwitchStorageOperation = persistence.catch(() => {});
+    profileSwitchStorageOperation = persistence.catch((err) => { console.warn('Profile switch serialization failed:', err); });
     if (!await persistence) return;
 
     await Promise.all([
@@ -6888,7 +6888,7 @@ async function handleDeleteProfile(profileId) {
         indexSaved = true;
         return deleteSwitchRequestId === profileSwitchRequestId;
       });
-      profileSwitchStorageOperation = persistence.catch(() => {});
+      profileSwitchStorageOperation = persistence.catch((err) => { console.warn('Profile switch serialization failed:', err); });
       const shouldCommit = await persistence;
       if (indexSaved) removeDeletedProfileRecord();
       if (!shouldCommit) return;
@@ -6914,7 +6914,7 @@ async function handleDeleteProfile(profileId) {
     const persistence = profileSwitchStorageOperation.then(() => (
       saveProfilesIndex({ includeActiveProfile: true, summaries: nextProfiles })
     ));
-    profileSwitchStorageOperation = persistence.catch(() => {});
+    profileSwitchStorageOperation = persistence.catch((err) => { console.warn('Profile switch serialization failed:', err); });
     await persistence;
     removeDeletedProfileRecord();
     renderProfilesMenu();

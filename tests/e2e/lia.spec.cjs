@@ -1179,11 +1179,15 @@ test("a stale storage refresh cannot repaint the profile selected by keyboard", 
     globalThis.__profileRaceCommits = [];
     globalThis.__releaseStaleProfilePreload = releasePreload;
     globalThis.__staleProfilePreloadEntered = false;
+    globalThis.__staleProfilePreloadCompleted = false;
     preloadActiveIcons = async (...args) => {
       if (shouldDelay) {
         shouldDelay = false;
         globalThis.__staleProfilePreloadEntered = true;
         await preloadGate;
+        const result = await originalPreloadActiveIcons(...args);
+        globalThis.__staleProfilePreloadCompleted = true;
+        return result;
       }
       return originalPreloadActiveIcons(...args);
     };
@@ -1213,11 +1217,14 @@ test("a stale storage refresh cannot repaint the profile selected by keyboard", 
   await expect(liaPage.locator(".tile")).toHaveCount(0);
 
   await liaPage.evaluate(() => globalThis.__releaseStaleProfilePreload());
-  await liaPage.waitForTimeout(1_000);
-  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
-  await expect(liaPage.locator(".tile")).toHaveCount(0);
-  expect(await liaPage.evaluate(() => (
-    globalThis.__profileRaceCommits.every(({ tileCount }) => tileCount === 0)
+  await expect.poll(() => liaPage.evaluate(() => (
+    globalThis.__staleProfilePreloadCompleted
+  ))).toBe(true);
+  await expect.poll(() => liaPage.evaluate(() => (
+    globalThis.__staleProfilePreloadCompleted
+    && globalThis.__profileRaceCommits.every(({ tileCount }) => tileCount === 0)
+    && document.querySelector("#profilesButton")?.getAttribute("aria-label") === "Profiles: Profile 2"
+    && document.querySelectorAll(".tile").length === 0
   ))).toBe(true);
 
   const profileRecords = await liaPage.evaluate(async () => {

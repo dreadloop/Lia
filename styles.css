@@ -26,6 +26,7 @@
   --search-width: 492px;
   --label-size: 14px;
   --tile-label-color: var(--ink);
+  --accent: #2f6fed;
   --columns: 11;
   --rows: 7;
   --radius: 8px;
@@ -411,21 +412,21 @@ h2 {
 .control-bar-position-options label:hover span,
 .glass-mode-options label:hover span,
 .theme-options label:hover span {
-  border-color: color-mix(in srgb, #2f6fed 42%, var(--line));
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
 }
 
 .control-bar-position-options input:checked + span,
 .glass-mode-options input:checked + span,
 .theme-options input:checked + span {
-  border-color: color-mix(in srgb, #2f6fed 58%, var(--line));
-  background: color-mix(in srgb, #2f6fed 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--ink);
 }
 
 .control-bar-position-options input:focus-visible + span,
 .glass-mode-options input:focus-visible + span,
 .theme-options input:focus-visible + span {
-  outline: 2px solid #2f6fed;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -511,11 +512,11 @@ h2 {
 }
 
 .switch input:checked + .slider {
-  background-color: #2f6fed;
+  background-color: var(--accent);
 }
 
 .switch input:focus-visible + .slider {
-  outline: 2px solid #2f6fed;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -556,7 +557,7 @@ h2 {
 .icon-button.primary,
 .text-button.primary {
   border-color: transparent;
-  background: #2f6fed;
+  background: var(--accent);
   color: #fff;
 }
 
@@ -623,10 +624,10 @@ h2 {
   z-index: 4;
   width: var(--drop-preview-width, var(--cell));
   height: var(--drop-preview-height, var(--cell));
-  border: 2px solid color-mix(in srgb, #2f6fed 74%, var(--ink));
+  border: 2px solid color-mix(in srgb, var(--accent) 74%, var(--ink));
   border-radius: 16px;
-  background: color-mix(in srgb, #2f6fed 9%, transparent);
-  box-shadow: 0 3px 14px color-mix(in srgb, #2f6fed 13%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  box-shadow: 0 3px 14px color-mix(in srgb, var(--accent) 13%, transparent);
   transform: scale(0.97);
   transition:
     opacity 80ms ease,
@@ -694,7 +695,7 @@ h2 {
 
 .tile.will-relocate {
   border-radius: 16px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, #2f6fed 45%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .tile-link {
@@ -1088,7 +1089,7 @@ body.hide-labels .tile-title {
 }
 
 .dialog-icon-preview:focus-visible {
-  outline: 2px solid #2f6fed;
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -1205,8 +1206,8 @@ textarea {
 input:focus,
 textarea:focus,
 select:focus {
-  border-color: #2f6fed;
-  box-shadow: 0 0 0 3px rgba(47, 111, 237, 0.18);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 input[type="color"] {
@@ -1271,6 +1272,11 @@ input[type="color"] {
   border-color: color-mix(in srgb, var(--ink) 22%, transparent);
 }
 
+.settings-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .dialog-note {
   color: var(--muted);
   font-size: 0.78rem;
@@ -1281,7 +1287,7 @@ input[type="color"] {
   display: grid;
   gap: 12px;
   margin-top: -4px;
-  border-left: 2px solid color-mix(in srgb, #2f6fed 34%, var(--line));
+  border-left: 2px solid color-mix(in srgb, var(--accent) 34%, var(--line));
   padding-left: 12px;
 }
 
@@ -1365,8 +1371,13 @@ input[type="color"] {
 
 .import-dropzone:hover,
 .import-dropzone.is-dragging {
-  border-color: #2f6fed;
-  background: color-mix(in srgb, #2f6fed 10%, var(--panel-soft));
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel-soft));
+}
+
+.import-dropzone:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .import-dropzone small {
@@ -1480,7 +1491,7 @@ input[type="color"] {
   min-height: 38px;
   border-color: transparent;
   background: color-mix(in srgb, var(--panel) 72%, transparent);
-  color: #2f6fed;
+  color: var(--accent);
 }
 
 .shortcut-undo-button[hidden] {
@@ -1490,6 +1501,11 @@ input[type="color"] {
 .shortcut-undo-button:disabled {
   cursor: wait;
   opacity: 0.58;
+}
+
+.shortcut-undo-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .icon-button.shortcut-undo-dismiss {
@@ -1503,6 +1519,11 @@ input[type="color"] {
 .icon-button.shortcut-undo-dismiss:hover {
   background: color-mix(in srgb, var(--panel) 58%, transparent);
   color: var(--ink);
+}
+
+.shortcut-undo-dismiss:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 @keyframes shortcut-undo-enter {
@@ -1552,6 +1573,11 @@ input[type="color"] {
   transform: translateY(-1px);
 }
 
+.add-shortcut-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Background Customization Settings */
 .settings-divider {
   border: 0;
@@ -1595,8 +1621,8 @@ input[type="color"] {
 }
 
 .settings-select:focus {
-  border-color: #2f6fed !important;
-  box-shadow: 0 0 0 2px rgba(47, 111, 237, 0.15) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent) !important;
 }
 
 /* Color picker styling in settings */
@@ -1612,8 +1638,8 @@ input[type="color"] {
 }
 
 .settings-color:focus {
-  border-color: #2f6fed !important;
-  box-shadow: 0 0 0 2px rgba(47, 111, 237, 0.15) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent) !important;
 }
 
 /* Text / URL input in settings */
@@ -1631,8 +1657,8 @@ input[type="color"] {
 }
 
 .settings-text-input:focus {
-  border-color: #2f6fed !important;
-  box-shadow: 0 0 0 2px rgba(47, 111, 237, 0.15) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 15%, transparent) !important;
 }
 
 /* File input in settings */
@@ -1684,7 +1710,7 @@ input[type="color"] {
   min-height: unset !important;
   cursor: pointer;
   outline: none;
-  accent-color: #2f6fed;
+  accent-color: var(--accent);
 }
 
 .settings-range::-webkit-slider-thumb {
@@ -1693,19 +1719,19 @@ input[type="color"] {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #2f6fed;
+  background: var(--accent);
   cursor: pointer;
-  box-shadow: 0 1px 4px rgba(47, 111, 237, 0.35);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--accent) 35%, transparent);
   transition: transform 120ms ease, box-shadow 120ms ease;
 }
 
 .settings-range::-webkit-slider-thumb:hover {
   transform: scale(1.15);
-  box-shadow: 0 2px 8px rgba(47, 111, 237, 0.45);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .settings-range:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px rgba(47, 111, 237, 0.28);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .settings-range::-moz-range-thumb {
@@ -1713,9 +1739,9 @@ input[type="color"] {
   height: 16px;
   border: none;
   border-radius: 50%;
-  background: #2f6fed;
+  background: var(--accent);
   cursor: pointer;
-  box-shadow: 0 1px 4px rgba(47, 111, 237, 0.35);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .settings-range::-moz-range-track {
@@ -1769,6 +1795,11 @@ input[type="color"] {
   border-color: color-mix(in srgb, var(--ink) 22%, transparent);
 }
 
+.profile-switcher:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .profile-switcher svg {
   flex: 0 0 auto;
 }
@@ -1817,8 +1848,13 @@ input[type="color"] {
   background: var(--panel-soft);
 }
 
+.profile-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .profile-row.active {
-  background: color-mix(in srgb, #2f6fed 20%, transparent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .profile-row.dragging {
@@ -1826,7 +1862,7 @@ input[type="color"] {
 }
 
 .profile-row.drag-over {
-  outline: 2px solid #2f6fed;
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -1877,6 +1913,11 @@ input[type="color"] {
   color: var(--ink);
 }
 
+.profile-icon-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .profile-icon-btn.danger:hover {
   background: rgba(189, 36, 48, 0.12);
   color: #bd2430;
@@ -1906,14 +1947,14 @@ input[type="color"] {
   font-weight: 600;
   color: var(--ink);
   background: var(--panel-soft);
-  border: 1px solid #2f6fed;
+  border: 1px solid var(--accent);
   border-radius: 4px;
   padding: 2px 6px;
   outline: none;
   min-width: 0;
   min-height: unset !important;
   height: 26px !important;
-  box-shadow: 0 0 0 3px rgba(47, 111, 237, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 /* Add profile disabled state */
@@ -2050,7 +2091,7 @@ body.bg-texture-plaid::before {
   height: 16px;
   min-height: 16px;
   margin: 0;
-  accent-color: #2f6fed;
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
