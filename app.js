@@ -6872,36 +6872,73 @@ async function handleDeleteProfile(profileId) {
   const deletedSummary = state.profiles[idx];
   const nextProfiles = state.profiles.filter((profile) => profile.id !== profileId);
 
-  // If we're deleting the active profile, switch to the nearest one
+  const removeDeletedProfileRecord = () => {
+    storageRemove(profileRecordKey(profileId)).catch((error) => {
+      console.error("Failed to remove an unreferenced profile record", error);
+    });
+  };
+  // Asset cleanup rechecks references across every profile before deleting, so
+  // scheduling it before the branch keeps orphaned uploads collectable even
+  // when the delete is superseded by a newer switch before it finishes.
+  scheduleProfileAssetCleanup(deletedSummary.assetRefs);
+
+  // If we're deleting the active profile, switch to the nearest one. The index
+  // save and view commit are request-id guarded so a newer profile switch
+  // during the delete's preload cannot be overwritten by stale delete work.
   if (state.activeProfileId === profileId) {
-    profileSwitchRequestId += 1;
+    const deleteSwitchRequestId = ++profileSwitchRequestId;
+    clearStagedIconView();
     const fallbackSummary = nextProfiles[Math.max(0, idx - 1)];
     const fallback = await loadProfileRecord(fallbackSummary.id);
-    if (!fallback) return;
+    if (!fallback || deleteSwitchRequestId !== profileSwitchRequestId) return;
     const destination = prepareProfileView(fallback);
-    await profileSwitchStorageOperation;
-    await saveProfilesIndex({
-      includeActiveProfile: true,
-      activeProfileId: fallback.id,
-      summaries: nextProfiles
-    });
-    storageRemove(profileRecordKey(profileId)).catch((error) => {
-      console.error("Failed to remove an unreferenced profile record", error);
-    });
-    await Promise.all([
-      preloadActiveIcons(destination.tiles),
-      preloadActiveBackground(destination.settings)
-    ]);
-    await commitProfileView(fallback, destination);
+    const stageToken = stageIconView(destination.tiles);
+
+    try {
+      let indexSaved = false;
+      const persistence = profileSwitchStorageOperation.then(async () => {
+        if (deleteSwitchRequestId !== profileSwitchRequestId) return false;
+        await saveProfilesIndex({
+          includeActiveProfile: true,
+          activeProfileId: fallback.id,
+          summaries: nextProfiles
+        });
+        // The index no longer references the deleted profile even when this
+        // delete is superseded, so its record can still be removed.
+        indexSaved = true;
+        return deleteSwitchRequestId === profileSwitchRequestId;
+      });
+      profileSwitchStorageOperation = persistence.catch(() => {});
+      const shouldCommit = await persistence;
+      if (indexSaved) removeDeletedProfileRecord();
+      if (!shouldCommit) return;
+
+      await Promise.all([
+        preloadActiveIcons(destination.tiles, {
+          retainIf: () => deleteSwitchRequestId === profileSwitchRequestId
+        }),
+        preloadActiveBackground(destination.settings)
+      ]);
+      if (deleteSwitchRequestId !== profileSwitchRequestId) return;
+
+      await commitProfileView(fallback, destination, {
+        closeMenu: true,
+        retainIf: () => deleteSwitchRequestId === profileSwitchRequestId
+      });
+    } finally {
+      clearStagedIconView(stageToken);
+    }
   } else {
-    await saveProfilesIndex({ includeActiveProfile: true, summaries: nextProfiles });
-    storageRemove(profileRecordKey(profileId)).catch((error) => {
-      console.error("Failed to remove an unreferenced profile record", error);
-    });
+    // Serialize the index save with any in-flight switch so its multi-key
+    // write cannot interleave with a switch's snapshot.
+    const persistence = profileSwitchStorageOperation.then(() => (
+      saveProfilesIndex({ includeActiveProfile: true, summaries: nextProfiles })
+    ));
+    profileSwitchStorageOperation = persistence.catch(() => {});
+    await persistence;
+    removeDeletedProfileRecord();
     renderProfilesMenu();
   }
-
-  scheduleProfileAssetCleanup(deletedSummary.assetRefs);
 }
 
 function openProfileDeleteDialog(profileId) {
