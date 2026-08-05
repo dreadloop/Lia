@@ -45,7 +45,9 @@ before `app.js`.
 
 1. In parallel, begin loading remote-image cache metadata and failed-icon
    history while loading the profile index, enabled state, and active profile
-   record.
+   record. The active record is read from the `liaHotProfileRecord:v1` mirror
+   in the same storage batch when it still matches the active ID, so a fresh
+   tab does not wait on a second storage read for the active profile.
 2. Migrate or conservatively recover older or damaged profile storage, or
    create the default profile when no valid profile exists.
 3. Sanitize the active profile's settings and shortcuts, then paint the empty
@@ -91,7 +93,9 @@ and atomically commit the affected profile view.
 Profile records are independently writable. The profile index contains only
 order and summaries: ID, name, metadata byte size, and referenced uploaded
 assets. This keeps startup proportional to the active profile instead of every
-profile.
+profile. A hot-record mirror of the active profile is rewritten alongside the
+index and the active record so startup can build the initial view from one
+batch read; it never holds data that is not also in the per-profile record.
 
 See [data and privacy](DATA_AND_PRIVACY.md) for exact keys and record shapes.
 

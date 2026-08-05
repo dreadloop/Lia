@@ -19,6 +19,7 @@ titles and remote images.
 | `liaProfilesIndex:v3` | Ordered profile summaries and asset references |
 | `liaProfile:v2:<profile-id>` | One profile's name, settings, and shortcuts |
 | `liaActiveProfileId:v1` | Active profile ID |
+| `liaHotProfileRecord:v1` | Mirror of the last active profile's full record, kept in sync on every active-profile save so a fresh tab builds the initial view from the same storage read that loads the index |
 | `liaProfileAsset:v1:<asset-id>` | Durable uploaded icon/background bytes as a data URL |
 | `liaProfileAssetDurability:v1` | Uploaded-asset durability migration state |
 | `liaIconCacheMetadata:v2` | Remote icon cache metadata |
