@@ -229,7 +229,6 @@ test("a persistence failure after dragging restores the original rendered positi
         tileY: 0
       }
     },
-    zoom: 1,
     suppressNextClick: false
   };
   const harness = loadFunctions(["handlePointerUp"], {

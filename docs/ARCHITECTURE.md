@@ -259,10 +259,9 @@ backdrop reads through, and the existing texture overlay (`body::before` at
 
 ## Context-menu queue
 
-The service worker registers separate HTTP(S)-restricted page and link actions.
-A click stores a bounded request with its URL, title, unique ID, and the active
-profile ID at click time. Storage updates are serialized to prevent lost queue
-writes.
+The service worker registers a single HTTP(S)-restricted page action. A click
+stores a bounded request with its URL, title, unique ID, and the active profile
+ID at click time. Storage updates are serialized to prevent lost queue writes.
 
 The new-tab page drains this queue inside the active-profile save sequence,
 marks inserted shortcuts with the request ID for retry idempotence, saves

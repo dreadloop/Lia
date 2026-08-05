@@ -222,7 +222,6 @@ const state = {
     cell: 76,
     gap: 8
   },
-  zoom: 1,
   dragging: null,
   searchDragging: null,
   dropPreviewKey: "",
@@ -721,20 +720,6 @@ async function prepareInitialProfileState({ includeCacheState = false } = {}) {
   return cacheState ?? null;
 }
 
-async function loadTiles() {
-  const profile = state.activeProfile;
-  return normalizeTilePositions((profile?.tiles || []).filter(isTile));
-}
-
-async function loadSettings() {
-  try {
-    const profile = state.activeProfile;
-    state.settings = sanitizeSettings(profile?.settings);
-  } catch (e) {
-    console.error(e);
-  }
-}
-
 function isHexColor(value) {
   return typeof value === "string" && /^#[\da-f]{6}$/i.test(value);
 }
@@ -989,16 +974,6 @@ function filterExpectedLocalStorageChanges(changes) {
     else expectedLocalStorageChanges.delete(key);
   }
   return externalChanges;
-}
-
-function deepSortKeys(value) {
-  if (value === null || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value.map(deepSortKeys);
-  const sorted = {};
-  for (const key of Object.keys(value).sort()) {
-    sorted[key] = deepSortKeys(value[key]);
-  }
-  return sorted;
 }
 
 function deepFingerprint(value) {
@@ -2377,8 +2352,8 @@ function handleSearchPointerDown(event) {
 function handleSearchPointerMove(event) {
   const drag = state.searchDragging;
   if (!drag) return;
-  const dx = (event.clientX - drag.pointerX) / state.zoom;
-  const dy = (event.clientY - drag.pointerY) / state.zoom;
+  const dx = event.clientX - drag.pointerX;
+  const dy = event.clientY - drag.pointerY;
   if (Math.abs(dx) + Math.abs(dy) > 6) {
     drag.moved = true;
     searchWidgetElement.classList.add("dragging");
@@ -2437,8 +2412,8 @@ function searchDragTarget(event, drag) {
   const { cell, gap } = gridMetrics();
   const stride = cell + gap;
   return {
-    x: Math.round((drag.pixelX + (event.clientX - drag.pointerX) / state.zoom) / stride),
-    y: Math.round((drag.pixelY + (event.clientY - drag.pointerY) / state.zoom) / stride)
+    x: Math.round((drag.pixelX + event.clientX - drag.pointerX) / stride),
+    y: Math.round((drag.pixelY + event.clientY - drag.pointerY) / stride)
   };
 }
 
@@ -2569,6 +2544,10 @@ function applyIconToElement(el, imageUrl) {
         if (el.dataset.remoteIconUrl !== imageUrl || !state.iconCache[imageUrl]?.objectUrl) return;
         el.style.backgroundImage = `url("${cssUrl(state.iconCache[imageUrl].objectUrl)}")`;
         el.style.backgroundColor = "transparent";
+      }).catch((error) => {
+        // The fallback already paints here and a concurrent refresh may have
+        // committed a real icon; only log so neither is overwritten.
+        console.warn("Unable to preload cached icon", error);
       });
     }
 
@@ -3599,8 +3578,8 @@ function handlePointerMove(event) {
   if (!state.dragging) return;
 
   const { tileElement, start } = state.dragging;
-  const dx = (event.clientX - start.pointerX) / state.zoom;
-  const dy = (event.clientY - start.pointerY) / state.zoom;
+  const dx = event.clientX - start.pointerX;
+  const dy = event.clientY - start.pointerY;
 
   if (Math.abs(dx) + Math.abs(dy) > 6) {
     start.moved = true;
@@ -6480,7 +6459,7 @@ function handleProfilesListDrop(event) {
   row.classList.remove("drag-over");
   const targetProfileId = row.dataset.profileId;
   if (draggedProfileId !== targetProfileId) {
-    void reorderProfiles(draggedProfileId, targetProfileId);
+    void reorderProfiles(draggedProfileId, targetProfileId).catch(reportStorageChangeError);
   }
 }
 
@@ -7066,8 +7045,8 @@ async function handlePointerUp(event) {
 
   stopTileDrag();
   const { tile, start } = drag;
-  const dx = (event.clientX - start.pointerX) / state.zoom;
-  const dy = (event.clientY - start.pointerY) / state.zoom;
+  const dx = event.clientX - start.pointerX;
+  const dy = event.clientY - start.pointerY;
 
   if (drag.start.moved) {
     event.preventDefault();

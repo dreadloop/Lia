@@ -200,7 +200,7 @@ its composer for the user to review and send.
 | --- | --- |
 | `storage` | Persist profiles, settings, queues, metadata, and durable uploads |
 | `contextMenus` | Add the current-page command |
-| `activeTab` | Receive the selected tab context used by the page command |
+| `activeTab` | Temporary fallback access to the clicked tab's URL and title when the page command runs; the handler reads them from the click event and the host patterns already cover HTTP(S) pages |
 | `unlimitedStorage` | Retain bounded uploaded assets and validated caches locally |
 | `http://*/*`, `https://*/*` host access | Fetch user-selected pages, favicons, icons, and backgrounds |
 
