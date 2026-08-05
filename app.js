@@ -5535,15 +5535,6 @@ function syncSettingsToUI() {
 
 // ── Profiles ──────────────────────────────────────────────────────────────
 
-async function readCacheMetadataKeysForStartup() {
-  const [iconCache, failedIconUrls, backgroundCache] = await Promise.all([
-    storageGetItems([ICON_CACHE_KEY, LEGACY_ICON_CACHE_KEY]),
-    storageGet(FAILED_ICON_URLS_KEY),
-    storageGet(BACKGROUND_CACHE_KEY)
-  ]);
-  return { iconCache, failedIconUrls, backgroundCache };
-}
-
 function extractCacheState(base) {
   return {
     iconCache: base,

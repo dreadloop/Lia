@@ -123,44 +123,6 @@ test("loadProfilesState batches the profile record with cache metadata when incl
   assert.match(source, /extractCacheState/);
 });
 
-test("readCacheMetadataKeysForStartup assembles icon and background cache state", async () => {
-  const iconRead = deferred();
-  const failedRead = deferred();
-  const backgroundRead = deferred();
-  const calls = [];
-  const harness = loadFunctions(["readCacheMetadataKeysForStartup"], {
-    ICON_CACHE_KEY: "icon-cache",
-    LEGACY_ICON_CACHE_KEY: "legacy-icon-cache",
-    FAILED_ICON_URLS_KEY: "failed-icons",
-    BACKGROUND_CACHE_KEY: "background-cache",
-    storageGetItems: (keys) => {
-      calls.push(["items", [...keys]]);
-      return iconRead.promise;
-    },
-    storageGet: (key) => {
-      calls.push(["item", key]);
-      return key === "failed-icons" ? failedRead.promise : backgroundRead.promise;
-    }
-  });
-
-  const read = harness.policy.readCacheMetadataKeysForStartup();
-  assert.equal(JSON.stringify(calls), JSON.stringify([
-    ["items", ["icon-cache", "legacy-icon-cache"]],
-    ["item", "failed-icons"],
-    ["item", "background-cache"]
-  ]));
-
-  iconRead.resolve({ "icon-cache": { icon: true } });
-  failedRead.resolve([["https://example.com/icon.png", 1]]);
-  backgroundRead.resolve({ bg: true });
-  const result = await read;
-  assert.equal(JSON.stringify(result), JSON.stringify({
-    iconCache: { "icon-cache": { icon: true } },
-    failedIconUrls: [["https://example.com/icon.png", 1]],
-    backgroundCache: { bg: true }
-  }));
-});
-
 test("pending-add startup drain surfaces failures instead of swallowing them", () => {
   const source = extractFunction("bindSecondaryListeners");
   assert.match(

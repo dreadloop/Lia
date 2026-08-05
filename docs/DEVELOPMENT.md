@@ -59,23 +59,42 @@ The fast suite covers:
 | Test file | Primary contract |
 | --- | --- |
 | `url-policy.test.cjs` | URL normalization and HTTP(S)-only navigation |
+| `background-context-menu.test.cjs` | Menu scope and pending request validation |
 | `image-policy.test.cjs` | Header parsing and pre-decode dimension limits |
 | `cache-policy.test.cjs` | Reference cleanup and priority-aware eviction |
 | `transfer-policy.test.cjs` | Decoded Base64 byte accounting |
+| `data-url-blob.test.cjs` | `dataUrlToBlob` decoding and malformed-data rejection |
 | `state-transaction.test.cjs` | Persist-before-commit behavior |
-| `background-context-menu.test.cjs` | Menu scope and pending request validation |
+| `glass-policy.test.cjs` | Glass-mode sanitation and the frozen policy surface |
+| `theme-policy.test.cjs` | Theme sanitation and effective Auto/Light/Dark resolution |
+| `label-color-policy.test.cjs` | Label-color sanitation and background-contrast selection |
 | `icon-work.test.cjs` | Cancellation, generations, timeouts, object URL lifetime, and startup decode-warming |
-| `background-startup.test.cjs` | Startup canvas colors, image hints, and theme-neutral defaults |
+| `icon-index.test.cjs` | Remote-icon URL indexing and object URL preserve/revoke lifecycle |
 | `icon-pipeline.test.cjs` | Shared ceilings and cache-maintenance protections |
+| `manual-icon-refresh.test.cjs` | Refresh bypassing failed-URL backoff, queue dedupe, and cancel pruning |
+| `background-startup.test.cjs` | Startup canvas colors, image hints, and theme-neutral defaults |
+| `glass-theme.test.cjs` | Glass/Opaque surfaces across light, auto-dark, and explicit-dark palettes |
+| `dark-theme.test.cjs` | Dark graphite palette, elevation tokens, and explicit-dark equivalence |
+| `light-theme.test.cjs` | Light slate palette and theme-surface consumption |
+| `theme.test.cjs` | Theme persist-before-commit, legacy migration, cross-tab, and label-color resolution |
+| `icon-art-squircle.test.cjs` | Live grid and editor icon containers stay flat without a squircle backdrop |
+| `icon-size-resize.test.cjs` | Live icon resizing and scoped transition suppression |
+| `tile-containment.test.cjs` | Tile overflow containment never clips the edit affordance |
+| `render-cache.test.cjs` | WeakMap tile-child refs, shared media queries, and cached settings lookups |
 | `import-export.test.cjs` | v2 asset deduplication, hydration, and transfer limits |
 | `settings-persistence.test.cjs` | Settings persist-before-commit and failed-write rollback |
 | `storage-sync.test.cjs` | Same-page notification filtering and external-change retention |
+| `control-bar-position.test.cjs` | Control-bar position and auto-hide persist-before-commit and rollback |
 | `profile-switch.test.cjs` | Failed and superseded switches plus atomic view commit |
 | `profile-delete.test.cjs` | Active-profile deletion switching, supersession, and record-removal ordering |
 | `profile-recovery.test.cjs` | Conservative repair, sanitization, and profile bounds |
+| `profile-batch-load.test.cjs` | Inactive records batched into a single storage read |
+| `profile-keyboard-shortcuts.test.cjs` | Option/Alt + number profile selection and the persisted global shortcut toggle |
+| `profiles-menu.test.cjs` | Delegated profiles-list events and batched menu DOM inserts |
 | `startup-orchestration.test.cjs` | Concurrent startup reads, ordering, and failure isolation |
 | `search-policy.test.cjs` | Search/chat providers, encoding, sanitation, and rectangular occupancy |
 | `search-persistence.test.cjs` | Search layout and mode persist-before-commit behavior |
+| `shortcut-delete.test.cjs` | Deletion, undo, and undo-collision persist-before-render behavior |
 | `tile-drag.test.cjs` | Move, swap, invalid-drop, and failed-persistence rollback |
 
 Some tests execute pure modules. Others assert against production source to
@@ -162,7 +181,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Search widget | `search-policy.js`, `app.js` | profile storage, rectangular occupancy, imports, accessibility |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
 | Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync, legacy global migration |
-| Icons | `app.js`, `image-policy.js`, `cache-policy.js` | three icon/image test files |
+| Icons | `app.js`, `image-policy.js`, `cache-policy.js` | the icon/image tests under `tests/` |
 | Backgrounds | `app.js`, `image-policy.js` | cache/storage limits and manual offline test |
 | Imports/exports | `app.js`, `transfer-policy.js` | format docs and import/export tests |
 | Styling/layout | `styles.css`, `newtab.html` | responsive grid, panning, focus, dialogs |
