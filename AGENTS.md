@@ -75,10 +75,14 @@ submission without a separate privacy decision and documentation update.
 
 ### Persistence precedes live-state commit
 
-User changes must not appear committed in memory when their browser-storage
-write failed. Prepare candidate state, persist it, and only then update live
-state and the UI. Preserve serialization around active-profile saves and
-profile switches. Keep matching same-page `chrome.storage.onChanged`
+User changes must never remain committed in memory when their browser-storage
+write failed. The authoritative committed record (such as the active profile's
+settings) is updated only after its storage write succeeds. Theme and
+control-bar auto-hide deliberately preview their effect optimistically with the
+control disabled and roll back to the last committed value when the write fails;
+every other settings path prepares a candidate, persists it, and only then
+updates live state and the UI. Preserve serialization around active-profile
+saves and profile switches. Keep matching same-page `chrome.storage.onChanged`
 notifications filtered while still applying changes from other Lia tabs.
 
 ### Stored and imported data is untrusted

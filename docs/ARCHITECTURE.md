@@ -80,11 +80,13 @@ summaries, rendering state, decoded object URLs, cache metadata, and in-flight
 work. `chrome.storage.local` is authoritative; direct-page preview falls back
 to `localStorage`.
 
-State-changing paths prepare a candidate, write it, and commit live state only
-after success. Active-profile saves and switches are serialized. Expected
-storage-change events from the same page are fingerprinted and ignored, while
-external changes from another new tab reload and atomically commit the affected
-profile view.
+State-changing paths prepare a candidate and commit authoritative state only
+after the storage write succeeds. Theme and control-bar auto-hide preview their
+effect optimistically with the control disabled and roll back when the write
+fails; every other path stays strictly persist-first. Active-profile saves and
+switches are serialized. Expected storage-change events from the same page are
+fingerprinted and ignored, while external changes from another new tab reload
+and atomically commit the affected profile view.
 
 Profile records are independently writable. The profile index contains only
 order and summaries: ID, name, metadata byte size, and referenced uploaded
@@ -277,7 +279,8 @@ a migration/release plan.
 ## Architectural invariants
 
 - Initial render and profile switches are atomic.
-- Durable writes precede live-state commits.
+- Durable writes precede authoritative-state commits; optimistic settings
+  previews roll back on failure.
 - Uploaded assets have durable storage independent of Cache Storage.
 - Remote caches can be deleted without losing configuration.
 - Shortcut navigation is HTTP(S)-only.

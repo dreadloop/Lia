@@ -100,3 +100,61 @@ test("full configuration transfer includes the global control bar position", () 
     /controlBarPosition: sanitizeControlBarPosition\(payload\.controlBarPosition\)/
   );
 });
+
+function createAutoHideHarness(write) {
+  const state = { autoHideControlBar: false };
+  const toggle = { checked: false, disabled: false };
+  const appliedValues = [];
+  const harness = loadFunctions([
+    "sanitizeAutoHideControlBar",
+    "syncAutoHideControlBarToUI",
+    "setAutoHideControlBarEnabled"
+  ], {
+    AUTO_HIDE_CONTROL_BAR_KEY: "liaAutoHideControlBar:v1",
+    state,
+    autoHideControlBarToggle: toggle,
+    storageSet: write,
+    applyControlBarAutoHide: () => {
+      appliedValues.push(state.autoHideControlBar);
+    }
+  });
+  return { harness, state, toggle, appliedValues };
+}
+
+test("auto-hide previews its value optimistically and commits only after the global write succeeds", async () => {
+  const pending = deferred();
+  const writes = [];
+  const { harness, state, toggle, appliedValues } = createAutoHideHarness((key, value) => {
+    writes.push([key, value]);
+    return pending.promise;
+  });
+
+  const save = harness.policy.setAutoHideControlBarEnabled(true);
+  await Promise.resolve();
+  // Live state previews the pending value while the write is in flight.
+  assert.equal(state.autoHideControlBar, true);
+  assert.equal(toggle.disabled, true);
+  assert.deepEqual(writes, [["liaAutoHideControlBar:v1", true]]);
+  assert.deepEqual(appliedValues, [true]);
+
+  pending.resolve();
+  await save;
+  assert.equal(state.autoHideControlBar, true);
+  assert.equal(toggle.disabled, false);
+});
+
+test("a failed auto-hide write rolls the preview back to the committed value", async () => {
+  const failure = new Error("storage unavailable");
+  const { harness, state, toggle, appliedValues } = createAutoHideHarness(async () => {
+    throw failure;
+  });
+  state.autoHideControlBar = true;
+  toggle.checked = true;
+
+  await assert.rejects(harness.policy.setAutoHideControlBarEnabled(false), failure);
+  assert.equal(state.autoHideControlBar, true);
+  assert.equal(toggle.checked, true);
+  assert.equal(toggle.disabled, false);
+  // The optimistic preview is applied, then rolled back to the committed value.
+  assert.deepEqual(appliedValues, [false, true]);
+});
