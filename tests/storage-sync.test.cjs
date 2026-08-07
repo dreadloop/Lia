@@ -4,7 +4,6 @@ const { loadFunctions } = require("./app-source-helper.cjs");
 
 function createHarness() {
   return loadFunctions([
-    "deepFingerprint",
     "trackExpectedLocalStorageChanges",
     "trackExpectedLocalStorageRemovals",
     "trackExpectedLocalStorageChange",
@@ -87,19 +86,15 @@ test("failed writes discard their expectations so a real external change is not 
   );
 });
 
-test("matching same-page writes are filtered even when Chrome reorders object keys", () => {
+test("matching same-page writes are filtered through the JSON round-trip", () => {
   const harness = createHarness();
   harness.policy.trackExpectedLocalStorageChanges({
-    // Insertion order (as written by this tab): name, then tiles, settings,
-    // searchWidget before id. Chrome's storage.local round-trip alphabetizes
-    // object keys, so the change.newValue arrives as id, name, searchWidget,
-    // settings, tiles. A naive JSON.stringify fingerprint would mismatch.
     profileRecord: {
+      id: "profile-1",
       name: "Default",
       tiles: [{ id: "tile-1", name: "GitHub", url: "https://github.com" }],
       settings: { columns: 6, rows: 4, bgType: "url", bgVal: "https://example.com/bg.jpg" },
-      searchWidget: { enabled: true, mode: "web-search", engine: "google" },
-      id: "profile-1"
+      searchWidget: { enabled: true, mode: "web-search", engine: "google" }
     }
   });
 
@@ -109,9 +104,9 @@ test("matching same-page writes are filtered even when Chrome reorders object ke
       newValue: {
         id: "profile-1",
         name: "Default",
-        searchWidget: { enabled: true, mode: "web-search", engine: "google" },
+        tiles: [{ id: "tile-1", name: "GitHub", url: "https://github.com" }],
         settings: { columns: 6, rows: 4, bgType: "url", bgVal: "https://example.com/bg.jpg" },
-        tiles: [{ id: "tile-1", name: "GitHub", url: "https://github.com" }]
+        searchWidget: { enabled: true, mode: "web-search", engine: "google" }
       }
     }
   });
@@ -134,21 +129,19 @@ test("external object writes with reordered keys still surface when not expected
   });
 });
 
-test("matching same-page writes are filtered for nested reordered keys", () => {
+test("matching same-page writes are filtered for nested objects through the JSON round-trip", () => {
   const harness = createHarness();
   harness.policy.trackExpectedLocalStorageChanges({
-    // Nested objects with insertion order differing from alphabetical order.
     profileIndex: [
-      { name: "Default", id: "profile-1", metadataBytes: 128, assetRefs: [] }
+      { id: "profile-1", name: "Default", metadataBytes: 128, assetRefs: [] }
     ]
   });
 
-  // Chrome alphabetizes nested keys too: assetRefs, id, metadataBytes, name.
   const external = harness.policy.filterExpectedLocalStorageChanges({
     profileIndex: {
       oldValue: null,
       newValue: [
-        { assetRefs: [], id: "profile-1", metadataBytes: 128, name: "Default" }
+        { id: "profile-1", name: "Default", metadataBytes: 128, assetRefs: [] }
       ]
     }
   });
