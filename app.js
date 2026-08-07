@@ -1134,10 +1134,23 @@ async function getProfileAssetCache() {
   return state.profileAssetCache;
 }
 
+function base64ToBytes(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  const chunkSize = 0x8000;
+  for (let index = 0; index < binary.length; index += chunkSize) {
+    const chunk = binary.slice(index, index + chunkSize);
+    for (let offset = 0; offset < chunk.length; offset += 1) {
+      bytes[index + offset] = chunk.charCodeAt(offset);
+    }
+  }
+  return bytes;
+}
+
 function dataUrlToBlob(dataUrl) {
   const match = /^data:(image\/(?:png|jpeg|webp|x-icon|vnd\.microsoft\.icon));base64,([a-z\d+/=]+)$/i.exec(dataUrl);
   if (!match) throw new Error("Invalid uploaded image data.");
-  return new Blob([Uint8Array.from(atob(match[2]), (c) => c.charCodeAt(0))], {
+  return new Blob([base64ToBytes(match[2])], {
     type: match[1].toLowerCase()
   });
 }
@@ -8390,8 +8403,7 @@ function isSafeTileImageDataUrl(value) {
   if (!match) return false;
 
   try {
-    const binary = atob(match[2]);
-    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const bytes = base64ToBytes(match[2]);
     return isSupportedStaticIconBytes(bytes, match[1].toLowerCase());
   } catch {
     return false;
@@ -8546,8 +8558,7 @@ function isSafeImageDataUrl(value) {
   if (!match) return false;
 
   try {
-    const binary = atob(match[2]);
-    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    const bytes = base64ToBytes(match[2]);
     return isSupportedStaticBackgroundBytes(bytes, match[1].toLowerCase());
   } catch {
     return false;
