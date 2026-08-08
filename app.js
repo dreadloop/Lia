@@ -1776,7 +1776,7 @@ function renderTiles() {
 
   for (const [id, element] of tileElements) {
     if (activeIds.has(id)) continue;
-    clearRemoteIconUrl(element);
+    clearTileRemoteIconUrl(element);
     element.remove();
     tileElements.delete(id);
     renderedTileStates.delete(id);
@@ -1802,10 +1802,15 @@ function tileChild(element, selector) {
   return refs[selector] || (refs[selector] = element.querySelector(selector));
 }
 
+function clearTileRemoteIconUrl(element) {
+  const icon = tileChild(element, ".icon-art");
+  if (icon) clearRemoteIconUrl(icon);
+}
+
 function renderTile(tile, { forcePosition = false } = {}) {
   let element = tileElements.get(tile.id);
   if (!element || element.parentElement !== grid) {
-    if (element) clearRemoteIconUrl(element);
+    if (element) clearTileRemoteIconUrl(element);
     element = template.content.firstElementChild.cloneNode(true);
     element.dataset.id = tile.id;
     tileElements.set(tile.id, element);
@@ -1855,7 +1860,7 @@ function renderChangedTiles(tiles) {
 function removeRenderedTile(id) {
   const element = tileElements.get(id);
   if (element) {
-    clearRemoteIconUrl(element);
+    clearTileRemoteIconUrl(element);
     element.remove();
   }
   tileElements.delete(id);

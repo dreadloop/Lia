@@ -154,3 +154,85 @@ test("preserveOrRevoke is a no-op for entries without an object URL", () => {
   assert.equal(state.transientIconObjectUrls.size, 0);
   assert.deepEqual(state.revokedObjectUrls, []);
 });
+
+function tileLifecycleHarness() {
+  const state = { tiles: [], remoteIconElements: new Map() };
+  const tileElements = new Map();
+  const renderedTileStates = new Map();
+  const tileChildRefs = new WeakMap();
+  const harness = loadFunctions([
+    "indexRemoteIconElement",
+    "unindexRemoteIconElement",
+    "setRemoteIconUrl",
+    "clearRemoteIconUrl",
+    "tileChild",
+    "clearTileRemoteIconUrl",
+    "removeRenderedTile",
+    "renderTiles"
+  ], {
+    state,
+    tileElements,
+    renderedTileStates,
+    tileChildRefs,
+    grid: { append() {} },
+    document: {
+      createDocumentFragment: () => ({ append() {} })
+    },
+    renderTile: () => { throw new Error("renderTile should not run for an empty view"); }
+  });
+  return { harness, state, tileElements, renderedTileStates };
+}
+
+function indexedTile(harness, url) {
+  const icon = { dataset: {}, isConnected: true };
+  const tile = {
+    removed: false,
+    querySelector: (selector) => selector === ".icon-art" ? icon : null,
+    remove() {
+      this.removed = true;
+      icon.isConnected = false;
+    }
+  };
+  harness.policy.setRemoteIconUrl(icon, url);
+  return { tile, icon };
+}
+
+test("removing a rendered tile unindexes its icon child instead of the tile wrapper", () => {
+  const { harness, state, tileElements, renderedTileStates } = tileLifecycleHarness();
+  const { tile, icon } = indexedTile(harness, "https://a.example/icon.png");
+  tileElements.set("tile-a", tile);
+  renderedTileStates.set("tile-a", {});
+
+  harness.policy.removeRenderedTile("tile-a");
+
+  assert.equal(tile.removed, true);
+  assert.equal(icon.dataset.remoteIconUrl, undefined);
+  assert.equal(state.remoteIconElements.size, 0);
+  assert.equal(tileElements.has("tile-a"), false);
+  assert.equal(renderedTileStates.has("tile-a"), false);
+});
+
+test("full reconciliation unindexes every removed tile icon", () => {
+  const { harness, state, tileElements } = tileLifecycleHarness();
+  for (let index = 0; index < 20; index += 1) {
+    const { tile } = indexedTile(harness, `https://icons.example/${index}.png`);
+    tileElements.set(`tile-${index}`, tile);
+  }
+
+  harness.policy.renderTiles();
+
+  assert.equal(tileElements.size, 0);
+  assert.equal(state.remoteIconElements.size, 0);
+});
+
+test("repeated tile creation and removal cannot grow the remote-icon index", () => {
+  const { harness, state, tileElements } = tileLifecycleHarness();
+  for (let index = 0; index < 100; index += 1) {
+    const id = `tile-${index}`;
+    const { tile } = indexedTile(harness, `https://icons.example/${index}.png`);
+    tileElements.set(id, tile);
+    harness.policy.removeRenderedTile(id);
+  }
+
+  assert.equal(state.remoteIconElements.size, 0);
+});
