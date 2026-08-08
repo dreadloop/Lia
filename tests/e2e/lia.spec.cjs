@@ -70,9 +70,69 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.locator("#labelColorModeSelect")).toHaveValue("auto");
   await expect(liaPage.locator("#labelCustomColorOptions")).toBeHidden();
   await expect(liaPage.getByText("Customize Lia", { exact: true })).toHaveCount(0);
+  await expect(liaPage.locator(".theme-options")).toBeVisible();
+  await expect(liaPage.locator(".glass-mode-options")).toBeVisible();
+  await expect(liaPage.locator(".control-bar-position-options")).toBeVisible();
+  const inlineGeometry = await liaPage.evaluate(() => [
+    ".theme",
+    ".glass-mode",
+    ".control-bar-position"
+  ].map((selector) => {
+    const group = document.querySelector(selector);
+    const label = group.querySelector(".settings-segmented-label").getBoundingClientRect();
+    const options = group.querySelector(".settings-segmented > div").getBoundingClientRect();
+    return {
+      label: { left: label.left, right: label.right, top: label.top, bottom: label.bottom },
+      options: { left: options.left, right: options.right, top: options.top, bottom: options.bottom }
+    };
+  }));
+  for (const { label, options } of inlineGeometry) {
+    expect(label.right).toBeLessThanOrEqual(options.left);
+    expect(Math.abs(label.top - options.top)).toBeLessThan(34);
+  }
   await expect(liaPage.getByRole("radio", { name: "Right" })).toBeChecked();
   await expect(liaPage.getByRole("radio", { name: "Auto", exact: true })).toBeChecked();
   await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "auto");
+});
+
+test("segmented settings stack without clipping in a narrow flyout", async ({ liaPage }) => {
+  await liaPage.setViewportSize({ width: 360, height: 720 });
+  await liaPage.locator("#settingsButton").click();
+
+  const geometry = await liaPage.evaluate(() => {
+    const rect = (selector) => {
+      const element = document.querySelector(selector);
+      const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+      return { left, right, top, bottom, width, height };
+    };
+    const selectors = [".theme", ".glass-mode", ".control-bar-position"];
+    return {
+      menu: rect("#settingsMenu"),
+      viewportWidth: window.innerWidth,
+      groups: selectors.map((selector) => {
+        const group = document.querySelector(selector);
+        const label = group.querySelector(".settings-segmented-label").getBoundingClientRect();
+        const options = group.querySelector(".settings-segmented > div").getBoundingClientRect();
+        return {
+          group: rect(selector),
+          label: { top: label.top, bottom: label.bottom },
+          options: { top: options.top, bottom: options.bottom, width: options.width },
+          optionWidths: [...group.querySelectorAll("label")].map((label) => label.getBoundingClientRect().width)
+        };
+      })
+    };
+  });
+
+  expect(geometry.menu.left).toBeGreaterThanOrEqual(0);
+  expect(geometry.menu.right).toBeLessThanOrEqual(geometry.viewportWidth);
+  for (const { group, label, options, optionWidths } of geometry.groups) {
+    expect(group.left).toBeGreaterThanOrEqual(geometry.menu.left);
+    expect(group.right).toBeLessThanOrEqual(geometry.menu.right);
+    expect(label.bottom).toBeLessThanOrEqual(options.top);
+    expect(options.width).toBeGreaterThan(0);
+    expect(optionWidths.every((width) => width > 0)).toBe(true);
+    expect(optionWidths.every((width) => Math.abs(width - optionWidths[0]) < 0.1)).toBe(true);
+  }
 });
 
 test("shortcut DOM order stays before search across additions, undo, and profile switches", async ({ liaPage }) => {

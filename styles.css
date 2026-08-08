@@ -339,22 +339,24 @@ h2 {
   text-transform: uppercase;
 }
 
+.settings-segmented {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 7px;
+}
+
 .control-bar-position,
 .glass-mode,
 .theme {
-  display: grid;
-  gap: 7px;
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.control-bar-position legend,
-.glass-mode legend,
-.theme legend {
-  margin-bottom: 7px;
-  padding: 0;
+.settings-segmented-label {
   color: var(--ink);
   font-size: 0.84rem;
   font-weight: 550;
@@ -1821,6 +1823,12 @@ input[type="color"] {
   .shortcut-undo-notification {
     bottom: 16px;
     max-width: calc(100vw - 24px);
+  }
+}
+
+@media (max-width: 420px) {
+  .settings-segmented {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

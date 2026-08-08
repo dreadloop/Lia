@@ -37,20 +37,23 @@
               <div class="settings-section" aria-labelledby="appearanceSettingsTitle">
                 <h3 class="settings-section-title" id="appearanceSettingsTitle">Appearance</h3>
                 <fieldset class="theme">
-                  <legend>Theme</legend>
-                  <div class="theme-options">
-                    <label>
-                      <input type="radio" name="theme" value="auto" checked>
-                      <span>Auto</span>
-                    </label>
-                    <label>
-                      <input type="radio" name="theme" value="light">
-                      <span>Light</span>
-                    </label>
-                    <label>
-                      <input type="radio" name="theme" value="dark">
-                      <span>Dark</span>
-                    </label>
+                  <legend class="visually-hidden">Theme</legend>
+                  <div class="settings-segmented">
+                    <span class="settings-segmented-label" aria-hidden="true">Theme</span>
+                    <div class="theme-options">
+                      <label>
+                        <input type="radio" name="theme" value="auto" checked>
+                        <span>Auto</span>
+                      </label>
+                      <label>
+                        <input type="radio" name="theme" value="light">
+                        <span>Light</span>
+                      </label>
+                      <label>
+                        <input type="radio" name="theme" value="dark">
+                        <span>Dark</span>
+                      </label>
+                    </div>
                   </div>
                 </fieldset>
                 <div class="settings-row">
@@ -93,16 +96,19 @@
                 </div>
 
                 <fieldset class="glass-mode">
-                  <legend>Glass effect</legend>
-                  <div class="glass-mode-options">
-                    <label>
-                      <input type="radio" name="glassMode" value="glass" checked>
-                      <span>Glass</span>
-                    </label>
-                    <label>
-                      <input type="radio" name="glassMode" value="opaque">
-                      <span>Opaque</span>
-                    </label>
+                  <legend class="visually-hidden">Glass effect</legend>
+                  <div class="settings-segmented">
+                    <span class="settings-segmented-label" aria-hidden="true">Glass effect</span>
+                    <div class="glass-mode-options">
+                      <label>
+                        <input type="radio" name="glassMode" value="glass" checked>
+                        <span>Glass</span>
+                      </label>
+                      <label>
+                        <input type="radio" name="glassMode" value="opaque">
+                        <span>Opaque</span>
+                      </label>
+                    </div>
                   </div>
                 </fieldset>
 
@@ -206,24 +212,27 @@
                     </label>
                   </div>
                   <fieldset class="control-bar-position">
-                    <legend>Control bar position</legend>
-                    <div class="control-bar-position-options">
-                      <label>
-                        <input type="radio" name="controlBarPosition" value="top">
-                        <span>Top</span>
-                      </label>
-                      <label>
-                        <input type="radio" name="controlBarPosition" value="right" checked>
-                        <span>Right</span>
-                      </label>
-                      <label>
-                        <input type="radio" name="controlBarPosition" value="bottom">
-                        <span>Bottom</span>
-                      </label>
-                      <label>
-                        <input type="radio" name="controlBarPosition" value="left">
-                        <span>Left</span>
-                      </label>
+                    <legend class="visually-hidden">Control bar position</legend>
+                    <div class="settings-segmented">
+                      <span class="settings-segmented-label" aria-hidden="true">Control bar position</span>
+                      <div class="control-bar-position-options">
+                        <label>
+                          <input type="radio" name="controlBarPosition" value="top">
+                          <span>Top</span>
+                        </label>
+                        <label>
+                          <input type="radio" name="controlBarPosition" value="right" checked>
+                          <span>Right</span>
+                        </label>
+                        <label>
+                          <input type="radio" name="controlBarPosition" value="bottom">
+                          <span>Bottom</span>
+                        </label>
+                        <label>
+                          <input type="radio" name="controlBarPosition" value="left">
+                          <span>Left</span>
+                        </label>
+                      </div>
                     </div>
                   </fieldset>
                   <button class="settings-action" id="importExportButton" type="button">Import / export data...</button>
