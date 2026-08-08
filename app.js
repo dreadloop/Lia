@@ -5622,16 +5622,19 @@ async function loadProfilesState({
     : null;
   const sawLegacyGlobalThemeKey = allowLegacyMigration
     && Object.prototype.hasOwnProperty.call(base, LEGACY_GLOBAL_THEME_KEY);
+  const legacyMigrationOptions = {
+    legacyTheme: legacyGlobalTheme,
+    applyLegacyTheme: sawLegacyGlobalThemeKey,
+    seedGlobalAutoHide: allowLegacyMigration
+      && !Object.prototype.hasOwnProperty.call(base, AUTO_HIDE_CONTROL_BAR_KEY)
+  };
   const rawActiveProfileId = base[ACTIVE_PROFILE_KEY] ?? null;
   const index = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
 
   if (index.length) {
     if (!profilesIndexIsComplete(base[PROFILES_INDEX_KEY], index)) {
-      // Recovery writes records through sanitization, which strips the legacy
-      // auto-hide field and assigns the default theme. The global seeding
-      // below still runs on the next normal launch.
       const cacheState = includeCacheState ? extractCacheState(base) : null;
-      await recoverIndexedProfiles(index, rawActiveProfileId);
+      await recoverIndexedProfiles(index, rawActiveProfileId, legacyMigrationOptions);
       return cacheState;
     }
     state.activeProfile = null;
@@ -5660,7 +5663,7 @@ async function loadProfilesState({
       // cacheState is already populated from extractCacheState when
       // includeCacheState is true; the branch that sets profile to null
       // above (missing record) still has it.
-      await recoverIndexedProfiles(index, rawActiveProfileId);
+      await recoverIndexedProfiles(index, rawActiveProfileId, legacyMigrationOptions);
       return includeCacheState ? cacheState : null;
     }
     // One-shot storage migrations: spread the former global theme across every
@@ -5702,7 +5705,11 @@ async function loadProfilesState({
     const rawProfiles = legacyIndex
       .map((entry) => records[profileRecordKey(entry.id)])
       .filter((profile) => profile != null);
-    await migrateProfilesToLightweightIndex(rawProfiles, rawActiveProfileId);
+    await migrateProfilesToLightweightIndex(
+      rawProfiles,
+      rawActiveProfileId,
+      legacyMigrationOptions
+    );
     await storageRemove(LEGACY_PROFILES_INDEX_KEY);
     return cacheState;
   }
@@ -5710,7 +5717,11 @@ async function loadProfilesState({
   const legacyProfiles = allowLegacyMigration ? base[LEGACY_PROFILES_LIST_KEY] : null;
   if (legacyProfiles != null) {
     const cacheState = includeCacheState ? extractCacheState(base) : null;
-    await migrateProfilesToLightweightIndex(legacyProfiles, rawActiveProfileId);
+    await migrateProfilesToLightweightIndex(
+      legacyProfiles,
+      rawActiveProfileId,
+      legacyMigrationOptions
+    );
     await storageRemove(LEGACY_PROFILES_LIST_KEY);
     return cacheState;
   }
@@ -5839,8 +5850,40 @@ function profilesIndexIsComplete(rawIndex, normalizedIndex) {
       && entry.assetRefs.every(isProfileAssetRef));
 }
 
-async function migrateProfilesToLightweightIndex(rawProfiles, rawActiveProfileId) {
-  const recovered = recoverStoredProfiles(rawProfiles, rawActiveProfileId);
+function prepareLegacyProfileMigration(rawProfiles, rawActiveProfileId, {
+  legacyTheme = DEFAULT_THEME,
+  applyLegacyTheme = false,
+  seedGlobalAutoHide = false
+} = {}) {
+  const sourceProfiles = Array.isArray(rawProfiles) ? rawProfiles : [];
+  const profiles = applyLegacyTheme
+    ? sourceProfiles.map((profile) => {
+        if (!profile || typeof profile !== "object" || Array.isArray(profile)) return profile;
+        const settings = profile.settings && typeof profile.settings === "object"
+          && !Array.isArray(profile.settings)
+          ? profile.settings
+          : {};
+        if (Object.prototype.hasOwnProperty.call(settings, "theme")) return profile;
+        return { ...profile, settings: { ...settings, theme: legacyTheme } };
+      })
+    : sourceProfiles;
+  const autoHideControlBar = seedGlobalAutoHide
+    ? resolveLegacyAutoHideControlBar(sourceProfiles, rawActiveProfileId)
+    : null;
+  return { profiles, autoHideControlBar };
+}
+
+async function migrateProfilesToLightweightIndex(
+  rawProfiles,
+  rawActiveProfileId,
+  migrationOptions = {}
+) {
+  const migration = prepareLegacyProfileMigration(
+    rawProfiles,
+    rawActiveProfileId,
+    migrationOptions
+  );
+  const recovered = recoverStoredProfiles(migration.profiles, rawActiveProfileId);
   const recovery = recovered.repaired
     ? await preserveCorruptProfilesBackup(rawProfiles, rawActiveProfileId)
     : null;
@@ -5848,16 +5891,29 @@ async function migrateProfilesToLightweightIndex(rawProfiles, rawActiveProfileId
   state.activeProfileId = recovered.activeProfileId;
   state.activeProfile = recovered.profiles.find((profile) => profile.id === state.activeProfileId) || null;
   state.profiles = recovered.profiles.map(profileSummaryFromRecord);
-  if (recovered.profiles.length) await saveAllProfileRecords(recovered.profiles);
+  const additionalItems = migrationOptions.seedGlobalAutoHide
+    ? { [AUTO_HIDE_CONTROL_BAR_KEY]: migration.autoHideControlBar }
+    : {};
+  if (recovered.profiles.length) {
+    await saveAllProfileRecords(recovered.profiles, { additionalItems });
+  } else if (Object.keys(additionalItems).length) {
+    await storageSetItems(additionalItems);
+  }
+  if (migrationOptions.seedGlobalAutoHide) {
+    state.autoHideControlBar = migration.autoHideControlBar;
+  }
+  if (migrationOptions.applyLegacyTheme && recovered.profiles.length) {
+    await storageRemove(LEGACY_GLOBAL_THEME_KEY);
+  }
   if (recovery) reportProfileRecovery(recovery.backupPreserved);
 }
 
-async function recoverIndexedProfiles(index, rawActiveProfileId) {
+async function recoverIndexedProfiles(index, rawActiveProfileId, migrationOptions = {}) {
   const records = await storageGetItems(index.map((entry) => profileRecordKey(entry.id)));
   const rawProfiles = index
     .map((entry) => records[profileRecordKey(entry.id)])
     .filter((profile) => profile != null);
-  await migrateProfilesToLightweightIndex(rawProfiles, rawActiveProfileId);
+  await migrateProfilesToLightweightIndex(rawProfiles, rawActiveProfileId, migrationOptions);
 }
 
 async function preserveCorruptProfilesBackup(rawProfiles, rawActiveProfileId) {
