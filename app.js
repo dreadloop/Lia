@@ -979,14 +979,7 @@ function filterExpectedLocalStorageChanges(changes) {
 
 function storageValueFingerprint(value) {
   if (value === undefined) return "removed";
-  if (typeof value === "string" && value.length > 4_096) {
-    return `large-string:${value.length}:${value.slice(0, 64)}:${value.slice(-64)}`;
-  }
-  const fingerprint = JSON.stringify(value);
-  if (fingerprint.length > 2_048) {
-    return `fp:${fingerprint.length}:${fingerprint.slice(0, 64)}:${fingerprint.slice(-64)}`;
-  }
-  return `value:${fingerprint}`;
+  return `value:${JSON.stringify(value)}`;
 }
 
 async function processExternalStorageChanges(changes) {

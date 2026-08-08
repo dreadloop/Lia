@@ -149,6 +149,52 @@ test("matching same-page writes are filtered for nested objects through the JSON
   assert.deepEqual(JSON.parse(JSON.stringify(external)), {});
 });
 
+test("large same-length values differing only in the middle cannot consume local expectations", () => {
+  const harness = createHarness();
+  const framing = "x".repeat(2_200);
+  const localObject = { prefix: framing, middle: "AAAA", suffix: framing };
+  const externalObject = { prefix: framing, middle: "BBBB", suffix: framing };
+  const localString = `start:${framing}:AAAA:${framing}:end`;
+  const externalString = `start:${framing}:BBBB:${framing}:end`;
+  harness.policy.trackExpectedLocalStorageChanges({ profile: localObject, asset: localString });
+
+  const external = harness.policy.filterExpectedLocalStorageChanges({
+    profile: { newValue: externalObject },
+    asset: { newValue: externalString }
+  });
+
+  assert.deepEqual(JSON.parse(JSON.stringify(external)), {
+    profile: { newValue: externalObject },
+    asset: { newValue: externalString }
+  });
+});
+
+test("matching large values still consume their exact local expectations", () => {
+  const harness = createHarness();
+  const value = { content: "large".repeat(1_000), tail: [1, 2, 3] };
+  harness.policy.trackExpectedLocalStorageChange("profile", value);
+
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(harness.policy.filterExpectedLocalStorageChanges({
+      profile: { newValue: JSON.parse(JSON.stringify(value)) }
+    }))),
+    {}
+  );
+});
+
+test("expired local expectations cannot hide a later external write", () => {
+  const harness = createHarness();
+  harness.policy.trackExpectedLocalStorageChange("profile", { id: "local" });
+  harness.expectedLocalStorageChanges.get("profile")[0].expiresAt = 0;
+
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(harness.policy.filterExpectedLocalStorageChanges({
+      profile: { newValue: { id: "local" } }
+    }))),
+    { profile: { newValue: { id: "local" } } }
+  );
+});
+
 test("profileViewNeedsCommit returns false when the destination matches live state", () => {
   const { policy } = loadFunctions([
     "profileViewNeedsCommit",
