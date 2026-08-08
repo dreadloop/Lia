@@ -709,6 +709,34 @@ test("appearance settings persist across reloads", async ({ liaPage }) => {
   await expect(liaPage.locator("body")).toHaveClass(/hide-labels/);
 });
 
+test("a legacy solid background remains the retained color after switching away and reloading", async ({ liaPage }) => {
+  await liaPage.evaluate(async () => {
+    const activeKey = "liaActiveProfileId:v1";
+    const activeId = (await chrome.storage.local.get(activeKey))[activeKey];
+    const recordKey = `liaProfile:v2:${activeId}`;
+    const profile = (await chrome.storage.local.get(recordKey))[recordKey];
+    const settings = { ...profile.settings, bgType: "solid", bgVal: "#123456" };
+    delete settings.lastSolidColor;
+    const legacyProfile = { ...profile, settings };
+    await chrome.storage.local.set({
+      [recordKey]: legacyProfile,
+      "liaHotProfileRecord:v1": legacyProfile
+    });
+  });
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await liaPage.locator("#settingsButton").click();
+  await expect(liaPage.locator("#bgColorInput")).toHaveValue("#123456");
+  await liaPage.locator("#bgTypeSelect").selectOption("default");
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#bgTypeSelect").selectOption("solid");
+  await expect(liaPage.locator("#bgColorInput")).toHaveValue("#123456");
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(18, 52, 86)");
+});
+
 test("an uploaded background colors the loading canvas before atomic render", async ({ liaPage }) => {
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",

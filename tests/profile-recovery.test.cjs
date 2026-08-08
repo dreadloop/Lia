@@ -212,6 +212,30 @@ test("sanitizeSettings preserves a valid background URL draft and migrates legac
   assert.equal(overlong.lastBgUrl, "");
 });
 
+test("sanitizeSettings backfills a missing retained solid color without overriding an explicit one", () => {
+  const { policy } = createHarness();
+
+  const legacySolid = policy.sanitizeSettings({
+    bgType: "solid",
+    bgVal: "#123456"
+  });
+  assert.equal(legacySolid.lastSolidColor, "#123456");
+
+  const explicit = policy.sanitizeSettings({
+    bgType: "solid",
+    bgVal: "#123456",
+    lastSolidColor: "#ABCDEF"
+  });
+  assert.equal(explicit.lastSolidColor, "#abcdef");
+
+  const malformed = policy.sanitizeSettings({
+    bgType: "solid",
+    bgVal: "not-a-color",
+    lastSolidColor: "also-invalid"
+  });
+  assert.equal(malformed.lastSolidColor, "");
+});
+
 test("HTTP URL validation parses complete URLs instead of trusting their prefix", () => {
   const { policy } = createHarness();
 

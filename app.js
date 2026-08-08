@@ -780,7 +780,9 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
       ? sanitizedLabelCustomColor
       : DEFAULT_LABEL_CUSTOM_COLOR,
     labelCustomColorSet,
-    lastSolidColor: isHexColor(source.lastSolidColor) ? source.lastSolidColor.toLowerCase() : "",
+    lastSolidColor: isHexColor(source.lastSolidColor)
+      ? source.lastSolidColor.toLowerCase()
+      : (bgType === "solid" && bgVal ? bgVal : ""),
     lastBgUrl: typeof source.lastBgUrl === "string"
         && source.lastBgUrl.length <= MAX_SHORTCUT_URL_LENGTH
         && isHttpUrl(source.lastBgUrl)
