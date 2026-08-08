@@ -237,6 +237,7 @@ const state = {
   profiles: [],
   activeProfileId: null,
   activeProfile: null,
+  pendingExternalActiveProfile: null,
   iconCache: {},
   transientIconObjectUrls: new Map(),
   remoteIconElements: new Map(),
@@ -1022,43 +1023,111 @@ async function processExternalStorageChanges(changes) {
     || changes[PROFILES_INDEX_KEY]
     || (activeRecordKey && changes[activeRecordKey]);
   if (profileStateChanged) {
-    // Snapshot the committed view before loadProfilesState overwrites
-    // state.activeProfile so the diff can detect changes that the load
-    // itself just absorbed (for example a profile name update).
+    // Read external profile storage into a detached candidate. The committed
+    // identity and view must remain coherent while destination assets preload;
+    // otherwise an intervening user save could combine the new profile's ID
+    // with the previously rendered profile's settings or tiles.
+    const committedActiveProfileId = state.activeProfileId;
+    const committedProfiles = state.profiles;
     const committedName = state.activeProfile?.name;
     const committedSettings = state.settings;
     const committedTiles = state.tiles;
     const committedSearchWidget = state.searchWidget;
-    await loadProfilesState({ allowLegacyMigration: false });
-    await ensureDefaultProfile();
-    if (state.activeProfile) {
-      const synchronizedProfile = state.activeProfile;
+    const candidate = await loadExternalProfileStateCandidate();
+    if (candidate?.activeProfile) {
+      const synchronizedProfile = candidate.activeProfile;
       const destination = prepareProfileView(synchronizedProfile);
-      // Skip preload and commit when the destination view is identical to
-      // the live committed state. No-op external writes cost nothing.
-      if (profileViewNeedsCommit(committedName, committedSettings, committedTiles, committedSearchWidget, synchronizedProfile.name, destination)) {
-        const stageToken = stageIconView(destination.tiles);
-        try {
-          const preloadTiles = changedIconTiles(state.tiles, destination.tiles);
-          const preloadBackground = !backgroundConfigEqualForView(state.settings, destination.settings);
-          await Promise.all([
-            preloadActiveIcons(preloadTiles),
-            preloadBackground ? preloadActiveBackground(destination.settings) : Promise.resolve()
-          ]);
-          const storedActiveProfileId = await storageGet(ACTIVE_PROFILE_KEY);
-          if (storedActiveProfileId === synchronizedProfile.id) {
-            await commitProfileView(synchronizedProfile, destination, {
-              retainIf: () => state.activeProfileId === synchronizedProfile.id
+      const identityChanged = committedActiveProfileId !== synchronizedProfile.id;
+      const summariesChanged = !profileSummaryListsMatch(committedProfiles, candidate.profiles);
+      const pendingExternalActiveProfile = !identityChanged
+        ? { baseProfile: state.activeProfile, profile: synchronizedProfile }
+        : null;
+      if (pendingExternalActiveProfile) {
+        state.pendingExternalActiveProfile = pendingExternalActiveProfile;
+      }
+      try {
+        // Skip preload and commit when the destination view is identical to
+        // the live committed state. No-op external writes cost nothing.
+        if (!identityChanged
+            && !profileViewNeedsCommit(committedName, committedSettings, committedTiles, committedSearchWidget, synchronizedProfile.name, destination)) {
+          if (summariesChanged) {
+            await commitExternalProfileSummaries(candidate.profiles, {
+              retainIf: () => state.activeProfileId === committedActiveProfileId
+                && state.profiles === committedProfiles
             });
           }
-        } finally {
-          clearStagedIconView(stageToken);
+        } else {
+          const stageToken = stageIconView(destination.tiles);
+          try {
+            const preloadTiles = changedIconTiles(committedTiles, destination.tiles);
+            const preloadBackground = !backgroundConfigEqualForView(committedSettings, destination.settings);
+            await Promise.all([
+              preloadActiveIcons(preloadTiles),
+              preloadBackground ? preloadActiveBackground(destination.settings) : Promise.resolve()
+            ]);
+            const storedActiveProfileId = await storageGet(ACTIVE_PROFILE_KEY);
+            if (storedActiveProfileId === synchronizedProfile.id) {
+              await commitProfileView(synchronizedProfile, destination, {
+                summaries: candidate.profiles,
+                retainIf: () => state.activeProfileId === committedActiveProfileId
+              });
+            }
+          } finally {
+            clearStagedIconView(stageToken);
+          }
+        }
+      } finally {
+        if (state.pendingExternalActiveProfile === pendingExternalActiveProfile) {
+          state.pendingExternalActiveProfile = null;
         }
       }
     }
   }
 
   if (changes[PENDING_ADD_REQUESTS_KEY]) await processPendingAddRequests();
+}
+
+async function loadExternalProfileStateCandidate() {
+  const base = await storageGetItems([PROFILES_INDEX_KEY, ACTIVE_PROFILE_KEY]);
+  const profiles = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
+  const activeProfileId = base[ACTIVE_PROFILE_KEY];
+  if (!profiles.length
+      || !profilesIndexIsComplete(base[PROFILES_INDEX_KEY], profiles)
+      || !profiles.some((profile) => profile.id === activeProfileId)) {
+    console.warn("Ignoring incomplete external profile storage until a coherent snapshot is available");
+    return null;
+  }
+  const rawProfile = await storageGet(profileRecordKey(activeProfileId));
+  const activeProfile = rawProfile
+    ? sanitizeProfileRecord(rawProfile, activeProfileId, profiles)
+    : null;
+  if (!activeProfile) {
+    console.warn("Ignoring external profile storage with a missing active record");
+    return null;
+  }
+  const activeSummary = profileSummaryFromRecord(activeProfile);
+  const summaryIndex = profiles.findIndex((profile) => profile.id === activeProfileId);
+  profiles[summaryIndex] = activeSummary;
+  return { profiles, activeProfileId, activeProfile };
+}
+
+function profileSummaryListsMatch(left, right) {
+  return left.length === right.length
+    && left.every((summary, index) => profileSummariesMatch(summary, right[index]));
+}
+
+function commitExternalProfileSummaries(profiles, { retainIf = () => true } = {}) {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      if (!retainIf()) {
+        resolve(false);
+        return;
+      }
+      state.profiles = profiles;
+      renderProfilesMenu();
+      resolve(true);
+    });
+  });
 }
 
 function reportStorageChangeError(error) {
@@ -6084,8 +6153,8 @@ async function loadProfileRecord(profileId) {
   return sanitizeProfileRecord(rawProfile, profileId);
 }
 
-function sanitizeProfileRecord(rawProfile, profileId) {
-  const profileIndex = Math.max(0, state.profiles.findIndex((entry) => entry.id === profileId));
+function sanitizeProfileRecord(rawProfile, profileId, summaries = state.profiles) {
+  const profileIndex = Math.max(0, summaries.findIndex((entry) => entry.id === profileId));
   const profile = sanitizeStoredProfile(
     rawProfile,
     new Set(),
@@ -6643,12 +6712,17 @@ async function switchProfile(profileId, {
 
   // Keep the currently rendered profile untouched while the destination is
   // loaded, persisted, and preloaded off-screen.
-  const currentProfile = state.activeProfile
+  const pendingCurrent = state.pendingExternalActiveProfile;
+  const usePendingCurrent = pendingCurrent?.profile?.id === state.activeProfileId
+    && pendingCurrent.baseProfile === state.activeProfile;
+  const currentSource = usePendingCurrent ? pendingCurrent.profile : state.activeProfile;
+  const currentView = usePendingCurrent ? prepareProfileView(currentSource) : null;
+  const currentProfile = currentSource
     ? {
-        ...state.activeProfile,
-        tiles: [...state.tiles],
-        settings: { ...state.settings },
-        searchWidget: { ...state.searchWidget }
+        ...currentSource,
+        tiles: [...(currentView?.tiles || state.tiles)],
+        settings: { ...(currentView?.settings || state.settings) },
+        searchWidget: { ...(currentView?.searchWidget || state.searchWidget) }
       }
     : null;
 
@@ -6775,6 +6849,7 @@ function prepareProfileView(profile) {
 
 function commitProfileView(profile, view, {
   closeMenu = false,
+  summaries = null,
   retainIf = () => true
 } = {}) {
   return new Promise((resolve) => {
@@ -6785,6 +6860,7 @@ function commitProfileView(profile, view, {
       }
       state.activeProfileId = profile.id;
       state.activeProfile = profile;
+      if (summaries) state.profiles = summaries;
       state.settings = view.settings;
       state.tiles = view.tiles;
       state.searchWidget = view.searchWidget;

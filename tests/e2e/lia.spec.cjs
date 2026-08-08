@@ -1247,6 +1247,96 @@ test("a stale storage refresh cannot repaint the profile selected by keyboard", 
   expect(profileRecords["Externally refreshed Default"].tiles).toEqual(["Chromium", "MDN"]);
 });
 
+test("an external active-profile preload cannot mix profile identity and content", async ({
+  context,
+  extensionId,
+  liaPage
+}) => {
+  const secondPage = await context.newPage();
+  await secondPage.goto(`chrome-extension://${extensionId}/newtab.html`);
+  await secondPage.locator("#controlBar:not(.is-loading)").waitFor();
+
+  await liaPage.evaluate(async () => {
+    const activeKey = "liaActiveProfileId:v1";
+    const indexKey = "liaProfilesIndex:v3";
+    const hotKey = "liaHotProfileRecord:v1";
+    const stored = await chrome.storage.local.get([activeKey, indexKey]);
+    const activeId = stored[activeKey];
+    const activeRecordKey = `liaProfile:v2:${activeId}`;
+    const activeRecord = (await chrome.storage.local.get(activeRecordKey))[activeRecordKey];
+    const profileB = {
+      ...activeRecord,
+      id: crypto.randomUUID(),
+      name: "Profile 2",
+      tiles: []
+    };
+    const profileC = {
+      ...activeRecord,
+      id: crypto.randomUUID(),
+      name: "Profile 3",
+      tiles: []
+    };
+    const summary = (profile) => ({
+      id: profile.id,
+      name: profile.name,
+      metadataBytes: new TextEncoder().encode(JSON.stringify(profile)).length,
+      assetRefs: []
+    });
+    await chrome.storage.local.set({
+      [indexKey]: [summary(activeRecord), summary(profileB), summary(profileC)],
+      [activeKey]: activeId,
+      [hotKey]: activeRecord,
+      [`liaProfile:v2:${profileB.id}`]: profileB,
+      [`liaProfile:v2:${profileC.id}`]: profileC
+    });
+  });
+  await Promise.all([liaPage.reload(), secondPage.reload()]);
+  await Promise.all([
+    liaPage.locator("#controlBar:not(.is-loading)").waitFor(),
+    secondPage.locator("#controlBar:not(.is-loading)").waitFor()
+  ]);
+
+  await liaPage.evaluate(() => {
+    let releasePreload;
+    const preloadGate = new Promise((resolve) => { releasePreload = resolve; });
+    const originalPreloadActiveIcons = preloadActiveIcons;
+    let shouldDelay = true;
+    globalThis.__externalSwitchPreloadEntered = false;
+    globalThis.__releaseExternalSwitchPreload = releasePreload;
+    preloadActiveIcons = async (...args) => {
+      if (shouldDelay) {
+        shouldDelay = false;
+        globalThis.__externalSwitchPreloadEntered = true;
+        await preloadGate;
+      }
+      return originalPreloadActiveIcons(...args);
+    };
+  });
+
+  await secondPage.keyboard.press("Alt+Digit2");
+  await expect(secondPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
+  await expect.poll(() => liaPage.evaluate(() => globalThis.__externalSwitchPreloadEntered)).toBe(true);
+
+  await liaPage.keyboard.press("Alt+Digit3");
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 3");
+  await liaPage.evaluate(() => globalThis.__releaseExternalSwitchPreload());
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 3");
+
+  const records = await liaPage.evaluate(async () => {
+    const storedIndex = await chrome.storage.local.get("liaProfilesIndex:v3");
+    const result = {};
+    for (const profile of storedIndex["liaProfilesIndex:v3"]) {
+      const key = `liaProfile:v2:${profile.id}`;
+      const record = (await chrome.storage.local.get(key))[key];
+      result[profile.name] = record.tiles.map((tile) => tile.title);
+    }
+    return result;
+  });
+  expect(records.Default).toEqual(["Chromium", "MDN"]);
+  expect(records["Profile 2"]).toEqual([]);
+  expect(records["Profile 3"]).toEqual([]);
+});
+
 test("changes from one Lia tab synchronize into another", async ({ context, extensionId, liaPage }) => {
   const secondPage = await context.newPage();
   await secondPage.goto(`chrome-extension://${extensionId}/newtab.html`);

@@ -286,6 +286,141 @@ test("processExternalStorageChanges skips preload and commit when the destinatio
   assert.notEqual(preloadChanged, -1, "should preload only changed tiles");
 });
 
+test("an external active-profile refresh keeps committed identity and view coherent during preload", async () => {
+  let releasePreload;
+  let preloadEntered = false;
+  const preloadGate = new Promise((resolve) => { releasePreload = resolve; });
+  const profileA = { id: "a", name: "A" };
+  const profileB = { id: "b", name: "B" };
+  const settingsA = { columns: 6, rows: 4, bgType: "default", bgVal: "" };
+  const tilesA = [{ id: "a-tile", image: "", x: 0, y: 0 }];
+  const searchA = { enabled: true, x: 0, y: 3 };
+  const summariesA = [{ id: "a", name: "A" }];
+  const summariesB = [{ id: "b", name: "B" }];
+  const state = {
+    activeProfileId: "a",
+    activeProfile: profileA,
+    profiles: summariesA,
+    settings: settingsA,
+    tiles: tilesA,
+    searchWidget: searchA
+  };
+  const commits = [];
+  let storedActiveProfileId = "b";
+  const { policy } = loadFunctions(["processExternalStorageChanges"], {
+    state,
+    PROFILES_ENABLED_KEY: "profilesEnabled",
+    CONTROL_BAR_POSITION_KEY: "controlPosition",
+    AUTO_HIDE_CONTROL_BAR_KEY: "autoHide",
+    PROFILE_KEYBOARD_SHORTCUTS_KEY: "keyboardShortcuts",
+    ACTIVE_PROFILE_KEY: "activeProfile",
+    PROFILES_INDEX_KEY: "profilesIndex",
+    PENDING_ADD_REQUESTS_KEY: "pendingAdds",
+    profileRecordKey: (id) => `profile:${id}`,
+    loadExternalProfileStateCandidate: async () => ({
+      profiles: summariesB,
+      activeProfileId: "b",
+      activeProfile: profileB
+    }),
+    prepareProfileView: () => ({
+      settings: { columns: 8, rows: 5, bgType: "default", bgVal: "" },
+      tiles: [],
+      searchWidget: { enabled: false, x: 0, y: 0 }
+    }),
+    profileSummaryListsMatch: () => false,
+    profileViewNeedsCommit: () => true,
+    stageIconView: () => "stage",
+    clearStagedIconView() {},
+    changedIconTiles: () => [],
+    backgroundConfigEqualForView: () => true,
+    preloadActiveIcons: async () => {
+      preloadEntered = true;
+      await preloadGate;
+    },
+    preloadActiveBackground: async () => {},
+    storageGet: async () => storedActiveProfileId,
+    commitProfileView: async (...args) => { commits.push(args); },
+    commitExternalProfileSummaries: async () => {},
+    processPendingAddRequests: async () => {}
+  });
+
+  const refresh = policy.processExternalStorageChanges({ profilesIndex: { newValue: summariesB } });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(preloadEntered, true);
+  assert.equal(state.activeProfileId, "a");
+  assert.equal(state.activeProfile, profileA);
+  assert.equal(state.settings, settingsA);
+  assert.equal(state.tiles, tilesA);
+  assert.equal(state.searchWidget, searchA);
+
+  // Simulate a user switch winning while the external destination is staged.
+  state.activeProfileId = "c";
+  storedActiveProfileId = "c";
+  releasePreload();
+  await refresh;
+  assert.deepEqual(commits, []);
+});
+
+test("a coherent external refresh passes identity, view, and summaries to one guarded commit", async () => {
+  const profileA = { id: "a", name: "A" };
+  const profileB = { id: "b", name: "B" };
+  const summariesA = [{ id: "a", name: "A" }];
+  const summariesB = [{ id: "b", name: "B" }];
+  const state = {
+    activeProfileId: "a",
+    activeProfile: profileA,
+    profiles: summariesA,
+    settings: { bgType: "default", bgVal: "" },
+    tiles: [],
+    searchWidget: { enabled: true }
+  };
+  let committed = null;
+  const destination = {
+    settings: { bgType: "solid", bgVal: "#123456" },
+    tiles: [{ id: "b-tile", image: "", x: 0, y: 0 }],
+    searchWidget: { enabled: false }
+  };
+  const { policy } = loadFunctions(["processExternalStorageChanges"], {
+    state,
+    PROFILES_ENABLED_KEY: "profilesEnabled",
+    CONTROL_BAR_POSITION_KEY: "controlPosition",
+    AUTO_HIDE_CONTROL_BAR_KEY: "autoHide",
+    PROFILE_KEYBOARD_SHORTCUTS_KEY: "keyboardShortcuts",
+    ACTIVE_PROFILE_KEY: "activeProfile",
+    PROFILES_INDEX_KEY: "profilesIndex",
+    PENDING_ADD_REQUESTS_KEY: "pendingAdds",
+    profileRecordKey: (id) => `profile:${id}`,
+    loadExternalProfileStateCandidate: async () => ({
+      profiles: summariesB,
+      activeProfileId: "b",
+      activeProfile: profileB
+    }),
+    prepareProfileView: () => destination,
+    profileSummaryListsMatch: () => false,
+    profileViewNeedsCommit: () => true,
+    stageIconView: () => "stage",
+    clearStagedIconView() {},
+    changedIconTiles: () => destination.tiles,
+    backgroundConfigEqualForView: () => false,
+    preloadActiveIcons: async () => {},
+    preloadActiveBackground: async () => {},
+    storageGet: async () => "b",
+    commitProfileView: async (profile, view, options) => {
+      committed = { profile, view, summaries: options.summaries, retained: options.retainIf() };
+    },
+    commitExternalProfileSummaries: async () => {},
+    processPendingAddRequests: async () => {}
+  });
+
+  await policy.processExternalStorageChanges({ activeProfile: { newValue: "b" } });
+  assert.deepEqual(committed, {
+    profile: profileB,
+    view: destination,
+    summaries: summariesB,
+    retained: true
+  });
+});
+
 test("renderBackground reuses the existing decoded background when the config is unchanged", () => {
   const { extractFunction } = require("./app-source-helper.cjs");
   const source = extractFunction("renderBackground");
