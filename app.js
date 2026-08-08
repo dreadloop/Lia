@@ -1448,7 +1448,7 @@ async function ensureReferencedProfileAssetsDurable() {
   const cache = await getProfileAssetCache();
   const storageWrites = {};
   let complete = true;
-  const outcomes = await Promise.allSettled(refs.map(async (ref) => {
+  const outcomes = await Promise.allSettled([...refs].map(async (ref) => {
     const assetId = profileAssetId(ref);
     const storageKey = profileAssetStorageKey(assetId);
     const durableData = await storageGet(storageKey);
