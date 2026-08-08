@@ -1221,6 +1221,19 @@ test("profiles preserve independent shortcut collections", async ({ liaPage }) =
   await liaPage.getByRole("button", { name: "Profile 2", exact: true }).click();
   await expect(liaPage.getByText("Profile two shortcut", { exact: true })).toBeVisible();
 
+  const mirror = await liaPage.evaluate(async () => {
+    const activeId = (await chrome.storage.local.get("liaActiveProfileId:v1"))["liaActiveProfileId:v1"];
+    const recordKey = `liaProfile:v2:${activeId}`;
+    const stored = await chrome.storage.local.get([recordKey, "liaHotProfileRecord:v1"]);
+    return {
+      activeId,
+      canonical: stored[recordKey],
+      hot: stored["liaHotProfileRecord:v1"]
+    };
+  });
+  expect(mirror.hot).toEqual(mirror.canonical);
+  expect(mirror.hot.id).toBe(mirror.activeId);
+
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");

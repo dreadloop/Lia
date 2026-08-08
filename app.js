@@ -6260,7 +6260,8 @@ async function saveProfileRecord(profile, options) {
 async function saveProfileRecords(profiles, {
   includeActiveProfile = false,
   activeProfileId = state.activeProfileId,
-  summaries = state.profiles
+  summaries = state.profiles,
+  hotProfileRecord = null
 } = {}) {
   const nextSummaries = profileSummariesWithRecords(profiles, summaries);
   const items = {};
@@ -6273,8 +6274,14 @@ async function saveProfileRecords(profiles, {
   if (includeActiveProfile) {
     items[ACTIVE_PROFILE_KEY] = activeProfileId;
   }
-  const activeRecord = profiles.find((p) => p.id === activeProfileId);
-  if (activeRecord) items[HOT_PROFILE_RECORD_KEY] = activeRecord;
+  const activeRecord = hotProfileRecord || profiles.find((p) => p.id === activeProfileId);
+  if (activeRecord) {
+    if (activeRecord.id !== activeProfileId) {
+      throw new Error("The hot profile record must match the active profile ID.");
+    }
+    assertProfileHasNoInlineAssets(activeRecord);
+    items[HOT_PROFILE_RECORD_KEY] = activeRecord;
+  }
   await persistThenCommit(
     { items, summaries: nextSummaries },
     (candidate) => storageSetItems(candidate.items),
@@ -6288,14 +6295,21 @@ async function saveProfileRecords(profiles, {
 async function saveProfilesIndex({
   includeActiveProfile = false,
   activeProfileId = state.activeProfileId,
-  summaries = state.profiles
+  summaries = state.profiles,
+  hotProfileRecord = null
 } = {}) {
   assertProfileSummariesWithinStorageLimit(summaries);
   const items = { [PROFILES_INDEX_KEY]: profileIndexValue(summaries) };
   if (includeActiveProfile) {
     items[ACTIVE_PROFILE_KEY] = activeProfileId;
-    if (state.activeProfile?.id === activeProfileId) {
-      items[HOT_PROFILE_RECORD_KEY] = state.activeProfile;
+    const activeRecord = hotProfileRecord
+      || (state.activeProfile?.id === activeProfileId ? state.activeProfile : null);
+    if (activeRecord) {
+      if (activeRecord.id !== activeProfileId) {
+        throw new Error("The hot profile record must match the active profile ID.");
+      }
+      assertProfileHasNoInlineAssets(activeRecord);
+      items[HOT_PROFILE_RECORD_KEY] = activeRecord;
     }
   }
   await persistThenCommit(
@@ -6800,13 +6814,15 @@ async function switchProfile(profileId, {
         await saveProfileRecords(changedProfiles, {
           includeActiveProfile: true,
           activeProfileId: profileId,
-          summaries: targetSummaries
+          summaries: targetSummaries,
+          hotProfileRecord: newProfile
         });
       } else {
         await saveProfilesIndex({
           includeActiveProfile: true,
           activeProfileId: profileId,
-          summaries: targetSummaries
+          summaries: targetSummaries,
+          hotProfileRecord: newProfile
         });
       }
       return switchRequestId === profileSwitchRequestId;
@@ -7013,7 +7029,8 @@ async function handleDeleteProfile(profileId) {
         await saveProfilesIndex({
           includeActiveProfile: true,
           activeProfileId: fallback.id,
-          summaries: nextProfiles
+          summaries: nextProfiles,
+          hotProfileRecord: fallback
         });
         // The index no longer references the deleted profile even when this
         // delete is superseded, so its record can still be removed.

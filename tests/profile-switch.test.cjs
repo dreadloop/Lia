@@ -92,6 +92,57 @@ test("a slow superseded profile load cannot overwrite a newer switch", async () 
   assert.deepEqual(commits, ["C"]);
 });
 
+test("an ordinary existing-profile switch persists the destination as the hot record", async () => {
+  let saved = null;
+  const { context } = createSwitchHarness({
+    saveProfileRecords: async (profiles, options) => {
+      saved = { profiles, options };
+    }
+  });
+
+  await context.switchProfile("B");
+
+  assert.equal(saved.options.activeProfileId, "B");
+  assert.equal(saved.options.hotProfileRecord.id, "B");
+  assert.equal(saved.profiles.map((entry) => entry.id).join(","), "A");
+});
+
+test("saveProfileRecords mirrors a separate destination without rewriting its canonical record", async () => {
+  const writes = [];
+  const state = { profiles: [{ id: "A", name: "A", metadataBytes: 1, assetRefs: [] }] };
+  const harness = loadFunctions(["saveProfileRecords"], {
+    state,
+    PROFILES_INDEX_KEY: "index",
+    ACTIVE_PROFILE_KEY: "active",
+    HOT_PROFILE_RECORD_KEY: "hot",
+    profileRecordKey: (id) => `profile:${id}`,
+    profileSummariesWithRecords: (_profiles, summaries) => summaries,
+    profileIndexValue: (summaries) => summaries,
+    assertProfileHasNoInlineAssets() {},
+    assertProfileSummariesWithinStorageLimit() {},
+    storageSetItems: async (items) => writes.push(items),
+    persistThenCommit: async (candidate, persist, commit) => {
+      await persist(candidate);
+      commit(candidate);
+    }
+  });
+  const current = profile("A");
+  const destination = profile("B");
+
+  await harness.policy.saveProfileRecords([current], {
+    includeActiveProfile: true,
+    activeProfileId: "B",
+    summaries: state.profiles,
+    hotProfileRecord: destination
+  });
+
+  const items = JSON.parse(JSON.stringify(writes[0]));
+  assert.equal(items.active, "B");
+  assert.equal(items.hot.id, "B");
+  assert.equal(items["profile:A"].id, "A");
+  assert.equal(Object.hasOwn(items, "profile:B"), false);
+});
+
 test("a profile view changes live state only inside one animation frame", async () => {
   let frame;
   const events = [];

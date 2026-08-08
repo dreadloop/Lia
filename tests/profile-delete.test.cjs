@@ -74,11 +74,18 @@ function createDeleteHarness({
 }
 
 test("deleting the active profile switches to the nearest one and removes its record", async () => {
-  const { context, state, commits, removedRecords, clearedTokens } = createDeleteHarness();
+  let savedOptions = null;
+  const { context, state, commits, removedRecords, clearedTokens } = createDeleteHarness({
+    saveProfilesIndex: async (options) => {
+      savedOptions = options;
+    }
+  });
 
   await context.handleDeleteProfile("A");
 
   assert.equal(state.activeProfileId, "B");
+  assert.equal(savedOptions.activeProfileId, "B");
+  assert.equal(savedOptions.hotProfileRecord.id, "B");
   assert.deepEqual(commits, ["B"]);
   assert.deepEqual(removedRecords, ["liaProfile:v2:A"]);
   assert.equal(clearedTokens.length, 2);
