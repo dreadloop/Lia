@@ -174,7 +174,8 @@ function tileLifecycleHarness() {
     tileElements,
     renderedTileStates,
     tileChildRefs,
-    grid: { append() {} },
+    grid: { append() {}, insertBefore() {} },
+    searchWidgetElement: {},
     document: {
       createDocumentFragment: () => ({ append() {} })
     },

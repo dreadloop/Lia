@@ -1785,7 +1785,7 @@ function renderTiles() {
   if (tileElements.size === 0) {
     const fragment = document.createDocumentFragment();
     for (const tile of state.tiles) fragment.append(renderTile(tile));
-    grid.append(fragment);
+    grid.insertBefore(fragment, searchWidgetElement);
   } else {
     let nextElement = grid.firstElementChild;
     for (const tile of state.tiles) {
@@ -1854,7 +1854,7 @@ function renderChangedTiles(tiles) {
     const element = renderTile(tile);
     if (element.parentElement !== grid) additions.append(element);
   }
-  if (additions.childNodes.length) grid.append(additions);
+  if (additions.childNodes.length) grid.insertBefore(additions, searchWidgetElement);
 }
 
 function removeRenderedTile(id) {

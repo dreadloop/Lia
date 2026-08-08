@@ -34,6 +34,17 @@ async function readActiveProfile(page) {
   });
 }
 
+async function expectTilesBeforeSearch(page) {
+  await expect.poll(() => page.locator("#grid").evaluate((grid) => {
+    const children = [...grid.children];
+    const searchIndex = children.indexOf(document.querySelector("#searchWidget"));
+    const tileIndexes = children
+      .map((element, index) => element.classList.contains("tile") ? index : -1)
+      .filter((index) => index >= 0);
+    return searchIndex >= 0 && tileIndexes.every((index) => index < searchIndex);
+  })).toBe(true);
+}
+
 test("a fresh install renders the complete default profile", async ({ liaPage }) => {
   await expect(liaPage.locator(".tile")).toHaveCount(2);
   await expect(liaPage.locator(".tile-title")).toHaveText(["Chromium", "MDN"]);
@@ -62,6 +73,36 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.getByRole("radio", { name: "Right" })).toBeChecked();
   await expect(liaPage.getByRole("radio", { name: "Auto", exact: true })).toBeChecked();
   await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "auto");
+});
+
+test("shortcut DOM order stays before search across additions, undo, and profile switches", async ({ liaPage }) => {
+  await expectTilesBeforeSearch(liaPage);
+  await addShortcut(liaPage, "semantic-order.test", "Semantic order shortcut");
+  await expectTilesBeforeSearch(liaPage);
+
+  await liaPage.locator(".tile")
+    .filter({ hasText: "Semantic order shortcut" })
+    .locator(".tile-edit")
+    .click();
+  await liaPage.locator("#deleteTileButton").click();
+  await liaPage.locator("#shortcutUndoButton").click();
+  await expectTilesBeforeSearch(liaPage);
+
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Enable profiles" })
+    .locator("label.switch")
+    .click();
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#profilesButton").click();
+  await liaPage.locator("#addProfileButton").click();
+  await addShortcut(liaPage, "profile-order.test", "Profile order shortcut");
+  await expectTilesBeforeSearch(liaPage);
+
+  await liaPage.keyboard.press("Alt+Digit1");
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Default");
+  await expectTilesBeforeSearch(liaPage);
 });
 
 for (const [label, storageShape] of [
