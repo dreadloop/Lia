@@ -8359,6 +8359,7 @@ function updateGridLayout() {
   }
   if (_layoutGap !== gap) {
     document.documentElement.style.setProperty("--gap", `${gap}px`);
+    document.documentElement.style.setProperty("--grid-overlay-inset", `${gap / -2}px`);
     _layoutGap = gap;
   }
   if (_layoutIconSize !== iconSize) {

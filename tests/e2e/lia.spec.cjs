@@ -1100,14 +1100,16 @@ test("shortcut dragging reveals the grid and reports valid, blocked, and outside
   const mdnTile = liaPage.locator(".tile").filter({ hasText: "MDN" });
   const tileBox = await mdnTile.boundingBox();
   const gridBox = await grid.boundingBox();
-  const metrics = await grid.evaluate(() => {
+  const metrics = await grid.evaluate((element) => {
     const styles = getComputedStyle(document.documentElement);
     return {
       cell: Number.parseFloat(styles.getPropertyValue("--cell")),
-      gap: Number.parseFloat(styles.getPropertyValue("--gap"))
+      gap: Number.parseFloat(styles.getPropertyValue("--gap")),
+      overlayInset: Number.parseFloat(getComputedStyle(element, "::before").left)
     };
   });
   const stride = metrics.cell + metrics.gap;
+  expect(metrics.overlayInset).toBe(metrics.gap / -2);
   expect(tileBox).not.toBeNull();
   expect(gridBox).not.toBeNull();
 
@@ -1129,6 +1131,18 @@ test("shortcut dragging reveals the grid and reports valid, blocked, and outside
     () => grid.evaluate((element) => getComputedStyle(element, "::before").opacity)
   ).toBe("1");
   await expect(grid).toHaveCSS("--drop-preview-x", `${2 * stride}px`);
+  expect(await grid.evaluate((element) => {
+    const preview = getComputedStyle(element, "::after");
+    return {
+      boxSizing: preview.boxSizing,
+      width: preview.width,
+      height: preview.height
+    };
+  })).toEqual({
+    boxSizing: "border-box",
+    width: `${metrics.cell}px`,
+    height: `${metrics.cell}px`
+  });
 
   await liaPage.mouse.move(
     gridBox.x + 3 * stride + tileBox.width / 2,
@@ -1163,6 +1177,15 @@ test("shortcut dragging reveals the grid and reports valid, blocked, and outside
     .toBeCloseTo(gridBox.x + 2 * stride, 0);
   await expect.poll(async () => (await mdnTile.boundingBox()).y)
     .toBeCloseTo(gridBox.y + stride, 0);
+
+  await liaPage.setViewportSize({ width: 760, height: 720 });
+  await expect.poll(() => grid.evaluate((element) => {
+    const root = getComputedStyle(document.documentElement);
+    return {
+      gap: Number.parseFloat(root.getPropertyValue("--gap")),
+      overlayInset: Number.parseFloat(getComputedStyle(element, "::before").left)
+    };
+  })).toEqual({ gap: 6, overlayInset: -3 });
 });
 
 test("search dragging previews its full footprint and shortcuts that will relocate", async ({ liaPage }) => {
@@ -1173,6 +1196,7 @@ test("search dragging previews its full footprint and shortcuts that will reloca
   const handleBox = await searchHandle.boundingBox();
   const gridBox = await grid.boundingBox();
   const searchWidth = await searchWidget.evaluate((element) => element.offsetWidth);
+  const searchHeight = await searchWidget.evaluate((element) => element.offsetHeight);
   expect(widgetBox).not.toBeNull();
   expect(handleBox).not.toBeNull();
   expect(gridBox).not.toBeNull();
@@ -1193,6 +1217,15 @@ test("search dragging previews its full footprint and shortcuts that will reloca
   await expect(grid).toHaveClass(/has-drop-target/);
   await expect(grid).not.toHaveClass(/has-invalid-drop-target/);
   await expect(grid).toHaveCSS("--drop-preview-width", `${searchWidth}px`);
+  await expect(grid).toHaveCSS("--drop-preview-x", "0px");
+  await expect(grid).toHaveCSS("--drop-preview-y", "0px");
+  expect(await grid.evaluate((element) => {
+    const preview = getComputedStyle(element, "::after");
+    return { width: preview.width, height: preview.height };
+  })).toEqual({
+    width: `${searchWidth}px`,
+    height: `${searchHeight}px`
+  });
   await expect(liaPage.locator(".tile.will-relocate")).toHaveCount(2);
   await liaPage.mouse.up();
 

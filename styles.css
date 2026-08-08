@@ -606,7 +606,7 @@ h2 {
 }
 
 .grid::before {
-  inset: 0;
+  inset: var(--grid-overlay-inset, 0);
   z-index: 0;
   border-radius: 10px;
   background-image:
@@ -623,6 +623,7 @@ h2 {
   top: var(--drop-preview-y, 0);
   left: var(--drop-preview-x, 0);
   z-index: 4;
+  box-sizing: border-box;
   width: var(--drop-preview-width, var(--cell));
   height: var(--drop-preview-height, var(--cell));
   border: 2px solid color-mix(in srgb, var(--accent) 74%, var(--ink));
