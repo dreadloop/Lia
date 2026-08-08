@@ -1459,3 +1459,18 @@ test("a typed background URL survives switching to another background type and b
   await liaPage.locator("#bgTypeSelect").selectOption("url");
   await expect(liaPage.locator("#bgUrlInput")).toHaveValue("");
 });
+
+test("a malformed HTTP background prefix is rejected without breaking settings or reload", async ({ liaPage }) => {
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  await liaPage.locator("#bgUrlInput").fill("http://");
+  await liaPage.locator("#bgUrlInput").blur();
+  await expect(liaPage.locator("#bgStatus")).toHaveText(
+    "Enter a valid HTTP or HTTPS background URL."
+  );
+  await expect.poll(async () => (await readActiveProfile(liaPage)).settings.bgVal).toBe("");
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator(".tile")).toHaveCount(2);
+});

@@ -212,6 +212,30 @@ test("sanitizeSettings preserves a valid background URL draft and migrates legac
   assert.equal(overlong.lastBgUrl, "");
 });
 
+test("HTTP URL validation parses complete URLs instead of trusting their prefix", () => {
+  const { policy } = createHarness();
+
+  assert.equal(policy.isHttpUrl("https://example.com/background.jpg#crop"), true);
+  assert.equal(policy.isHttpUrl("HTTP://EXAMPLE.COM/background.jpg"), true);
+  assert.equal(policy.isHttpUrl("http://localhost:8080/image.png"), true);
+  assert.equal(policy.isHttpUrl("http://"), false);
+  assert.equal(policy.isHttpUrl("https://"), false);
+  assert.equal(policy.isHttpUrl("http://?"), false);
+  assert.equal(policy.isHttpUrl("//example.com/image.png"), false);
+  assert.equal(policy.isHttpUrl("javascript:alert(1)"), false);
+  assert.equal(policy.isHttpUrl(null), false);
+});
+
+test("profile recovery clears malformed prefixed background URLs", () => {
+  const { policy } = createHarness();
+
+  for (const bgVal of ["http://", "https://", "http://?"]) {
+    const settings = policy.sanitizeSettings({ bgType: "url", bgVal, lastBgUrl: bgVal });
+    assert.equal(settings.bgVal, "");
+    assert.equal(settings.lastBgUrl, "");
+  }
+});
+
 test("profile recovery keeps valid label colors and repairs malformed values", () => {
   const harness = createHarness();
   const valid = harness.policy.sanitizeSettings({

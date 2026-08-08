@@ -8451,7 +8451,14 @@ function snapIconSizeToSliderStep(value) {
 }
 
 function isHttpUrl(value) {
-  return /^https?:\/\//.test(value);
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:")
+      && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
 }
 
 function isSupportedShortcutUrl(value) {
