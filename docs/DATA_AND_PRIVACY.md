@@ -19,7 +19,7 @@ titles and remote images.
 | `liaProfilesIndex:v3` | Ordered profile summaries and asset references |
 | `liaProfile:v2:<profile-id>` | One profile's name, settings, and shortcuts |
 | `liaActiveProfileId:v1` | Active profile ID |
-| `liaHotProfileRecord:v1` | Mirror of the last active profile's full record, kept in sync on every active-profile save so a fresh tab builds the initial view from the same storage read that loads the index |
+| `liaHotProfileRecord:v1` | Mirror of the active profile's full record, kept in sync on active-profile saves and switches so a fresh tab builds the initial view from the same storage read that loads the index |
 | `liaProfileAsset:v1:<asset-id>` | Durable uploaded icon/background bytes as a data URL |
 | `liaProfileAssetDurability:v1` | Uploaded-asset durability migration state |
 | `liaIconCacheMetadata:v2` | Remote icon cache metadata |
@@ -34,7 +34,10 @@ previously-global `liaTheme:v1` key is read once and then removed after its
 value is folded into every existing profile's `settings.theme`. The
 formerly-per-profile `autoHideControlBar` setting is read once from the active
 profile to seed the new `liaAutoHideControlBar:v1` key, and then stops appearing
-in profile records as they are rewritten.
+in profile records as they are rewritten. These preferences are captured before
+legacy records are sanitized, and legacy markers are removed only after the
+replacement records and preference write succeed so a failed migration remains
+retryable.
 
 When `chrome.storage.local` is unavailable in a direct source-file preview,
 configuration helpers fall back to the page's `localStorage`. That preview is
@@ -51,6 +54,11 @@ Cache Storage keeps binary response copies in three named caches:
 Uploaded assets also have durable browser-local records. Remote cache entries
 do not: clearing those caches can cause remote content to be downloaded again,
 but does not remove shortcuts, profiles, or settings.
+
+An idle compatibility audit repairs older uploaded assets that exist only in
+Cache Storage. Its completion marker is written only after every referenced
+asset has a valid durable copy; missing or failed assets keep the audit
+retryable.
 
 ### In-memory data
 

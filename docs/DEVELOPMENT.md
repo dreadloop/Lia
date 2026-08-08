@@ -87,6 +87,8 @@ The fast suite covers:
 | `control-bar-position.test.cjs` | Control-bar position and auto-hide persist-before-commit and rollback |
 | `profile-switch.test.cjs` | Failed and superseded switches plus atomic view commit |
 | `profile-delete.test.cjs` | Active-profile deletion switching, supersession, and record-removal ordering |
+| `profile-asset-durability.test.cjs` | Durable uploaded-asset auditing, repair batching, and retryable completion |
+| `profile-migration.test.cjs` | Legacy preference preservation and migration write/removal ordering |
 | `profile-recovery.test.cjs` | Conservative repair, sanitization, and profile bounds |
 | `profile-batch-load.test.cjs` | Inactive records batched into a single storage read |
 | `profile-keyboard-shortcuts.test.cjs` | Option/Alt + number profile selection and the persisted global shortcut toggle |

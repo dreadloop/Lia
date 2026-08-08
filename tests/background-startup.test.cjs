@@ -79,6 +79,7 @@ test("the JS startup neutrals mirror the styles.css theme --bg values", () => {
   assert.match(appSource, /STARTUP_BACKGROUND_DARK = "#171a20"/);
   assert.match(stylesSource, /--bg:\s*#dce2e9;/);
   assert.match(stylesSource, /--bg:\s*#171a20;/);
+  assert.match(stylesSource, /body\s*\{[^}]*background-color:\s*var\(--bg\);/s);
 });
 
 test("image hints sample the center crop that will cover the viewport", () => {

@@ -268,7 +268,6 @@ const state = {
   backgroundResponseCache: null,
   backgroundResponseCachePromise: null,
   backgroundObjectUrl: "",
-  backgroundDecodedImage: null,
   displayedBackgroundKey: "",
   preloadedBackground: null,
   backgroundPreloadError: "",
@@ -4501,7 +4500,6 @@ function applyDecodedBackground(decodedBackground, imageUrl, requestId) {
 function releaseBackgroundObjectUrl() {
   if (state.backgroundObjectUrl) URL.revokeObjectURL(state.backgroundObjectUrl);
   state.backgroundObjectUrl = "";
-  state.backgroundDecodedImage = null;
 }
 
 function backgroundLoadErrorMessage(error) {
@@ -5679,9 +5677,8 @@ async function loadProfilesState({
         && !Object.prototype.hasOwnProperty.call(base, AUTO_HIDE_CONTROL_BAR_KEY)) {
       await seedGlobalAutoHideControlBarFromLegacyProfile();
     }
-    // The caller builds the profile view exactly once after this load returns.
-    // Keep view construction here out so startup and cross-tab synchronization
-    // do not sanitize and normalize the same profile twice per load.
+    // Leave view preparation to the caller so storage restoration does not
+    // mutate rendered settings, tiles, or search state.
     const activeSummary = profileSummaryFromRecord(state.activeProfile);
     const summaryIndex = state.profiles.findIndex((entry) => entry.id === state.activeProfileId);
     const indexChanged = !profileSummariesMatch(state.profiles[summaryIndex], activeSummary)

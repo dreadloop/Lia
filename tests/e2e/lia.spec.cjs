@@ -795,20 +795,27 @@ test("an uploaded background colors the loading canvas before atomic render", as
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
 });
 
-test("removing the inline background leaves the body transparent instead of the CSS --bg default", async ({ liaPage }) => {
+test("the CSS theme neutral covers the canvas before the inline startup color is known", async ({ liaPage }) => {
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   const colors = await liaPage.evaluate(() => {
     const inline = document.body.style.backgroundColor;
     document.body.style.backgroundColor = "";
     const withoutInline = getComputedStyle(document.body).backgroundColor;
+    const probe = document.createElement("div");
+    probe.style.backgroundColor = getComputedStyle(document.documentElement)
+      .getPropertyValue("--bg");
+    document.body.append(probe);
+    const expectedNeutral = getComputedStyle(probe).backgroundColor;
+    probe.remove();
     document.body.style.backgroundColor = inline;
     return {
       withoutInline,
+      expectedNeutral,
       restored: getComputedStyle(document.body).backgroundColor
     };
   });
 
-  expect(colors.withoutInline).toBe("rgba(0, 0, 0, 0)");
+  expect(colors.withoutInline).toBe(colors.expectedNeutral);
   expect(colors.restored).not.toBe("rgba(0, 0, 0, 0)");
 });
 

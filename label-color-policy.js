@@ -38,15 +38,6 @@
       + 0.0722 * srgbChannelToLinear(blue);
   }
 
-  function contrastRatio(first, second) {
-    const firstLuminance = relativeLuminance(first);
-    const secondLuminance = relativeLuminance(second);
-    if (firstLuminance == null || secondLuminance == null) return 1;
-    const lighter = Math.max(firstLuminance, secondLuminance);
-    const darker = Math.min(firstLuminance, secondLuminance);
-    return (lighter + 0.05) / (darker + 0.05);
-  }
-
   function automaticBackgroundColor(settings) {
     if (settings?.bgType === "solid" && isHexColor(settings.bgVal)) {
       return settings.bgVal.toLowerCase();

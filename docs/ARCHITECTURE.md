@@ -43,19 +43,19 @@ before `app.js`.
 
 `app.js:init()` coordinates these startup stages:
 
-1. In parallel, begin loading remote-image cache metadata and failed-icon
-   history while loading the profile index, enabled state, and active profile
-   record. The active record is read from the `liaHotProfileRecord:v1` mirror
-   in the same storage batch when it still matches the active ID, so a fresh
-   tab does not wait on a second storage read for the active profile.
+1. Begin opening the remote-image Cache Storage buckets, then issue one batched
+   browser-local read for global preferences, the profile index, active ID,
+   hot active-profile mirror, and remote-cache metadata. Cache opening overlaps
+   the profile read. When the mirror matches the active ID, a fresh tab does
+   not wait on a second browser-local read for the active profile.
 2. Migrate or conservatively recover older or damaged profile storage, or
    create the default profile when no valid profile exists.
 3. Sanitize the active profile's settings and shortcuts, then paint the empty
    startup canvas with its solid background color, sanitized representative
    image color, or the effective theme's neutral color for default backgrounds
    and images without a usable hint.
-4. Once both branches finish, sanitize or migrate the cache metadata and begin
-   cache maintenance with the complete profile state available.
+4. After profile recovery completes, sanitize or migrate the cache metadata
+   and begin cache maintenance with the complete profile state available.
 5. Restore the active profile's icon and background assets.
 6. Apply settings and perform the first grid render.
 7. Attach UI, storage-synchronization, context-queue, and idle-maintenance work.
@@ -68,9 +68,10 @@ stored with the profile so startup does not reanalyze that image on every tab.
 Automatic label color compares Lia's near-white and near-black colors against
 the exact solid background or this representative image color. Default
 backgrounds and images without a usable hint fall back to system appearance.
-The startup color is always applied to `body` from settings via
-`applyStartupBackgroundColor`; the CSS theme palette no longer paints the page
-before the profile read resolves. Within the preload barrier, uploaded icon
+Before the profile read resolves, CSS paints the effective system-theme neutral
+so a delayed storage read cannot expose the browser's white canvas. The startup
+color is then applied inline to `body` from settings via
+`applyStartupBackgroundColor`. Within the preload barrier, uploaded icon
 references and the fallback globe are decode-warmed alongside cached remote
 icons so uploaded and fallback icons paint in the same frame as the rest of the
 grid.
@@ -87,15 +88,18 @@ after the storage write succeeds. Theme and control-bar auto-hide preview their
 effect optimistically with the control disabled and roll back when the write
 fails; every other path stays strictly persist-first. Active-profile saves and
 switches are serialized. Expected storage-change events from the same page are
-fingerprinted and ignored, while external changes from another new tab reload
-and atomically commit the affected profile view.
+matched by their exact serialized values and ignored within a bounded expiry
+window. External changes from another new tab reload and atomically commit the
+affected profile view.
 
 Profile records are independently writable. The profile index contains only
 order and summaries: ID, name, metadata byte size, and referenced uploaded
 assets. This keeps startup proportional to the active profile instead of every
-profile. A hot-record mirror of the active profile is rewritten alongside the
-index and the active record so startup can build the initial view from one
-batch read; it never holds data that is not also in the per-profile record.
+profile. A hot-record mirror is rewritten alongside active-profile saves and
+active-ID switches so startup can build the initial view from one batch read.
+A switch writes the already-loaded destination to the mirror without
+unnecessarily rewriting its canonical record; both contain the same profile
+data.
 
 See [data and privacy](DATA_AND_PRIVACY.md) for exact keys and record shapes.
 
@@ -173,11 +177,13 @@ Request IDs prevent an older, slower switch from overwriting a newer choice.
 Storage-triggered refreshes also capture one coherent profile, recheck the
 authoritative active ID after preloading, and verify it again at the animation
 frame boundary so stale cross-tab work cannot repaint a newer switch. The
-refresh rebaselines live `settings`, `tiles`, and `searchWidget` on the freshly
-loaded active record, so a concurrent switch's current-profile snapshot cannot
-capture a half-synchronized profile and persist another profile's tiles onto
-the inactive record. Staged icon protection is released when the request
-finishes.
+refresh reads the index, active ID, and active record into a detached candidate;
+committed identity and view state remain untouched during preload. When a user
+switch overlaps a same-profile external refresh, the switch preserves the
+pending external record as its current-profile snapshot rather than persisting
+stale rendered fields. Identity, profile summaries, settings, background,
+shortcuts, and search state commit together. Staged icon protection is released
+when the request finishes.
 
 Before staging, a cross-tab refresh diffs the prepared view against the live
 committed `settings`/`tiles`/`searchWidget`. When the destination is
@@ -203,18 +209,21 @@ backgrounds are validated but not resized. Binary data is stored under an
 opaque asset reference in browser-local storage, with an optional Cache Storage
 read-through copy and object URL for display.
 
-Idle durability audits repair older cache-only uploads. Cleanup receives
-explicit candidate references and deletes only candidates no longer referenced
-by any profile. A shortcut awaiting undo temporarily protects its uploaded icon
-from cleanup; the reference becomes eligible again when the notification
-expires.
+Idle durability audits inspect every referenced upload, batch repairs from
+validated cache copies into durable browser-local storage, and mark the audit
+complete only when every reference is durable. Missing, invalid, or failed
+assets leave the audit retryable. Cleanup receives explicit candidate
+references and deletes only candidates no longer referenced by any profile. A
+shortcut awaiting undo temporarily protects its uploaded icon from cleanup;
+the reference becomes eligible again when the notification expires.
 
 ## Remote-icon pipeline
 
-Remote favicon and custom-icon requests are concurrency-limited. Each request
-has a timeout that remains active while the body is read. Responses are bounded,
-signature-checked, dimension-checked, decoded, and normalized before their
-binary responses and metadata are cached.
+Remote favicon and custom-icon requests are structurally parsed as HTTP(S),
+bounded, and concurrency-limited. Each request has a timeout that remains
+active while the body is read. Responses are signature-checked,
+dimension-checked, decoded, and normalized before their binary responses and
+metadata are cached.
 
 The active icon view has a generation number. Profile switches, editor
 previews, detached elements, and superseded requests use generation and
@@ -271,10 +280,11 @@ affected profile records, and asks the worker to acknowledge completed IDs.
 
 Storage reads sanitize every persisted value. Lia understands older profile
 list/index layouts and inline image data, migrates them to current independent
-records and asset references, and removes legacy keys after successful
-migration. If current indexed data is incomplete or damaged, Lia reconstructs
-valid records conservatively and preserves the original within a bounded backup
-when possible.
+records and asset references, preserves the legacy theme and active-profile
+auto-hide preference, and removes legacy keys only after the replacement write
+succeeds. A failed write leaves migration retryable. If current indexed data is
+incomplete or damaged, Lia reconstructs valid records conservatively and
+preserves the original within a bounded backup when possible.
 
 Do not remove a legacy read path without an explicit compatibility decision and
 a migration/release plan.

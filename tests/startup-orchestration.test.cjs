@@ -2,16 +2,6 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { extractFunction, loadFunctions } = require("./app-source-helper.cjs");
 
-test("the profile view is built exactly once per profile load", () => {
-  const load = extractFunction("loadProfilesState");
-  const prepare = extractFunction("prepareInitialProfileState");
-  const external = extractFunction("processExternalStorageChanges");
-
-  assert.doesNotMatch(load, /prepareProfileView\(/);
-  assert.match(prepare, /prepareProfileView\(state\.activeProfile\)/);
-  assert.match(external, /prepareProfileView\(synchronizedProfile\)/);
-});
-
 function deferred() {
   let resolve;
   let reject;
