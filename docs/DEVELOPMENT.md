@@ -159,6 +159,10 @@ release:
   send.
 - Configure, reset, hide, restore, and drag search. Cover empty, overlapping,
   shortcut-occupied, and out-of-grid drops, plus grids below five columns.
+- Adjust row and column sliders in both directions. Confirm the candidate grid
+  previews without moving live items, relocation warnings match the affected
+  shortcuts/search bar, invalid sizes revert, and valid sizes persist on
+  release.
 - Export and re-import one profile.
 - Export a full configuration, change data, import it, confirm the overwrite,
   and compare the restored state.

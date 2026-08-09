@@ -355,6 +355,7 @@ test("an external active-profile refresh keeps committed identity and view coher
   let storedActiveProfileId = "b";
   const { policy } = loadFunctions(["processExternalStorageChanges"], {
     state,
+    clearGridDimensionPreview: () => {},
     PROFILES_ENABLED_KEY: "profilesEnabled",
     CONTROL_BAR_POSITION_KEY: "controlPosition",
     AUTO_HIDE_CONTROL_BAR_KEY: "autoHide",
@@ -428,6 +429,7 @@ test("a coherent external refresh passes identity, view, and summaries to one gu
   };
   const { policy } = loadFunctions(["processExternalStorageChanges"], {
     state,
+    clearGridDimensionPreview: () => {},
     PROFILES_ENABLED_KEY: "profilesEnabled",
     CONTROL_BAR_POSITION_KEY: "controlPosition",
     AUTO_HIDE_CONTROL_BAR_KEY: "autoHide",

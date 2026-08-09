@@ -58,7 +58,11 @@ the current profile is used.
 
 Settings allow 1–25 columns and 1–25 rows. Lia refuses a smaller grid that
 cannot hold all current shortcuts and refuses new shortcuts when no cell is
-available.
+available. While a dimension slider is being adjusted, Lia previews the new
+grid footprint without moving the live items. Shortcuts that will be
+repositioned are highlighted, and an inline warning also reports when the
+search bar will move. Releasing a valid slider change saves and applies the
+preview; an invalid size returns to the current value.
 
 ## Search the web or chat with AI
 

@@ -226,6 +226,8 @@ const state = {
   searchDragging: null,
   dropPreviewKey: "",
   dropPreviewRelocatingIds: new Set(),
+  gridDimensionPreview: null,
+  gridDimensionPreviewGeneration: 0,
   searchSelectionSaving: false,
   searchProviderOptionsPopulated: false,
   suppressNextSearchConfigClick: false,
@@ -1017,6 +1019,7 @@ async function processExternalStorageChanges(changes) {
     || changes[PROFILES_INDEX_KEY]
     || (activeRecordKey && changes[activeRecordKey]);
   if (profileStateChanged) {
+    clearGridDimensionPreview();
     // Read external profile storage into a detached candidate. The committed
     // identity and view must remain coherent while destination assets preload;
     // otherwise an intervening user save could combine the new profile's ID
@@ -3697,15 +3700,23 @@ function applySettings() {
   columnsValue.textContent = columnsInput.value;
   columnsInput.addEventListener("input", () => {
     columnsValue.textContent = columnsInput.value;
+    previewGridDimension("columns", columnsInput);
   });
-  columnsInput.addEventListener("change", () => updateGridDimension("columns", columnsInput));
+  columnsInput.addEventListener("change", () => {
+    void updateGridDimension("columns", columnsInput).catch(reportStorageChangeError);
+  });
+  columnsInput.addEventListener("blur", clearGridDimensionPreview);
 
   rowsInput.value = state.settings.rows;
   rowsValue.textContent = rowsInput.value;
   rowsInput.addEventListener("input", () => {
     rowsValue.textContent = rowsInput.value;
+    previewGridDimension("rows", rowsInput);
   });
-  rowsInput.addEventListener("change", () => updateGridDimension("rows", rowsInput));
+  rowsInput.addEventListener("change", () => {
+    void updateGridDimension("rows", rowsInput).catch(reportStorageChangeError);
+  });
+  rowsInput.addEventListener("blur", clearGridDimensionPreview);
 
   // Icon size slider snaps to 5px steps, including from older custom values.
   const syncIconSizeControls = () => {
@@ -4632,45 +4643,181 @@ function scheduleBackgroundCacheSave() {
   }, 250);
 }
 
-async function updateGridDimension(dimension, input) {
+function prepareGridDimensionCandidate(dimension, value) {
   const previous = state.settings[dimension];
-  const requested = clampInteger(input.value, 1, 25, previous);
+  const requested = clampInteger(value, 1, 25, previous);
   const columns = dimension === "columns" ? requested : state.settings.columns;
   const rows = dimension === "rows" ? requested : state.settings.rows;
   const bounds = { columns, rows };
+  if (state.searchWidget.enabled && columns < SEARCH_WIDGET_WIDTH) {
+    return {
+      valid: false,
+      dimension,
+      requested,
+      bounds,
+      message: `A visible search bar needs at least ${SEARCH_WIDGET_WIDTH} columns.`
+    };
+  }
   const nextSearchWidget = sanitizeSearchWidget(state.searchWidget, bounds);
-
-  input.value = requested;
-  const valueLabel = document.getElementById(`${dimension}Value`);
-  if (valueLabel) valueLabel.textContent = requested;
   if (!gridCanFitTiles(columns, rows, state.tiles, nextSearchWidget)) {
+    return {
+      valid: false,
+      dimension,
+      requested,
+      bounds,
+      message: "This grid is too small to keep every shortcut and the visible search bar."
+    };
+  }
+
+  const settings = { ...state.settings, [dimension]: requested };
+  const normalizedTiles = normalizeTilePositions(state.tiles, bounds);
+  const layout = normalizeSearchLayout(normalizedTiles, nextSearchWidget, bounds);
+  if (state.searchWidget.enabled && !layout.searchWidget.enabled) {
+    return {
+      valid: false,
+      dimension,
+      requested,
+      bounds,
+      message: "The visible search bar cannot fit in this grid."
+    };
+  }
+  const movedTileIds = layout.tiles
+    .filter((tile, index) => (
+      tile.x !== state.tiles[index]?.x || tile.y !== state.tiles[index]?.y
+    ))
+    .map((tile) => tile.id);
+  const searchMoved = layout.searchWidget.x !== state.searchWidget.x
+    || layout.searchWidget.y !== state.searchWidget.y;
+  return {
+    valid: true,
+    dimension,
+    requested,
+    bounds,
+    settings,
+    tiles: layout.tiles,
+    searchWidget: layout.searchWidget,
+    movedTileIds,
+    searchMoved
+  };
+}
+
+function gridDimensionPreviewMessage(candidate) {
+  if (!candidate.valid) return candidate.message;
+  const shortcutCount = candidate.movedTileIds.length;
+  const parts = [];
+  if (shortcutCount) {
+    parts.push(`${shortcutCount} ${shortcutCount === 1 ? "shortcut" : "shortcuts"}`);
+  }
+  if (candidate.searchMoved) parts.push("the search bar");
+  if (!parts.length) return "";
+  const moved = parts.length === 2 ? `${parts[0]} and ${parts[1]}` : parts[0];
+  return `Releasing will move ${moved}.`;
+}
+
+function renderGridDimensionPreview(candidate) {
+  const { cell, gap } = gridMetrics();
+  const currentWidth = state.settings.columns * cell + (state.settings.columns - 1) * gap;
+  const currentHeight = state.settings.rows * cell + (state.settings.rows - 1) * gap;
+  const candidateWidth = candidate.bounds.columns * cell
+    + (candidate.bounds.columns - 1) * gap;
+  const candidateHeight = candidate.bounds.rows * cell
+    + (candidate.bounds.rows - 1) * gap;
+  grid.style.setProperty("--dimension-preview-x", `${(currentWidth - candidateWidth) / 2 - gap / 2}px`);
+  grid.style.setProperty("--dimension-preview-y", `${(currentHeight - candidateHeight) / 2 - gap / 2}px`);
+  grid.style.setProperty("--dimension-preview-width", `${candidateWidth + gap}px`);
+  grid.style.setProperty("--dimension-preview-height", `${candidateHeight + gap}px`);
+  grid.classList.add("is-dimension-previewing");
+  grid.classList.toggle("is-dimension-preview-invalid", !candidate.valid);
+  updateRelocationPreviews(candidate.valid
+    ? candidate.movedTileIds.map((id) => ({ id }))
+    : []);
+
+  const status = settingsElement("gridDimensionStatus");
+  const message = gridDimensionPreviewMessage(candidate);
+  status.textContent = message;
+  status.hidden = !message;
+  status.dataset.tone = candidate.valid ? "warning" : "invalid";
+}
+
+function previewGridDimension(dimension, input) {
+  const candidate = prepareGridDimensionCandidate(dimension, input.value);
+  input.value = candidate.requested;
+  const generation = ++state.gridDimensionPreviewGeneration;
+  state.gridDimensionPreview = {
+    profileId: state.activeProfileId,
+    generation,
+    candidate
+  };
+  renderGridDimensionPreview(candidate);
+}
+
+function clearGridDimensionPreview() {
+  if (!state.gridDimensionPreview) return;
+  state.gridDimensionPreview = null;
+  state.gridDimensionPreviewGeneration += 1;
+  grid.classList.remove("is-dimension-previewing", "is-dimension-preview-invalid");
+  updateRelocationPreviews([]);
+  const status = settingsElement("gridDimensionStatus");
+  status.hidden = true;
+  status.textContent = "";
+  delete status.dataset.tone;
+}
+
+function takeGridDimensionPreview(dimension, input) {
+  const active = state.gridDimensionPreview;
+  const prepared = active?.profileId === state.activeProfileId
+    && active.candidate.dimension === dimension
+    && active.candidate.requested === clampInteger(
+      input.value,
+      1,
+      25,
+      state.settings[dimension]
+    )
+    ? active
+    : {
+        profileId: state.activeProfileId,
+        generation: ++state.gridDimensionPreviewGeneration,
+        candidate: prepareGridDimensionCandidate(dimension, input.value)
+      };
+  state.gridDimensionPreview = null;
+  grid.classList.remove("is-dimension-previewing", "is-dimension-preview-invalid");
+  updateRelocationPreviews([]);
+  const status = settingsElement("gridDimensionStatus");
+  status.hidden = true;
+  status.textContent = "";
+  delete status.dataset.tone;
+  return prepared;
+}
+
+async function updateGridDimension(dimension, input) {
+  const previous = state.settings[dimension];
+  const preview = takeGridDimensionPreview(dimension, input);
+  const candidate = preview.candidate;
+  input.value = candidate.requested;
+  const valueLabel = document.getElementById(`${dimension}Value`);
+  if (valueLabel) valueLabel.textContent = candidate.requested;
+  if (!candidate.valid) {
     input.value = previous;
     if (valueLabel) valueLabel.textContent = previous;
-    alert(
-      state.searchWidget.enabled && columns < SEARCH_WIDGET_WIDTH
-        ? `A visible search bar needs at least ${SEARCH_WIDGET_WIDTH} columns. Hide it first or choose more columns.`
-        : "This grid is too small to keep every shortcut and the visible search bar. Remove shortcuts, hide search, or choose more rows or columns."
-    );
     return;
   }
 
   const profileId = state.activeProfileId;
+  const columnsInput = settingsElement("columnsInput");
+  const rowsInput = settingsElement("rowsInput");
+  columnsInput.disabled = true;
+  rowsInput.disabled = true;
 
   try {
     await enqueueActiveProfileSave(async () => {
       const profile = state.activeProfile;
-      if (!profile || profile.id !== profileId) return;
-      const settings = { ...state.settings, [dimension]: requested };
-      const normalizedTiles = normalizeTilePositions(state.tiles, bounds);
-      const layout = normalizeSearchLayout(normalizedTiles, nextSearchWidget, bounds);
-      if (state.searchWidget.enabled && !layout.searchWidget.enabled) {
-        throw new Error("The visible search bar could not fit in the requested grid.");
-      }
-      const tiles = layout.tiles;
-      const searchWidget = layout.searchWidget;
+      if (!profile || profile.id !== profileId
+          || preview.generation !== state.gridDimensionPreviewGeneration) return;
+      const { settings, tiles, searchWidget } = candidate;
       const nextProfile = { ...profile, settings, tiles, searchWidget };
       assertActiveProfileWithinStorageLimit({ settings, tiles, searchWidget });
       await saveProfileRecord(nextProfile);
+      if (profileId !== state.activeProfileId) return;
       state.activeProfile = nextProfile;
       state.settings = settings;
       state.tiles = tiles;
@@ -4683,11 +4830,15 @@ async function updateGridDimension(dimension, input) {
     input.value = previous;
     if (valueLabel) valueLabel.textContent = previous;
     throw error;
+  } finally {
+    columnsInput.disabled = false;
+    rowsInput.disabled = false;
   }
 }
 
 function toggleSettingsMenu() {
   const willOpen = settingsMenu.hidden;
+  if (!willOpen) clearGridDimensionPreview();
   settingsMenu.hidden = !willOpen;
   if (willOpen) positionControlFlyout(settingsMenu);
   settingsButton.setAttribute("aria-expanded", String(willOpen));
@@ -4695,6 +4846,7 @@ function toggleSettingsMenu() {
 }
 
 function closeSettingsMenu() {
+  clearGridDimensionPreview();
   settingsMenu.hidden = true;
   settingsButton.setAttribute("aria-expanded", "false");
   scheduleControlBarHide();
@@ -5526,6 +5678,7 @@ function settingsElement(id) {
 }
 
 function syncSettingsToUI() {
+  clearGridDimensionPreview();
   const columnsInput = settingsElement("columnsInput");
   const rowsInput = settingsElement("rowsInput");
   const columnsValue = settingsElement("columnsValue");
@@ -6770,6 +6923,7 @@ async function switchProfile(profileId, {
   summaries = null
 } = {}) {
   if (profileId === state.activeProfileId) return;
+  clearGridDimensionPreview();
   dismissShortcutUndoNotification({ immediate: true });
   const switchRequestId = ++profileSwitchRequestId;
   clearStagedIconView();
@@ -8322,6 +8476,9 @@ function handleResize() {
   updateGridLayout();
   repositionTiles();
   renderSearchWidget();
+  if (state.gridDimensionPreview) {
+    renderGridDimensionPreview(state.gridDimensionPreview.candidate);
+  }
 }
 
 function gridBounds() {

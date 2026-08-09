@@ -111,6 +111,15 @@ shortcut. Invalid or overlapping stored positions are normalized into
 available cells. Shrinking a grid is allowed only when its cells can hold every
 shortcut plus the visible search widget.
 
+Row and column slider input prepares a detached candidate with the same tile
+normalization and search-layout policy used by the final commit. A CSS-generated
+candidate footprint is centered independently of the committed grid, so live
+tiles and the search widget do not move during adjustment. Items whose saved
+coordinates would change are marked before release. Invalid candidates remain
+preview-only and revert on release; valid candidates are persisted before the
+prepared settings, tiles, and search widget become live state. Profile identity
+and interaction-generation guards prevent stale previews from committing.
+
 `search-policy.js` owns the browser-neutral search-engine and chatbot catalogs,
 custom-template validation and hostname-derived names, encoded destination
 builders, default and sanitized widget shape, rectangular occupancy, and

@@ -934,6 +934,44 @@ test("icon sizing stays live while centered-grid position easing is suppressed",
   expect(resizeState.afterSecondFrame).toBe(false);
 });
 
+test("grid dimensions preview without moving live items and commit on release", async ({ liaPage }) => {
+  await liaPage.locator("#settingsButton").click();
+  const grid = liaPage.locator("#grid");
+  const searchWidget = liaPage.locator("#searchWidget");
+  const columnsInput = liaPage.locator("#columnsInput");
+  const gridBefore = await grid.boundingBox();
+  const searchBefore = await searchWidget.boundingBox();
+
+  await columnsInput.evaluate((slider) => {
+    slider.value = "5";
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  await expect(grid).toHaveClass(/is-dimension-previewing/);
+  await expect(grid).not.toHaveClass(/is-dimension-preview-invalid/);
+  await expect(liaPage.locator("#gridDimensionStatus"))
+    .toHaveText("Releasing will move the search bar.");
+  expect(await grid.boundingBox()).toEqual(gridBefore);
+  expect(await searchWidget.boundingBox()).toEqual(searchBefore);
+  await expect.poll(() => grid.evaluate((element) => (
+    getComputedStyle(element, "::before").opacity
+  ))).toBe("1");
+  expect(await grid.evaluate((element) => (
+    Number.parseFloat(getComputedStyle(element, "::before").width)
+      < element.getBoundingClientRect().width
+  ))).toBe(true);
+
+  await columnsInput.evaluate((slider) => {
+    slider.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  await expect(grid).not.toHaveClass(/is-dimension-previewing/);
+  await expect(liaPage.locator("#gridDimensionStatus")).toBeHidden();
+  await expect.poll(async () => (await readActiveProfile(liaPage)).settings.columns).toBe(5);
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget.x).toBe(0);
+  expect((await grid.boundingBox()).width).toBeLessThan(gridBefore.width);
+});
+
 test("control bar auto-hide can be enabled, disabled, and persists", async ({ liaPage }) => {
   const controlBar = liaPage.locator("#controlBar");
 
