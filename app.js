@@ -3705,6 +3705,9 @@ function applySettings() {
   columnsInput.addEventListener("change", () => {
     void updateGridDimension("columns", columnsInput).catch(reportStorageChangeError);
   });
+  columnsInput.addEventListener("pointerup", () => {
+    clearUnchangedGridDimensionPreview("columns", columnsInput);
+  });
   columnsInput.addEventListener("blur", clearGridDimensionPreview);
 
   rowsInput.value = state.settings.rows;
@@ -3715,6 +3718,9 @@ function applySettings() {
   });
   rowsInput.addEventListener("change", () => {
     void updateGridDimension("rows", rowsInput).catch(reportStorageChangeError);
+  });
+  rowsInput.addEventListener("pointerup", () => {
+    clearUnchangedGridDimensionPreview("rows", rowsInput);
   });
   rowsInput.addEventListener("blur", clearGridDimensionPreview);
 
@@ -4749,6 +4755,12 @@ function previewGridDimension(dimension, input) {
     candidate
   };
   renderGridDimensionPreview(candidate);
+}
+
+function clearUnchangedGridDimensionPreview(dimension, input) {
+  if (clampInteger(input.value, 1, 25, state.settings[dimension])
+      !== state.settings[dimension]) return;
+  clearGridDimensionPreview();
 }
 
 function clearGridDimensionPreview() {

@@ -972,6 +972,33 @@ test("grid dimensions preview without moving live items and commit on release", 
   expect((await grid.boundingBox()).width).toBeLessThan(gridBefore.width);
 });
 
+test("grid dimension preview clears when the slider returns to its starting value", async ({ liaPage }) => {
+  await liaPage.locator("#settingsButton").click();
+  const grid = liaPage.locator("#grid");
+  const columnsInput = liaPage.locator("#columnsInput");
+  const committedColumns = await columnsInput.inputValue();
+
+  await columnsInput.evaluate((slider) => {
+    slider.value = String(Number(slider.value) - 1);
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect(grid).toHaveClass(/is-dimension-previewing/);
+
+  await columnsInput.evaluate((slider, value) => {
+    slider.value = value;
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  }, committedColumns);
+
+  await expect(grid).toHaveClass(/is-dimension-previewing/);
+  await columnsInput.dispatchEvent("pointerup");
+
+  await expect(grid).not.toHaveClass(/is-dimension-previewing/);
+  await expect(grid).not.toHaveClass(/is-dimension-preview-invalid/);
+  await expect(liaPage.locator("#gridDimensionStatus")).toBeHidden();
+  await expect.poll(async () => (await readActiveProfile(liaPage)).settings.columns)
+    .toBe(Number(committedColumns));
+});
+
 test("control bar auto-hide can be enabled, disabled, and persists", async ({ liaPage }) => {
   const controlBar = liaPage.locator("#controlBar");
 

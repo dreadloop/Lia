@@ -114,6 +114,24 @@ test("dimension sliders expose a live status and use a detached footprint", () =
   assert.doesNotMatch(settingsSource, /state\.settings\.rows\s*=/);
 });
 
+test("returning a dimension slider to its committed value clears on pointer release", () => {
+  const source = appSource.slice(
+    appSource.indexOf("function clearUnchangedGridDimensionPreview("),
+    appSource.indexOf("function takeGridDimensionPreview(")
+  );
+
+  assert.match(
+    source,
+    /input\.value[\s\S]*state\.settings\[dimension\][\s\S]*clearGridDimensionPreview\(\);/
+  );
+  const settingsSource = appSource.slice(
+    appSource.indexOf("function applySettings()"),
+    appSource.indexOf("function applyBackground()")
+  );
+  assert.match(settingsSource, /columnsInput\.addEventListener\("pointerup"/);
+  assert.match(settingsSource, /rowsInput\.addEventListener\("pointerup"/);
+});
+
 test("dimension commit persists the prepared candidate before live state", () => {
   const source = appSource.slice(
     appSource.indexOf("async function updateGridDimension("),

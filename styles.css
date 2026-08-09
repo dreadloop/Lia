@@ -27,6 +27,13 @@
   --label-size: 14px;
   --tile-label-color: var(--ink);
   --accent: #2f6fed;
+  /* Drag previews sit directly over arbitrary user backgrounds, so their
+     contrast cannot depend on the active theme or accent alone. */
+  --drop-preview-veil: rgba(12, 18, 26, 0.1);
+  --drop-preview-grid-light: rgba(255, 255, 255, 0.3);
+  --drop-preview-grid-dark: rgba(8, 12, 18, 0.32);
+  --drop-preview-edge-light: rgba(255, 255, 255, 0.9);
+  --drop-preview-edge-dark: rgba(8, 12, 18, 0.68);
   --columns: 11;
   --rows: 7;
   --radius: 8px;
@@ -611,13 +618,26 @@ h2 {
   inset: var(--grid-overlay-inset, 0);
   z-index: 0;
   border-radius: 10px;
+  background-color: var(--drop-preview-veil);
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--ink) 8%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--ink) 8%, transparent) 1px, transparent 1px);
+    linear-gradient(
+      to right,
+      var(--drop-preview-grid-light) 1px,
+      var(--drop-preview-grid-dark) 1px 2px,
+      transparent 2px
+    ),
+    linear-gradient(
+      to bottom,
+      var(--drop-preview-grid-light) 1px,
+      var(--drop-preview-grid-dark) 1px 2px,
+      transparent 2px
+    );
   background-size:
     calc(var(--cell) + var(--gap)) calc(var(--cell) + var(--gap)),
     calc(var(--cell) + var(--gap)) calc(var(--cell) + var(--gap));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--drop-preview-edge-light),
+    inset 0 0 0 2px var(--drop-preview-edge-dark);
   transition: opacity 100ms ease;
 }
 
@@ -630,8 +650,11 @@ h2 {
   height: var(--drop-preview-height, var(--cell));
   border: 2px solid color-mix(in srgb, var(--accent) 74%, var(--ink));
   border-radius: 16px;
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-  box-shadow: 0 3px 14px color-mix(in srgb, var(--accent) 13%, transparent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  box-shadow:
+    0 0 0 1px var(--drop-preview-edge-light),
+    0 0 0 2px var(--drop-preview-edge-dark),
+    0 4px 16px color-mix(in srgb, var(--accent) 22%, transparent);
   transform: scale(0.97);
   transition:
     opacity 80ms ease,
@@ -664,12 +687,17 @@ h2 {
 
 .grid.is-drop-previewing.has-invalid-drop-target::after {
   border-color: color-mix(in srgb, #c71616 72%, var(--ink));
-  background: color-mix(in srgb, #c71616 9%, transparent);
-  box-shadow: 0 3px 14px color-mix(in srgb, #c71616 12%, transparent);
+  background: color-mix(in srgb, #c71616 13%, transparent);
+  box-shadow:
+    0 0 0 1px var(--drop-preview-edge-light),
+    0 0 0 2px var(--drop-preview-edge-dark),
+    0 4px 16px color-mix(in srgb, #c71616 24%, transparent);
 }
 
 .grid.is-drop-outside::before {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, #c71616 42%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--drop-preview-edge-light),
+    inset 0 0 0 2px color-mix(in srgb, #c71616 74%, var(--drop-preview-edge-dark));
 }
 
 .tile {
