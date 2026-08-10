@@ -21,6 +21,7 @@ test("drop preview defines theme-independent contrast tokens", () => {
   assert.match(root, /--drop-preview-grid-dark:\s*rgba\(/);
   assert.match(root, /--drop-preview-edge-light:\s*rgba\(/);
   assert.match(root, /--drop-preview-edge-dark:\s*rgba\(/);
+  assert.match(root, /--drop-preview-invalid-edge:\s*#b51b1d;/);
 });
 
 test("revealed grid quiets imagery and draws dual-tone lines and boundary", () => {
@@ -33,21 +34,22 @@ test("revealed grid quiets imagery and draws dual-tone lines and boundary", () =
   assert.match(grid, /inset 0 0 0 2px var\(--drop-preview-edge-dark\)/);
 });
 
-test("valid and invalid targets retain dual-tone edges", () => {
+test("valid and invalid targets use their own border colors without contrast rings", () => {
   const target = ruleBody(".grid::after {\n  top:");
   const invalid = ruleBody(".grid.is-drop-previewing.has-invalid-drop-target::after {");
 
   for (const body of [target, invalid]) {
-    assert.match(body, /0 0 0 1px var\(--drop-preview-edge-light\)/);
-    assert.match(body, /0 0 0 2px var\(--drop-preview-edge-dark\)/);
+    assert.doesNotMatch(body, /var\(--drop-preview-edge-light\)/);
+    assert.doesNotMatch(body, /var\(--drop-preview-edge-dark\)/);
   }
   assert.match(target, /var\(--accent\)/);
-  assert.match(invalid, /#c71616/);
+  assert.doesNotMatch(target, /border-color\s+\d+ms/);
+  assert.match(invalid, /border-color:\s*var\(--drop-preview-invalid-edge\)/);
 });
 
-test("outside-grid feedback strengthens the boundary without showing a target", () => {
+test("outside-grid feedback uses the same boundary color as an invalid target", () => {
   const outside = ruleBody(".grid.is-drop-outside::before {");
 
-  assert.match(outside, /inset 0 0 0 1px var\(--drop-preview-edge-light\)/);
-  assert.match(outside, /#c71616/);
+  assert.match(outside, /inset 0 0 0 2px var\(--drop-preview-invalid-edge\)/);
+  assert.doesNotMatch(outside, /var\(--drop-preview-edge-light\)/);
 });
