@@ -1,0 +1,315 @@
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { chromium } = require("@playwright/test");
+
+const extensionPath = path.resolve(__dirname, "../..");
+const measuredRuns = positiveInteger(process.env.LIA_PERF_RUNS, 7);
+const warmupRuns = positiveInteger(process.env.LIA_PERF_WARMUPS, 1, { allowZero: true });
+const PROFILE_INDEX_KEY = "liaProfilesIndex:v3";
+const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
+const HOT_PROFILE_KEY = "liaHotProfileRecord:v1";
+const PROFILE_KEY_PREFIX = "liaProfile:v2:";
+const ICON_METADATA_KEY = "liaIconCacheMetadata:v2";
+const BACKGROUND_METADATA_KEY = "liaBackgroundCacheMetadata:v2";
+const ICON_CACHE_NAME = "lia-icons-v2";
+const BACKGROUND_CACHE_NAME = "lia-backgrounds-v2";
+
+const scenarios = [
+  { id: "default", label: "Default profile", tileCount: 2 },
+  { id: "dense-fallback", label: "77 fallback-icon shortcuts", tileCount: 77 },
+  {
+    id: "dense-cached-icons",
+    label: "77 cached 128px icons",
+    tileCount: 77,
+    iconSize: 128
+  },
+  {
+    id: "large-cached-icons",
+    label: "40 cached 1000px icons",
+    tileCount: 40,
+    iconSize: 1000
+  },
+  {
+    id: "full-hd-background",
+    label: "Cached 1920x1080 background",
+    tileCount: 2,
+    background: { width: 1920, height: 1080 }
+  },
+  {
+    id: "four-k-background",
+    label: "Cached 3840x2160 background",
+    tileCount: 2,
+    background: { width: 3840, height: 2160 }
+  }
+];
+
+function positiveInteger(value, fallback, { allowZero = false } = {}) {
+  if (value == null || value === "") return fallback;
+  const number = Number(value);
+  const minimum = allowZero ? 0 : 1;
+  if (!Number.isInteger(number) || number < minimum) {
+    throw new Error(`Expected an integer of at least ${minimum}, received ${value}.`);
+  }
+  return number;
+}
+
+function percentile(values, percentileValue) {
+  const sorted = [...values].sort((left, right) => left - right);
+  const index = Math.max(0, Math.ceil((percentileValue / 100) * sorted.length) - 1);
+  return sorted[index];
+}
+
+function rounded(value) {
+  return Math.round(value * 10) / 10;
+}
+
+async function configureScenario(page, baseline, scenario) {
+  return page.evaluate(async ({
+    baseline,
+    scenario,
+    keys
+  }) => {
+    const iconCache = await caches.open(keys.iconCacheName);
+    const backgroundCache = await caches.open(keys.backgroundCacheName);
+    await Promise.all([
+      Promise.all((await iconCache.keys()).map((request) => iconCache.delete(request))),
+      Promise.all((await backgroundCache.keys()).map((request) => backgroundCache.delete(request)))
+    ]);
+
+    const profile = structuredClone(baseline.profile);
+    const iconMetadata = {};
+    const backgroundMetadata = {};
+    let cachedSourceBytes = 0;
+    let decodedPixelBytes = 0;
+
+    if (scenario.id !== "default") {
+      profile.searchWidget = { ...profile.searchWidget, enabled: false };
+      profile.tiles = Array.from({ length: scenario.tileCount }, (_, index) => ({
+        id: `perf-tile-${index}`,
+        title: `Performance ${index + 1}`,
+        url: `https://example.invalid/${index}`,
+        image: "",
+        x: index % 11,
+        y: Math.floor(index / 11)
+      }));
+    }
+
+    if (scenario.iconSize) {
+      for (let index = 0; index < scenario.tileCount; index += 1) {
+        const canvas = document.createElement("canvas");
+        canvas.width = scenario.iconSize;
+        canvas.height = scenario.iconSize;
+        const context = canvas.getContext("2d");
+        context.fillStyle = `hsl(${(index * 47) % 360} 65% 45%)`;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = "rgba(255, 255, 255, 0.9)";
+        context.fillRect(index % canvas.width, index % canvas.height, 2, 2);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        const url = `https://lia-perf.invalid/icons/${scenario.id}/${index}.png`;
+        await iconCache.put(url, new Response(blob, {
+          headers: {
+            "content-type": "image/png",
+            "x-lia-byte-size": String(blob.size)
+          }
+        }));
+        iconMetadata[url] = {
+          cachedAt: Date.now(),
+          byteSize: blob.size,
+          contentType: "image/png",
+          static: true
+        };
+        profile.tiles[index].image = url;
+        cachedSourceBytes += blob.size;
+        decodedPixelBytes += scenario.iconSize * scenario.iconSize * 4;
+      }
+    }
+
+    if (scenario.background) {
+      const { width, height } = scenario.background;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      const gradient = context.createLinearGradient(0, 0, width, height);
+      gradient.addColorStop(0, "#17324d");
+      gradient.addColorStop(0.5, "#769bb8");
+      gradient.addColorStop(1, "#d7b47a");
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, width, height);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      const url = `https://lia-perf.invalid/backgrounds/${width}x${height}.png`;
+      await backgroundCache.put(url, new Response(blob, {
+        headers: { "content-type": "image/png" }
+      }));
+      backgroundMetadata[url] = {
+        cachedAt: Date.now(),
+        byteSize: blob.size,
+        contentType: "image/png"
+      };
+      profile.settings = {
+        ...profile.settings,
+        bgType: "url",
+        bgVal: url,
+        bgColorHint: "#769bb8"
+      };
+      cachedSourceBytes += blob.size;
+      decodedPixelBytes += width * height * 4;
+    }
+
+    const metadataBytes = new TextEncoder().encode(JSON.stringify(profile)).length;
+    const index = baseline.index.map((entry) => (
+      entry.id === profile.id ? { ...entry, metadataBytes } : entry
+    ));
+    await chrome.storage.local.set({
+      [`${keys.profilePrefix}${profile.id}`]: profile,
+      [keys.hotProfileKey]: profile,
+      [keys.profileIndexKey]: index,
+      [keys.activeProfileKey]: profile.id,
+      [keys.iconMetadataKey]: iconMetadata,
+      [keys.backgroundMetadataKey]: backgroundMetadata
+    });
+    return { cachedSourceBytes, decodedPixelBytes };
+  }, {
+    baseline,
+    scenario,
+    keys: {
+      profileIndexKey: PROFILE_INDEX_KEY,
+      activeProfileKey: ACTIVE_PROFILE_KEY,
+      hotProfileKey: HOT_PROFILE_KEY,
+      profilePrefix: PROFILE_KEY_PREFIX,
+      iconMetadataKey: ICON_METADATA_KEY,
+      backgroundMetadataKey: BACKGROUND_METADATA_KEY,
+      iconCacheName: ICON_CACHE_NAME,
+      backgroundCacheName: BACKGROUND_CACHE_NAME
+    }
+  });
+}
+
+async function measureNavigation(context, extensionUrl) {
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.addInitScript(() => {
+    globalThis.__liaPerfLongTasks = [];
+    if (globalThis.PerformanceObserver?.supportedEntryTypes?.includes("longtask")) {
+      const observer = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          globalThis.__liaPerfLongTasks.push({
+            startTime: entry.startTime,
+            duration: entry.duration
+          });
+        }
+      });
+      observer.observe({ type: "longtask", buffered: true });
+    }
+  });
+  try {
+    await page.goto(extensionUrl, { waitUntil: "domcontentloaded" });
+    await page.locator("#controlBar:not(.is-loading)").waitFor();
+    const measurement = await page.evaluate(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+      return {
+        usableMs: performance.now(),
+        tileCount: document.querySelectorAll(".tile").length,
+        longTasks: globalThis.__liaPerfLongTasks || []
+      };
+    });
+    if (pageErrors.length) throw new Error(pageErrors.join("; "));
+    return measurement;
+  } finally {
+    await page.close();
+  }
+}
+
+async function main() {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "lia-perf-"));
+  let context;
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: "chromium",
+      headless: true,
+      args: [
+        `--disable-extensions-except=${extensionPath}`,
+        `--load-extension=${extensionPath}`
+      ]
+    });
+    await context.route(/^https?:\/\//, (route) => route.abort());
+    let [serviceWorker] = context.serviceWorkers();
+    if (!serviceWorker) serviceWorker = await context.waitForEvent("serviceworker");
+    const extensionUrl = `chrome-extension://${new URL(serviceWorker.url()).host}/newtab.html`;
+    const setupPage = context.pages()[0] || await context.newPage();
+    await setupPage.goto(extensionUrl);
+    await setupPage.locator("#controlBar:not(.is-loading)").waitFor();
+    const baseline = await setupPage.evaluate(async (keys) => {
+      const stored = await chrome.storage.local.get([
+        keys.profileIndexKey,
+        keys.activeProfileKey,
+        keys.hotProfileKey
+      ]);
+      return {
+        index: stored[keys.profileIndexKey],
+        profile: stored[keys.hotProfileKey]
+      };
+    }, {
+      profileIndexKey: PROFILE_INDEX_KEY,
+      activeProfileKey: ACTIVE_PROFILE_KEY,
+      hotProfileKey: HOT_PROFILE_KEY
+    });
+
+    const results = [];
+    for (const scenario of scenarios) {
+      const resources = await configureScenario(setupPage, baseline, scenario);
+      const samples = [];
+      for (let run = 0; run < warmupRuns + measuredRuns; run += 1) {
+        const measurement = await measureNavigation(context, extensionUrl);
+        if (run >= warmupRuns) samples.push(measurement);
+      }
+      const usableValues = samples.map((sample) => sample.usableMs);
+      const longTasks = samples.flatMap((sample) => sample.longTasks);
+      results.push({
+        id: scenario.id,
+        label: scenario.label,
+        runs: samples.length,
+        medianUsableMs: rounded(percentile(usableValues, 50)),
+        p95UsableMs: rounded(percentile(usableValues, 95)),
+        minUsableMs: rounded(Math.min(...usableValues)),
+        maxUsableMs: rounded(Math.max(...usableValues)),
+        tileCount: samples[0].tileCount,
+        longTaskCount: longTasks.length,
+        maxLongTaskMs: rounded(Math.max(0, ...longTasks.map((task) => task.duration))),
+        cachedSourceBytes: resources.cachedSourceBytes,
+        estimatedDecodedPixelBytes: resources.decodedPixelBytes
+      });
+      process.stderr.write(`Measured ${scenario.label}\n`);
+    }
+
+    const report = {
+      benchmark: "lia-startup",
+      generatedAt: new Date().toISOString(),
+      environment: {
+        platform: process.platform,
+        arch: process.arch,
+        node: process.version,
+        chromium: await context.browser().version(),
+        measuredRuns,
+        warmupRuns
+      },
+      notes: [
+        "Times are relative to navigation start and end one animation frame after Lia becomes usable.",
+        "Results are observational and intentionally have no pass/fail timing threshold.",
+        "Estimated decoded pixel bytes use width x height x 4 and exclude browser overhead."
+      ],
+      scenarios: results
+    };
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  } finally {
+    await context?.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

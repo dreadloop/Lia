@@ -50,6 +50,21 @@ npm run test:e2e
 npm run test:all
 ```
 
+Run the non-gating installed-extension startup benchmark separately:
+
+```sh
+npm run test:perf
+```
+
+The benchmark creates one disposable Chromium profile, synthesizes default,
+dense-grid, cached-icon, oversized-icon, Full HD background, and 4K background
+scenarios, and prints JSON with median and p95 usable time, long tasks, and
+resource-size context. It never reads or modifies a personal browser profile
+and removes its temporary profile afterward. Timing varies by machine, so use
+paired before/after runs on the same machine instead of treating the current
+numbers as CI thresholds. Set `LIA_PERF_RUNS` or `LIA_PERF_WARMUPS` to adjust
+the default seven measured runs and one warmup per scenario.
+
 Playwright loads the unpacked extension into a new temporary Chromium profile
 for each test. External HTTP(S) requests are blocked, and the profile is removed
 afterward, so tests never depend on or modify personal browsing data.
