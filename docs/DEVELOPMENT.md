@@ -119,6 +119,7 @@ The fast suite covers:
 | `profiles-menu.test.cjs` | Delegated profiles-list events and batched menu DOM inserts |
 | `startup-orchestration.test.cjs` | Concurrent startup reads, ordering, and failure isolation |
 | `search-policy.test.cjs` | Search/chat providers, encoding, sanitation, and rectangular occupancy |
+| `search-focus-shortcut.test.cjs` | Guarded `/` routing to the visible search input |
 | `search-persistence.test.cjs` | Search layout and mode persist-before-commit behavior |
 | `shortcut-delete.test.cjs` | Deletion, undo, and undo-collision persist-before-render behavior |
 | `tile-drag.test.cjs` | Move, swap, invalid-drop, and failed-persistence rollback |
@@ -173,6 +174,10 @@ release:
 - Open each active mode's quick-provider menu by selecting its icon again;
   verify keyboard navigation and dismissal, draft retention, configured custom
   entries, persisted selection, and current-tab and new-tab submissions.
+- Press `/` from the idle page and verify it focuses visible search without
+  entering a character. Verify it remains ordinary text while typing and does
+  nothing with a menu/dialog open, during either drag type, or while search is
+  hidden.
 - Configure custom search and chatbot URLs. Verify `%s` replacement, automatic
   hostname-based names, editable names, HTTPS/credential/placeholder rejection,
   retention while a built-in is selected, reload persistence, and import/export.

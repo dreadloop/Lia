@@ -470,6 +470,7 @@ async function init() {
 
   // Critical: interaction listeners that must respond in the first frame.
   document.addEventListener("keydown", handleProfileKeyboardShortcut);
+  document.addEventListener("keydown", handleSearchFocusShortcut);
   grid.addEventListener("pointerdown", handlePointerDown);
   grid.addEventListener("click", handleGridClick);
   grid.addEventListener("auxclick", handleGridAuxClick);
@@ -7628,6 +7629,41 @@ function handleProfileKeyboardShortcut(event) {
   event.preventDefault();
   if (profileId === state.activeProfileId) return;
   void switchProfile(profileId).catch(reportStorageChangeError);
+}
+
+function isSearchFocusShortcut(event) {
+  return Boolean(
+    event
+    && !event.defaultPrevented
+    && !event.repeat
+    && !event.isComposing
+    && event.key === "/"
+    && !event.altKey
+    && !event.ctrlKey
+    && !event.metaKey
+    && !event.getModifierState?.("AltGraph")
+    && !isEditableKeyboardTarget(event.target)
+  );
+}
+
+function handleSearchFocusShortcut(event) {
+  if (
+    !isSearchFocusShortcut(event)
+    || !state.searchWidget.enabled
+    || searchWidgetElement.hidden
+    || document.activeElement === searchInput
+    || document.querySelector("dialog[open]")
+    || !settingsMenu.hidden
+    || !profilesMenu.hidden
+    || !searchProviderMenu.hidden
+    || state.dragging
+    || state.searchDragging
+  ) {
+    return;
+  }
+
+  event.preventDefault();
+  searchInput.focus({ preventScroll: true });
 }
 
 function handleDocumentClick(event) {

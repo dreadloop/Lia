@@ -292,6 +292,30 @@ test("Tab follows search, controls, and spatial shortcut reading order", async (
   await expect(liaPage.locator("#searchConfigButton")).toBeFocused();
 });
 
+test("slash safely focuses only the visible search input from the idle page", async ({ liaPage }) => {
+  await liaPage.evaluate(() => document.activeElement?.blur());
+  await liaPage.keyboard.press("/");
+  await expect(liaPage.locator("#searchInput")).toBeFocused();
+  await expect(liaPage.locator("#searchInput")).toHaveValue("");
+
+  await liaPage.keyboard.type("/");
+  await expect(liaPage.locator("#searchInput")).toHaveValue("/");
+
+  await liaPage.locator("#searchInput").blur();
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.keyboard.press("/");
+  await expect(liaPage.locator("#searchInput")).not.toBeFocused();
+
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Show search bar" })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#searchWidget")).toBeHidden();
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.keyboard.press("/");
+  await expect(liaPage.locator("#searchInput")).not.toBeFocused();
+});
+
 test("hidden search starts at the auto-hiding control bar and supports an empty grid", async ({ liaPage }) => {
   await liaPage.locator("#settingsButton").click();
   await liaPage.locator(".settings-row")

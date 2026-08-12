@@ -223,6 +223,12 @@ repeats, composition, editable controls, and open dialogs, and defaults on.
 The global preference is persisted before its live state and toggle are
 committed.
 
+The fixed `/` shortcut focuses the visible search input only while the page is
+idle. It is suppressed for editable targets, modifiers, composition, repeats,
+open dialogs or menus, active shortcut/search drags, hidden search, and an
+already-focused search input. The handler prevents the slash only when focus is
+actually transferred, and it does not change search visibility or persistence.
+
 ## Uploaded-asset pipeline
 
 Uploaded icons are validated by MIME type and file signature, checked for

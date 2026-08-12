@@ -74,6 +74,11 @@ the search controls, the control bar, and the shortcuts from left to right and
 top to bottom. Each shortcut's details button follows its link. When the search
 bar is hidden, keyboard navigation begins at the control bar.
 
+Press **/** from the idle page to focus the visible search input without
+entering the slash. Lia leaves the shortcut inactive while typing, dragging,
+using a menu or dialog, or when the search bar is hidden. Browser and operating
+system shortcuts continue to take precedence.
+
 Use the two buttons at the left of the bar to switch between web search and
 chatbot mode. Chatbot mode can send the prompt to ChatGPT, Claude, Grok, or
 Perplexity. Switching modes preserves the text in the input and does not contact
