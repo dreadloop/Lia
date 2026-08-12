@@ -38,6 +38,46 @@
       || !imageDimensionsWithinLimit(bytes, contentType, limits);
   }
 
+  function backgroundDerivativeRequirement(viewport, bucketSize = 256) {
+    const cssWidth = Number(viewport?.width);
+    const cssHeight = Number(viewport?.height);
+    const pixelRatio = Number(viewport?.pixelRatio);
+    if (!Number.isFinite(cssWidth) || cssWidth <= 0
+        || !Number.isFinite(cssHeight) || cssHeight <= 0
+        || !Number.isFinite(pixelRatio) || pixelRatio <= 0
+        || !Number.isInteger(bucketSize) || bucketSize < 1) return null;
+    const boundedRatio = Math.min(4, Math.max(1, pixelRatio));
+    return {
+      width: Math.ceil((cssWidth * boundedRatio) / bucketSize) * bucketSize,
+      height: Math.ceil((cssHeight * boundedRatio) / bucketSize) * bucketSize
+    };
+  }
+
+  function backgroundDerivativeDimensions(source, requirement) {
+    const sourceWidth = Number(source?.width);
+    const sourceHeight = Number(source?.height);
+    const requiredWidth = Number(requirement?.width);
+    const requiredHeight = Number(requirement?.height);
+    if (![sourceWidth, sourceHeight, requiredWidth, requiredHeight].every((value) => (
+      Number.isFinite(value) && value > 0
+    ))) return null;
+    const scale = Math.min(1, Math.max(
+      requiredWidth / sourceWidth,
+      requiredHeight / sourceHeight
+    ));
+    return {
+      width: Math.max(1, Math.round(sourceWidth * scale)),
+      height: Math.max(1, Math.round(sourceHeight * scale))
+    };
+  }
+
+  function backgroundDerivativeCovers(dimensions, requirement) {
+    return Number.isFinite(dimensions?.width)
+      && Number.isFinite(dimensions?.height)
+      && dimensions.width >= requirement?.width
+      && dimensions.height >= requirement?.height;
+  }
+
   function readRasterDimensions(bytes, contentType) {
     const normalizedType = String(contentType || "").toLowerCase();
     if (normalizedType === "image/png") return compactDimensions(readPngDimensions(bytes));
@@ -233,6 +273,9 @@
   }
 
   return Object.freeze({
+    backgroundDerivativeCovers,
+    backgroundDerivativeDimensions,
+    backgroundDerivativeRequirement,
     imageNeedsNormalization,
     imageDimensionsWithinLimit,
     readRasterDimensions

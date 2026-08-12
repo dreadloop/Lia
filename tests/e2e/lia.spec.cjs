@@ -855,6 +855,67 @@ test("an uploaded background colors the loading canvas before atomic render", as
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
 });
 
+test("large backgrounds gain and reuse display-sized derivatives across viewport growth", async ({ liaPage }) => {
+  const pngBase64 = await liaPage.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 2400;
+    canvas.height = 1350;
+    const context = canvas.getContext("2d");
+    const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+    gradient.addColorStop(0, "#17324d");
+    gradient.addColorStop(0.5, "#769bb8");
+    gradient.addColorStop(1, "#d7b47a");
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png").split(",", 2)[1];
+  });
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#bgTypeSelect").selectOption("upload");
+  await liaPage.locator("#bgUploadInput").setInputFiles({
+    name: "large-background.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(pngBase64, "base64")
+  });
+
+  const derivativeKey = "liaBackgroundDerivativeMetadata:v1";
+  await expect.poll(() => liaPage.evaluate(async (key) => {
+    const stored = await chrome.storage.local.get(key);
+    return Object.values(stored[key] || {})[0] || null;
+  }, derivativeKey)).not.toBeNull();
+  const initialDerivative = await liaPage.evaluate(async (key) => {
+    const stored = await chrome.storage.local.get(key);
+    return Object.values(stored[key] || {})[0];
+  }, derivativeKey);
+  expect(initialDerivative.width).toBeLessThan(2400);
+  expect(initialDerivative.height).toBeLessThan(1350);
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect.poll(() => liaPage.evaluate(() => state.displayedBackgroundDerivative))
+    .toMatchObject({ width: initialDerivative.width, height: initialDerivative.height });
+
+  await liaPage.setViewportSize({ width: 1600, height: 1000 });
+  await expect.poll(() => liaPage.evaluate(async ({ key, oldWidth, oldHeight }) => {
+    const stored = await chrome.storage.local.get(key);
+    const entry = Object.values(stored[key] || {})[0];
+    return entry && (entry.width > oldWidth || entry.height > oldHeight) ? entry : null;
+  }, {
+    key: derivativeKey,
+    oldWidth: initialDerivative.width,
+    oldHeight: initialDerivative.height
+  })).not.toBeNull();
+  const upgradedDerivative = await liaPage.evaluate(async (key) => {
+    const stored = await chrome.storage.local.get(key);
+    return Object.values(stored[key] || {})[0];
+  }, derivativeKey);
+  await expect.poll(() => liaPage.evaluate(() => state.displayedBackgroundDerivative))
+    .toMatchObject({
+      width: upgradedDerivative.width,
+      height: upgradedDerivative.height
+    });
+});
+
 test("the CSS theme neutral covers the canvas before the inline startup color is known", async ({ liaPage }) => {
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   const colors = await liaPage.evaluate(() => {

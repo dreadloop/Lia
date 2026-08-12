@@ -12,6 +12,7 @@ const HOT_PROFILE_KEY = "liaHotProfileRecord:v1";
 const PROFILE_KEY_PREFIX = "liaProfile:v2:";
 const ICON_METADATA_KEY = "liaIconCacheMetadata:v2";
 const BACKGROUND_METADATA_KEY = "liaBackgroundCacheMetadata:v2";
+const BACKGROUND_DERIVATIVE_METADATA_KEY = "liaBackgroundDerivativeMetadata:v1";
 const ICON_CACHE_NAME = "lia-icons-v2";
 const BACKGROUND_CACHE_NAME = "lia-backgrounds-v2";
 
@@ -82,6 +83,7 @@ async function configureScenario(page, baseline, scenario) {
     const backgroundMetadata = {};
     let cachedSourceBytes = 0;
     let decodedPixelBytes = 0;
+    let backgroundSourceIdentity = "";
 
     if (scenario.id !== "default") {
       profile.searchWidget = { ...profile.searchWidget, enabled: false };
@@ -139,6 +141,7 @@ async function configureScenario(page, baseline, scenario) {
       context.fillRect(0, 0, width, height);
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
       const url = `https://lia-perf.invalid/backgrounds/${width}x${height}.png`;
+      backgroundSourceIdentity = `url:${url}`;
       await backgroundCache.put(url, new Response(blob, {
         headers: { "content-type": "image/png" }
       }));
@@ -167,9 +170,10 @@ async function configureScenario(page, baseline, scenario) {
       [keys.profileIndexKey]: index,
       [keys.activeProfileKey]: profile.id,
       [keys.iconMetadataKey]: iconMetadata,
-      [keys.backgroundMetadataKey]: backgroundMetadata
+      [keys.backgroundMetadataKey]: backgroundMetadata,
+      [keys.backgroundDerivativeMetadataKey]: {}
     });
-    return { cachedSourceBytes, decodedPixelBytes };
+    return { cachedSourceBytes, decodedPixelBytes, backgroundSourceIdentity };
   }, {
     baseline,
     scenario,
@@ -180,6 +184,7 @@ async function configureScenario(page, baseline, scenario) {
       profilePrefix: PROFILE_KEY_PREFIX,
       iconMetadataKey: ICON_METADATA_KEY,
       backgroundMetadataKey: BACKGROUND_METADATA_KEY,
+      backgroundDerivativeMetadataKey: BACKGROUND_DERIVATIVE_METADATA_KEY,
       iconCacheName: ICON_CACHE_NAME,
       backgroundCacheName: BACKGROUND_CACHE_NAME
     }
@@ -212,6 +217,8 @@ async function measureNavigation(context, extensionUrl) {
       return {
         usableMs: performance.now(),
         tileCount: document.querySelectorAll(".tile").length,
+        backgroundDerivative: state.displayedBackgroundDerivative,
+        backgroundRequirement: currentBackgroundDerivativeRequirement(),
         longTasks: globalThis.__liaPerfLongTasks || []
       };
     });
@@ -260,6 +267,43 @@ async function main() {
     const results = [];
     for (const scenario of scenarios) {
       const resources = await configureScenario(setupPage, baseline, scenario);
+      await setupPage.reload();
+      await setupPage.locator("#controlBar:not(.is-loading)").waitFor();
+      if (resources.backgroundSourceIdentity) {
+        resources.generatedDerivative = await setupPage.evaluate(async ({
+          metadataKey,
+          sourceIdentity
+        }) => {
+          const sourceUrl = sourceIdentity.slice("url:".length);
+          const response = await (await getBackgroundResponseCache()).match(sourceUrl);
+          const decoded = await decodeBackgroundBlob(await response.blob());
+          try {
+            await createBackgroundDerivative(
+              decoded.image,
+              sourceIdentity,
+              currentBackgroundDerivativeRequirement()
+            );
+            await chrome.storage.local.set({
+              [metadataKey]: state.backgroundDerivatives
+            });
+            const entry = state.backgroundDerivatives[sourceIdentity];
+            return entry ? {
+              width: entry.width,
+              height: entry.height,
+              byteSize: entry.byteSize,
+              contentType: entry.contentType
+            } : null;
+          } finally {
+            URL.revokeObjectURL(decoded.objectUrl);
+          }
+        }, {
+          metadataKey: BACKGROUND_DERIVATIVE_METADATA_KEY,
+          sourceIdentity: resources.backgroundSourceIdentity
+        });
+        if (!resources.generatedDerivative) {
+          throw new Error(`Failed to prepare ${scenario.label} derivative`);
+        }
+      }
       const samples = [];
       for (let run = 0; run < warmupRuns + measuredRuns; run += 1) {
         const measurement = await measureNavigation(context, extensionUrl);
@@ -276,10 +320,13 @@ async function main() {
         minUsableMs: rounded(Math.min(...usableValues)),
         maxUsableMs: rounded(Math.max(...usableValues)),
         tileCount: samples[0].tileCount,
+        displayedBackgroundDerivative: samples[0].backgroundDerivative,
+        backgroundRequirement: samples[0].backgroundRequirement,
         longTaskCount: longTasks.length,
         maxLongTaskMs: rounded(Math.max(0, ...longTasks.map((task) => task.duration))),
         cachedSourceBytes: resources.cachedSourceBytes,
-        estimatedDecodedPixelBytes: resources.decodedPixelBytes
+        estimatedDecodedPixelBytes: resources.decodedPixelBytes,
+        generatedDerivative: resources.generatedDerivative || null
       });
       process.stderr.write(`Measured ${scenario.label}\n`);
     }

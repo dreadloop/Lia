@@ -24,6 +24,7 @@ titles and remote images.
 | `liaProfileAssetDurability:v1` | Uploaded-asset durability migration state |
 | `liaIconCacheMetadata:v2` | Remote icon cache metadata |
 | `liaBackgroundCacheMetadata:v2` | Remote background cache metadata |
+| `liaBackgroundDerivativeMetadata:v1` | Disposable display-sized background-copy metadata |
 | `liaFailedIconUrls:v1` | Temporary failed-icon history |
 | `liaPendingAddRequests:v1` | Context-menu requests awaiting a new-tab page |
 | `liaPendingNotice:v1` | Deferred user notice |
@@ -49,7 +50,8 @@ Cache Storage keeps binary response copies in three named caches:
 
 - `lia-profile-assets-v1`: read-through copies of uploaded assets;
 - `lia-icons-v2`: disposable validated remote-icon responses;
-- `lia-backgrounds-v2`: disposable validated remote-background responses.
+- `lia-backgrounds-v2`: disposable validated remote-background responses and
+  display-sized background derivatives.
 
 Uploaded assets also have durable browser-local records. Remote cache entries
 do not: clearing those caches can cause remote content to be downloaded again,
@@ -235,7 +237,7 @@ change and must update this document and the manifest rationale.
 | Import/export JSON file | 150 MB |
 | Recovery backup | 8 MB |
 | Remote icon cache | 750 entries and 100 MB |
-| Remote background cache | 5 entries and 50 MB |
+| Remote background cache and display derivatives | 5 remote sources and 50 MB combined |
 | Concurrent remote icon fetches | 4 |
 | Icon/background request timeout | 10 seconds |
 | Page-title request | 5 seconds and 256 KB of response body |

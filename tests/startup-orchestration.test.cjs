@@ -48,7 +48,7 @@ test("cache storage opens start before profile state is awaited", async () => {
       calls.push(["failed-icons", value]);
       return restorations.failedIconUrls.promise;
     },
-    loadBackgroundCache: (value) => {
+    loadBackgroundState: (value) => {
       calls.push(["background-cache", value]);
       return restorations.backgroundCache.promise;
     }
@@ -66,7 +66,7 @@ test("cache storage opens start before profile state is awaited", async () => {
   ]);
   assert.equal(calls[3][1], cacheState.iconCache);
   assert.equal(calls[4][1], cacheState.failedIconUrls);
-  assert.equal(calls[5][1], cacheState.backgroundCache);
+  assert.equal(calls[5][1], cacheState);
 
   let completed = false;
   startup.then(() => { completed = true; });
@@ -93,7 +93,7 @@ test("startup does not process cache state when profile restoration fails", asyn
     prepareInitialProfileState: async () => { throw failure; },
     loadIconCache: () => { cacheProcessed = true; },
     loadFailedIconUrls: () => { cacheProcessed = true; },
-    loadBackgroundCache: () => { cacheProcessed = true; }
+    loadBackgroundState: () => { cacheProcessed = true; }
   });
 
   await assert.rejects(harness.policy.loadStartupPrerequisites(), failure);
@@ -109,6 +109,7 @@ test("loadProfilesState batches the profile record with cache metadata when incl
   assert.match(source, /LEGACY_ICON_CACHE_KEY/);
   assert.match(source, /FAILED_ICON_URLS_KEY/);
   assert.match(source, /BACKGROUND_CACHE_KEY/);
+  assert.match(source, /BACKGROUND_DERIVATIVE_CACHE_KEY/);
   assert.match(source, /HOT_PROFILE_RECORD_KEY/);
   assert.match(source, /extractCacheState/);
 });

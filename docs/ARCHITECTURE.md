@@ -264,6 +264,18 @@ miss fetches, bounds, validates, decodes, and caches the image. Unlike remote
 icons, a cached background is not automatically refreshed. Uploaded backgrounds
 are read through the durable asset layer.
 
+After an original background has participated in the atomic initial render,
+idle work may encode one disposable WebP derivative sized to cover the current
+physical viewport. Later tabs use a sufficient derivative inside the same
+preload barrier, so the complete interface still appears in one frame while
+avoiding an oversized image decode. The original remains the durable source of
+truth. Window or display changes debounce a larger derivative when necessary;
+if a smaller derivative is currently visible, Lia decodes the replacement
+before swapping it, and otherwise leaves the original untouched until a future
+tab. Derivatives never upscale sources, share the remote-background byte
+ceiling, evict before originals, and fall back atomically when missing or
+invalid.
+
 Request IDs and abort controllers prevent an outdated background request from
 applying. Only the current decoded background object URL remains retained.
 
@@ -304,7 +316,8 @@ a migration/release plan.
 - Durable writes precede authoritative-state commits; optimistic settings
   previews roll back on failure.
 - Uploaded assets have durable storage independent of Cache Storage.
-- Remote caches can be deleted without losing configuration.
+- Remote caches and background derivatives can be deleted without losing
+  configuration.
 - Shortcut navigation is HTTP(S)-only.
 - Stored and imported values are untrusted and bounded.
 - Late asynchronous image or profile work cannot update a superseded view.

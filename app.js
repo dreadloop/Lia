@@ -24,7 +24,9 @@ const ICON_RESPONSE_CACHE_NAME = "lia-icons-v2";
 const ICON_CACHE_BYTE_SIZE_HEADER = "x-lia-byte-size";
 const LEGACY_BACKGROUND_CACHE_KEY = "liaBackgroundCache:v1";
 const BACKGROUND_CACHE_KEY = "liaBackgroundCacheMetadata:v2";
+const BACKGROUND_DERIVATIVE_CACHE_KEY = "liaBackgroundDerivativeMetadata:v1";
 const BACKGROUND_RESPONSE_CACHE_NAME = "lia-backgrounds-v2";
+const BACKGROUND_DERIVATIVE_URL_PREFIX = "https://lia-background-derivatives.invalid/v1/";
 const FAILED_ICON_URLS_KEY = "liaFailedIconUrls:v1";
 const PENDING_NOTICE_KEY = "liaPendingNotice:v1";
 const PENDING_ADD_REQUESTS_KEY = "liaPendingAddRequests:v1";
@@ -65,6 +67,8 @@ const BACKGROUND_DIMENSION_LIMITS = Object.freeze({
   maxDimension: 16_384,
   maxPixels: 40_000_000
 });
+const BACKGROUND_DERIVATIVE_BUCKET_SIZE = 256;
+const BACKGROUND_DERIVATIVE_RESIZE_DEBOUNCE_MS = 300;
 // A base64 data URL expands binary data by roughly 4/3, plus its MIME prefix.
 const MAX_BACKGROUND_DATA_URL_LENGTH = Math.ceil(MAX_BACKGROUND_UPLOAD_BYTES / 3) * 4
   + "data:image/webp;base64,".length;
@@ -103,6 +107,9 @@ const {
   selectUnreferencedAssetRefs
 } = globalThis.LiaCachePolicy;
 const {
+  backgroundDerivativeCovers,
+  backgroundDerivativeDimensions,
+  backgroundDerivativeRequirement,
   imageNeedsNormalization,
   imageDimensionsWithinLimit,
   readRasterDimensions
@@ -246,6 +253,7 @@ const state = {
   iconResponseCache: null,
   iconResponseCachePromise: null,
   backgroundCache: {},
+  backgroundDerivatives: {},
   failedIconUrls: new Map(),
   iconFetchQueue: [],
   pendingIconUrls: new Set(),
@@ -266,6 +274,11 @@ const state = {
   backgroundValidationRequestId: 0,
   backgroundPreloadRequestId: 0,
   backgroundCacheSaveTimer: 0,
+  backgroundDerivativeSaveTimer: 0,
+  backgroundDerivativeResizeTimer: 0,
+  backgroundDerivativeGeneration: 0,
+  backgroundResolutionQuery: null,
+  displayedBackgroundDerivative: null,
   backgroundFetchController: null,
   backgroundResponseCache: null,
   backgroundResponseCachePromise: null,
@@ -593,6 +606,7 @@ function bindSecondaryListeners() {
     addEventListener("resize", positionSearchProviderMenu);
     addEventListener("resize", positionOpenControlFlyouts);
   }
+  monitorBackgroundResolution();
 
   // Profiles toggle
   enableProfilesToggle.checked = state.profilesEnabled;
@@ -706,7 +720,7 @@ async function loadStartupPrerequisites() {
   await Promise.all([
     loadIconCache(cacheState.iconCache),
     loadFailedIconUrls(cacheState.failedIconUrls),
-    loadBackgroundCache(cacheState.backgroundCache)
+    loadBackgroundState(cacheState)
   ]);
 }
 
@@ -1588,6 +1602,19 @@ async function cleanupProfileAssets(candidateRefs) {
   }
   await storageRemoveItems(confirmedRefs.map((ref) => profileAssetStorageKey(profileAssetId(ref))));
 
+  const derivativeKeys = [];
+  for (const ref of confirmedRefs) {
+    const sourceIdentity = `asset:${ref}`;
+    const derivative = state.backgroundDerivatives[sourceIdentity];
+    if (!derivative) continue;
+    derivativeKeys.push(derivative.cacheKey);
+    delete state.backgroundDerivatives[sourceIdentity];
+  }
+  if (derivativeKeys.length) {
+    await deleteBackgroundResponses(derivativeKeys);
+    scheduleBackgroundDerivativeSave();
+  }
+
   for (const ref of confirmedRefs) {
     const objectUrl = state.profileAssetObjectUrls.get(ref);
     if (!objectUrl) continue;
@@ -1597,6 +1624,8 @@ async function cleanupProfileAssets(candidateRefs) {
 }
 
 addEventListener("pagehide", () => {
+  clearTimeout(state.backgroundDerivativeResizeTimer);
+  state.backgroundDerivativeGeneration += 1;
   dismissShortcutUndoNotification({ immediate: true });
   stopAllIconWork();
   releaseProfileAssetObjectUrls();
@@ -3937,8 +3966,13 @@ function applySettings() {
           storedAssetRef = assetRef;
           state.preloadedBackground = {
             assetRef,
+            sourceIdentity: backgroundSourceIdentity("upload", assetRef),
             ...decoded
           };
+          scheduleBackgroundDerivativeFromDecoded(
+            decoded,
+            backgroundSourceIdentity("upload", assetRef)
+          );
           const previousAsset = state.settings.bgVal;
           state.settings.bgVal = assetRef;
           state.settings.bgColorHint = decoded.colorHint;
@@ -4076,8 +4110,16 @@ function renderBackground() {
     } else if (bgType === "upload") {
       if (bgVal) {
         if (state.preloadedBackground?.assetRef === bgVal) {
-          const colorHint = state.preloadedBackground.colorHint;
-          state.backgroundObjectUrl = state.preloadedBackground.objectUrl;
+          const preloaded = state.preloadedBackground;
+          const colorHint = preloaded.colorHint;
+          state.backgroundObjectUrl = preloaded.objectUrl;
+          state.displayedBackgroundDerivative = preloaded.derivative
+            ? {
+                sourceIdentity: preloaded.sourceIdentity,
+                width: preloaded.derivative.width,
+                height: preloaded.derivative.height
+              }
+            : null;
           state.preloadedBackground = null;
           setBackgroundStatus(state.backgroundPreloadError);
           applyBackgroundImage(state.backgroundObjectUrl);
@@ -4139,6 +4181,24 @@ async function preloadActiveBackground(settings = state.settings) {
   if (settings.bgType === "upload" && settings.bgVal) {
     try {
       if (isProfileAssetRef(settings.bgVal)) {
+        const sourceIdentity = backgroundSourceIdentity("upload", settings.bgVal);
+        const derivative = await readBackgroundDerivative(
+          sourceIdentity,
+          currentBackgroundDerivativeRequirement()
+        );
+        if (derivative) {
+          if (preloadRequestId !== state.backgroundPreloadRequestId) {
+            URL.revokeObjectURL(derivative.objectUrl);
+            return;
+          }
+          state.preloadedBackground = {
+            assetRef: settings.bgVal,
+            colorHint: settings.bgColorHint,
+            ...derivative
+          };
+          state.backgroundPreloadError = "";
+          return;
+        }
         const blob = await readProfileAssetBlob(settings.bgVal);
         await validateStoredBackgroundBlob(blob);
         const decoded = await decodeBackgroundBlob(blob, {
@@ -4150,8 +4210,10 @@ async function preloadActiveBackground(settings = state.settings) {
         }
         state.preloadedBackground = {
           assetRef: settings.bgVal,
+          sourceIdentity,
           ...decoded
         };
+        scheduleBackgroundDerivativeFromDecoded(decoded, sourceIdentity);
       } else {
         const image = await decodeBackgroundSource(settings.bgVal);
         if (preloadRequestId !== state.backgroundPreloadRequestId) return;
@@ -4173,6 +4235,23 @@ async function preloadActiveBackground(settings = state.settings) {
   const cacheKey = backgroundCacheKey(settings.bgVal);
   if (!state.backgroundCache[cacheKey]) return;
   try {
+    const sourceIdentity = backgroundSourceIdentity("url", settings.bgVal);
+    const derivative = await readBackgroundDerivative(
+      sourceIdentity,
+      currentBackgroundDerivativeRequirement()
+    );
+    if (derivative) {
+      if (preloadRequestId !== state.backgroundPreloadRequestId) {
+        URL.revokeObjectURL(derivative.objectUrl);
+        return;
+      }
+      state.preloadedBackground = {
+        cacheKey,
+        colorHint: settings.bgColorHint,
+        ...derivative
+      };
+      return;
+    }
     const responseCache = await getBackgroundResponseCache();
     const response = await responseCache?.match(cacheKey);
     if (!response) throw new Error("cached background data is missing");
@@ -4191,8 +4270,10 @@ async function preloadActiveBackground(settings = state.settings) {
     }
     state.preloadedBackground = {
       cacheKey,
+      sourceIdentity,
       ...decoded
     };
+    scheduleBackgroundDerivativeFromDecoded(decoded, sourceIdentity);
   } catch {
     if (preloadRequestId !== state.backgroundPreloadRequestId) return;
     delete state.backgroundCache[cacheKey];
@@ -4227,8 +4308,13 @@ async function loadAndApplyUploadedBackground(assetRef, requestId) {
     setBackgroundStatus("");
     applyBackgroundImage(decoded.objectUrl);
     rememberDisplayedBackground("upload", assetRef);
+    state.displayedBackgroundDerivative = null;
     applyLabelColor({ backgroundColorHint: decoded.colorHint });
     queueBackgroundColorHintPersistence(decoded.colorHint, "upload", assetRef);
+    scheduleBackgroundDerivativeFromDecoded(
+      decoded,
+      backgroundSourceIdentity("upload", assetRef)
+    );
   } catch {
     if (requestId === state.backgroundValidationRequestId
         && state.settings.bgType === "upload"
@@ -4507,16 +4593,30 @@ function applyDecodedBackground(decodedBackground, imageUrl, requestId) {
   }
   releaseBackgroundObjectUrl();
   state.backgroundObjectUrl = decodedBackground.objectUrl;
+  state.displayedBackgroundDerivative = decodedBackground.derivative
+    ? {
+        sourceIdentity: decodedBackground.sourceIdentity,
+        width: decodedBackground.derivative.width,
+        height: decodedBackground.derivative.height
+      }
+    : null;
   setBackgroundStatus("");
   applyBackgroundImage(decodedBackground.objectUrl);
   rememberDisplayedBackground("url", imageUrl);
   applyLabelColor({ backgroundColorHint: decodedBackground.colorHint });
   queueBackgroundColorHintPersistence(decodedBackground.colorHint, "url", imageUrl);
+  if (!decodedBackground.derivative) {
+    scheduleBackgroundDerivativeFromDecoded(
+      decodedBackground,
+      backgroundSourceIdentity("url", imageUrl)
+    );
+  }
 }
 
 function releaseBackgroundObjectUrl() {
   if (state.backgroundObjectUrl) URL.revokeObjectURL(state.backgroundObjectUrl);
   state.backgroundObjectUrl = "";
+  state.displayedBackgroundDerivative = null;
 }
 
 function backgroundLoadErrorMessage(error) {
@@ -4528,6 +4628,48 @@ function backgroundLoadErrorMessage(error) {
     return "The background URL returned an empty response.";
   }
   return message || "Lia could not load the background image. Check the URL and try again.";
+}
+
+async function loadBackgroundState(cacheState) {
+  loadBackgroundDerivatives(cacheState.backgroundDerivatives);
+  await loadBackgroundCache(cacheState.backgroundCache);
+}
+
+function loadBackgroundDerivatives(raw) {
+  state.backgroundDerivatives = {};
+  let changed = false;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [sourceIdentity, entry] of Object.entries(raw)) {
+      if (isValidBackgroundDerivativeEntry(sourceIdentity, entry)) {
+        state.backgroundDerivatives[sourceIdentity] = entry;
+      } else {
+        changed = true;
+      }
+    }
+  } else if (raw != null) {
+    changed = true;
+  }
+  if (changed) scheduleBackgroundDerivativeSave();
+}
+
+function isValidBackgroundDerivativeEntry(sourceIdentity, entry) {
+  return typeof sourceIdentity === "string"
+    && sourceIdentity.length <= MAX_SHORTCUT_URL_LENGTH + 32
+    && (sourceIdentity.startsWith("url:") || sourceIdentity.startsWith("asset:"))
+    && entry
+    && typeof entry.cacheKey === "string"
+    && entry.cacheKey.startsWith(BACKGROUND_DERIVATIVE_URL_PREFIX)
+    && Number.isInteger(entry.width)
+    && entry.width > 0
+    && entry.width <= BACKGROUND_DIMENSION_LIMITS.maxDimension
+    && Number.isInteger(entry.height)
+    && entry.height > 0
+    && entry.height <= BACKGROUND_DIMENSION_LIMITS.maxDimension
+    && Number.isFinite(entry.cachedAt)
+    && Number.isFinite(entry.byteSize)
+    && entry.byteSize > 0
+    && entry.byteSize <= MAX_REMOTE_BACKGROUND_BYTES
+    && BACKGROUND_UPLOAD_TYPES.has(entry.contentType);
 }
 
 async function loadBackgroundCache(raw) {
@@ -4546,7 +4688,10 @@ async function loadBackgroundCache(raw) {
       console.warn("Unable to evict background cache entries", error);
     });
   }
-  if (changed) scheduleBackgroundCacheSave();
+  if (changed) {
+    scheduleBackgroundCacheSave();
+    scheduleBackgroundDerivativeSave();
+  }
   scheduleBackgroundCacheMaintenance();
 }
 
@@ -4575,19 +4720,38 @@ async function getBackgroundResponseCache() {
 async function reconcileBackgroundCache() {
   const responseCache = await getBackgroundResponseCache();
   if (!responseCache) return;
+  const reconciliationStartedAt = Date.now();
   const cachedRequests = await responseCache.keys();
   const cachedUrls = new Set(cachedRequests.map((request) => request.url));
   let changed = false;
   for (const url of Object.keys(state.backgroundCache)) {
-    if (!cachedUrls.has(url)) {
+    if (!cachedUrls.has(url)
+        && state.backgroundCache[url].cachedAt < reconciliationStartedAt) {
       delete state.backgroundCache[url];
+      const sourceIdentity = `url:${url}`;
+      if (state.backgroundDerivatives[sourceIdentity]) {
+        delete state.backgroundDerivatives[sourceIdentity];
+      }
       changed = true;
     }
   }
-  for (const request of cachedRequests) {
-    if (!state.backgroundCache[request.url]) await responseCache.delete(request);
+  for (const [sourceIdentity, entry] of Object.entries(state.backgroundDerivatives)) {
+    if (cachedUrls.has(entry.cacheKey) || entry.cachedAt >= reconciliationStartedAt) continue;
+    delete state.backgroundDerivatives[sourceIdentity];
+    changed = true;
   }
-  if (changed) scheduleBackgroundCacheSave();
+  const knownDerivativeKeys = new Set(
+    Object.values(state.backgroundDerivatives).map((entry) => entry.cacheKey)
+  );
+  for (const request of cachedRequests) {
+    if (!state.backgroundCache[request.url] && !knownDerivativeKeys.has(request.url)) {
+      await responseCache.delete(request);
+    }
+  }
+  if (changed) {
+    scheduleBackgroundCacheSave();
+    scheduleBackgroundDerivativeSave();
+  }
 }
 
 function isValidBackgroundCacheEntry(url, entry) {
@@ -4616,13 +4780,29 @@ function cachedDataUrlByteSize(entry) {
 function enforceBackgroundCacheLimit() {
   const entries = Object.entries(state.backgroundCache)
     .sort(([, a], [, b]) => a.cachedAt - b.cachedAt);
-  let totalBytes = entries.reduce((total, [, entry]) => total + backgroundEntryByteSize(entry), 0);
+  const derivativeEntries = Object.entries(state.backgroundDerivatives)
+    .sort(([, a], [, b]) => a.cachedAt - b.cachedAt);
+  let totalBytes = entries.reduce((total, [, entry]) => total + backgroundEntryByteSize(entry), 0)
+    + derivativeEntries.reduce((total, [, entry]) => total + backgroundEntryByteSize(entry), 0);
   const evictedUrls = [];
+  while (totalBytes > MAX_BACKGROUND_CACHE_BYTES && derivativeEntries.length) {
+    const [sourceIdentity, entry] = derivativeEntries.shift();
+    totalBytes -= backgroundEntryByteSize(entry);
+    delete state.backgroundDerivatives[sourceIdentity];
+    evictedUrls.push(entry.cacheKey);
+  }
   while (entries.length > MAX_BACKGROUND_CACHE_ENTRIES || totalBytes > MAX_BACKGROUND_CACHE_BYTES) {
     const [url, entry] = entries.shift();
     totalBytes -= backgroundEntryByteSize(entry);
     delete state.backgroundCache[url];
     evictedUrls.push(url);
+    const sourceIdentity = `url:${url}`;
+    const derivative = state.backgroundDerivatives[sourceIdentity];
+    if (derivative) {
+      totalBytes -= backgroundEntryByteSize(derivative);
+      delete state.backgroundDerivatives[sourceIdentity];
+      evictedUrls.push(derivative.cacheKey);
+    }
   }
   return evictedUrls;
 }
@@ -4640,11 +4820,205 @@ function backgroundCacheKey(imageUrl) {
   return url.href;
 }
 
+function backgroundSourceIdentity(bgType, bgVal) {
+  if (bgType === "url" && isHttpUrl(bgVal)) return `url:${backgroundCacheKey(bgVal)}`;
+  if (bgType === "upload" && isProfileAssetRef(bgVal)) return `asset:${bgVal}`;
+  return "";
+}
+
+function currentBackgroundDerivativeRequirement() {
+  return backgroundDerivativeRequirement({
+    width: document.documentElement?.clientWidth || globalThis.innerWidth,
+    height: document.documentElement?.clientHeight || globalThis.innerHeight,
+    pixelRatio: globalThis.devicePixelRatio || 1
+  }, BACKGROUND_DERIVATIVE_BUCKET_SIZE);
+}
+
+async function readBackgroundDerivative(sourceIdentity, requirement) {
+  const entry = state.backgroundDerivatives[sourceIdentity];
+  if (!entry || !backgroundDerivativeCovers(entry, requirement)) return null;
+  const responseCache = await getBackgroundResponseCache();
+  const response = await responseCache?.match(entry.cacheKey);
+  if (!response) {
+    delete state.backgroundDerivatives[sourceIdentity];
+    scheduleBackgroundDerivativeSave();
+    return null;
+  }
+  const blob = await response.blob();
+  if (!blob.size
+      || blob.size !== entry.byteSize
+      || blob.type !== entry.contentType
+      || blob.size > MAX_REMOTE_BACKGROUND_BYTES) {
+    await responseCache.delete(entry.cacheKey);
+    delete state.backgroundDerivatives[sourceIdentity];
+    scheduleBackgroundDerivativeSave();
+    return null;
+  }
+  try {
+    const decoded = await decodeBackgroundBlob(blob);
+    return { ...decoded, derivative: entry, sourceIdentity };
+  } catch {
+    await responseCache.delete(entry.cacheKey);
+    delete state.backgroundDerivatives[sourceIdentity];
+    scheduleBackgroundDerivativeSave();
+    return null;
+  }
+}
+
+function backgroundDerivativeCacheKey() {
+  return `${BACKGROUND_DERIVATIVE_URL_PREFIX}${crypto.randomUUID()}`;
+}
+
+async function createBackgroundDerivative(image, sourceIdentity, requirement) {
+  const source = {
+    width: image.naturalWidth || image.width,
+    height: image.naturalHeight || image.height
+  };
+  const dimensions = backgroundDerivativeDimensions(source, requirement);
+  if (!dimensions
+      || (dimensions.width === source.width && dimensions.height === source.height)) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = dimensions.width;
+  canvas.height = dimensions.height;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(image, 0, 0, dimensions.width, dimensions.height);
+  const blob = await canvasToBlob(canvas, "image/webp", 0.92);
+  if (!blob?.size || blob.size > MAX_REMOTE_BACKGROUND_BYTES) return null;
+  if (backgroundDerivativeCovers(state.backgroundDerivatives[sourceIdentity], requirement)) {
+    return null;
+  }
+  const responseCache = await getBackgroundResponseCache();
+  if (!responseCache) return null;
+  const cacheKey = backgroundDerivativeCacheKey();
+  await responseCache.put(cacheKey, new Response(blob, {
+    headers: { "content-type": blob.type }
+  }));
+  const previous = state.backgroundDerivatives[sourceIdentity];
+  const entry = {
+    cacheKey,
+    width: dimensions.width,
+    height: dimensions.height,
+    cachedAt: Date.now(),
+    byteSize: blob.size,
+    contentType: blob.type
+  };
+  state.backgroundDerivatives[sourceIdentity] = entry;
+  if (previous?.cacheKey && previous.cacheKey !== cacheKey) {
+    await responseCache.delete(previous.cacheKey);
+  }
+  const evictedUrls = enforceBackgroundCacheLimit();
+  await deleteBackgroundResponses(evictedUrls);
+  scheduleBackgroundCacheSave();
+  scheduleBackgroundDerivativeSave();
+  return state.backgroundDerivatives[sourceIdentity] === entry ? { blob, entry } : null;
+}
+
+function scheduleBackgroundDerivativeFromDecoded(decoded, sourceIdentity) {
+  const requirement = currentBackgroundDerivativeRequirement();
+  const existing = state.backgroundDerivatives[sourceIdentity];
+  const sourceDimensions = {
+    width: decoded.image?.naturalWidth || decoded.image?.width,
+    height: decoded.image?.naturalHeight || decoded.image?.height
+  };
+  const desired = backgroundDerivativeDimensions(sourceDimensions, requirement);
+  if (!sourceIdentity
+      || !requirement
+      || !desired
+      || backgroundDerivativeCovers(existing, requirement)
+      || (desired.width === sourceDimensions.width && desired.height === sourceDimensions.height)) return;
+  const generation = ++state.backgroundDerivativeGeneration;
+  const run = () => {
+    if (generation !== state.backgroundDerivativeGeneration) return;
+    void createBackgroundDerivative(decoded.image, sourceIdentity, requirement).catch((error) => {
+      console.warn("Unable to cache a display-sized background", error);
+    });
+  };
+  if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 2_000 });
+  else setTimeout(run, 0);
+}
+
+function scheduleActiveBackgroundDerivativeUpgrade() {
+  clearTimeout(state.backgroundDerivativeResizeTimer);
+  state.backgroundDerivativeResizeTimer = setTimeout(() => {
+    void upgradeActiveBackgroundDerivative().catch((error) => {
+      console.warn("Unable to upgrade the active background derivative", error);
+    });
+  }, BACKGROUND_DERIVATIVE_RESIZE_DEBOUNCE_MS);
+}
+
+async function upgradeActiveBackgroundDerivative() {
+  const { bgType, bgVal } = state.settings;
+  const sourceIdentity = backgroundSourceIdentity(bgType, bgVal);
+  const requirement = currentBackgroundDerivativeRequirement();
+  if (!sourceIdentity || !requirement) return;
+  const existing = state.backgroundDerivatives[sourceIdentity];
+  if (backgroundDerivativeCovers(existing, requirement)) return;
+  const requestId = state.backgroundValidationRequestId;
+  const generation = ++state.backgroundDerivativeGeneration;
+  let blob;
+  if (bgType === "upload") {
+    blob = await readProfileAssetBlob(bgVal);
+  } else {
+    const responseCache = await getBackgroundResponseCache();
+    const response = await responseCache?.match(backgroundCacheKey(bgVal));
+    blob = await response?.blob();
+  }
+  if (!blob || generation !== state.backgroundDerivativeGeneration) return;
+  const decodedSource = await decodeBackgroundBlob(blob);
+  try {
+    const created = await createBackgroundDerivative(decodedSource.image, sourceIdentity, requirement);
+    if (!created
+        || generation !== state.backgroundDerivativeGeneration
+        || requestId !== state.backgroundValidationRequestId
+        || state.settings.bgType !== bgType
+        || state.settings.bgVal !== bgVal
+        || !state.displayedBackgroundDerivative) return;
+    const decodedDerivative = await decodeBackgroundBlob(created.blob);
+    if (generation !== state.backgroundDerivativeGeneration
+        || requestId !== state.backgroundValidationRequestId) {
+      URL.revokeObjectURL(decodedDerivative.objectUrl);
+      return;
+    }
+    releaseBackgroundObjectUrl();
+    state.backgroundObjectUrl = decodedDerivative.objectUrl;
+    state.displayedBackgroundDerivative = {
+      sourceIdentity,
+      width: created.entry.width,
+      height: created.entry.height
+    };
+    applyBackgroundImage(decodedDerivative.objectUrl);
+  } finally {
+    URL.revokeObjectURL(decodedSource.objectUrl);
+  }
+}
+
+function monitorBackgroundResolution() {
+  const rebind = () => {
+    state.backgroundResolutionQuery?.removeEventListener?.("change", rebind);
+    state.backgroundResolutionQuery = matchMedia(`(resolution: ${globalThis.devicePixelRatio || 1}dppx)`);
+    state.backgroundResolutionQuery.addEventListener?.("change", rebind, { once: true });
+    scheduleActiveBackgroundDerivativeUpgrade();
+  };
+  rebind();
+}
+
 function scheduleBackgroundCacheSave() {
   clearTimeout(state.backgroundCacheSaveTimer);
   state.backgroundCacheSaveTimer = setTimeout(() => {
     storageSet(BACKGROUND_CACHE_KEY, state.backgroundCache).catch((error) => {
       console.warn("Failed to persist background cache metadata", error);
+    });
+  }, 250);
+}
+
+function scheduleBackgroundDerivativeSave() {
+  clearTimeout(state.backgroundDerivativeSaveTimer);
+  state.backgroundDerivativeSaveTimer = setTimeout(() => {
+    storageSet(BACKGROUND_DERIVATIVE_CACHE_KEY, state.backgroundDerivatives).catch((error) => {
+      console.warn("Failed to persist background derivative metadata", error);
     });
   }, 250);
 }
@@ -5750,7 +6124,8 @@ function extractCacheState(base) {
   return {
     iconCache: base,
     failedIconUrls: base[FAILED_ICON_URLS_KEY],
-    backgroundCache: base[BACKGROUND_CACHE_KEY]
+    backgroundCache: base[BACKGROUND_CACHE_KEY],
+    backgroundDerivatives: base[BACKGROUND_DERIVATIVE_CACHE_KEY]
   };
 }
 
@@ -5767,7 +6142,13 @@ async function loadProfilesState({
     ACTIVE_PROFILE_KEY,
     HOT_PROFILE_RECORD_KEY,
     ...(includeCacheState
-      ? [ICON_CACHE_KEY, LEGACY_ICON_CACHE_KEY, FAILED_ICON_URLS_KEY, BACKGROUND_CACHE_KEY]
+      ? [
+          ICON_CACHE_KEY,
+          LEGACY_ICON_CACHE_KEY,
+          FAILED_ICON_URLS_KEY,
+          BACKGROUND_CACHE_KEY,
+          BACKGROUND_DERIVATIVE_CACHE_KEY
+        ]
       : []),
     ...(allowLegacyMigration
       ? [LEGACY_GLOBAL_THEME_KEY, LEGACY_PROFILES_INDEX_KEY, LEGACY_PROFILES_LIST_KEY]
@@ -8488,6 +8869,7 @@ function handleResize() {
   updateGridLayout();
   repositionTiles();
   renderSearchWidget();
+  scheduleActiveBackgroundDerivativeUpgrade();
   if (state.gridDimensionPreview) {
     renderGridDimensionPreview(state.gridDimensionPreview.candidate);
   }

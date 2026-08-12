@@ -59,7 +59,10 @@ npm run test:perf
 The benchmark creates one disposable Chromium profile, synthesizes default,
 dense-grid, cached-icon, oversized-icon, Full HD background, and 4K background
 scenarios, and prints JSON with median and p95 usable time, long tasks, and
-resource-size context. It never reads or modifies a personal browser profile
+resource-size context. Background scenarios prepare the same disposable
+display-sized derivative that Lia creates after first use, so they measure
+steady-state new-tab startup rather than the one-time derivative encode. It
+never reads or modifies a personal browser profile
 and removes its temporary profile afterward. Timing varies by machine, so use
 paired before/after runs on the same machine instead of treating the current
 numbers as CI thresholds. Set `LIA_PERF_RUNS` or `LIA_PERF_WARMUPS` to adjust
@@ -88,6 +91,7 @@ The fast suite covers:
 | `icon-pipeline.test.cjs` | Shared ceilings and cache-maintenance protections |
 | `manual-icon-refresh.test.cjs` | Refresh bypassing failed-URL backoff, queue dedupe, and cancel pruning |
 | `background-startup.test.cjs` | Startup canvas colors, image hints, and theme-neutral defaults |
+| `background-derivative.test.cjs` | Derivative reconciliation races and shared-cache eviction |
 | `glass-theme.test.cjs` | Glass/Opaque surfaces across light, auto-dark, and explicit-dark palettes |
 | `dark-theme.test.cjs` | Dark graphite palette, elevation tokens, and explicit-dark equivalence |
 | `light-theme.test.cjs` | Light slate palette and theme-surface consumption |

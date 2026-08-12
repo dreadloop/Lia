@@ -1,10 +1,53 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  backgroundDerivativeCovers,
+  backgroundDerivativeDimensions,
+  backgroundDerivativeRequirement,
   imageNeedsNormalization,
   imageDimensionsWithinLimit,
   readRasterDimensions
 } = require("../image-policy.js");
+
+test("background derivative requirements bucket physical viewport pixels", () => {
+  assert.deepEqual(
+    backgroundDerivativeRequirement({ width: 1280, height: 720, pixelRatio: 2 }),
+    { width: 2560, height: 1536 }
+  );
+  assert.deepEqual(
+    backgroundDerivativeRequirement({ width: 1000, height: 700, pixelRatio: 1.5 }),
+    { width: 1536, height: 1280 }
+  );
+  assert.equal(backgroundDerivativeRequirement({ width: 0, height: 700, pixelRatio: 2 }), null);
+});
+
+test("background derivatives preserve source aspect ratio and never upscale", () => {
+  assert.deepEqual(
+    backgroundDerivativeDimensions(
+      { width: 3840, height: 2160 },
+      { width: 1280, height: 768 }
+    ),
+    { width: 1365, height: 768 }
+  );
+  assert.deepEqual(
+    backgroundDerivativeDimensions(
+      { width: 800, height: 600 },
+      { width: 1536, height: 1024 }
+    ),
+    { width: 800, height: 600 }
+  );
+});
+
+test("background derivative coverage checks both physical dimensions", () => {
+  assert.equal(
+    backgroundDerivativeCovers({ width: 2048, height: 1280 }, { width: 1920, height: 1080 }),
+    true
+  );
+  assert.equal(
+    backgroundDerivativeCovers({ width: 2048, height: 900 }, { width: 1920, height: 1080 }),
+    false
+  );
+});
 
 const ICON_DECODE_LIMITS = {
   maxDimension: 4096,

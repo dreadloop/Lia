@@ -231,8 +231,9 @@ so export a backup first.
 
 Uploaded and remote icons support static PNG, JPEG, WebP, and ICO. Uploaded
 icons may be normalized to fit storage limits. Backgrounds support static PNG,
-JPEG, and WebP and retain their original resolution. Animated PNG and WebP,
-plus GIF, AVIF, and SVG, are not supported.
+JPEG, and WebP. Lia retains the original background and may generate a
+disposable display-sized copy to make later new tabs faster. Animated PNG and
+WebP, plus GIF, AVIF, and SVG, are not supported.
 
 For the exact byte, pixel, profile, cache, and transfer ceilings, see
 [data and privacy](DATA_AND_PRIVACY.md#enforced-limits).
