@@ -95,7 +95,7 @@ The fast suite covers:
 | `glass-theme.test.cjs` | Glass/Opaque surfaces across light, auto-dark, and explicit-dark palettes |
 | `dark-theme.test.cjs` | Dark graphite palette, elevation tokens, and explicit-dark equivalence |
 | `light-theme.test.cjs` | Light slate palette and theme-surface consumption |
-| `theme.test.cjs` | Theme persist-before-commit, legacy migration, cross-tab, and label-color resolution |
+| `theme.test.cjs` | Theme persist-before-commit, public-baseline guards, cross-tab, and label-color resolution |
 | `icon-art-squircle.test.cjs` | Live grid and editor icon containers stay flat without a squircle backdrop |
 | `icon-size-resize.test.cjs` | Live icon resizing and scoped transition suppression |
 | `tile-containment.test.cjs` | Tile overflow containment never clips the edit affordance |
@@ -106,8 +106,6 @@ The fast suite covers:
 | `control-bar-position.test.cjs` | Control-bar position and auto-hide persist-before-commit and rollback |
 | `profile-switch.test.cjs` | Failed and superseded switches plus atomic view commit |
 | `profile-delete.test.cjs` | Active-profile deletion switching, supersession, and record-removal ordering |
-| `profile-asset-durability.test.cjs` | Durable uploaded-asset auditing, repair batching, and retryable completion |
-| `profile-migration.test.cjs` | Legacy preference preservation and migration write/removal ordering |
 | `profile-recovery.test.cjs` | Conservative repair, sanitization, and profile bounds |
 | `profile-batch-load.test.cjs` | Inactive records batched into a single storage read |
 | `profile-keyboard-shortcuts.test.cjs` | Option/Alt + number profile selection and the persisted global shortcut toggle |
@@ -200,12 +198,12 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Manifest or permissions | `manifest.json` | `background.js`, data/privacy docs |
 | Page structure or accessibility | `newtab.html` | `styles.css`, DOM queries in `app.js` |
 | Shortcut CRUD and drag | `app.js` | URL/state tests, storage limits |
-| Profiles and migrations | `app.js` | import/export, storage sync, `AGENTS.md` |
+| Profiles and recovery | `app.js` | import/export, storage sync, `AGENTS.md` |
 | Context-menu add | `background.js`, `app.js` | manifest and context-menu tests |
 | URL rules | `url-policy.js` | all entry points and URL tests |
 | Search widget | `search-policy.js`, `app.js` | profile storage, rectangular occupancy, imports, accessibility |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
-| Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync, legacy global migration |
+| Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync |
 | Icons | `app.js`, `image-policy.js`, `cache-policy.js` | the icon/image tests under `tests/` |
 | Backgrounds | `app.js`, `image-policy.js` | cache/storage limits and manual offline test |
 | Imports/exports | `app.js`, `transfer-policy.js` | format docs and import/export tests |
@@ -235,9 +233,10 @@ Read [AGENTS.md](../AGENTS.md) for the complete invariant list.
 Before changing a storage key or record:
 
 1. Define the new versioned key or shape.
-2. Keep a bounded, sanitizing read path for supported older data.
+2. Define which public storage or export versions remain supported and keep a
+   bounded, sanitizing read path for them.
 3. Write current data only after validation/externalization succeeds.
-4. Do not remove legacy data until the new representation is durable.
+4. Do not remove supported public data until the new representation is durable.
 5. Add failure, corruption, oversize, and retry coverage.
 6. Update [data and privacy](DATA_AND_PRIVACY.md) and export compatibility when
    applicable.

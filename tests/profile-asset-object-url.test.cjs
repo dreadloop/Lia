@@ -27,7 +27,7 @@ function objectUrlHarness(reads) {
       readProfileAssetBlob: () => reads.shift().promise,
       isSupportedStaticIconBytes: () => true,
       normalizeIconBlob: async (blob) => blob,
-      MAX_LEGACY_UPLOADED_ICON_BYTES: 750_000,
+      MAX_STORED_ASSET_ICON_READ_BYTES: 750_000,
       namedError: (name, message) => Object.assign(new Error(message), { name }),
       URL: {
         createObjectURL: () => `blob:uploaded-${++created}`,

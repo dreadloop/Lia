@@ -48,13 +48,13 @@ before `app.js`.
    hot active-profile mirror, and remote-cache metadata. Cache opening overlaps
    the profile read. When the mirror matches the active ID, a fresh tab does
    not wait on a second browser-local read for the active profile.
-2. Migrate or conservatively recover older or damaged profile storage, or
+2. Conservatively recover damaged current profile storage, or
    create the default profile when no valid profile exists.
 3. Sanitize the active profile's settings and shortcuts, then paint the empty
    startup canvas with its solid background color, sanitized representative
    image color, or the effective theme's neutral color for default backgrounds
    and images without a usable hint.
-4. After profile recovery completes, sanitize or migrate the cache metadata
+4. After profile recovery completes, sanitize the cache metadata
    and begin cache maintenance with the complete profile state available.
 5. Restore the active profile's icon and background assets.
 6. Apply settings and perform the first grid render.
@@ -222,11 +222,8 @@ backgrounds are validated but not resized. Binary data is stored under an
 opaque asset reference in browser-local storage, with an optional Cache Storage
 read-through copy and object URL for display.
 
-Idle durability audits inspect every referenced upload, batch repairs from
-validated cache copies into durable browser-local storage, and mark the audit
-complete only when every reference is durable. Missing, invalid, or failed
-assets leave the audit retryable. Cleanup receives explicit candidate
-references and deletes only candidates no longer referenced by any profile. A
+Cleanup receives explicit candidate references and deletes only candidates no
+longer referenced by any profile. A
 shortcut awaiting undo temporarily protects its uploaded icon from cleanup;
 the reference becomes eligible again when the notification expires.
 
@@ -303,16 +300,16 @@ affected profile records, and asks the worker to acknowledge completed IDs.
 
 ## Recovery and compatibility
 
-Storage reads sanitize every persisted value. Lia understands older profile
-list/index layouts and inline image data, migrates them to current independent
-records and asset references, preserves the legacy theme and active-profile
-auto-hide preference, and removes legacy keys only after the replacement write
-succeeds. A failed write leaves migration retryable. If current indexed data is
-incomplete or damaged, Lia reconstructs valid records conservatively and
-preserves the original within a bounded backup when possible.
+Storage reads sanitize every persisted value. The first public internal-storage
+baseline is the v3 profile index with independent v2 profile records and durable
+asset references. Pre-public profile, preference, and cache layouts are not read
+or deleted. If current indexed data is incomplete or damaged, Lia reconstructs
+valid records conservatively, externalizes valid inline assets encountered during
+repair, and preserves the original within a bounded backup when possible.
 
-Do not remove a legacy read path without an explicit compatibility decision and
-a migration/release plan.
+Configuration export version 2 is a separate, retained compatibility boundary:
+all valid v2 exports remain importable even when newer optional fields are absent.
+Future public storage changes require an explicit compatibility and release plan.
 
 ## Architectural invariants
 

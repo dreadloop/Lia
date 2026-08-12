@@ -21,7 +21,6 @@ titles and remote images.
 | `liaActiveProfileId:v1` | Active profile ID |
 | `liaHotProfileRecord:v1` | Mirror of the active profile's full record, kept in sync on active-profile saves and switches so a fresh tab builds the initial view from the same storage read that loads the index |
 | `liaProfileAsset:v1:<asset-id>` | Durable uploaded icon/background bytes as a data URL |
-| `liaProfileAssetDurability:v1` | Uploaded-asset durability migration state |
 | `liaIconCacheMetadata:v2` | Remote icon cache metadata |
 | `liaBackgroundCacheMetadata:v2` | Remote background cache metadata |
 | `liaBackgroundDerivativeMetadata:v1` | Disposable display-sized background-copy metadata |
@@ -30,15 +29,12 @@ titles and remote images.
 | `liaPendingNotice:v1` | Deferred user notice |
 | `liaCorruptProfilesBackup:v1` | Bounded recovery copy when damaged data is repaired |
 
-Older profile and cache keys may be read temporarily for migration. The
-previously-global `liaTheme:v1` key is read once and then removed after its
-value is folded into every existing profile's `settings.theme`. The
-formerly-per-profile `autoHideControlBar` setting is read once from the active
-profile to seed the new `liaAutoHideControlBar:v1` key, and then stops appearing
-in profile records as they are rewritten. These preferences are captured before
-legacy records are sanitized, and legacy markers are removed only after the
-replacement records and preference write succeed so a failed migration remains
-retryable.
+The first public internal-storage baseline uses the v3 profile index, independent
+v2 profile records, current global preference keys, and durable uploaded-asset
+records listed above. Pre-public profile, preference, and cache layouts are
+ignored rather than migrated or deleted. Configuration export version 2 remains
+the supported backup and transfer format, including valid files that omit newer
+optional fields.
 
 When `chrome.storage.local` is unavailable in a direct source-file preview,
 configuration helpers fall back to the page's `localStorage`. That preview is
@@ -56,11 +52,6 @@ Cache Storage keeps binary response copies in three named caches:
 Uploaded assets also have durable browser-local records. Remote cache entries
 do not: clearing those caches can cause remote content to be downloaded again,
 but does not remove shortcuts, profiles, or settings.
-
-An idle compatibility audit repairs older uploaded assets that exist only in
-Cache Storage. Its completion marker is written only after every referenced
-asset has a valid durable copy; missing or failed assets keep the audit
-retryable.
 
 ### In-memory data
 
@@ -121,7 +112,7 @@ A current profile record is conceptually:
 
 This is explanatory, not a public API. All stored records are sanitized on read.
 Opaque uploaded-asset references encode an asset ID and byte count; their
-internal string format can change through migration.
+internal string format is implementation-defined.
 
 For URL and uploaded image backgrounds, `bgColorHint` may contain a six-digit
 representative color derived locally from a 32x32 image sample. Lia uses it to

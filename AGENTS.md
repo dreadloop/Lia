@@ -156,8 +156,9 @@ with the globals consumed by `app.js`.
 
 1. Inspect the implementation, tests, manifest, and relevant docs.
 2. Identify affected invariants and storage compatibility.
-3. Make the smallest coherent change; preserve legacy reads and migrations
-   unless removal is an explicit goal.
+3. Make the smallest coherent change. Preserve compatibility from the first
+   public storage baseline and configuration export version 2 unless removal is
+   an explicit goal; pre-public storage layouts are unsupported.
 4. Add or update regression coverage for policy changes and failure paths.
 5. Run `npm run test:all`.
 6. Load the unpacked extension in Chrome or Edge and perform the relevant manual checks from

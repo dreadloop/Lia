@@ -106,7 +106,7 @@ test("loadProfilesState batches the profile record with cache metadata when incl
   assert.match(source, /includeCacheState/);
   assert.match(source, /profileRecordKey\(state\.activeProfileId\)/);
   assert.match(source, /ICON_CACHE_KEY/);
-  assert.match(source, /LEGACY_ICON_CACHE_KEY/);
+  assert.doesNotMatch(source, /LEGACY_ICON_CACHE_KEY/);
   assert.match(source, /FAILED_ICON_URLS_KEY/);
   assert.match(source, /BACKGROUND_CACHE_KEY/);
   assert.match(source, /BACKGROUND_DERIVATIVE_CACHE_KEY/);

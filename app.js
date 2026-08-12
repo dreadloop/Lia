@@ -2,27 +2,18 @@ const PROFILES_ENABLED_KEY = "liaProfilesEnabled:v1";
 const CONTROL_BAR_POSITION_KEY = "liaControlBarPosition:v1";
 const AUTO_HIDE_CONTROL_BAR_KEY = "liaAutoHideControlBar:v1";
 const PROFILE_KEYBOARD_SHORTCUTS_KEY = "liaProfileKeyboardShortcuts:v1";
-// Legacy global theme key. The theme now travels with each profile record's
-// settings.theme. This constant is retained only to read and migrate a
-// previously-global preference once, then remove the old key.
-const LEGACY_GLOBAL_THEME_KEY = "liaTheme:v1";
-const LEGACY_PROFILES_LIST_KEY = "liaProfilesList:v1";
-const LEGACY_PROFILES_INDEX_KEY = "liaProfilesIndex:v2";
 const PROFILES_INDEX_KEY = "liaProfilesIndex:v3";
 const PROFILE_RECORD_KEY_PREFIX = "liaProfile:v2:";
 const PROFILE_ASSET_REF_PREFIX = "lia-asset:v1:";
 const PROFILE_ASSET_FALLBACK_KEY_PREFIX = "liaProfileAsset:v1:";
-const PROFILE_ASSET_DURABILITY_KEY = "liaProfileAssetDurability:v1";
 const PROFILE_ASSET_CACHE_NAME = "lia-profile-assets-v1";
 const PROFILE_ASSET_CACHE_URL_PREFIX = "https://lia-profile-assets.invalid/v1/";
 const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
 const HOT_PROFILE_RECORD_KEY = "liaHotProfileRecord:v1";
 const CORRUPT_PROFILES_BACKUP_KEY = "liaCorruptProfilesBackup:v1";
-const LEGACY_ICON_CACHE_KEY = "liaIconCache:v1";
 const ICON_CACHE_KEY = "liaIconCacheMetadata:v2";
 const ICON_RESPONSE_CACHE_NAME = "lia-icons-v2";
 const ICON_CACHE_BYTE_SIZE_HEADER = "x-lia-byte-size";
-const LEGACY_BACKGROUND_CACHE_KEY = "liaBackgroundCache:v1";
 const BACKGROUND_CACHE_KEY = "liaBackgroundCacheMetadata:v2";
 const BACKGROUND_DERIVATIVE_CACHE_KEY = "liaBackgroundDerivativeMetadata:v1";
 const BACKGROUND_RESPONSE_CACHE_NAME = "lia-backgrounds-v2";
@@ -41,9 +32,9 @@ const FAILED_ICON_URLS_TTL = 24 * 60 * 60 * 1000;
 const MAX_FAILED_ICON_URLS = 150;
 const MAX_STORED_ICON_BYTES = 512 * 1024;
 const MAX_ICON_SOURCE_BYTES = 5 * 1024 * 1024;
-// Existing uploads were accepted at this older ceiling. Keep them readable
-// without rewriting user-owned durable assets.
-const MAX_LEGACY_UPLOADED_ICON_BYTES = 750_000;
+// Stored assets that passed an earlier accepted ceiling remain readable. New
+// uploads are normalized to MAX_STORED_ICON_BYTES.
+const MAX_STORED_ASSET_ICON_READ_BYTES = 750_000;
 const ICON_DECODE_LIMITS = Object.freeze({
   // This is a pre-decode safety boundary, not the stored icon size. Sources
   // inside it can be decoded once and normalized to ICON_OUTPUT_LIMITS.
@@ -58,7 +49,7 @@ const MAX_TITLE_RESPONSE_BYTES = 256 * 1024;
 const MAX_SHORTCUT_TITLE_LENGTH = 48;
 const MAX_SHORTCUT_URL_LENGTH = 2048;
 const MAX_ICON_URL_LENGTH = 2048;
-const MAX_TILE_ICON_DATA_URL_LENGTH = Math.ceil(MAX_LEGACY_UPLOADED_ICON_BYTES / 3) * 4 + 64;
+const MAX_TILE_ICON_DATA_URL_LENGTH = Math.ceil(MAX_STORED_ASSET_ICON_READ_BYTES / 3) * 4 + 64;
 const MAX_BACKGROUND_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_REMOTE_BACKGROUND_BYTES = MAX_BACKGROUND_UPLOAD_BYTES;
 const BACKGROUND_DIMENSION_LIMITS = Object.freeze({
@@ -293,8 +284,7 @@ const state = {
   profileAssetObjectUrlPromises: new Map(),
   profileAssetObjectUrlGeneration: 0,
   profileAssetCleanupScheduled: false,
-  profileAssetCleanupCandidates: new Set(),
-  profileAssetDurabilityAuditScheduled: false
+  profileAssetCleanupCandidates: new Set()
 };
 let _layoutColumns, _layoutRows, _layoutCell, _layoutGap,
     _layoutIconSize, _layoutSearchWidth;
@@ -479,8 +469,8 @@ async function init() {
   searchConfigButton.addEventListener("click", handleSearchConfigClick);
 
   if (globalThis.chrome?.storage?.onChanged) {
-    // Startup migrations can write before this page begins listening. They
-    // cannot trigger this listener, so do not leave their expectations around.
+    // Startup recovery can write before this page begins listening. It cannot
+    // trigger this listener, so do not leave its expectations around.
     expectedLocalStorageChanges.clear();
     chrome.storage.onChanged.addListener((changes, namespace) => {
       if (namespace !== "local") return;
@@ -499,7 +489,6 @@ async function init() {
 }
 
 function bindSecondaryListeners() {
-  scheduleProfileAssetDurabilityAudit();
   addButton.addEventListener("click", openUrlPrompt);
   form.addEventListener("submit", handleSave);
   let dialogMouseDownTarget = null;
@@ -1315,7 +1304,7 @@ async function getProfileAssetObjectUrl(ref) {
       blob,
       bytes,
       blob.type,
-      MAX_LEGACY_UPLOADED_ICON_BYTES
+      MAX_STORED_ASSET_ICON_READ_BYTES
     );
     const objectUrl = URL.createObjectURL(normalizedBlob);
     // A full release cannot cancel a Cache Storage or chrome.storage read
@@ -1534,80 +1523,6 @@ async function materializeProfileAssetsForExport(profile, context) {
     }
   }));
   return copy;
-}
-
-async function referencedProfileAssetRefs() {
-  const refs = new Set();
-  const profiles = await loadAllProfileRecords();
-  for (const profile of profiles) {
-    if (isProfileAssetRef(profile.settings?.bgVal)) refs.add(profile.settings.bgVal);
-    for (const tile of profile.tiles || []) {
-      if (isProfileAssetRef(tile.image)) refs.add(tile.image);
-    }
-  }
-  const pendingImage = pendingShortcutDeletion?.tile.image;
-  if (isProfileAssetRef(pendingImage)) refs.add(pendingImage);
-  return refs;
-}
-
-function scheduleProfileAssetDurabilityAudit() {
-  if (state.profileAssetDurabilityAuditScheduled) return;
-  state.profileAssetDurabilityAuditScheduled = true;
-  const run = () => {
-    state.profileAssetDurabilityAuditScheduled = false;
-    void runProfileAssetDurabilityAudit().catch((error) => {
-      console.warn("Unable to verify durable uploaded-image copies", error);
-    });
-  };
-  if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 10_000 });
-  else setTimeout(run, 2_000);
-}
-
-async function runProfileAssetDurabilityAudit() {
-  if (await storageGet(PROFILE_ASSET_DURABILITY_KEY) === true) return;
-  if (await ensureReferencedProfileAssetsDurable()) {
-    await storageSet(PROFILE_ASSET_DURABILITY_KEY, true);
-  }
-}
-
-async function ensureReferencedProfileAssetsDurable() {
-  const refs = await referencedProfileAssetRefs();
-  const cache = await getProfileAssetCache();
-  const storageWrites = {};
-  let complete = true;
-  const outcomes = await Promise.allSettled([...refs].map(async (ref) => {
-    const assetId = profileAssetId(ref);
-    const storageKey = profileAssetStorageKey(assetId);
-    const durableData = await storageGet(storageKey);
-    if (typeof durableData === "string") {
-      try {
-        if (profileAssetBlobMatchesRef(dataUrlToBlob(durableData), ref)) return;
-      } catch {
-        // Repair an invalid durable copy from the validated cache copy below.
-      }
-    }
-    const response = await cache?.match(profileAssetRequestUrl(assetId));
-    if (!response) {
-      console.warn("An uploaded image referenced by a profile is missing", ref);
-      return false;
-    }
-    const blob = await response.blob();
-    if (!profileAssetBlobMatchesRef(blob, ref)) {
-      console.warn("An uploaded image referenced by a profile is invalid", ref);
-      return false;
-    }
-    storageWrites[storageKey] = await blobToDataUrl(blob);
-  }));
-  for (const outcome of outcomes) {
-    if (outcome.status === "rejected") {
-      console.warn("Unable to verify an uploaded image", outcome.reason);
-      complete = false;
-    } else if (outcome.value === false) {
-      complete = false;
-    }
-  }
-  if (Object.keys(storageWrites).length > 0) await storageSetItems(storageWrites);
-  return complete;
 }
 
 function scheduleProfileAssetCleanup(candidateRefs) {
@@ -3178,41 +3093,9 @@ async function loadIconCache(stored) {
       if (isValidIconCacheEntry(url, entry)) state.iconCache[url] = entry;
       else changed = true;
     }
-  } else if (stored[LEGACY_ICON_CACHE_KEY] && typeof stored[LEGACY_ICON_CACHE_KEY] === "object") {
-    await migrateLegacyIconCache(stored[LEGACY_ICON_CACHE_KEY]);
-    changed = true;
   }
   if (changed) scheduleIconCacheSave();
-  if (stored[LEGACY_ICON_CACHE_KEY] != null) await storageRemove(LEGACY_ICON_CACHE_KEY);
   scheduleIconCacheMaintenance();
-}
-
-async function migrateLegacyIconCache(legacyCache) {
-  const responseCache = await getIconResponseCache();
-  if (!responseCache) return;
-  await Promise.allSettled(
-    Object.entries(legacyCache)
-      .filter(([url, entry]) => isValidLegacyIconCacheEntry(url, entry))
-      .map(async ([url, entry]) => {
-        try {
-          const blob = dataUrlToBlob(entry.dataUrl);
-          await responseCache.put(url, new Response(blob, {
-            headers: {
-              "content-type": blob.type,
-              [ICON_CACHE_BYTE_SIZE_HEADER]: String(blob.size)
-            }
-          }));
-          state.iconCache[url] = {
-            cachedAt: entry.cachedAt,
-            byteSize: blob.size,
-            contentType: blob.type,
-            static: true
-          };
-        } catch {
-          // A bad legacy entry is simply discarded; icons are refetched on demand.
-        }
-      })
-  );
 }
 
 async function getIconResponseCache() {
@@ -3624,15 +3507,6 @@ async function deleteIconResponses(urls, cache = null) {
   await Promise.allSettled(urls.map((url) => responseCache?.delete(url)));
 }
 
-function isValidLegacyIconCacheEntry(url, entry) {
-  return isHttpUrl(url)
-    && entry
-    && typeof entry.dataUrl === "string"
-    && isSafeTileImageDataUrl(entry.dataUrl)
-    && Number.isFinite(entry.cachedAt)
-    && cachedDataUrlByteSize(entry) <= MAX_STORED_ICON_BYTES;
-}
-
 function scheduleIconCacheSave() {
   clearTimeout(state.iconCacheSaveTimer);
   state.iconCacheSaveTimer = setTimeout(() => {
@@ -3640,8 +3514,7 @@ function scheduleIconCacheSave() {
       cachedAt: entry.cachedAt,
       byteSize: entry.byteSize,
       contentType: entry.contentType,
-      // Persist the validated-static verdict only when it is known, so legacy
-      // metadata stays byte-identical until a write site re-validates it.
+      // Persist the validated-static verdict only when it is known.
       ...(entry.static === true ? { static: true } : {})
     }]));
     const fingerprint = JSON.stringify(metadata);
@@ -4758,9 +4631,6 @@ function scheduleBackgroundCacheMaintenance() {
   const runMaintenance = () => {
     void reconcileBackgroundCache().catch((error) => {
       console.warn("Unable to reconcile background cache", error);
-    });
-    void storageRemove(LEGACY_BACKGROUND_CACHE_KEY).catch((error) => {
-      console.warn("Unable to remove legacy background cache", error);
     });
   };
   if (globalThis.requestIdleCallback) {
@@ -5996,14 +5866,14 @@ function validateConfigExport(payload) {
   if (!Array.isArray(payload.profiles) || !payload.profiles.length || payload.profiles.length > MAX_PROFILES) {
     throw new Error(`Configuration must contain between 1 and ${MAX_PROFILES} profiles.`);
   }
-  // Older exports stored the theme once at the configuration root. Carry it
+  // Valid v2 exports may store the theme once at the configuration root. Carry it
   // into each profile that lacks its own theme field during sanitization.
-  const legacyGlobalTheme = payload.theme !== undefined && payload.theme !== null
+  const importedRootTheme = payload.theme !== undefined && payload.theme !== null
     ? sanitizeTheme(payload.theme)
     : null;
   const hydrated = hydrateImportedAssets(payload, payload.profiles);
   const profiles = hydrated.profiles.map(
-    (profile) => sanitizeImportedProfile(profile, hydrated, { legacyGlobalTheme })
+    (profile) => sanitizeImportedProfile(profile, hydrated, { legacyGlobalTheme: importedRootTheme })
   );
   if (new Set(profiles.map((profile) => profile.id)).size !== profiles.length) {
     throw new Error("The export file contains duplicate profile IDs.");
@@ -6012,13 +5882,11 @@ function validateConfigExport(payload) {
     ? payload.activeProfileId
     : profiles[0].id;
   assertProfilesWithinStorageLimit(profiles);
-  // Auto-hide moved from per-profile settings to a global preference. Newer
-  // exports carry it at the configuration root; older ones kept it on each
-  // profile. Prefer the explicit root value, falling back to the active (or
-  // first) profile's legacy value when only the older shape is present.
+  // Valid v2 exports may carry auto-hide at the configuration root or on a
+  // profile. Prefer the explicit root value, then the active (or first) profile.
   const autoHideControlBar = payload.autoHideControlBar !== undefined
     ? payload.autoHideControlBar === true
-    : resolveLegacyAutoHideControlBar(payload.profiles, activeProfileId);
+    : resolveImportedAutoHideControlBar(payload.profiles, activeProfileId);
   return {
     profiles,
     activeProfileId,
@@ -6029,7 +5897,7 @@ function validateConfigExport(payload) {
   };
 }
 
-function resolveLegacyAutoHideControlBar(rawProfiles, activeProfileId) {
+function resolveImportedAutoHideControlBar(rawProfiles, activeProfileId) {
   const active = rawProfiles.find((profile) => profile?.id === activeProfileId)
     ?? rawProfiles[0];
   return active?.settings?.autoHideControlBar === true;
@@ -6188,10 +6056,7 @@ function extractCacheState(base) {
   };
 }
 
-async function loadProfilesState({
-  allowLegacyMigration = true,
-  includeCacheState = false
-} = {}) {
+async function loadProfilesState({ includeCacheState = false } = {}) {
   const base = await storageGetItems([
     PROFILES_ENABLED_KEY,
     CONTROL_BAR_POSITION_KEY,
@@ -6203,41 +6068,23 @@ async function loadProfilesState({
     ...(includeCacheState
       ? [
           ICON_CACHE_KEY,
-          LEGACY_ICON_CACHE_KEY,
           FAILED_ICON_URLS_KEY,
           BACKGROUND_CACHE_KEY,
           BACKGROUND_DERIVATIVE_CACHE_KEY
         ]
-      : []),
-    ...(allowLegacyMigration
-      ? [LEGACY_GLOBAL_THEME_KEY, LEGACY_PROFILES_INDEX_KEY, LEGACY_PROFILES_LIST_KEY]
       : [])
   ]);
   state.profilesEnabled = base[PROFILES_ENABLED_KEY] === true;
   state.controlBarPosition = sanitizeControlBarPosition(base[CONTROL_BAR_POSITION_KEY]);
   state.profileKeyboardShortcutsEnabled = base[PROFILE_KEYBOARD_SHORTCUTS_KEY] !== false;
-  // The auto-hide preference is now a single global key. On the first launch
-  // after this change the key is absent; we seed it below from the legacy
-  // per-profile value so existing users keep their prior preference.
   state.autoHideControlBar = sanitizeAutoHideControlBar(base[AUTO_HIDE_CONTROL_BAR_KEY]);
-  const legacyGlobalTheme = allowLegacyMigration
-    ? sanitizeTheme(base[LEGACY_GLOBAL_THEME_KEY])
-    : null;
-  const sawLegacyGlobalThemeKey = allowLegacyMigration
-    && Object.prototype.hasOwnProperty.call(base, LEGACY_GLOBAL_THEME_KEY);
-  const legacyMigrationOptions = {
-    legacyTheme: legacyGlobalTheme,
-    applyLegacyTheme: sawLegacyGlobalThemeKey,
-    seedGlobalAutoHide: allowLegacyMigration
-      && !Object.prototype.hasOwnProperty.call(base, AUTO_HIDE_CONTROL_BAR_KEY)
-  };
   const rawActiveProfileId = base[ACTIVE_PROFILE_KEY] ?? null;
   const index = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
 
   if (index.length) {
     if (!profilesIndexIsComplete(base[PROFILES_INDEX_KEY], index)) {
       const cacheState = includeCacheState ? extractCacheState(base) : null;
-      await recoverIndexedProfiles(index, rawActiveProfileId, legacyMigrationOptions);
+      await recoverCurrentIndexedProfiles(index, rawActiveProfileId);
       return cacheState;
     }
     state.activeProfile = null;
@@ -6266,21 +6113,8 @@ async function loadProfilesState({
       // cacheState is already populated from extractCacheState when
       // includeCacheState is true; the branch that sets profile to null
       // above (missing record) still has it.
-      await recoverIndexedProfiles(index, rawActiveProfileId, legacyMigrationOptions);
+      await recoverCurrentIndexedProfiles(index, rawActiveProfileId);
       return includeCacheState ? cacheState : null;
-    }
-    // One-shot storage migrations: spread the former global theme across every
-    // profile record, and seed the new global auto-hide key from the active
-    // profile's legacy per-profile value. Both are no-ops after the first run.
-    if (sawLegacyGlobalThemeKey) {
-      await migrateLegacyGlobalThemeIntoProfiles({
-        knownProfileIds: index.map((entry) => entry.id),
-        legacyTheme: legacyGlobalTheme
-      });
-    }
-    if (state.autoHideControlBar === false
-        && !Object.prototype.hasOwnProperty.call(base, AUTO_HIDE_CONTROL_BAR_KEY)) {
-      await seedGlobalAutoHideControlBarFromLegacyProfile();
     }
     // Leave view preparation to the caller so storage restoration does not
     // mutate rendered settings, tiles, or search state.
@@ -6298,105 +6132,11 @@ async function loadProfilesState({
     return cacheState;
   }
 
-  const legacyIndex = allowLegacyMigration
-    ? normalizeLegacyProfilesIndex(base[LEGACY_PROFILES_INDEX_KEY])
-    : [];
-  if (legacyIndex.length) {
-    const cacheState = includeCacheState ? extractCacheState(base) : null;
-    const records = await storageGetItems(legacyIndex.map((entry) => profileRecordKey(entry.id)));
-    const rawProfiles = legacyIndex
-      .map((entry) => records[profileRecordKey(entry.id)])
-      .filter((profile) => profile != null);
-    await migrateProfilesToLightweightIndex(
-      rawProfiles,
-      rawActiveProfileId,
-      legacyMigrationOptions
-    );
-    await storageRemove(LEGACY_PROFILES_INDEX_KEY);
-    return cacheState;
-  }
-
-  const legacyProfiles = allowLegacyMigration ? base[LEGACY_PROFILES_LIST_KEY] : null;
-  if (legacyProfiles != null) {
-    const cacheState = includeCacheState ? extractCacheState(base) : null;
-    await migrateProfilesToLightweightIndex(
-      legacyProfiles,
-      rawActiveProfileId,
-      legacyMigrationOptions
-    );
-    await storageRemove(LEGACY_PROFILES_LIST_KEY);
-    return cacheState;
-  }
-
   state.profiles = [];
   state.activeProfileId = null;
   state.activeProfile = null;
 
   return includeCacheState ? extractCacheState(base) : null;
-}
-
-async function migrateLegacyGlobalThemeIntoProfiles({ knownProfileIds, legacyTheme }) {
-  // Spread the pre-profiles global theme into each profile record's
-  // settings.theme. We touch the raw records in storage directly so we don't
-  // disturb the inline-asset externalization invariant or the cached profile
-  // summaries; only a small metadata field is added.
-  const recordKeys = knownProfileIds.map(profileRecordKey);
-  const records = await storageGetItems(recordKeys);
-  const items = {};
-  const patchedIds = new Set();
-  for (const id of knownProfileIds) {
-    const key = profileRecordKey(id);
-    const record = records[key];
-    if (!record || typeof record !== "object") continue;
-    const settings = record.settings && typeof record.settings === "object"
-      ? record.settings
-      : {};
-    // The default theme applied during sanitization would mask the legacy
-    // preference, so only count records that did not carry their own theme.
-    if (!Object.prototype.hasOwnProperty.call(settings, "theme")) {
-      items[key] = { ...record, settings: { ...settings, theme: legacyTheme } };
-      patchedIds.add(id);
-    }
-  }
-  if (Object.keys(items).length) {
-    try {
-      await storageSetItems(items);
-    } catch (error) {
-      console.warn(
-        "Unable to migrate the legacy global theme into profile records; will retry next launch",
-        error
-      );
-      return;
-    }
-  }
-  await storageRemove(LEGACY_GLOBAL_THEME_KEY);
-  // Patch the in-memory active profile so the rest of this load sees the
-  // newly written value without re-reading from storage.
-  if (state.activeProfile && patchedIds.has(state.activeProfile.id)) {
-    state.activeProfile = {
-      ...state.activeProfile,
-      settings: { ...state.activeProfile.settings, theme: legacyTheme }
-    };
-  }
-}
-
-async function seedGlobalAutoHideControlBarFromLegacyProfile() {
-  // Control-bar auto-hide moved from per-profile settings to a single global
-  // preference. Seed the new key from the active profile's legacy value so
-  // existing users keep their prior preference. After this one-time write
-  // the legacy field stops appearing in sanitized settings on its own.
-  if (state.activeProfileId === null) return;
-  const rawActiveRecord = await storageGet(profileRecordKey(state.activeProfileId));
-  const legacyValue = rawActiveRecord?.settings?.autoHideControlBar === true;
-  try {
-    await storageSet(AUTO_HIDE_CONTROL_BAR_KEY, legacyValue);
-    state.autoHideControlBar = legacyValue;
-  } catch (error) {
-    console.warn(
-      "Unable to seed the global control-bar auto-hide preference from a legacy profile setting",
-      error
-    );
-  }
 }
 
 function normalizeProfilesIndex(rawIndex) {
@@ -6424,20 +6164,6 @@ function normalizeProfilesIndex(rawIndex) {
   return entries;
 }
 
-function normalizeLegacyProfilesIndex(rawIndex) {
-  if (!Array.isArray(rawIndex)) return [];
-  const entries = [];
-  const ids = new Set();
-  for (const entry of rawIndex) {
-    const id = typeof entry === "string" ? entry : entry?.id;
-    if (typeof id !== "string" || !id || id.length > MAX_STORED_ID_LENGTH || ids.has(id)) continue;
-    ids.add(id);
-    entries.push({ id });
-    if (entries.length >= MAX_PROFILES) break;
-  }
-  return entries;
-}
-
 function profilesIndexIsComplete(rawIndex, normalizedIndex) {
   return Array.isArray(rawIndex)
     && rawIndex.length === normalizedIndex.length
@@ -6452,70 +6178,28 @@ function profilesIndexIsComplete(rawIndex, normalizedIndex) {
       && entry.assetRefs.every(isProfileAssetRef));
 }
 
-function prepareLegacyProfileMigration(rawProfiles, rawActiveProfileId, {
-  legacyTheme = DEFAULT_THEME,
-  applyLegacyTheme = false,
-  seedGlobalAutoHide = false
-} = {}) {
-  const sourceProfiles = Array.isArray(rawProfiles) ? rawProfiles : [];
-  const profiles = applyLegacyTheme
-    ? sourceProfiles.map((profile) => {
-        if (!profile || typeof profile !== "object" || Array.isArray(profile)) return profile;
-        const settings = profile.settings && typeof profile.settings === "object"
-          && !Array.isArray(profile.settings)
-          ? profile.settings
-          : {};
-        if (Object.prototype.hasOwnProperty.call(settings, "theme")) return profile;
-        return { ...profile, settings: { ...settings, theme: legacyTheme } };
-      })
-    : sourceProfiles;
-  const autoHideControlBar = seedGlobalAutoHide
-    ? resolveLegacyAutoHideControlBar(sourceProfiles, rawActiveProfileId)
-    : null;
-  return { profiles, autoHideControlBar };
-}
-
-async function migrateProfilesToLightweightIndex(
-  rawProfiles,
-  rawActiveProfileId,
-  migrationOptions = {}
-) {
-  const migration = prepareLegacyProfileMigration(
-    rawProfiles,
-    rawActiveProfileId,
-    migrationOptions
-  );
-  const recovered = recoverStoredProfiles(migration.profiles, rawActiveProfileId);
-  const recovery = recovered.repaired
-    ? await preserveCorruptProfilesBackup(rawProfiles, rawActiveProfileId)
-    : null;
-  await externalizeProfilesAssets(recovered.profiles);
-  state.activeProfileId = recovered.activeProfileId;
-  state.activeProfile = recovered.profiles.find((profile) => profile.id === state.activeProfileId) || null;
-  state.profiles = recovered.profiles.map(profileSummaryFromRecord);
-  const additionalItems = migrationOptions.seedGlobalAutoHide
-    ? { [AUTO_HIDE_CONTROL_BAR_KEY]: migration.autoHideControlBar }
-    : {};
-  if (recovered.profiles.length) {
-    await saveAllProfileRecords(recovered.profiles, { additionalItems });
-  } else if (Object.keys(additionalItems).length) {
-    await storageSetItems(additionalItems);
-  }
-  if (migrationOptions.seedGlobalAutoHide) {
-    state.autoHideControlBar = migration.autoHideControlBar;
-  }
-  if (migrationOptions.applyLegacyTheme && recovered.profiles.length) {
-    await storageRemove(LEGACY_GLOBAL_THEME_KEY);
-  }
-  if (recovery) reportProfileRecovery(recovery.backupPreserved);
-}
-
-async function recoverIndexedProfiles(index, rawActiveProfileId, migrationOptions = {}) {
+async function recoverCurrentIndexedProfiles(index, rawActiveProfileId) {
   const records = await storageGetItems(index.map((entry) => profileRecordKey(entry.id)));
   const rawProfiles = index
     .map((entry) => records[profileRecordKey(entry.id)])
     .filter((profile) => profile != null);
-  await migrateProfilesToLightweightIndex(rawProfiles, rawActiveProfileId, migrationOptions);
+  const recovered = recoverStoredProfiles(rawProfiles, rawActiveProfileId);
+  const recovery = recovered.repaired
+    ? await preserveCorruptProfilesBackup(rawProfiles, rawActiveProfileId)
+    : null;
+  await externalizeProfilesAssets(recovered.profiles);
+  if (recovered.profiles.length) {
+    await saveAllProfileRecords(recovered.profiles, {
+      activeProfileId: recovered.activeProfileId
+    });
+  } else {
+    state.profiles = [];
+  }
+  state.activeProfileId = recovered.activeProfileId;
+  state.activeProfile = recovered.profiles.find(
+    (profile) => profile.id === recovered.activeProfileId
+  ) || null;
+  if (recovery) reportProfileRecovery(recovery.backupPreserved);
 }
 
 async function preserveCorruptProfilesBackup(rawProfiles, rawActiveProfileId) {

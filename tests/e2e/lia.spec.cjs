@@ -165,77 +165,44 @@ test("shortcut DOM order stays before search across additions, undo, and profile
   await expectTilesBeforeSearch(liaPage);
 });
 
-for (const [label, storageShape] of [
-  ["legacy profile list", "list"],
-  ["legacy profile index", "index"],
-  ["incomplete v3 index", "incomplete-v3"]
-]) {
-  test(`${label} migration preserves theme and auto-hide before sanitation`, async ({
+test("an incomplete v3 index is recovered into the current baseline", async ({
     context,
     extensionId,
     liaPage
   }) => {
     const worker = context.serviceWorkers()[0];
     await liaPage.goto("about:blank");
-    await worker.evaluate(async (shape) => {
+    await worker.evaluate(async () => {
       const activeKey = "liaActiveProfileId:v1";
       const activeId = (await chrome.storage.local.get(activeKey))[activeKey];
       const recordKey = `liaProfile:v2:${activeId}`;
       const profile = (await chrome.storage.local.get(recordKey))[recordKey];
-      const legacyProfile = {
-        ...profile,
-        settings: { ...profile.settings, autoHideControlBar: true }
-      };
-      delete legacyProfile.settings.theme;
       await chrome.storage.local.clear();
-      const items = {
+      await chrome.storage.local.set({
         [activeKey]: activeId,
-        "liaTheme:v1": "dark"
-      };
-      if (shape === "list") {
-        items["liaProfilesList:v1"] = [legacyProfile];
-      } else {
-        items[recordKey] = legacyProfile;
-        items[shape === "index" ? "liaProfilesIndex:v2" : "liaProfilesIndex:v3"] = shape === "index"
-          ? [{ id: activeId }]
-          : [{ id: activeId, name: legacyProfile.name }];
-      }
-      await chrome.storage.local.set(items);
-    }, storageShape);
+        [recordKey]: profile,
+        "liaProfilesIndex:v3": [{ id: activeId, name: profile.name }]
+      });
+    });
 
     await liaPage.goto(`chrome-extension://${extensionId}/newtab.html`);
     await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
-    await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(liaPage.locator("#autoHideControlBarToggle")).toBeChecked();
 
-    const migrated = await liaPage.evaluate(async () => {
+    const recovered = await liaPage.evaluate(async () => {
       const activeKey = "liaActiveProfileId:v1";
       const activeId = (await chrome.storage.local.get(activeKey))[activeKey];
       const recordKey = `liaProfile:v2:${activeId}`;
-      const stored = await chrome.storage.local.get([
-        recordKey,
-        "liaAutoHideControlBar:v1",
-        "liaTheme:v1",
-        "liaProfilesList:v1",
-        "liaProfilesIndex:v2"
-      ]);
+      const stored = await chrome.storage.local.get([recordKey, "liaProfilesIndex:v3"]);
       return {
         theme: stored[recordKey].settings.theme,
-        autoHide: stored["liaAutoHideControlBar:v1"],
-        legacyThemePresent: Object.hasOwn(stored, "liaTheme:v1"),
-        legacyListPresent: Object.hasOwn(stored, "liaProfilesList:v1"),
-        legacyIndexPresent: Object.hasOwn(stored, "liaProfilesIndex:v2")
+        index: stored["liaProfilesIndex:v3"]
       };
     });
-    expect(migrated).toEqual({
-      theme: "dark",
-      autoHide: true,
-      legacyThemePresent: false,
-      legacyListPresent: false,
-      legacyIndexPresent: false
-    });
+    expect(recovered.theme).toBeTruthy();
+    expect(recovered.index).toHaveLength(1);
+    expect(recovered.index[0].metadataBytes).toBeGreaterThan(0);
+    expect(Array.isArray(recovered.index[0].assetRefs)).toBe(true);
   });
-}
 
 test("light mode renders the low-glare canvas and slate surfaces", async ({ liaPage }) => {
   await liaPage.emulateMedia({ colorScheme: "light" });

@@ -132,12 +132,12 @@ test("a no-op theme commit keeps the radios in sync without a storage write", as
 
 test("theme lives inside each profile's settings, not the configuration root", () => {
   // The export no longer emits a top-level theme, and configuration import no
-  // longer reads one into a global. A legacy top-level theme is still honored
-  // as a per-profile fallback during sanitization.
+  // longer reads one into a global. A valid v2 top-level theme is still honored
+  // as a per-profile fallback during import sanitation.
   assert.doesNotMatch(appSource, /theme: state\.theme/);
   assert.doesNotMatch(appSource, /\[THEME_KEY\]: config\.theme/);
   assert.doesNotMatch(appSource, /\[LEGACY_GLOBAL_THEME_KEY\]: config\.theme/);
-  assert.match(appSource, /legacyGlobalTheme/);
+  assert.match(appSource, /importedRootTheme/);
   assert.match(appSource, /sanitizeTheme\(payload\.theme\)/);
 });
 
@@ -161,58 +161,10 @@ test("external auto-hide storage changes are applied to live state", () => {
   );
 });
 
-test("the legacy global theme key is removed once per-profile migration finishes", () => {
-  assert.match(appSource, /migrateLegacyGlobalThemeIntoProfiles/);
-  assert.match(appSource, /await storageRemove\(LEGACY_GLOBAL_THEME_KEY\);/);
-  assert.match(appSource, /seedGlobalAutoHideControlBarFromLegacyProfile/);
-});
-
-test("the legacy global theme spreads into every profile record that lacks its own theme", async () => {
-  const storage = new Map();
-  storage.set("liaProfile:v2:a", { id: "a", name: "A", settings: { columns: 12 } });
-  storage.set("liaProfile:v2:b", { id: "b", name: "B", settings: { columns: 8, theme: "light" } });
-
-  const harness = loadFunctions(["migrateLegacyGlobalThemeIntoProfiles"], {
-    state: { activeProfile: { id: "a", settings: { columns: 12 } } },
-    LEGACY_GLOBAL_THEME_KEY: "liaTheme:v1",
-    PROFILE_RECORD_KEY_PREFIX: "liaProfile:v2:",
-    storageGetItems: async (keys) => {
-      const out = {};
-      for (const key of keys) out[key] = storage.get(key);
-      return out;
-    },
-    storageSetItems: async (items) => {
-      for (const [key, value] of Object.entries(items)) storage.set(key, value);
-    },
-    storageRemove: async (key) => {
-      storage.delete(key);
-    },
-    profileRecordKey: (id) => `liaProfile:v2:${id}`,
-    console
-  });
-
-  await harness.policy.migrateLegacyGlobalThemeIntoProfiles({
-    knownProfileIds: ["a", "b"],
-    legacyTheme: "dark"
-  });
-
-  assert.equal(storage.has("liaTheme:v1"), false, "the legacy global theme key must be removed");
-  assert.equal(storage.get("liaProfile:v2:a").settings.theme, "dark");
-  // The profile that already set its own theme must keep it untouched.
-  assert.equal(storage.get("liaProfile:v2:b").settings.theme, "light");
-  // The active in-memory profile is patched so the same launch sees the value.
-  assert.equal(harness.state.activeProfile.settings.theme, "dark");
-});
-
-test("the call site forwards legacyGlobalTheme to the migration helper", () => {
-  // Regression guard for a ReferenceError caused by passing an undefined
-  // shorthand (`legacyTheme`) at the call site instead of the named local
-  // `legacyGlobalTheme`. The shorthand must no longer appear at the call.
-  assert.doesNotMatch(
-    appSource,
-    /migrateLegacyGlobalThemeIntoProfiles\(\{\s*knownProfileIds:[^}]*,\s*legacyTheme\s*\}/s
-  );
-  assert.match(appSource, /legacyTheme: legacyGlobalTheme/);
+test("startup ignores pre-public theme and profile storage keys", () => {
+  assert.doesNotMatch(appSource, /liaTheme:v1|liaProfilesList:v1|liaProfilesIndex:v2/);
+  assert.doesNotMatch(appSource, /migrateLegacyGlobalThemeIntoProfiles/);
+  assert.doesNotMatch(appSource, /seedGlobalAutoHideControlBarFromLegacyProfile/);
 });
 
 test("effectiveThemeIsDark honors an explicit theme over the OS scheme", () => {

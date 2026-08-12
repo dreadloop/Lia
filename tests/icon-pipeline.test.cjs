@@ -130,13 +130,11 @@ test("preloadIconUrl trusts self-written static entries but re-scans untrusted o
 
 test("icon cache write sites record the validated-static verdict", () => {
   const refresh = extractFunction("refreshIconCache");
-  const migrate = extractFunction("migrateLegacyIconCache");
   const reconcile = extractFunction("reconcileIconCacheEntry");
   const preload = extractFunction("processCachedIconBlob");
   const save = extractFunction("scheduleIconCacheSave");
 
   assert.match(refresh, /static: true/);
-  assert.match(migrate, /static: true/);
   assert.match(reconcile, /static: true/);
   assert.match(preload, /entry\.static = true/);
   assert.match(save, /entry\.static === true/);
