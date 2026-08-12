@@ -67,14 +67,13 @@ async function readActiveProfile(page) {
   });
 }
 
-async function expectTilesBeforeSearch(page) {
+async function expectKeyboardLandmarksInOrder(page) {
   await expect.poll(() => page.locator("#grid").evaluate((grid) => {
     const children = [...grid.children];
     const searchIndex = children.indexOf(document.querySelector("#searchWidget"));
-    const tileIndexes = children
-      .map((element, index) => element.classList.contains("tile") ? index : -1)
-      .filter((index) => index >= 0);
-    return searchIndex >= 0 && tileIndexes.every((index) => index < searchIndex);
+    const controlIndex = children.indexOf(document.querySelector("#controlBar"));
+    const shortcutIndex = children.indexOf(document.querySelector("#shortcutList"));
+    return searchIndex >= 0 && searchIndex < controlIndex && controlIndex < shortcutIndex;
   })).toBe(true);
 }
 
@@ -221,10 +220,10 @@ test("segmented settings stack without clipping in a narrow flyout", async ({ li
   }
 });
 
-test("shortcut DOM order stays before search across additions, undo, and profile switches", async ({ liaPage }) => {
-  await expectTilesBeforeSearch(liaPage);
+test("keyboard landmarks stay ordered across additions, undo, and profile switches", async ({ liaPage }) => {
+  await expectKeyboardLandmarksInOrder(liaPage);
   await addShortcut(liaPage, "semantic-order.test", "Semantic order shortcut");
-  await expectTilesBeforeSearch(liaPage);
+  await expectKeyboardLandmarksInOrder(liaPage);
 
   await liaPage.locator(".tile")
     .filter({ hasText: "Semantic order shortcut" })
@@ -232,7 +231,7 @@ test("shortcut DOM order stays before search across additions, undo, and profile
     .click();
   await liaPage.locator("#deleteTileButton").click();
   await liaPage.locator("#shortcutUndoButton").click();
-  await expectTilesBeforeSearch(liaPage);
+  await expectKeyboardLandmarksInOrder(liaPage);
 
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();
@@ -244,11 +243,85 @@ test("shortcut DOM order stays before search across additions, undo, and profile
   await liaPage.locator("#profilesButton").click();
   await liaPage.locator("#addProfileButton").click();
   await addShortcut(liaPage, "profile-order.test", "Profile order shortcut");
-  await expectTilesBeforeSearch(liaPage);
+  await expectKeyboardLandmarksInOrder(liaPage);
 
   await liaPage.keyboard.press("Alt+Digit1");
   await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Default");
-  await expectTilesBeforeSearch(liaPage);
+  await expectKeyboardLandmarksInOrder(liaPage);
+});
+
+test("Tab follows search, controls, and spatial shortcut reading order", async ({ liaPage }) => {
+  await liaPage.evaluate(() => document.activeElement?.blur());
+
+  await liaPage.keyboard.press("Tab");
+  await expect(liaPage.locator("#searchInput")).toBeFocused();
+  await liaPage.keyboard.press("Tab");
+  await expect(liaPage.locator("#searchModeButton")).toBeFocused();
+  await liaPage.keyboard.press("Tab");
+  await expect(liaPage.locator("#chatModeButton")).toBeFocused();
+  await liaPage.keyboard.press("Tab");
+  await expect(liaPage.locator("#searchConfigButton")).toBeFocused();
+  await liaPage.keyboard.press("Tab");
+  await expect(liaPage.locator("#addTileButton")).toBeFocused();
+  await liaPage.keyboard.press("Tab");
+  await expect(liaPage.locator("#settingsButton")).toBeFocused();
+
+  const shortcutOrder = await liaPage.locator("#shortcutList .tile").evaluateAll((tiles) => ({
+    dom: tiles.map((tile) => tile.querySelector(".tile-title").textContent),
+    visual: [...tiles]
+      .sort((left, right) => {
+        const a = left.getBoundingClientRect();
+        const b = right.getBoundingClientRect();
+        return a.top - b.top || a.left - b.left;
+      })
+      .map((tile) => tile.querySelector(".tile-title").textContent)
+  }));
+  expect(shortcutOrder.dom).toEqual(shortcutOrder.visual);
+  const firstTile = liaPage.locator("#shortcutList .tile").first();
+  await liaPage.keyboard.press("Tab");
+  await expect(firstTile.locator(".tile-link")).toBeFocused();
+  await liaPage.keyboard.press("Tab");
+  await expect(firstTile.locator(".tile-edit")).toBeFocused();
+
+  await firstTile.locator(".tile-link").focus();
+  await liaPage.keyboard.press("Shift+Tab");
+  await expect(liaPage.locator("#settingsButton")).toBeFocused();
+  await liaPage.keyboard.press("Shift+Tab");
+  await expect(liaPage.locator("#addTileButton")).toBeFocused();
+  await liaPage.keyboard.press("Shift+Tab");
+  await expect(liaPage.locator("#searchConfigButton")).toBeFocused();
+});
+
+test("hidden search starts at the auto-hiding control bar and supports an empty grid", async ({ liaPage }) => {
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Show search bar" })
+    .locator("label.switch")
+    .click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Auto-hide control bar" })
+    .locator("label.switch")
+    .click();
+  await liaPage.locator("#settingsButton").click();
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget.enabled).toBe(false);
+
+  for (let remaining = 2; remaining > 0; remaining -= 1) {
+    await liaPage.locator("#shortcutList .tile").first().locator(".tile-edit").click();
+    await liaPage.locator("#deleteTileButton").click();
+    await expect(liaPage.locator("#shortcutList .tile")).toHaveCount(remaining - 1);
+  }
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("#searchWidget")).toBeHidden();
+  await expect(liaPage.locator("#shortcutList .tile")).toHaveCount(0);
+  await expect(liaPage.locator("#controlBar")).toHaveClass(/is-auto-hiding/);
+
+  await liaPage.evaluate(() => document.activeElement?.blur());
+  await liaPage.keyboard.press("Tab");
+  await expect(liaPage.locator("#addTileButton")).toBeFocused();
+  await expect(liaPage.locator("#controlBar")).toHaveClass(/is-revealed/);
+  await liaPage.keyboard.press("Tab");
+  await expect(liaPage.locator("#settingsButton")).toBeFocused();
 });
 
 test("an incomplete v3 index is recovered into the current baseline", async ({

@@ -302,6 +302,7 @@ const scheduleSettingsSave = debounce(() => {
 }, 200);
 
 const grid = document.querySelector("#grid");
+const shortcutList = document.querySelector("#shortcutList");
 const boardWrap = document.querySelector(".board-wrap");
 const template = document.querySelector("#tileTemplate");
 const backgroundImageLayer = document.querySelector("#backgroundImageLayer");
@@ -422,6 +423,9 @@ const expectedLocalStorageChanges = new Map();
 // A backdrop-filtered ancestor becomes a backdrop root. Keep the flyouts at
 // document level so their glass can blur the page itself, not just the bar.
 document.body.append(settingsMenu, profilesMenu);
+// Match the page's semantic order to its primary keyboard journey while the
+// fixed-position bar retains its configured visual edge.
+grid.insertBefore(controlBar, shortcutList);
 
 addEventListener("unhandledrejection", (event) => {
   if (event.reason?.name === "DataLimitError") {
@@ -685,7 +689,7 @@ function bindSecondaryListeners() {
 
   let panState = null;
   boardWrap.addEventListener("pointerdown", (e) => {
-    if (e.target.closest(".tile, .search-widget")) return;
+    if (e.target.closest(".tile, .search-widget, .control-bar")) return;
     if (e.button !== 0) return;
     panState = {
       startX: e.clientX,
@@ -1819,17 +1823,21 @@ function renderTiles() {
     renderedTileStates.delete(id);
   }
 
-  if (tileElements.size === 0) {
-    const fragment = document.createDocumentFragment();
-    for (const tile of state.tiles) fragment.append(renderTile(tile));
-    grid.insertBefore(fragment, searchWidgetElement);
-  } else {
-    let nextElement = grid.firstElementChild;
-    for (const tile of state.tiles) {
-      const element = renderTile(tile);
-      if (element !== nextElement) grid.insertBefore(element, nextElement);
-      nextElement = element.nextElementSibling;
-    }
+  for (const tile of state.tiles) renderTile(tile);
+  reconcileTileDomOrder();
+}
+
+function compareTileReadingOrder(left, right) {
+  return left.y - right.y || left.x - right.x || left.id.localeCompare(right.id);
+}
+
+function reconcileTileDomOrder() {
+  let nextElement = shortcutList.firstElementChild;
+  for (const tile of [...state.tiles].sort(compareTileReadingOrder)) {
+    const element = tileElements.get(tile.id);
+    if (!element) continue;
+    if (element !== nextElement) shortcutList.insertBefore(element, nextElement);
+    nextElement = element.nextElementSibling;
   }
 }
 
@@ -1846,7 +1854,7 @@ function clearTileRemoteIconUrl(element) {
 
 function renderTile(tile, { forcePosition = false } = {}) {
   let element = tileElements.get(tile.id);
-  if (!element || element.parentElement !== grid) {
+  if (!element || element.parentElement !== shortcutList) {
     if (element) clearTileRemoteIconUrl(element);
     element = template.content.firstElementChild.cloneNode(true);
     element.dataset.id = tile.id;
@@ -1886,12 +1894,11 @@ function renderTile(tile, { forcePosition = false } = {}) {
 }
 
 function renderChangedTiles(tiles) {
-  const additions = document.createDocumentFragment();
   for (const tile of tiles) {
     const element = renderTile(tile);
-    if (element.parentElement !== grid) additions.append(element);
+    if (element.parentElement !== shortcutList) shortcutList.append(element);
   }
-  if (additions.childNodes.length) grid.insertBefore(additions, searchWidgetElement);
+  reconcileTileDomOrder();
 }
 
 function removeRenderedTile(id) {
@@ -1927,6 +1934,7 @@ function repositionTiles() {
       renderTile(tile);
     }
   }
+  reconcileTileDomOrder();
 }
 
 function positionSearchWidgetPixels(element, pixelX, pixelY) {

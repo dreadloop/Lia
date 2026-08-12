@@ -253,10 +253,13 @@
           </div>
       </nav>
 
-      <section class="board-wrap" aria-label="Shortcut grid">
-        <div class="grid" id="grid" role="list">
-          <article class="search-widget" id="searchWidget" role="listitem" hidden>
+      <section class="board-wrap" aria-label="New tab content">
+        <div class="grid" id="grid">
+          <article class="search-widget" id="searchWidget" hidden>
             <form class="search-widget-form" id="searchForm" aria-label="Search or chat">
+              <label class="visually-hidden" for="searchInput">Enter a search query or chatbot prompt</label>
+              <input class="search-widget-input" id="searchInput" type="search" maxlength="2048"
+                     autocomplete="off" spellcheck="false">
               <div class="search-widget-mode-switch" role="group" aria-label="Query mode">
                 <button class="search-widget-mode" id="searchModeButton" type="button"
                         aria-label="Search the web" title="Search the web" aria-pressed="true"
@@ -278,15 +281,13 @@
                   </svg>
                 </button>
               </div>
-              <label class="visually-hidden" for="searchInput">Enter a search query or chatbot prompt</label>
-              <input class="search-widget-input" id="searchInput" type="search" maxlength="2048"
-                     autocomplete="off" spellcheck="false">
               <button class="search-widget-config" id="searchConfigButton" type="button"
                       aria-label="Search settings; drag to move" title="Search settings; drag to move">
                 <span aria-hidden="true">&#8942;</span>
               </button>
             </form>
           </article>
+          <div class="shortcut-list" id="shortcutList" role="list" aria-label="Shortcuts"></div>
         </div>
       </section>
 

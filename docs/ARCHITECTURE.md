@@ -148,7 +148,9 @@ storage succeeds.
 - existing DOM nodes are patched only when their data changed;
 - missing shortcuts are removed;
 - new shortcuts receive cloned template nodes;
-- position-only updates preserve decoded icons and focus state.
+- position-only updates preserve decoded icons and focus state;
+- shortcut nodes are kept in row-major `(y, x)` order so native keyboard
+  navigation follows their visual reading order without changing stored order.
 
 A drag starts after a small movement threshold. A valid empty destination moves
 the shortcut; an occupied destination swaps shortcuts; an out-of-grid drop

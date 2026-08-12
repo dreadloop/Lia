@@ -168,14 +168,15 @@ function tileLifecycleHarness() {
     "tileChild",
     "clearTileRemoteIconUrl",
     "removeRenderedTile",
-    "renderTiles"
+    "renderTiles",
+    "compareTileReadingOrder",
+    "reconcileTileDomOrder"
   ], {
     state,
     tileElements,
     renderedTileStates,
     tileChildRefs,
-    grid: { append() {}, insertBefore() {} },
-    searchWidgetElement: {},
+    shortcutList: { firstElementChild: null, insertBefore() {} },
     document: {
       createDocumentFragment: () => ({ append() {} })
     },

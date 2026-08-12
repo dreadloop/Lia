@@ -69,6 +69,11 @@ Every new profile starts with a 5×1 search bar centered in its grid. Enter a
 query and submit it to search with DuckDuckGo. The search bar can instead use
 Google, Brave Search, Bing, Startpage, Kagi, or Yandex.
 
+Pressing Tab from the browser enters Lia at the search input, then moves through
+the search controls, the control bar, and the shortcuts from left to right and
+top to bottom. Each shortcut's details button follows its link. When the search
+bar is hidden, keyboard navigation begins at the control bar.
+
 Use the two buttons at the left of the bar to switch between web search and
 chatbot mode. Chatbot mode can send the prompt to ChatGPT, Claude, Grok, or
 Perplexity. Switching modes preserves the text in the input and does not contact
