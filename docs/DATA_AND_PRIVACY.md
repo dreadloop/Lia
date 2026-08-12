@@ -16,6 +16,7 @@ titles and remote images.
 | `liaControlBarPosition:v1` | Global control-bar edge (`top`, `right`, `bottom`, or `left`) |
 | `liaAutoHideControlBar:v1` | Global control-bar auto-hide preference (`true` or `false`) |
 | `liaProfileKeyboardShortcuts:v1` | Whether Option/Alt + 1–5 profile switching is enabled |
+| `liaConnectedFeaturesConsent:v1` | Installation-local `accepted` or `declined` choice; never exported or imported |
 | `liaProfilesIndex:v3` | Ordered profile summaries and asset references |
 | `liaProfile:v2:<profile-id>` | One profile's name, settings, and shortcuts |
 | `liaActiveProfileId:v1` | Active profile ID |
@@ -186,6 +187,12 @@ Lia does not send the shortcut collection, profiles, settings, or uploaded
 images to a Lia-operated service. It does not fetch search suggestions, retain
 queries or prompts, or contact a search or chatbot provider before submission.
 Submitted text is subject to the selected provider's own data practices.
+
+Before any remote title, favicon, remote-image, search, or chat request, Lia
+requires this installation-local choice to be `accepted`. Missing, malformed,
+and `declined` values operate locally. Previously validated cached images may
+still display without making a request. See the public [privacy policy](PRIVACY.md)
+for the complete disclosure and Limited Use statement.
 
 Built-in chatbot support uses fixed HTTPS passthrough URLs. A profile may also
 store one custom HTTPS search template and one custom HTTPS chatbot template.

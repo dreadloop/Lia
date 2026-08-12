@@ -1,5 +1,30 @@
 const { test, expect } = require("./fixtures.cjs");
 
+test("first-run consent supports local-only use and later affirmative enablement", async ({ liaPage }) => {
+  await liaPage.evaluate(() => chrome.storage.local.remove("liaConnectedFeaturesConsent:v1"));
+  await liaPage.reload();
+  const consentDialog = liaPage.locator("#connectedFeaturesDialog");
+  await expect(consentDialog).toBeVisible();
+  await liaPage.locator("#declineConnectedFeaturesButton").click();
+  await expect(consentDialog).toBeHidden();
+  await expect.poll(() => liaPage.evaluate(() => new Promise((resolve) => {
+    chrome.storage.local.get("liaConnectedFeaturesConsent:v1", (items) => {
+      resolve(items["liaConnectedFeaturesConsent:v1"]);
+    });
+  }))).toBe("declined");
+
+  await liaPage.locator("#settingsButton").click();
+  const toggle = liaPage.locator("#connectedFeaturesToggle");
+  await liaPage.locator("#settingsMenu").evaluate((menu) => { menu.scrollTop = menu.scrollHeight; });
+  await expect(toggle).not.toBeChecked();
+  await toggle.locator("..").click();
+  await expect(consentDialog).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+  await liaPage.locator("#acceptConnectedFeaturesButton").click();
+  await expect(consentDialog).toBeHidden();
+  await expect(toggle).toBeChecked();
+});
+
 async function revealControls(page) {
   const viewport = page.viewportSize() || { width: 1280, height: 720 };
   const position = await page.locator("#controlBar").getAttribute("data-position") || "right";

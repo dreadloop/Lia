@@ -2,6 +2,7 @@ const PROFILES_ENABLED_KEY = "liaProfilesEnabled:v1";
 const CONTROL_BAR_POSITION_KEY = "liaControlBarPosition:v1";
 const AUTO_HIDE_CONTROL_BAR_KEY = "liaAutoHideControlBar:v1";
 const PROFILE_KEYBOARD_SHORTCUTS_KEY = "liaProfileKeyboardShortcuts:v1";
+const CONNECTED_FEATURES_CONSENT_KEY = "liaConnectedFeaturesConsent:v1";
 const PROFILES_INDEX_KEY = "liaProfilesIndex:v3";
 const PROFILE_RECORD_KEY_PREFIX = "liaProfile:v2:";
 const PROFILE_ASSET_REF_PREFIX = "lia-asset:v1:";
@@ -142,6 +143,12 @@ const {
   persistThenCommit
 } = globalThis.LiaStateTransaction;
 const {
+  ACCEPTED: CONNECTED_FEATURES_ACCEPTED,
+  DECLINED: CONNECTED_FEATURES_DECLINED,
+  sanitizeConnectedFeaturesConsent,
+  connectedFeaturesAreEnabled
+} = globalThis.LiaConnectedFeaturesPolicy;
+const {
   DEFAULT_LABEL_COLOR_MODE,
   DEFAULT_LABEL_CUSTOM_COLOR,
   sanitizeLabelColorMode,
@@ -234,6 +241,7 @@ const state = {
   controlBarPosition: DEFAULT_CONTROL_BAR_POSITION,
   autoHideControlBar: false,
   profileKeyboardShortcutsEnabled: true,
+  connectedFeaturesConsent: null,
   profiles: [],
   activeProfileId: null,
   activeProfile: null,
@@ -349,6 +357,11 @@ const profilesList = document.querySelector("#profilesList");
 const addProfileButton = document.querySelector("#addProfileButton");
 const enableProfilesToggle = document.querySelector("#enableProfilesToggle");
 const profileKeyboardShortcutsToggle = document.querySelector("#profileKeyboardShortcutsToggle");
+const connectedFeaturesToggle = document.querySelector("#connectedFeaturesToggle");
+const connectedFeaturesDialog = document.querySelector("#connectedFeaturesDialog");
+const connectedFeaturesError = document.querySelector("#connectedFeaturesError");
+const acceptConnectedFeaturesButton = document.querySelector("#acceptConnectedFeaturesButton");
+const declineConnectedFeaturesButton = document.querySelector("#declineConnectedFeaturesButton");
 const controlBarPositionInputs = [...document.querySelectorAll('input[name="controlBarPosition"]')];
 const glassModeInputs = [...document.querySelectorAll('input[name="glassMode"]')];
 const themeInputs = [...document.querySelectorAll('input[name="theme"]')];
@@ -506,6 +519,16 @@ function bindSecondaryListeners() {
     modal.addEventListener("close", hideControlBarAfterModal);
   });
   settingsButton.addEventListener("click", toggleSettingsMenu);
+  connectedFeaturesToggle.addEventListener("change", handleConnectedFeaturesToggle);
+  acceptConnectedFeaturesButton.addEventListener("click", () => {
+    void setConnectedFeaturesConsent(CONNECTED_FEATURES_ACCEPTED);
+  });
+  declineConnectedFeaturesButton.addEventListener("click", () => {
+    void setConnectedFeaturesConsent(CONNECTED_FEATURES_DECLINED);
+  });
+  connectedFeaturesDialog.addEventListener("cancel", (event) => {
+    if (!state.connectedFeaturesConsent) event.preventDefault();
+  });
   bulkAddButton.addEventListener("click", openBulkAddDialog);
   importExportButton.addEventListener("click", openDataDialog);
   exportConfigButton.addEventListener("click", exportConfig);
@@ -618,6 +641,7 @@ function bindSecondaryListeners() {
     void setProfileKeyboardShortcutsEnabled(profileKeyboardShortcutsToggle.checked)
       .catch(reportStorageChangeError);
   });
+  syncConnectedFeaturesToUI();
 
   controlBarPositionInputs.forEach((input) => {
     input.addEventListener("change", () => {
@@ -687,6 +711,7 @@ function bindSecondaryListeners() {
   boardWrap.addEventListener("pointercancel", stopPan);
 
   void processPendingAddRequests().then(showPendingNotice).catch(reportStorageChangeError);
+  if (!state.connectedFeaturesConsent) showConnectedFeaturesDialog();
 }
 
 async function loadStartupPrerequisites() {
@@ -1017,6 +1042,23 @@ async function processExternalStorageChanges(changes) {
       changes[PROFILE_KEYBOARD_SHORTCUTS_KEY].newValue !== false
     );
     profileKeyboardShortcutsToggle.checked = state.profileKeyboardShortcutsEnabled;
+  }
+
+  if (typeof CONNECTED_FEATURES_CONSENT_KEY !== "undefined"
+      && changes[CONNECTED_FEATURES_CONSENT_KEY]) {
+    const consent = sanitizeConnectedFeaturesConsent(
+      changes[CONNECTED_FEATURES_CONSENT_KEY].newValue
+    );
+    state.connectedFeaturesConsent = consent;
+    syncConnectedFeaturesToUI();
+    if (!connectedFeaturesEnabled()) {
+      stopConnectedFeatureWork();
+      if (!consent) showConnectedFeaturesDialog();
+    } else {
+      renderBackground();
+      renderTiles();
+      updateFaviconPreview();
+    }
   }
 
   const activeRecordKey = state.activeProfileId ? profileRecordKey(state.activeProfileId) : "";
@@ -2220,6 +2262,10 @@ async function handleSearchVisibilityChange() {
 
 async function handleSearchSubmit(event) {
   event.preventDefault();
+  if (typeof connectedFeaturesEnabled === "function" && !connectedFeaturesEnabled()) {
+    showConnectedFeaturesDialog();
+    return;
+  }
   if (state.searchSelectionSaving) {
     try {
       const committed = await searchSelectionChangeOperation;
@@ -2230,7 +2276,96 @@ async function handleSearchSubmit(event) {
   }
   const destination = searchWidgetUrl(state.searchWidget, searchInput.value);
   if (!destination) return;
+  if (typeof connectedFeaturesEnabled === "function" && !connectedFeaturesEnabled()) return;
   window.location.assign(destination);
+}
+
+function connectedFeaturesEnabled() {
+  return connectedFeaturesAreEnabled(state.connectedFeaturesConsent);
+}
+
+function syncConnectedFeaturesToUI() {
+  if (!connectedFeaturesToggle) return;
+  connectedFeaturesToggle.checked = connectedFeaturesEnabled();
+  connectedFeaturesToggle.disabled = false;
+}
+
+function showConnectedFeaturesDialog() {
+  connectedFeaturesError.hidden = true;
+  connectedFeaturesError.textContent = "";
+  if (typeof connectedFeaturesDialog.showModal === "function") {
+    if (!connectedFeaturesDialog.open) connectedFeaturesDialog.showModal();
+  } else {
+    connectedFeaturesDialog.setAttribute("open", "");
+  }
+}
+
+function stopConnectedFeatureWork() {
+  cancelTitleFetch();
+  editorIconPreviewRequestId += 1;
+  clearTimeout(editorIconPreviewDebounceTimer);
+  editorIconPreviewDebounceTimer = 0;
+  state.iconViewGeneration += 1;
+  for (const request of state.iconFetchQueue.splice(0)) {
+    request.obsolete = true;
+    state.pendingIconRequests?.delete(request.url);
+    state.pendingIconUrls.delete(request.url);
+    settleIconRequest(request, "cancelled");
+  }
+  for (const request of state.activeIconRequests.values()) {
+    request.obsolete = true;
+    request.controller?.abort();
+  }
+  state.backgroundValidationRequestId += 1;
+  state.backgroundFetchController?.abort();
+  state.backgroundFetchController = null;
+}
+
+async function setConnectedFeaturesConsent(candidate) {
+  const consent = sanitizeConnectedFeaturesConsent(candidate);
+  if (!consent || consent === state.connectedFeaturesConsent) {
+    if (consent && connectedFeaturesDialog.open) connectedFeaturesDialog.close();
+    syncConnectedFeaturesToUI();
+    return;
+  }
+  connectedFeaturesToggle.disabled = true;
+  acceptConnectedFeaturesButton.disabled = true;
+  declineConnectedFeaturesButton.disabled = true;
+  connectedFeaturesError.hidden = true;
+  try {
+    await storageSet(CONNECTED_FEATURES_CONSENT_KEY, consent);
+    state.connectedFeaturesConsent = consent;
+    syncConnectedFeaturesToUI();
+    if (consent === CONNECTED_FEATURES_DECLINED) {
+      stopConnectedFeatureWork();
+    } else {
+      renderBackground();
+      renderTiles();
+      updateFaviconPreview();
+    }
+    if (connectedFeaturesDialog.open) connectedFeaturesDialog.close();
+  } catch (error) {
+    syncConnectedFeaturesToUI();
+    connectedFeaturesError.textContent = "Lia could not save this choice. Try again.";
+    connectedFeaturesError.hidden = false;
+    reportStorageChangeError(error);
+  } finally {
+    connectedFeaturesToggle.disabled = false;
+    acceptConnectedFeaturesButton.disabled = false;
+    declineConnectedFeaturesButton.disabled = false;
+  }
+}
+
+function handleConnectedFeaturesToggle() {
+  if (connectedFeaturesToggle.checked && !connectedFeaturesEnabled()) {
+    connectedFeaturesToggle.checked = false;
+    showConnectedFeaturesDialog();
+    return;
+  }
+  // The native checkbox has already toggled. Restore the committed value until
+  // storage succeeds so the control never gets ahead of authoritative state.
+  connectedFeaturesToggle.checked = connectedFeaturesEnabled();
+  void setConnectedFeaturesConsent(CONNECTED_FEATURES_DECLINED);
 }
 
 function handleSearchModeClick(event, mode) {
@@ -2637,6 +2772,9 @@ function applyIconToElement(el, imageUrl) {
  * Queues an icon download so a large shortcut grid cannot flood the network.
  */
 function queueIconRefresh(imageUrl, { allowAuxiliary = false } = {}) {
+  if (typeof connectedFeaturesEnabled === "function" && !connectedFeaturesEnabled()) {
+    return Promise.resolve("consent-required");
+  }
   if (state.failedIconUrls.has(imageUrl)) return Promise.resolve("blocked");
   const pendingIconRequests = state.pendingIconRequests || (state.pendingIconRequests = new Map());
   const existingRequest = state.activeIconRequests.get(imageUrl) || pendingIconRequests.get(imageUrl);
@@ -2706,6 +2844,7 @@ function finishIconFetch(request, result) {
 /** Downloads, validates, and caches a single remote icon. */
 async function refreshIconCache(request) {
   const { url: imageUrl } = request;
+  if (!connectedFeaturesEnabled()) return "consent-required";
   const controller = new AbortController();
   request.controller = controller;
   state.activeIconRequests.set(imageUrl, request);
@@ -2716,6 +2855,7 @@ async function refreshIconCache(request) {
     try {
       // Revalidate with the origin instead of forcing a full re-download. A 304
       // resolves to the cached body, which is re-validated and re-cached below.
+      if (!connectedFeaturesEnabled()) throw new DOMException("Connected features disabled", "AbortError");
       const resp = await fetch(imageUrl, { cache: "no-cache", signal: controller.signal });
       if (!resp.ok) throw new Error(`Icon request failed with status ${resp.status}`);
 
@@ -2749,6 +2889,12 @@ async function refreshIconCache(request) {
     );
     const normalizedContentType = blob.type || contentType;
     replacementObjectUrl = await decodeIconBlob(blob);
+
+    if (!connectedFeaturesEnabled() || !iconRequestIsCurrent(request)) {
+      URL.revokeObjectURL(replacementObjectUrl);
+      replacementObjectUrl = "";
+      return "cancelled";
+    }
 
     const responseCache = await getIconResponseCache();
     if (!responseCache) throw new Error("persistent icon caching is unavailable");
@@ -4103,6 +4249,10 @@ function applyRemoteBackground(imageUrl, requestId) {
     void applyCachedBackground(imageUrl, cacheKey, requestId);
     return;
   }
+  if (!connectedFeaturesEnabled()) {
+    setBackgroundStatus("Enable connected features to download this background.");
+    return;
+  }
   setBackgroundStatus("Loading and caching background…", "loading");
   void refreshBackgroundCache(imageUrl, cacheKey, requestId);
 }
@@ -4281,10 +4431,17 @@ async function applyCachedBackground(imageUrl, cacheKey, requestId) {
 }
 
 async function refreshBackgroundCache(imageUrl, cacheKey, requestId) {
+  if (!connectedFeaturesEnabled()) {
+    if (requestId === state.backgroundValidationRequestId) {
+      setBackgroundStatus("Enable connected features to download this background.");
+    }
+    return;
+  }
   const controller = new AbortController();
   state.backgroundFetchController = controller;
   const timeoutId = setTimeout(() => controller.abort(), BACKGROUND_FETCH_TIMEOUT_MS);
   try {
+    if (!connectedFeaturesEnabled()) throw new DOMException("Connected features disabled", "AbortError");
     const response = await fetch(imageUrl, { cache: "no-cache", signal: controller.signal });
     if (!response.ok) throw new Error(`The background URL returned HTTP ${response.status}.`);
 
@@ -4310,6 +4467,11 @@ async function refreshBackgroundCache(imageUrl, cacheKey, requestId) {
     const decodedBackground = await decodeBackgroundBlob(validatedBlob, {
       deriveColorHint: !state.settings.bgColorHint
     });
+
+    if (!connectedFeaturesEnabled() || requestId !== state.backgroundValidationRequestId) {
+      URL.revokeObjectURL(decodedBackground.objectUrl);
+      return;
+    }
 
     let cacheWarning = "";
     const responseCache = await getBackgroundResponseCache();
@@ -6062,6 +6224,7 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
     CONTROL_BAR_POSITION_KEY,
     AUTO_HIDE_CONTROL_BAR_KEY,
     PROFILE_KEYBOARD_SHORTCUTS_KEY,
+    CONNECTED_FEATURES_CONSENT_KEY,
     PROFILES_INDEX_KEY,
     ACTIVE_PROFILE_KEY,
     HOT_PROFILE_RECORD_KEY,
@@ -6077,6 +6240,9 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
   state.profilesEnabled = base[PROFILES_ENABLED_KEY] === true;
   state.controlBarPosition = sanitizeControlBarPosition(base[CONTROL_BAR_POSITION_KEY]);
   state.profileKeyboardShortcutsEnabled = base[PROFILE_KEYBOARD_SHORTCUTS_KEY] !== false;
+  state.connectedFeaturesConsent = sanitizeConnectedFeaturesConsent(
+    base[CONNECTED_FEATURES_CONSENT_KEY]
+  );
   state.autoHideControlBar = sanitizeAutoHideControlBar(base[AUTO_HIDE_CONTROL_BAR_KEY]);
   const rawActiveProfileId = base[ACTIVE_PROFILE_KEY] ?? null;
   const index = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
@@ -7881,6 +8047,10 @@ async function updateFaviconPreview() {
     // start a remote download.
     applyFallbackIcon(dialogIconPreview);
     setRemoteIconUrl(dialogIconPreview, imageSrc);
+    if (!connectedFeaturesEnabled()) {
+      setEditorIconRefreshState("unavailable", "Enable connected features to download this icon.");
+      return;
+    }
     editorIconPreviewDebounceTimer = setTimeout(() => {
       editorIconPreviewDebounceTimer = 0;
       if (previewRequestId !== editorIconPreviewRequestId || !dialog.open) return;
@@ -8303,6 +8473,11 @@ dialog.addEventListener("close", () => {
 });
 
 async function startTitleAutofill(url, parsedUrl) {
+  if (!connectedFeaturesEnabled()) {
+    setTitleAutofillLoading(false);
+    updateFaviconPreview();
+    return;
+  }
   if (!parsedUrl || !/^https?:$/.test(parsedUrl.protocol)) {
     setTitleAutofillLoading(false);
     updateFaviconPreview();
@@ -8319,6 +8494,7 @@ async function startTitleAutofill(url, parsedUrl) {
     titleFetchController = controller;
     const timeoutId = setTimeout(() => controller.abort(), TITLE_FETCH_TIMEOUT_MS);
     try {
+      if (!connectedFeaturesEnabled()) throw new DOMException("Connected features disabled", "AbortError");
       const response = await fetch(url, {
         headers: { Accept: "text/html,application/xhtml+xml" },
         signal: controller.signal
@@ -8326,7 +8502,7 @@ async function startTitleAutofill(url, parsedUrl) {
       if (!response.ok) throw new Error(`Title lookup failed with status ${response.status}`);
       if (!isHtmlResponse(response)) throw new Error("Title lookup did not return HTML");
       const title = await readTitleFromResponse(response, MAX_TITLE_RESPONSE_BYTES);
-      if (title && titleAutofillCanApply(
+      if (connectedFeaturesEnabled() && title && titleAutofillCanApply(
         requestId,
         url,
         initialTitle,

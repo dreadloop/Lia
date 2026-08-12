@@ -46,6 +46,13 @@ const test = base.extend({
   liaPage: async ({ context, extensionId }, use) => {
     const page = context.pages()[0] || await context.newPage();
     await page.goto(`chrome-extension://${extensionId}/newtab.html`);
+    await page.evaluate(() => new Promise((resolve, reject) => {
+      chrome.storage.local.set({ "liaConnectedFeaturesConsent:v1": "accepted" }, () => {
+        if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+        else resolve();
+      });
+    }));
+    await page.reload();
     await page.locator("#controlBar:not(.is-loading)").waitFor();
     await use(page);
   }

@@ -22,6 +22,13 @@ Opening `newtab.html` directly is a limited layout/debug convenience. It uses a
 `localStorage` fallback but cannot accurately exercise the service worker,
 context menus, extension storage synchronization, or manifest permissions.
 
+For connected-feature changes, begin with a disposable profile whose
+`liaConnectedFeaturesConsent:v1` key is absent. Confirm the first render makes
+no HTTP(S) requests, both disclosure choices persist before UI commit,
+local-only mode blocks every remote path, and revocation cancels active and
+queued work. Repeat acceptance and revocation across two Lia tabs and inspect
+the network panel for stale requests or commits.
+
 ## Automated tests
 
 The fast suite uses Node's standard-library test runner and requires no browser:

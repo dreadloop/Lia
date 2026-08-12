@@ -87,6 +87,9 @@ network access, imports, exports, and enforced limits.
 
 ## Documentation
 
+- [Privacy policy](docs/PRIVACY.md)
+- [Chrome Web Store submission guide](docs/CHROME_WEB_STORE.md)
+
 | Audience | Start here |
 | --- | --- |
 | Lia users | [User guide](docs/USER_GUIDE.md) |

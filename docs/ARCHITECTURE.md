@@ -16,6 +16,12 @@ flowchart LR
 The new-tab page owns the UI and almost all application logic. The service
 worker exists to accept context-menu commands when no Lia page is active.
 
+Connected-feature consent is loaded with the startup storage batch and checked
+again at every outbound request or navigation boundary. Revocation invalidates
+queued work and aborts active icon, background, and title requests; late results
+must revalidate consent before committing UI or cache state. The key is outside
+profile and import/export schemas.
+
 ## Runtime files
 
 | File | Role |
@@ -27,6 +33,7 @@ worker exists to accept context-menu commands when no Lia page is active.
 | `background.js` | Context menus and the pending-add queue |
 | `url-policy.js` | Pure URL normalization and validation |
 | `search-policy.js` | Pure search-provider, rectangular occupancy, and relocation rules |
+| `connected-features-policy.js` | Pure installation-local consent sanitation and enablement rule |
 | `label-color-policy.js` | Pure label-color sanitation and contrast selection |
 | `theme-policy.js` | Pure theme sanitation and effective-theme resolution |
 | `glass-policy.js` | Pure glass-effect (Glass/Opaque) surface-treatment sanitation |

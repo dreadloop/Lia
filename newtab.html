@@ -212,6 +212,16 @@
                       <span class="slider"></span>
                     </label>
                   </div>
+                  <div class="settings-row settings-row--stacked">
+                    <div>
+                      <span id="connectedFeaturesLabel">Connected features</span>
+                      <small>Remote images, page titles, search, and chat</small>
+                    </div>
+                    <label class="switch">
+                      <input id="connectedFeaturesToggle" type="checkbox" aria-labelledby="connectedFeaturesLabel">
+                      <span class="slider"></span>
+                    </label>
+                  </div>
                   <fieldset class="control-bar-position">
                     <legend class="visually-hidden">Control bar position</legend>
                     <div class="settings-segmented">
@@ -560,6 +570,29 @@
       </form>
     </dialog>
 
+    <dialog class="connected-features-dialog" id="connectedFeaturesDialog" aria-labelledby="connectedFeaturesTitle" aria-describedby="connectedFeaturesDescription">
+      <div class="dialog-head">
+        <h2 id="connectedFeaturesTitle">Choose how Lia connects</h2>
+      </div>
+      <div class="connected-features-copy" id="connectedFeaturesDescription">
+        <p>Lia works locally without sending your saved shortcuts, profiles, settings, or uploads to us.</p>
+        <p>If you enable connected features, Lia can contact:</p>
+        <ul>
+          <li>shortcut sites to look up page titles;</li>
+          <li>Google's favicon service and image hosts to download images you request;</li>
+          <li>your selected search or chat provider after you submit text.</li>
+        </ul>
+        <p>Lia has no collection server, analytics, advertising, or tracking. You can change this choice in Settings.</p>
+      </div>
+      <p class="dialog-note" id="connectedFeaturesError" role="alert" hidden></p>
+      <menu class="dialog-actions">
+        <div class="action-pair">
+          <button class="text-button" id="declineConnectedFeaturesButton" type="button">Use Lia locally</button>
+          <button class="text-button primary" id="acceptConnectedFeaturesButton" type="button">Enable connected features</button>
+        </div>
+      </menu>
+    </dialog>
+
     <div class="shortcut-undo-notification" id="shortcutUndoNotification" hidden>
       <span class="shortcut-undo-message" id="shortcutUndoMessage"></span>
       <div class="shortcut-undo-actions">
@@ -592,6 +625,7 @@
     <script src="theme-policy.js" defer></script>
     <script src="glass-policy.js" defer></script>
     <script src="state-transaction.js" defer></script>
+    <script src="connected-features-policy.js" defer></script>
     <script src="app.js" defer></script>
   </body>
 </html>
