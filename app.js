@@ -263,6 +263,7 @@ const state = {
   iconViewGeneration: 0,
   activeIconViewUrls: new Set(),
   stagedIconViewUrls: new Set(),
+  stagedProfileAssetRefs: new Set(),
   stagedIconViewToken: null,
   iconPreloadRequestId: 0,
   iconCacheSaveTimer: 0,
@@ -290,6 +291,7 @@ const state = {
   profileAssetCachePromise: null,
   profileAssetObjectUrls: new Map(),
   profileAssetObjectUrlPromises: new Map(),
+  profileAssetObjectUrlGeneration: 0,
   profileAssetCleanupScheduled: false,
   profileAssetCleanupCandidates: new Set(),
   profileAssetDurabilityAuditScheduled: false
@@ -1302,6 +1304,8 @@ async function getProfileAssetObjectUrl(ref) {
   if (existing) return existing;
   const pending = state.profileAssetObjectUrlPromises.get(ref);
   if (pending) return pending;
+
+  const generation = state.profileAssetObjectUrlGeneration;
   const load = readProfileAssetBlob(ref).then(async (blob) => {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     if (!isSupportedStaticIconBytes(bytes, blob.type)) {
@@ -1314,30 +1318,73 @@ async function getProfileAssetObjectUrl(ref) {
       MAX_LEGACY_UPLOADED_ICON_BYTES
     );
     const objectUrl = URL.createObjectURL(normalizedBlob);
+    // A full release cannot cancel a Cache Storage or chrome.storage read
+    // already in progress. Its continuation must not repopulate the live map.
+    if (generation !== state.profileAssetObjectUrlGeneration) {
+      URL.revokeObjectURL(objectUrl);
+      throw namedError("AbortError", "The uploaded-icon view was released.");
+    }
     state.profileAssetObjectUrls.set(ref, objectUrl);
-    state.profileAssetObjectUrlPromises.delete(ref);
     return objectUrl;
-  }).catch((error) => {
-    state.profileAssetObjectUrlPromises.delete(ref);
-    throw error;
   });
   state.profileAssetObjectUrlPromises.set(ref, load);
-  return load;
+  try {
+    return await load;
+  } finally {
+    // A released generation may already have started a newer load for this
+    // ref. An older completion must not delete that newer shared promise.
+    if (state.profileAssetObjectUrlPromises.get(ref) === load) {
+      state.profileAssetObjectUrlPromises.delete(ref);
+    }
+  }
 }
 
 function releaseProfileAssetObjectUrls() {
+  state.profileAssetObjectUrlGeneration += 1;
   for (const objectUrl of state.profileAssetObjectUrls.values()) URL.revokeObjectURL(objectUrl);
   state.profileAssetObjectUrls.clear();
   state.profileAssetObjectUrlPromises.clear();
 }
 
+function profileAssetRefIsNeeded(
+  ref,
+  settings = state.settings,
+  tiles = state.tiles
+) {
+  if (!isProfileAssetRef(ref)) return false;
+  if (settings?.bgVal === ref) return true;
+  if (tiles.some((tile) => tile.image === ref)) return true;
+  if (state.stagedProfileAssetRefs.has(ref)) return true;
+
+  // Tile ownership comes from authoritative active/staged state above. Only
+  // auxiliary consumers such as an open editor need a DOM-level check; an old
+  // tile can remain connected until the atomic profile commit reconciles it.
+  for (const element of document.querySelectorAll("[data-profile-asset-ref]")) {
+    if (!element.isConnected
+        || element.dataset.profileAssetRef !== ref
+        || element.closest(".tile")) continue;
+    const ownerDialog = element.closest("dialog");
+    if (!ownerDialog || ownerDialog.open) return true;
+  }
+  return false;
+}
+
+function releaseProfileAssetObjectUrlIfUnused(
+  ref,
+  settings = state.settings,
+  tiles = state.tiles
+) {
+  if (profileAssetRefIsNeeded(ref, settings, tiles)) return false;
+  const objectUrl = state.profileAssetObjectUrls.get(ref);
+  if (!objectUrl) return false;
+  URL.revokeObjectURL(objectUrl);
+  state.profileAssetObjectUrls.delete(ref);
+  return true;
+}
+
 function releaseInactiveProfileAssetObjectUrls(settings = state.settings, tiles = state.tiles) {
-  const activeRefs = new Set(tiles.map((tile) => tile.image).filter(isProfileAssetRef));
-  if (isProfileAssetRef(settings.bgVal)) activeRefs.add(settings.bgVal);
-  for (const [ref, objectUrl] of state.profileAssetObjectUrls) {
-    if (activeRefs.has(ref)) continue;
-    URL.revokeObjectURL(objectUrl);
-    state.profileAssetObjectUrls.delete(ref);
+  for (const ref of state.profileAssetObjectUrls.keys()) {
+    releaseProfileAssetObjectUrlIfUnused(ref, settings, tiles);
   }
 }
 
@@ -2595,8 +2642,14 @@ function applyIconToElement(el, imageUrl) {
       el.style.backgroundColor = "transparent";
     } else {
       applyFallbackIcon(el);
+      // applyFallbackIcon clears source bookkeeping. Restore this marker
+      // while the uploaded asset loads so a late result can prove ownership.
+      el.dataset.profileAssetRef = imageUrl;
       void getProfileAssetObjectUrl(imageUrl).then((resolvedObjectUrl) => {
-        if (el.dataset.profileAssetRef !== imageUrl) return;
+        if (!el.isConnected || el.dataset.profileAssetRef !== imageUrl) {
+          releaseProfileAssetObjectUrlIfUnused(imageUrl);
+          return;
+        }
         el.style.backgroundImage = `url("${cssUrl(resolvedObjectUrl)}")`;
         el.style.backgroundColor = "transparent";
       }).catch(() => {
@@ -2891,6 +2944,9 @@ function stageIconView(tiles) {
   const token = {};
   state.stagedIconViewToken = token;
   state.stagedIconViewUrls = new Set(tiles.map((tile) => tile.image).filter(isHttpUrl));
+  state.stagedProfileAssetRefs = new Set(
+    tiles.map((tile) => tile.image).filter(isProfileAssetRef)
+  );
   return token;
 }
 
@@ -2898,7 +2954,9 @@ function clearStagedIconView(token = null) {
   if (token && state.stagedIconViewToken !== token) return;
   state.stagedIconViewToken = null;
   state.stagedIconViewUrls.clear();
+  state.stagedProfileAssetRefs.clear();
   releaseInactiveIconObjectUrls();
+  releaseInactiveProfileAssetObjectUrls();
 }
 
 function iconRequestIsCurrent(request) {
@@ -3307,6 +3365,7 @@ async function preloadActiveIcons(tiles = state.tiles, {
     ...[...uploadedRefs].map(async (ref) => {
       const objectUrl = await getProfileAssetObjectUrl(ref);
       await warmIconDecode(objectUrl);
+      if (!retainIf()) releaseProfileAssetObjectUrlIfUnused(ref);
     }),
     warmIconDecode(globeIconUrl())
   ]);

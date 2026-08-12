@@ -74,7 +74,11 @@ color is then applied inline to `body` from settings via
 `applyStartupBackgroundColor`. Within the preload barrier, uploaded icon
 references and the fallback globe are decode-warmed alongside cached remote
 icons so uploaded and fallback icons paint in the same frame as the rest of the
-grid.
+grid. Uploaded-icon object URLs follow the same active/staged-view principle as
+remote icons: the destination profile protects its references while it is
+prepared off-screen, superseded loads are revoked once no live consumer needs
+them, and a teardown generation prevents a late storage read from repopulating
+the URL map after `pagehide` cleanup.
 
 ## State and persistence
 

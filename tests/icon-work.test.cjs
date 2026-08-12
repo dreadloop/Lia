@@ -60,11 +60,15 @@ function loadIconWorkPolicy(state, elements = []) {
   const context = {
     state: policyState,
     isHttpUrl: (value) => /^https?:\/\//.test(value),
+    isProfileAssetRef: (value) => /^lia-asset:v1:/.test(value),
     processIconFetchQueue: () => {
       context.queueProcessed = true;
     },
     releaseInactiveIconObjectUrls: () => {
       context.objectUrlsReleased = true;
+    },
+    releaseInactiveProfileAssetObjectUrls: () => {
+      context.profileAssetObjectUrlsReleased = true;
     },
     queueProcessed: false
   };
@@ -159,10 +163,11 @@ test("late icon results are current only while their requested URL is needed", (
   assert.equal(context.policy.iconRequestIsCurrent(active), false);
 });
 
-test("a staged profile protects only its remote icons until its token is cleared", () => {
+test("a staged profile protects its remote and uploaded icons until its token is cleared", () => {
   const state = {
     stagedIconViewToken: null,
-    stagedIconViewUrls: new Set()
+    stagedIconViewUrls: new Set(),
+    stagedProfileAssetRefs: new Set()
   };
   const context = loadIconWorkPolicy(state);
   const token = context.policy.stageIconView([
@@ -174,11 +179,18 @@ test("a staged profile protects only its remote icons until its token is cleared
     Array.from(state.stagedIconViewUrls),
     ["https://next.example/icon.png"]
   );
+  assert.deepEqual(
+    Array.from(state.stagedProfileAssetRefs),
+    ["lia-asset:v1:local:10"]
+  );
   context.policy.clearStagedIconView({});
   assert.equal(state.stagedIconViewUrls.size, 1);
+  assert.equal(state.stagedProfileAssetRefs.size, 1);
   context.policy.clearStagedIconView(token);
   assert.equal(state.stagedIconViewUrls.size, 0);
+  assert.equal(state.stagedProfileAssetRefs.size, 0);
   assert.equal(state.stagedIconViewToken, null);
+  assert.equal(context.profileAssetObjectUrlsReleased, true);
 });
 
 test("editor previews may finish without keeping inactive profile work alive", () => {
@@ -314,7 +326,7 @@ test("uploaded and fallback icons are decode-warmed inside the preload barrier",
 
   assert.match(
     preloadSource,
-    /\[\.\.\.uploadedRefs\]\.map\(async \(ref\) => \{\s*const objectUrl = await getProfileAssetObjectUrl\(ref\);\s*await warmIconDecode\(objectUrl\);\s*\}\)/
+    /\[\.\.\.uploadedRefs\]\.map\(async \(ref\) => \{\s*const objectUrl = await getProfileAssetObjectUrl\(ref\);\s*await warmIconDecode\(objectUrl\);\s*if \(!retainIf\(\)\) releaseProfileAssetObjectUrlIfUnused\(ref\);\s*\}\)/
   );
   assert.match(preloadSource, /warmIconDecode\(globeIconUrl\(\)\)/);
 });
@@ -325,6 +337,14 @@ test("applyIconToElement renders warmed uploaded icons synchronously", () => {
   assert.match(
     applySource,
     /const objectUrl = state\.profileAssetObjectUrls\.get\(imageUrl\);\s*if \(objectUrl\)/
+  );
+  assert.match(
+    applySource,
+    /applyFallbackIcon\(el\);[\s\S]*el\.dataset\.profileAssetRef = imageUrl;/
+  );
+  assert.match(
+    applySource,
+    /!el\.isConnected \|\| el\.dataset\.profileAssetRef !== imageUrl[\s\S]*releaseProfileAssetObjectUrlIfUnused\(imageUrl\)/
   );
 });
 
