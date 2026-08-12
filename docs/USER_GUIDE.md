@@ -11,9 +11,8 @@ URLs and bare hostnames; a bare hostname defaults to HTTPS. Other schemes,
 including browser-internal pages and local files, are rejected.
 
 The shortcut editor opens immediately. Lia starts with the hostname as the
-name, then may suggest a better title from an exactly matching open tab or the
-page's HTML. Typing in the name or URL field cancels that suggestion so Lia
-does not overwrite your edit.
+name, then may suggest a better title from the page's HTML. Typing in the name
+or URL field cancels that suggestion so Lia does not overwrite your edit.
 
 Choose one icon source:
 

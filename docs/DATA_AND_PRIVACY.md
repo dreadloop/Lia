@@ -177,10 +177,10 @@ Lia can contact:
 - an HTTP(S) background URL supplied by the user;
 - the destination site when the user opens a shortcut.
 
-The title lookup first checks exactly matching open tabs, then fetches at most
-the bounded initial HTML response and reads title metadata. These requests
-reveal the requested URL to the relevant server, and favicon requests reveal
-the site's hostname to Google.
+The title lookup fetches at most the bounded initial HTML response and reads
+title metadata. The request reveals the requested URL to the relevant server,
+and favicon requests reveal the site's hostname to Google. Lia does not inspect
+the user's other open tabs.
 
 Lia does not send the shortcut collection, profiles, settings, or uploaded
 images to a Lia-operated service. It does not fetch search suggestions, retain
@@ -201,7 +201,6 @@ its composer for the user to review and send.
 | --- | --- |
 | `storage` | Persist profiles, settings, queues, metadata, and durable uploads |
 | `contextMenus` | Add the current-page command |
-| `activeTab` | Temporary fallback access to the clicked tab's URL and title when the page command runs; the handler reads them from the click event and the host patterns already cover HTTP(S) pages |
 | `unlimitedStorage` | Retain bounded uploaded assets and validated caches locally |
 | `http://*/*`, `https://*/*` host access | Fetch user-selected pages, favicons, icons, and backgrounds |
 

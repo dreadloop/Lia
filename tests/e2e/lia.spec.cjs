@@ -24,6 +24,14 @@ async function addShortcut(page, url, title) {
   await expect(page.locator("#tileDialog")).not.toHaveAttribute("open", "");
 }
 
+async function openShortcutEditor(page, url) {
+  await revealControls(page);
+  await page.locator("#addTileButton").click();
+  await page.locator("#urlPromptInput").fill(url);
+  await page.getByRole("button", { name: /Next/ }).click();
+  await expect(page.locator("#tileDialog")).toHaveAttribute("open", "");
+}
+
 async function readActiveProfile(page) {
   return page.evaluate(async () => {
     const active = await chrome.storage.local.get("liaActiveProfileId:v1");
@@ -93,6 +101,59 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.getByRole("radio", { name: "Right" })).toBeChecked();
   await expect(liaPage.getByRole("radio", { name: "Auto", exact: true })).toBeChecked();
   await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "auto");
+});
+
+test("shortcut title autofill reads the bounded user-requested page", async ({ liaPage }) => {
+  const url = "https://title-autofill.test/page";
+  await liaPage.route(url, (route) => route.fulfill({
+    status: 200,
+    contentType: "text/html; charset=utf-8",
+    body: "<!doctype html><title>Fetched page title</title>"
+  }));
+
+  await openShortcutEditor(liaPage, url);
+  await expect(liaPage.locator("#tileTitle")).toHaveValue("Fetched page title");
+  await expect(liaPage.locator("#titleAutofillStatus")).toBeHidden();
+  expect(await liaPage.evaluate(() => chrome.runtime.getManifest().permissions)).toEqual([
+    "storage",
+    "contextMenus",
+    "unlimitedStorage"
+  ]);
+});
+
+test("shortcut title autofill never overwrites a user edit", async ({ liaPage }) => {
+  const url = "https://slow-title-autofill.test/page";
+  await liaPage.route(url, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      body: "<!doctype html><title>Late fetched title</title>"
+    }).catch(() => {});
+  });
+
+  await openShortcutEditor(liaPage, url);
+  await liaPage.locator("#tileTitle").fill("My title");
+  await expect(liaPage.locator("#titleAutofillStatus")).toBeHidden();
+  await liaPage.waitForTimeout(200);
+  await expect(liaPage.locator("#tileTitle")).toHaveValue("My title");
+});
+
+test("closing the shortcut editor cancels title autofill", async ({ liaPage }) => {
+  const url = "https://cancel-title-autofill.test/page";
+  await liaPage.route(url, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      body: "<!doctype html><title>Cancelled title</title>"
+    }).catch(() => {});
+  });
+
+  await openShortcutEditor(liaPage, url);
+  await liaPage.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(liaPage.locator("#tileDialog")).not.toHaveAttribute("open", "");
+  await expect(liaPage.locator("#titleAutofillStatus")).toBeHidden();
 });
 
 test("segmented settings stack without clipping in a narrow flyout", async ({ liaPage }) => {

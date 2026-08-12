@@ -8315,20 +8315,6 @@ async function startTitleAutofill(url, parsedUrl) {
   setTitleAutofillLoading(true);
 
   try {
-    const existingTabTitle = await findExactOpenTabTitle(url);
-    if (!titleRequestIsCurrent(requestId, url)) return;
-    if (existingTabTitle) {
-      if (titleAutofillCanApply(
-        requestId,
-        url,
-        initialTitle,
-        initialTitleRevision
-      )) {
-        fields.title.value = existingTabTitle;
-      }
-      return;
-    }
-
     const controller = new AbortController();
     titleFetchController = controller;
     const timeoutId = setTimeout(() => controller.abort(), TITLE_FETCH_TIMEOUT_MS);
@@ -8373,31 +8359,6 @@ function titleAutofillCanApply(requestId, url, initialTitle, initialTitleRevisio
 
 function setTitleAutofillLoading(loading) {
   titleAutofillStatus.hidden = !loading;
-}
-
-async function findExactOpenTabTitle(url) {
-  if (!globalThis.chrome?.tabs?.query) return "";
-  const targetUrl = canonicalUrl(url);
-  if (!targetUrl) return "";
-  try {
-    const tabs = await chrome.tabs.query({});
-    const match = tabs.find((tab) => tab.status === "complete"
-      && canonicalUrl(tab.url) === targetUrl
-      && typeof tab.title === "string"
-      && tab.title.trim());
-    return match ? normalizeFetchedTitle(match.title) : "";
-  } catch (error) {
-    console.warn("Open-tab title lookup failed", error);
-    return "";
-  }
-}
-
-function canonicalUrl(value) {
-  try {
-    return new URL(value).href;
-  } catch {
-    return "";
-  }
 }
 
 function isHtmlResponse(response) {
