@@ -31,6 +31,8 @@ Shortcut destinations are intentionally limited to valid HTTP and HTTPS URLs.
 
 ## Install locally
 
+Lia supports Chrome and Edge based on Chromium 111 or newer.
+
 1. Download or clone this repository.
 2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
 3. Enable **Developer mode**.

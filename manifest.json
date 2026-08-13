@@ -3,6 +3,7 @@
   "name": "Lia",
   "description": "A beautiful new tab page with draggable shortcuts, custom backgrounds, profiles, and more.",
   "version": "0.1.0",
+  "minimum_chrome_version": "111",
   "icons": {
     "16": "icon16.png",
     "32": "icon32.png",

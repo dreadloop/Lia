@@ -57,6 +57,8 @@ while this field is a placeholder or returns an error.
 ## Manual publication record
 
 - [ ] Exact store archive loaded unpacked and smoke-tested.
+- [ ] Packaged manifest declares Chromium 111 as the minimum version, matching
+      the public installation and development documentation.
 - [ ] Policy page reachable in a signed-out browser.
 - [ ] Published policy matches packaged behavior.
 - [ ] Permission justifications match `manifest.json`.

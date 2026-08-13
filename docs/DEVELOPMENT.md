@@ -5,7 +5,9 @@ reload the unpacked extension, and open a fresh tab.
 
 ## Requirements
 
-- A current Chromium-based browser with Manifest V3 support.
+- Chrome or Edge based on Chromium 111 or newer. Lia's core styling uses
+  `color-mix()`, which establishes this compatibility floor; the JavaScript
+  features used by Lia are available in that version or earlier.
 - Node.js 22 or newer with npm.
 - No build command or runtime dependency installation.
 - Playwright's development-only Chromium download for browser automation.
