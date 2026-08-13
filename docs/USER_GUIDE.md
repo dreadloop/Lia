@@ -70,7 +70,7 @@ query and submit it to search with DuckDuckGo. The search bar can instead use
 Google, Brave Search, Bing, Startpage, Kagi, or Yandex.
 
 Pressing Tab from the browser enters Lia at the search input, then moves through
-the search controls, the control bar, and the shortcuts from left to right and
+the search controls, a visible Notes widget, the control bar, and the shortcuts from left to right and
 top to bottom. Each shortcut's details button follows its link. When the search
 bar is hidden, keyboard navigation begins at the control bar.
 
@@ -124,8 +124,8 @@ The search bar occupies five contiguous cells. Shortcuts cannot be placed
 inside it, and a visible search bar requires at least five grid columns. Lia
 rejects a grid size that cannot hold both the bar and every shortcut.
 
-Use **Settings → Profile Settings → Configuration → Show search bar** to hide
-or restore it. Hiding the bar frees its five cells but retains its mode, both
+Use **Widgets → Search Bar** to hide or restore it. Hiding the bar frees its
+five cells but retains its mode, both
 providers, and last position. If shortcuts later occupy
 that position, Lia moves them to available cells when the bar is restored.
 **Reset** in the search settings modal restores search mode, DuckDuckGo and
@@ -133,6 +133,24 @@ ChatGPT without moving, hiding, or erasing either retained custom
 definition.
 
 Submitting a search or prompt replaces the current new-tab page.
+
+## Notes
+
+Open **Widgets** from the control bar and enable **Notes** to add a 3×3 plain-text
+note to the active profile. Notes starts off in every new profile. Text saves
+automatically after a short pause and when focus leaves the note; hiding Notes
+retains its text, color, and position.
+
+Use the Notes three-dot control to open its settings or drag the complete widget.
+The default warm-paper background follows Lia's effective Light or Dark theme.
+Choose **Custom** to retain a profile-specific background color; returning to
+**Default** keeps that custom color available without applying it.
+
+Search and Notes cannot overlap or move one another. A valid widget move may
+relocate only shortcuts covered by that widget into cells it vacated, and Lia
+rejects a move or grid size that cannot preserve all visible widgets and
+shortcuts. Notes text stays in local profile storage and is never part of
+connected features.
 
 Lia does not request suggestions or save search queries. A query is sent only
 when it is submitted, at which point the selected search or chatbot provider
@@ -196,8 +214,8 @@ grid so the complete tile set appears at once.
 Turn on **Enable profiles** in Settings to show the profile switcher. This
 changes the visibility of the switcher; it does not delete existing profiles.
 
-Each profile has its own shortcuts, search bar configuration, grid, icon and
-label settings, and background. The profile menu can:
+Each profile has its own shortcuts, search bar configuration, Notes content and
+color, grid, icon and label settings, and background. The profile menu can:
 
 - switch profiles;
 - add a blank profile;

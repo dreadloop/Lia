@@ -26,6 +26,33 @@
               <button class="settings-action" id="addProfileButton" type="button">+ Add Profile</button>
             </div>
           </div>
+          <div class="widgets">
+            <button class="icon-button" id="widgetsButton" type="button" aria-label="Widgets" title="Widgets" aria-expanded="false" aria-controls="widgetsMenu">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1"/>
+                <rect x="14" y="3" width="7" height="7" rx="1"/>
+                <rect x="3" y="14" width="7" height="7" rx="1"/>
+                <rect x="14" y="14" width="7" height="7" rx="1"/>
+              </svg>
+            </button>
+            <div class="widgets-menu" id="widgetsMenu" hidden>
+              <h2 class="settings-scope-title">Widgets</h2>
+              <div class="settings-row">
+                <span id="showSearchWidgetLabel">Search Bar</span>
+                <label class="switch">
+                  <input id="showSearchWidgetToggle" type="checkbox" aria-labelledby="showSearchWidgetLabel">
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="settings-row">
+                <span id="showNotesWidgetLabel">Notes</span>
+                <label class="switch">
+                  <input id="showNotesWidgetToggle" type="checkbox" aria-labelledby="showNotesWidgetLabel">
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
           <div class="settings">
             <button class="icon-button" id="settingsButton" type="button" aria-label="Settings" title="Settings" aria-expanded="false" aria-controls="settingsMenu">
               <span aria-hidden="true">&#9776;</span>
@@ -176,16 +203,6 @@
                 <p class="grid-dimension-status" id="gridDimensionStatus" role="status" aria-live="polite" hidden></p>
               </div>
 
-              <div class="settings-section" aria-labelledby="configurationSettingsTitle">
-                <h3 class="settings-section-title" id="configurationSettingsTitle">Configuration</h3>
-                <div class="settings-row">
-                  <span id="showSearchWidgetLabel">Show search bar</span>
-                  <label class="switch">
-                    <input id="showSearchWidgetToggle" type="checkbox" aria-labelledby="showSearchWidgetLabel">
-                    <span class="slider"></span>
-                  </label>
-                </div>
-              </div>
               </section>
 
               <section class="settings-scope" aria-labelledby="systemSettingsTitle">
@@ -286,6 +303,14 @@
                 <span aria-hidden="true">&#8942;</span>
               </button>
             </form>
+          </article>
+          <article class="notes-widget" id="notesWidget" hidden>
+            <label class="visually-hidden" for="notesInput">Notes</label>
+            <textarea class="notes-widget-input" id="notesInput" maxlength="10000" spellcheck="true" placeholder="Write a note…"></textarea>
+            <button class="notes-widget-config" id="notesConfigButton" type="button"
+                    aria-label="Notes settings; drag to move" title="Notes settings; drag to move">
+              <span aria-hidden="true">&#8942;</span>
+            </button>
           </article>
           <div class="shortcut-list" id="shortcutList" role="list" aria-label="Shortcuts"></div>
         </div>
@@ -571,6 +596,30 @@
       </form>
     </dialog>
 
+    <dialog class="notes-config-dialog" id="notesConfigDialog" aria-labelledby="notesConfigTitle">
+      <form id="notesConfigForm" method="dialog">
+        <div class="dialog-head">
+          <h2 id="notesConfigTitle">Notes settings</h2>
+          <button class="icon-button ghost" data-close-notes-config type="button" aria-label="Close" title="Close">
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+        <fieldset class="notes-color-mode">
+          <legend>Background</legend>
+          <label><input type="radio" name="notesColorMode" value="default" checked> Default</label>
+          <label><input type="radio" name="notesColorMode" value="custom"> Custom</label>
+        </fieldset>
+        <label class="notes-custom-color" id="notesCustomColorField" hidden>
+          <span>Custom color</span>
+          <input id="notesCustomColorInput" type="color" value="#f2e4b8">
+        </label>
+        <menu class="dialog-actions">
+          <button class="text-button" data-close-notes-config type="button">Cancel</button>
+          <button class="text-button primary" id="saveNotesConfigButton" type="submit">Save</button>
+        </menu>
+      </form>
+    </dialog>
+
     <dialog class="connected-features-dialog" id="connectedFeaturesDialog" aria-labelledby="connectedFeaturesTitle" aria-describedby="connectedFeaturesDescription">
       <div class="dialog-head">
         <h2 id="connectedFeaturesTitle">Choose how Lia connects</h2>
@@ -621,6 +670,7 @@
     <script src="image-policy.js" defer></script>
     <script src="transfer-policy.js" defer></script>
     <script src="url-policy.js" defer></script>
+    <script src="widget-layout-policy.js" defer></script>
     <script src="search-policy.js" defer></script>
     <script src="label-color-policy.js" defer></script>
     <script src="theme-policy.js" defer></script>

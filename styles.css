@@ -275,12 +275,14 @@ h2 {
   font-size: 1.15rem;
 }
 
-.settings {
+.settings,
+.widgets {
   position: relative;
 }
 
 .settings-menu,
-.profiles-menu {
+.profiles-menu,
+.widgets-menu {
   position: fixed;
   top: 50%;
   right: 12px;
@@ -296,6 +298,17 @@ h2 {
   transform: translateY(-50%);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
+}
+
+.widgets-menu {
+  width: min(280px, calc(100vw - 24px));
+  padding: 14px;
+}
+
+.widgets-menu:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .settings-menu {
@@ -1050,12 +1063,94 @@ body.hide-labels .tile-title {
   cursor: grabbing;
 }
 
+.notes-widget {
+  --notes-inset: 4px;
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  grid-template-rows: 40px minmax(0, 1fr);
+  width: calc(var(--notes-width) - 8px);
+  height: calc(var(--notes-height) - 8px);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--notes-ink) 18%, transparent);
+  border-radius: 18px;
+  background: var(--notes-background);
+  color: var(--notes-ink);
+  box-shadow: 0 14px 38px var(--glass-shadow-float), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transform: translate(
+    calc(var(--notes-x, 0px) + var(--notes-inset)),
+    calc(var(--notes-y, 0px) + var(--notes-inset))
+  ) scale(var(--notes-scale, 1));
+  touch-action: none;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.notes-widget[hidden] { display: none; }
+.grid.is-resizing-icons .notes-widget { transition: opacity 140ms ease; }
+.notes-widget.dragging {
+  z-index: 6;
+  opacity: 0.92;
+  --notes-scale: 1.015;
+  transition: none;
+}
+
+.notes-widget-input {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  padding: 22px 48px 22px 22px;
+  font-size: 0.96rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow: auto;
+  touch-action: pan-y;
+}
+
+.notes-widget-input::placeholder { color: color-mix(in srgb, var(--notes-ink) 58%, transparent); }
+.notes-widget:focus-within { border-color: color-mix(in srgb, var(--notes-ink) 30%, transparent); }
+
+.notes-widget-config {
+  grid-column: 2;
+  grid-row: 1;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: grab;
+  font-size: 1.2rem;
+  opacity: 0.68;
+  touch-action: none;
+}
+
+.notes-widget-config:hover,
+.notes-widget-config:focus-visible {
+  background: color-mix(in srgb, var(--notes-ink) 10%, transparent);
+  opacity: 1;
+}
+
+.notes-widget-config:active,
+.notes-widget.dragging .notes-widget-config { cursor: grabbing; }
+
 .tile-dialog,
 .bulk-dialog,
 .url-prompt-dialog,
 .confirm-dialog,
 .data-dialog,
 .search-config-dialog,
+.notes-config-dialog,
 .connected-features-dialog {
   position: fixed;
   inset: 0;
@@ -1093,7 +1188,8 @@ body.hide-labels .tile-title {
 .tile-dialog,
 .bulk-dialog,
 .confirm-dialog,
-.search-config-dialog {
+.search-config-dialog,
+.notes-config-dialog {
   width: min(440px, calc(100vw - 28px));
 }
 
@@ -1112,6 +1208,7 @@ body.hide-labels .tile-title {
 .url-prompt-dialog:not([open]),
 .confirm-dialog:not([open]),
 .search-config-dialog:not([open]),
+.notes-config-dialog:not([open]),
 .connected-features-dialog:not([open]) {
   display: none;
 }
@@ -1121,6 +1218,7 @@ body.hide-labels .tile-title {
 .url-prompt-dialog[open],
 .confirm-dialog[open],
 .search-config-dialog[open],
+.notes-config-dialog[open],
 .connected-features-dialog[open] {
   display: block;
 }
@@ -1131,6 +1229,7 @@ body.hide-labels .tile-title {
 .confirm-dialog::backdrop,
 .data-dialog::backdrop,
 .search-config-dialog::backdrop,
+.notes-config-dialog::backdrop,
 .connected-features-dialog::backdrop {
   background: var(--modal-backdrop);
   -webkit-backdrop-filter: blur(5px);
@@ -1141,10 +1240,36 @@ body.hide-labels .tile-title {
 .bulk-dialog form,
 .url-prompt-dialog form,
 .confirm-dialog form,
-.search-config-dialog form {
+.search-config-dialog form,
+.notes-config-dialog form {
   display: grid;
   gap: 14px;
 }
+
+.notes-color-mode {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.notes-color-mode legend {
+  width: 100%;
+  margin-bottom: 10px;
+  font-weight: 650;
+}
+
+.notes-color-mode label,
+.notes-custom-color {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.notes-custom-color { justify-content: space-between; }
+
+.notes-custom-color[hidden] { display: none; }
 
 /* Favicon live preview box */
 .dialog-preview-container {
@@ -1916,7 +2041,8 @@ input[type="color"] {
   }
 
   .settings-menu,
-  .profiles-menu {
+  .profiles-menu,
+  .widgets-menu {
     max-width: calc(100vw - 24px);
     max-height: calc(100vh - 88px);
     overflow: auto;

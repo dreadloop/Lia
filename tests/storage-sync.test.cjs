@@ -349,13 +349,16 @@ test("an external active-profile refresh keeps committed identity and view coher
     profiles: summariesA,
     settings: settingsA,
     tiles: tilesA,
-    searchWidget: searchA
+    searchWidget: searchA,
+    notesWidget: { enabled: false, text: "", x: 0, y: 0 },
+    notesDraft: ""
   };
   const commits = [];
   let storedActiveProfileId = "b";
   const { policy } = loadFunctions(["processExternalStorageChanges"], {
     state,
     clearGridDimensionPreview: () => {},
+    flushNotesDraft: async () => true,
     PROFILES_ENABLED_KEY: "profilesEnabled",
     CONTROL_BAR_POSITION_KEY: "controlPosition",
     AUTO_HIDE_CONTROL_BAR_KEY: "autoHide",
@@ -372,7 +375,8 @@ test("an external active-profile refresh keeps committed identity and view coher
     prepareProfileView: () => ({
       settings: { columns: 8, rows: 5, bgType: "default", bgVal: "" },
       tiles: [],
-      searchWidget: { enabled: false, x: 0, y: 0 }
+      searchWidget: { enabled: false, x: 0, y: 0 },
+      notesWidget: { enabled: false, text: "", x: 0, y: 0 }
     }),
     profileSummaryListsMatch: () => false,
     profileViewNeedsCommit: () => true,
@@ -419,17 +423,21 @@ test("a coherent external refresh passes identity, view, and summaries to one gu
     profiles: summariesA,
     settings: { bgType: "default", bgVal: "" },
     tiles: [],
-    searchWidget: { enabled: true }
+    searchWidget: { enabled: true },
+    notesWidget: { enabled: false, text: "" },
+    notesDraft: ""
   };
   let committed = null;
   const destination = {
     settings: { bgType: "solid", bgVal: "#123456" },
     tiles: [{ id: "b-tile", image: "", x: 0, y: 0 }],
-    searchWidget: { enabled: false }
+    searchWidget: { enabled: false },
+    notesWidget: { enabled: false, text: "" }
   };
   const { policy } = loadFunctions(["processExternalStorageChanges"], {
     state,
     clearGridDimensionPreview: () => {},
+    flushNotesDraft: async () => true,
     PROFILES_ENABLED_KEY: "profilesEnabled",
     CONTROL_BAR_POSITION_KEY: "controlPosition",
     AUTO_HIDE_CONTROL_BAR_KEY: "autoHide",
@@ -467,6 +475,75 @@ test("a coherent external refresh passes identity, view, and summaries to one gu
     summaries: summariesB,
     retained: true
   });
+});
+
+test("a same-profile external refresh preserves and rebases an unsaved Notes draft", async () => {
+  const committedNotes = { enabled: true, text: "committed", x: 0, y: 2 };
+  const externalNotes = { enabled: true, text: "external", x: 0, y: 2 };
+  const profile = { id: "a", name: "A", notesWidget: committedNotes };
+  const externalProfile = { id: "a", name: "External A", notesWidget: externalNotes };
+  const summaries = [{ id: "a", name: "A" }];
+  const externalSummaries = [{ id: "a", name: "External A" }];
+  const state = {
+    activeProfileId: "a",
+    activeProfile: profile,
+    profiles: summaries,
+    settings: { bgType: "default", bgVal: "" },
+    tiles: [],
+    searchWidget: { enabled: false },
+    notesWidget: committedNotes,
+    notesDraft: "local draft"
+  };
+  const destination = {
+    settings: { bgType: "solid", bgVal: "#123456" },
+    tiles: [],
+    searchWidget: { enabled: false },
+    notesWidget: externalNotes
+  };
+  let preserveNotesDraft = false;
+  let flushes = 0;
+  const { policy } = loadFunctions(["processExternalStorageChanges"], {
+    state,
+    clearGridDimensionPreview: () => {},
+    flushNotesDraft: async () => { flushes += 1; return true; },
+    PROFILES_ENABLED_KEY: "profilesEnabled",
+    CONTROL_BAR_POSITION_KEY: "controlPosition",
+    AUTO_HIDE_CONTROL_BAR_KEY: "autoHide",
+    PROFILE_KEYBOARD_SHORTCUTS_KEY: "keyboardShortcuts",
+    ACTIVE_PROFILE_KEY: "activeProfile",
+    PROFILES_INDEX_KEY: "profilesIndex",
+    PENDING_ADD_REQUESTS_KEY: "pendingAdds",
+    profileRecordKey: (id) => `profile:${id}`,
+    loadExternalProfileStateCandidate: async () => ({
+      profiles: externalSummaries,
+      activeProfileId: "a",
+      activeProfile: externalProfile
+    }),
+    prepareProfileView: () => destination,
+    profileSummaryListsMatch: () => false,
+    profileViewNeedsCommit: () => true,
+    stageIconView: () => "stage",
+    clearStagedIconView: () => {},
+    changedIconTiles: () => [],
+    backgroundConfigEqualForView: () => false,
+    preloadActiveIcons: async () => {},
+    preloadActiveBackground: async () => {},
+    storageGet: async () => "a",
+    commitProfileView: async (_profile, view, options) => {
+      preserveNotesDraft = options.preserveNotesDraft;
+      state.activeProfile = externalProfile;
+      state.notesWidget = view.notesWidget;
+      return true;
+    },
+    commitExternalProfileSummaries: async () => {},
+    processPendingAddRequests: async () => {}
+  });
+
+  await policy.processExternalStorageChanges({ "profile:a": { newValue: externalProfile } });
+  assert.equal(preserveNotesDraft, true);
+  assert.equal(flushes, 1);
+  assert.equal(state.notesDraft, "local draft");
+  assert.equal(state.notesWidget.text, "external");
 });
 
 test("renderBackground reuses the existing decoded background when the config is unchanged", () => {

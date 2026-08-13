@@ -36,10 +36,10 @@ function createList(elements) {
   return list;
 }
 
-test("the page establishes native search, control-bar, then shortcut-list order", () => {
+test("the page establishes native search, Notes, control-bar, then shortcut-list order", () => {
   assert.doesNotMatch(htmlSource, /tabindex\s*=\s*["'][1-9]/i);
   assert.match(htmlSource, /id="searchInput"[\s\S]*id="searchModeButton"[\s\S]*id="chatModeButton"[\s\S]*id="searchConfigButton"/);
-  assert.match(htmlSource, /id="searchWidget"[\s\S]*id="shortcutList"/);
+  assert.match(htmlSource, /id="searchWidget"[\s\S]*id="notesInput"[\s\S]*id="notesConfigButton"[\s\S]*id="shortcutList"/);
   assert.match(appSource, /grid\.insertBefore\(controlBar, shortcutList\)/);
 });
 

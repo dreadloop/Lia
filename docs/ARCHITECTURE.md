@@ -33,6 +33,7 @@ profile and import/export schemas.
 | `background.js` | Context menus and the pending-add queue |
 | `url-policy.js` | Pure URL normalization and validation |
 | `search-policy.js` | Pure search-provider, rectangular occupancy, and relocation rules |
+| `widget-layout-policy.js` | Shared rectangular widget placement, Notes sanitation, capacity, and relocation rules |
 | `connected-features-policy.js` | Pure installation-local consent sanitation and enablement rule |
 | `label-color-policy.js` | Pure label-color sanitation and contrast selection |
 | `theme-policy.js` | Pure theme sanitation and effective-theme resolution |
@@ -143,6 +144,12 @@ its previous rectangle. Moves, search/chat mode changes, and quick-provider
 changes are prepared as candidate profile updates and committed only after
 storage succeeds.
 
+`widget-layout-policy.js` supplies the shared rectangular primitives used by the
+fixed 5×1 Search and 3×3 Notes occupants. The widgets are hard peers: neither
+may overlap or relocate the other. Notes is a profile-scoped, local-only record;
+its draft autosaves through the serialized active-profile queue, while committed
+state advances only after the profile write succeeds.
+
 `renderTiles()` reconciles by shortcut ID:
 
 - existing DOM nodes are patched only when their data changed;
@@ -208,7 +215,7 @@ shortcuts, and search state commit together. Staged icon protection is released
 when the request finishes.
 
 Before staging, a cross-tab refresh diffs the prepared view against the live
-committed `settings`/`tiles`/`searchWidget`. When the destination is
+committed `settings`/`tiles`/`searchWidget`/`notesWidget`. When the destination is
 identical to what is already rendered, the refresh short-circuits — no icon
 preload, no background preload, no commit. When the destination differs, only
 the tiles whose image ref is new or changed are preloaded (by tile id), and

@@ -145,6 +145,30 @@ test("v2 imports accept legacy search widgets but reject invalid provider settin
   assert.equal(context.matches(custom, custom), true);
 });
 
+test("v2 Notes data must exactly match its sanitized bounded representation", () => {
+  const context = {};
+  vm.runInNewContext([
+    extractFunction("importedNotesWidgetMatches"),
+    "this.matches = importedNotesWidgetMatches;"
+  ].join("\n"), context);
+  const notes = {
+    enabled: true,
+    text: "Line one\nLine two",
+    colorMode: "custom",
+    customColor: "#204060",
+    x: 0,
+    y: 2
+  };
+
+  assert.equal(context.matches(notes, notes), true);
+  assert.equal(context.matches({ ...notes, customColor: "navy" }, notes), false);
+  assert.equal(context.matches({ ...notes, text: `${notes.text} ` }, notes), false);
+  assert.equal(context.matches({ ...notes, x: 99 }, notes), false);
+  assert.equal(context.matches(null, notes), false);
+  assert.match(appSource, /const hasNotesWidget = Object\.prototype\.hasOwnProperty\.call\(raw, "notesWidget"\);/);
+  assert.match(appSource, /hasNotesWidget \? notesWidget : \{ \.\.\.notesWidget, enabled: false \}/);
+});
+
 test("declining destructive configuration import leaves existing data untouched", async () => {
   let applications = 0;
   let alerts = 0;

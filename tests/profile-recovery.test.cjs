@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const urlPolicy = require("../url-policy.js");
 const searchPolicy = require("../search-policy.js");
+const widgetLayoutPolicy = require("../widget-layout-policy.js");
 const labelColorPolicy = require("../label-color-policy.js");
 const glassPolicy = require("../glass-policy.js");
 const themePolicy = require("../theme-policy.js");
@@ -79,7 +80,11 @@ function createHarness() {
     isValidTileImage: (value) => value === ""
       || (typeof value === "string" && /^https?:\/\//.test(value)),
     dataUrlDecodedByteSize: () => -1,
-    normalizeSearchLayout: searchPolicy.normalizeSearchLayout
+    normalizeSearchLayout: searchPolicy.normalizeSearchLayout,
+    searchCellKeys: searchPolicy.searchCellKeys,
+    normalizeNotesLayout: widgetLayoutPolicy.normalizeNotesLayout,
+    notesCellKeys: widgetLayoutPolicy.notesCellKeys,
+    sanitizeNotesWidget: widgetLayoutPolicy.sanitizeNotesWidget
   });
 }
 
@@ -357,6 +362,60 @@ test("profile recovery preserves safe custom providers and clears unsafe templat
   assert.equal(recovered.profiles[1].searchWidget.chatbot, "chatgpt");
   assert.equal(recovered.profiles[1].searchWidget.customChatbotName, "");
   assert.equal(recovered.profiles[1].searchWidget.customChatbotUrl, "");
+});
+
+test("profile recovery adds default-off Notes and separates it from Search", () => {
+  const harness = createHarness();
+  const searchWidget = {
+    enabled: true,
+    mode: "search",
+    engine: "duckduckgo",
+    chatbot: "chatgpt",
+    customSearchName: "",
+    customSearchUrl: "",
+    customChatbotName: "",
+    customChatbotUrl: "",
+    x: 3,
+    y: 2
+  };
+  const recovered = harness.policy.recoverStoredProfiles([
+    {
+      id: "legacy",
+      name: "Legacy",
+      settings: { ...DEFAULT_SETTINGS },
+      tiles: [],
+      searchWidget
+    },
+    {
+      id: "overlap",
+      name: "Overlap",
+      settings: { ...DEFAULT_SETTINGS },
+      tiles: [],
+      searchWidget,
+      notesWidget: {
+        enabled: true,
+        text: "  preserved\ntext  ",
+        colorMode: "custom",
+        customColor: "#204060",
+        x: 3,
+        y: 2
+      }
+    }
+  ], "legacy");
+
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(recovered.profiles[0].notesWidget)),
+    widgetLayoutPolicy.createDefaultNotesWidget(DEFAULT_SETTINGS)
+  );
+  const repaired = recovered.profiles[1];
+  assert.equal(repaired.notesWidget.enabled, true);
+  assert.equal(repaired.notesWidget.text, "  preserved\ntext  ");
+  assert.equal(repaired.notesWidget.customColor, "#204060");
+  assert.equal(
+    [...widgetLayoutPolicy.notesCellKeys(repaired.notesWidget)]
+      .some((key) => searchPolicy.searchCellKeys(repaired.searchWidget).has(key)),
+    false
+  );
 });
 
 test("utf8ByteLength matches the Blob UTF-8 size used for metadata limits", () => {

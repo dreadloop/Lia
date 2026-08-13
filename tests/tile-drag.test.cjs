@@ -15,6 +15,7 @@ function createHarness(tiles) {
     gridMetrics: () => state.layout,
     gridBounds: () => state.settings,
     searchCellKeys: () => new Set(),
+    notesCellKeys: () => new Set(),
     positionKey: (x, y) => `${x}:${y}`,
     renderTile: (tile, options) => reverts.push({ tile, options })
   });
@@ -150,6 +151,7 @@ test("dropping a shortcut onto the search widget is rejected", () => {
     gridMetrics: () => ({ cell: 92, gap: 8 }),
     gridBounds: () => ({ columns: 12, rows: 6 }),
     searchCellKeys: () => new Set(["2:0", "3:0", "4:0", "5:0", "6:0"]),
+    notesCellKeys: () => new Set(),
     positionKey: (x, y) => `${x}:${y}`,
     renderTile: (...args) => rendered.push(args)
   });
@@ -186,6 +188,7 @@ test("a drop is re-validated against the live search widget at commit time", () 
     gridMetrics: () => ({ cell: 92, gap: 8 }),
     gridBounds: () => ({ columns: 12, rows: 6 }),
     searchCellKeys: () => new Set(["2:0", "3:0", "4:0", "5:0", "6:0"]),
+    notesCellKeys: () => new Set(),
     positionKey: (x, y) => `${x}:${y}`,
     renderTile: () => {}
   });

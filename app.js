@@ -140,6 +140,17 @@ const {
   searchWidgetUrl
 } = globalThis.LiaSearchPolicy;
 const {
+  NOTES_WIDGET_HEIGHT,
+  NOTES_WIDGET_WIDTH,
+  createDefaultNotesWidget,
+  findRectanglePlacement,
+  normalizeNotesLayout,
+  notesCellKeys,
+  prepareNotesDrop,
+  profileLayoutHasSpace: combinedProfileLayoutHasSpace,
+  sanitizeNotesWidget
+} = globalThis.LiaWidgetLayoutPolicy;
+const {
   persistThenCommit
 } = globalThis.LiaStateTransaction;
 const {
@@ -151,6 +162,7 @@ const {
 const {
   DEFAULT_LABEL_COLOR_MODE,
   DEFAULT_LABEL_CUSTOM_COLOR,
+  higherContrastLabelColor,
   sanitizeLabelColorMode,
   sanitizeLabelCustomColor,
   resolveLabelColor
@@ -223,12 +235,19 @@ const state = {
   tiles: [],
   settings: createDefaultSettings(),
   searchWidget: createDefaultSearchWidget(DEFAULT_SETTINGS),
+  notesWidget: createDefaultNotesWidget(DEFAULT_SETTINGS),
+  notesDraft: "",
+  notesDraftRevision: 0,
+  notesCommittedRevision: 0,
+  notesSaveTimer: 0,
+  notesSaving: false,
   layout: {
     cell: 76,
     gap: 8
   },
   dragging: null,
   searchDragging: null,
+  notesDragging: null,
   dropPreviewKey: "",
   dropPreviewRelocatingIds: new Set(),
   gridDimensionPreview: null,
@@ -295,7 +314,7 @@ const state = {
   profileAssetCleanupCandidates: new Set()
 };
 let _layoutColumns, _layoutRows, _layoutCell, _layoutGap,
-    _layoutIconSize, _layoutSearchWidth;
+    _layoutIconSize, _layoutSearchWidth, _layoutNotesWidth, _layoutNotesHeight;
 const preferredColorScheme = globalThis.matchMedia?.("(prefers-color-scheme: dark)") || null;
 const scheduleSettingsSave = debounce(() => {
   void saveSettings();
@@ -325,6 +344,7 @@ const labelCustomColorInput = document.querySelector("#labelCustomColorInput");
 const labelCustomColorOptions = document.querySelector("#labelCustomColorOptions");
 const autoHideControlBarToggle = document.querySelector("#autoHideControlBarToggle");
 const showSearchWidgetToggle = document.querySelector("#showSearchWidgetToggle");
+const showNotesWidgetToggle = document.querySelector("#showNotesWidgetToggle");
 const searchWidgetElement = document.querySelector("#searchWidget");
 const searchForm = document.querySelector("#searchForm");
 const searchInput = document.querySelector("#searchInput");
@@ -332,6 +352,15 @@ const searchModeButton = document.querySelector("#searchModeButton");
 const chatModeButton = document.querySelector("#chatModeButton");
 const searchProviderMenu = document.querySelector("#searchProviderMenu");
 const searchConfigButton = document.querySelector("#searchConfigButton");
+const notesWidgetElement = document.querySelector("#notesWidget");
+const notesInput = document.querySelector("#notesInput");
+const notesConfigButton = document.querySelector("#notesConfigButton");
+const notesConfigDialog = document.querySelector("#notesConfigDialog");
+const notesConfigForm = document.querySelector("#notesConfigForm");
+const notesColorModeInputs = [...document.querySelectorAll('input[name="notesColorMode"]')];
+const notesCustomColorField = document.querySelector("#notesCustomColorField");
+const notesCustomColorInput = document.querySelector("#notesCustomColorInput");
+const saveNotesConfigButton = document.querySelector("#saveNotesConfigButton");
 const searchConfigDialog = document.querySelector("#searchConfigDialog");
 const searchConfigForm = document.querySelector("#searchConfigForm");
 const searchEngineSelect = document.querySelector("#searchEngineSelect");
@@ -356,6 +385,8 @@ const profilesButton = document.querySelector("#profilesButton");
 const profilesMenu = document.querySelector("#profilesMenu");
 const profilesList = document.querySelector("#profilesList");
 const addProfileButton = document.querySelector("#addProfileButton");
+const widgetsButton = document.querySelector("#widgetsButton");
+const widgetsMenu = document.querySelector("#widgetsMenu");
 const enableProfilesToggle = document.querySelector("#enableProfilesToggle");
 const profileKeyboardShortcutsToggle = document.querySelector("#profileKeyboardShortcutsToggle");
 const connectedFeaturesToggle = document.querySelector("#connectedFeaturesToggle");
@@ -422,7 +453,7 @@ const expectedLocalStorageChanges = new Map();
 
 // A backdrop-filtered ancestor becomes a backdrop root. Keep the flyouts at
 // document level so their glass can blur the page itself, not just the bar.
-document.body.append(settingsMenu, profilesMenu);
+document.body.append(settingsMenu, profilesMenu, widgetsMenu);
 // Match the page's semantic order to its primary keyboard journey while the
 // fixed-position bar retains its configured visual edge.
 grid.insertBefore(controlBar, shortcutList);
@@ -466,6 +497,7 @@ async function init() {
   applySettings();
   preferredColorScheme?.addEventListener("change", applyTheme);
   renderSearchWidget();
+  renderNotesWidget({ syncDraft: true });
   renderTiles();
 
   // Critical: interaction listeners that must respond in the first frame.
@@ -485,6 +517,13 @@ async function init() {
   searchProviderMenu.addEventListener("keydown", handleSearchProviderMenuKeydown);
   searchConfigButton.addEventListener("pointerdown", handleSearchPointerDown);
   searchConfigButton.addEventListener("click", handleSearchConfigClick);
+  notesInput.addEventListener("input", handleNotesInput);
+  notesInput.addEventListener("blur", () => { void flushNotesDraft().catch(reportStorageChangeError); });
+  notesConfigButton.addEventListener("pointerdown", handleNotesPointerDown);
+  notesConfigButton.addEventListener("click", handleNotesConfigClick);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void flushNotesDraft().catch(reportStorageChangeError);
+  });
 
   if (globalThis.chrome?.storage?.onChanged) {
     // Startup recovery can write before this page begins listening. It cannot
@@ -519,11 +558,16 @@ function bindSecondaryListeners() {
     }
   });
   document.addEventListener("click", handleDocumentClick);
+  document.addEventListener("keydown", handleControlFlyoutEscape);
   setupControlBarAutoHide();
   document.querySelectorAll("dialog").forEach((modal) => {
     modal.addEventListener("close", hideControlBarAfterModal);
   });
   settingsButton.addEventListener("click", toggleSettingsMenu);
+  widgetsButton.addEventListener("click", toggleWidgetsMenu);
+  showNotesWidgetToggle.addEventListener("change", () => {
+    void handleNotesVisibilityChange().catch(reportStorageChangeError);
+  });
   connectedFeaturesToggle.addEventListener("change", handleConnectedFeaturesToggle);
   acceptConnectedFeaturesButton.addEventListener("click", () => {
     void setConnectedFeaturesConsent(CONNECTED_FEATURES_ACCEPTED);
@@ -613,6 +657,14 @@ function bindSecondaryListeners() {
   searchConfigDialog.addEventListener("click", (event) => {
     if (event.target === searchConfigDialog) closeSearchConfigDialog();
   });
+  notesColorModeInputs.forEach((input) => input.addEventListener("change", updateNotesConfigFields));
+  notesConfigForm.addEventListener("submit", handleNotesConfigSave);
+  document.querySelectorAll("[data-close-notes-config]").forEach((button) => {
+    button.addEventListener("click", closeNotesConfigDialog);
+  });
+  notesConfigDialog.addEventListener("click", (event) => {
+    if (event.target === notesConfigDialog) closeNotesConfigDialog();
+  });
   if (globalThis.ResizeObserver) {
     const resizeObserver = new ResizeObserver(() => {
       handleResize();
@@ -690,7 +742,7 @@ function bindSecondaryListeners() {
 
   let panState = null;
   boardWrap.addEventListener("pointerdown", (e) => {
-    if (e.target.closest(".tile, .search-widget, .control-bar")) return;
+    if (e.target.closest(".tile, .search-widget, .notes-widget, .control-bar")) return;
     if (e.button !== 0) return;
     panState = {
       startX: e.clientX,
@@ -752,6 +804,8 @@ async function prepareInitialProfileState({ includeCacheState = false } = {}) {
   state.settings = initialView.settings;
   state.tiles = initialView.tiles;
   state.searchWidget = initialView.searchWidget;
+  state.notesWidget = initialView.notesWidget;
+  state.notesDraft = initialView.notesWidget.text;
   applyStartupBackgroundColor(state.settings);
   activateIconView(state.tiles);
   return cacheState ?? null;
@@ -1071,6 +1125,10 @@ async function processExternalStorageChanges(changes) {
     || changes[PROFILES_INDEX_KEY]
     || (activeRecordKey && changes[activeRecordKey]);
   if (profileStateChanged) {
+    const externalActiveProfileId = changes[ACTIVE_PROFILE_KEY]?.newValue;
+    if (externalActiveProfileId
+        && externalActiveProfileId !== state.activeProfileId
+        && !await flushNotesDraft()) return;
     clearGridDimensionPreview();
     // Read external profile storage into a detached candidate. The committed
     // identity and view must remain coherent while destination assets preload;
@@ -1082,9 +1140,14 @@ async function processExternalStorageChanges(changes) {
     const committedSettings = state.settings;
     const committedTiles = state.tiles;
     const committedSearchWidget = state.searchWidget;
+    const committedNotesWidget = state.notesWidget;
     const candidate = await loadExternalProfileStateCandidate();
     if (candidate?.activeProfile) {
       const synchronizedProfile = candidate.activeProfile;
+      const localNotesDraft = state.notesDraft !== state.notesWidget.text
+        && synchronizedProfile.id === committedActiveProfileId
+        ? state.notesDraft
+        : null;
       const destination = prepareProfileView(synchronizedProfile);
       const identityChanged = committedActiveProfileId !== synchronizedProfile.id;
       const summariesChanged = !profileSummaryListsMatch(committedProfiles, candidate.profiles);
@@ -1098,7 +1161,7 @@ async function processExternalStorageChanges(changes) {
         // Skip preload and commit when the destination view is identical to
         // the live committed state. No-op external writes cost nothing.
         if (!identityChanged
-            && !profileViewNeedsCommit(committedName, committedSettings, committedTiles, committedSearchWidget, synchronizedProfile.name, destination)) {
+            && !profileViewNeedsCommit(committedName, committedSettings, committedTiles, committedSearchWidget, synchronizedProfile.name, destination, committedNotesWidget)) {
           if (summariesChanged) {
             await commitExternalProfileSummaries(candidate.profiles, {
               retainIf: () => state.activeProfileId === committedActiveProfileId
@@ -1116,10 +1179,12 @@ async function processExternalStorageChanges(changes) {
             ]);
             const storedActiveProfileId = await storageGet(ACTIVE_PROFILE_KEY);
             if (storedActiveProfileId === synchronizedProfile.id) {
-              await commitProfileView(synchronizedProfile, destination, {
+              const committed = await commitProfileView(synchronizedProfile, destination, {
                 summaries: candidate.profiles,
+                preserveNotesDraft: localNotesDraft !== null,
                 retainIf: () => state.activeProfileId === committedActiveProfileId
               });
+              if (committed && localNotesDraft !== null) await flushNotesDraft();
             }
           } finally {
             clearStagedIconView(stageToken);
@@ -1699,10 +1764,14 @@ async function drainPendingAddRequestsUnlocked() {
       const profileSearchWidget = profile.id === state.activeProfileId
         ? state.searchWidget
         : sanitizeSearchWidget(profile.searchWidget, profileSettings);
+      const profileNotesWidget = profile.id === state.activeProfileId
+        ? state.notesWidget
+        : sanitizeNotesWidget(profile.notesWidget, profileSettings);
       const position = findOpenPositionForProfile(
         tiles,
         profileSettings,
-        profileSearchWidget
+        profileSearchWidget,
+        profileNotesWidget
       );
       if (!position) {
         gridWasFull = true;
@@ -1729,9 +1798,14 @@ async function drainPendingAddRequestsUnlocked() {
           activeProfile.searchWidget,
           sanitizeSettings(activeProfile.settings)
         );
+        state.notesWidget = sanitizeNotesWidget(
+          activeProfile.notesWidget,
+          sanitizeSettings(activeProfile.settings)
+        );
         activateIconView(state.tiles);
         updateGridLayout();
         renderSearchWidget();
+        renderNotesWidget();
         renderTiles();
       }
       renderProfilesMenu();
@@ -1763,9 +1837,10 @@ function isPendingAddRequest(request) {
       || request.profileId === null);
 }
 
-function findOpenPositionForProfile(tiles, settings, searchWidget) {
+function findOpenPositionForProfile(tiles, settings, searchWidget, notesWidget) {
   const occupied = new Set(tiles.map((tile) => positionKey(tile.x, tile.y)));
   for (const key of searchCellKeys(searchWidget)) occupied.add(key);
+  for (const key of notesCellKeys(notesWidget)) occupied.add(key);
   for (let y = 0; y < settings.rows; y += 1) {
     for (let x = 0; x < settings.columns; x += 1) {
       if (!occupied.has(positionKey(x, y))) return { x, y };
@@ -2236,6 +2311,26 @@ async function persistSearchLayout({ tiles, searchWidget }) {
   });
 }
 
+async function persistWidgetLayout({
+  tiles = state.tiles,
+  searchWidget = state.searchWidget,
+  notesWidget = state.notesWidget
+}) {
+  const profileId = state.activeProfileId;
+  return enqueueActiveProfileSave(async () => {
+    const profile = state.activeProfile;
+    if (!profile || profile.id !== profileId) return false;
+    const nextProfile = { ...profile, tiles, searchWidget, notesWidget };
+    assertActiveProfileWithinStorageLimit({ tiles, searchWidget, notesWidget });
+    await saveProfileRecord(nextProfile);
+    state.activeProfile = nextProfile;
+    state.tiles = tiles;
+    state.searchWidget = searchWidget;
+    state.notesWidget = notesWidget;
+    return true;
+  });
+}
+
 async function handleSearchVisibilityChange() {
   const enabled = showSearchWidgetToggle.checked;
   if (enabled === state.searchWidget.enabled) return;
@@ -2243,15 +2338,23 @@ async function handleSearchVisibilityChange() {
   let tiles = state.tiles.map((tile) => ({ ...tile }));
 
   if (enabled) {
-    const relocated = relocateTilesOutOfSearch(tiles, candidate, gridBounds());
-    if (!relocated) {
+    const placement = findRectanglePlacement(
+      tiles,
+      candidate,
+      notesCellKeys(state.notesWidget),
+      gridBounds(),
+      SEARCH_WIDGET_WIDTH,
+      SEARCH_WIDGET_HEIGHT
+    );
+    if (!placement) {
       showSearchWidgetToggle.checked = false;
       alert(
         `Search needs ${SEARCH_WIDGET_WIDTH} available grid cells. Increase the grid size or remove shortcuts before showing it.`
       );
       return;
     }
-    tiles = relocated.tiles;
+    tiles = placement.tiles;
+    Object.assign(candidate, placement.widget);
   }
 
   showSearchWidgetToggle.disabled = true;
@@ -2267,6 +2370,230 @@ async function handleSearchVisibilityChange() {
   } finally {
     showSearchWidgetToggle.disabled = false;
   }
+}
+
+function renderNotesWidget({ syncDraft = false, preserveDraft = false } = {}) {
+  const widget = state.notesWidget;
+  notesWidgetElement.hidden = !widget.enabled;
+  showNotesWidgetToggle.checked = widget.enabled;
+  if (!preserveDraft && (syncDraft || document.activeElement !== notesInput)) {
+    state.notesDraft = widget.text;
+    notesInput.value = widget.text;
+  }
+  const dark = effectiveThemeIsDark();
+  const background = widget.colorMode === "custom"
+    ? widget.customColor
+    : (dark ? "#343434" : "#f2e4b8");
+  notesWidgetElement.style.setProperty("--notes-background", background);
+  notesWidgetElement.style.setProperty("--notes-ink", higherContrastLabelColor(background));
+  if (!widget.enabled) return;
+  const { cell, gap } = gridMetrics();
+  notesWidgetElement.style.setProperty("--notes-x", `${widget.x * (cell + gap)}px`);
+  notesWidgetElement.style.setProperty("--notes-y", `${widget.y * (cell + gap)}px`);
+}
+
+function handleNotesInput() {
+  state.notesDraft = notesInput.value;
+  state.notesDraftRevision += 1;
+  clearTimeout(state.notesSaveTimer);
+  state.notesSaveTimer = setTimeout(() => {
+    state.notesSaveTimer = 0;
+    void flushNotesDraft().catch(reportStorageChangeError);
+  }, 400);
+}
+
+async function flushNotesDraft() {
+  clearTimeout(state.notesSaveTimer);
+  state.notesSaveTimer = 0;
+  if (state.notesDraft === state.notesWidget.text) return true;
+  const profileId = state.activeProfileId;
+  const revision = state.notesDraftRevision;
+  const text = state.notesDraft.slice(0, 10_000);
+  state.notesSaving = true;
+  try {
+    const committed = await enqueueActiveProfileSave(async () => {
+      const profile = state.activeProfile;
+      if (!profile || profile.id !== profileId) return false;
+      const notesWidget = sanitizeNotesWidget({ ...state.notesWidget, text }, gridBounds());
+      const nextProfile = { ...profile, notesWidget };
+      assertActiveProfileWithinStorageLimit({ notesWidget });
+      await saveProfileRecord(nextProfile);
+      if (state.activeProfileId !== profileId) return false;
+      state.activeProfile = nextProfile;
+      state.notesWidget = notesWidget;
+      state.notesCommittedRevision = revision;
+      return true;
+    });
+    if (committed && revision !== state.notesDraftRevision) {
+      clearTimeout(state.notesSaveTimer);
+      state.notesSaveTimer = setTimeout(() => {
+        state.notesSaveTimer = 0;
+        void flushNotesDraft().catch(reportStorageChangeError);
+      }, 400);
+    }
+    return committed;
+  } finally {
+    state.notesSaving = false;
+  }
+}
+
+async function handleNotesVisibilityChange() {
+  const enabled = showNotesWidgetToggle.checked;
+  if (enabled === state.notesWidget.enabled) return;
+  if (!enabled && !await flushNotesDraft()) {
+    showNotesWidgetToggle.checked = true;
+    return;
+  }
+  let tiles = state.tiles.map((tile) => ({ ...tile }));
+  let candidate = { ...state.notesWidget, enabled };
+  if (enabled) {
+    const placement = findRectanglePlacement(
+      tiles,
+      candidate,
+      searchCellKeys(state.searchWidget),
+      gridBounds(),
+      NOTES_WIDGET_WIDTH,
+      NOTES_WIDGET_HEIGHT
+    );
+    if (!placement) {
+      showNotesWidgetToggle.checked = false;
+      alert("Notes needs an available 3×3 area. Increase the grid size or remove shortcuts before showing it.");
+      return;
+    }
+    tiles = placement.tiles;
+    candidate = placement.widget;
+  }
+  showNotesWidgetToggle.disabled = true;
+  try {
+    if (!await persistWidgetLayout({ tiles, notesWidget: candidate })) return;
+    renderTiles();
+    renderNotesWidget({ syncDraft: true });
+  } catch (error) {
+    showNotesWidgetToggle.checked = state.notesWidget.enabled;
+    throw error;
+  } finally {
+    showNotesWidgetToggle.disabled = false;
+  }
+}
+
+function openNotesConfigDialog() {
+  syncNotesConfigForm();
+  notesConfigDialog.showModal();
+}
+
+function syncNotesConfigForm() {
+  const mode = state.notesWidget.colorMode;
+  notesColorModeInputs.forEach((input) => { input.checked = input.value === mode; });
+  notesCustomColorInput.value = state.notesWidget.customColor;
+  updateNotesConfigFields();
+}
+
+function handleNotesConfigClick(event) {
+  if (state.suppressNextNotesConfigClick) {
+    state.suppressNextNotesConfigClick = false;
+    event.preventDefault();
+    return;
+  }
+  openNotesConfigDialog();
+}
+
+function updateNotesConfigFields() {
+  notesCustomColorField.hidden = !notesColorModeInputs.some((input) => input.checked && input.value === "custom");
+}
+
+function closeNotesConfigDialog() {
+  if (notesConfigForm.dataset.saving === "true") return;
+  notesConfigDialog.close();
+}
+
+async function handleNotesConfigSave(event) {
+  event.preventDefault();
+  if (notesConfigForm.dataset.saving === "true") return;
+  const colorMode = notesColorModeInputs.find((input) => input.checked)?.value || "default";
+  const candidate = sanitizeNotesWidget({
+    ...state.notesWidget,
+    colorMode,
+    customColor: notesCustomColorInput.value
+  }, gridBounds());
+  notesConfigForm.dataset.saving = "true";
+  saveNotesConfigButton.disabled = true;
+  try {
+    if (!await persistWidgetLayout({ notesWidget: candidate })) {
+      syncNotesConfigForm();
+      return;
+    }
+    renderNotesWidget();
+    notesConfigDialog.close();
+  } catch (error) {
+    syncNotesConfigForm();
+    throw error;
+  } finally {
+    notesConfigForm.dataset.saving = "false";
+    saveNotesConfigButton.disabled = false;
+  }
+}
+
+function handleNotesPointerDown(event) {
+  if (event.button !== 0 || !state.notesWidget.enabled) return;
+  const { cell, gap } = gridMetrics();
+  state.notesDragging = {
+    pointerX: event.clientX,
+    pointerY: event.clientY,
+    pixelX: state.notesWidget.x * (cell + gap),
+    pixelY: state.notesWidget.y * (cell + gap),
+    moved: false
+  };
+  document.addEventListener("pointermove", handleNotesPointerMove, { passive: true });
+  document.addEventListener("pointerup", handleNotesPointerUp);
+  document.addEventListener("pointercancel", handleNotesPointerCancel);
+}
+
+function handleNotesPointerMove(event) {
+  const drag = state.notesDragging;
+  if (!drag) return;
+  const dx = event.clientX - drag.pointerX;
+  const dy = event.clientY - drag.pointerY;
+  if (Math.abs(dx) + Math.abs(dy) > 6) {
+    drag.moved = true;
+    notesWidgetElement.classList.add("dragging");
+  }
+  if (!drag.moved) return;
+  notesWidgetElement.style.setProperty("--notes-x", `${drag.pixelX + dx}px`);
+  notesWidgetElement.style.setProperty("--notes-y", `${drag.pixelY + dy}px`);
+  const { cell, gap } = gridMetrics();
+  const target = { x: Math.round((drag.pixelX + dx) / (cell + gap)), y: Math.round((drag.pixelY + dy) / (cell + gap)) };
+  const drop = prepareNotesDrop(state.tiles, state.notesWidget, searchCellKeys(state.searchWidget), target, gridBounds());
+  showDropPreview({ target, width: NOTES_WIDGET_WIDTH, height: NOTES_WIDGET_HEIGHT, valid: Boolean(drop) });
+  updateRelocationPreviews(drop?.changedTiles || []);
+}
+
+async function handleNotesPointerUp(event) {
+  const drag = state.notesDragging;
+  if (!drag) return;
+  stopNotesDrag();
+  if (!drag.moved) return;
+  event.preventDefault();
+  state.suppressNextNotesConfigClick = true;
+  const { cell, gap } = gridMetrics();
+  const target = {
+    x: Math.round((drag.pixelX + event.clientX - drag.pointerX) / (cell + gap)),
+    y: Math.round((drag.pixelY + event.clientY - drag.pointerY) / (cell + gap))
+  };
+  const drop = prepareNotesDrop(state.tiles, state.notesWidget, searchCellKeys(state.searchWidget), target, gridBounds());
+  if (!drop) return renderNotesWidget();
+  if (!await persistWidgetLayout(drop)) return renderNotesWidget();
+  renderTiles();
+  renderNotesWidget();
+}
+
+function handleNotesPointerCancel() { stopNotesDrag(); renderNotesWidget(); }
+function stopNotesDrag() {
+  document.removeEventListener("pointermove", handleNotesPointerMove);
+  document.removeEventListener("pointerup", handleNotesPointerUp);
+  document.removeEventListener("pointercancel", handleNotesPointerCancel);
+  notesWidgetElement.classList.remove("dragging");
+  clearDropPreview();
+  state.notesDragging = null;
 }
 
 async function handleSearchSubmit(event) {
@@ -2582,7 +2909,9 @@ async function handleSearchPointerUp(event) {
     state.suppressNextSearchConfigClick = false;
   }, 0);
   const target = searchDragTarget(event, drag);
-  const drop = prepareSearchDrop(state.tiles, state.searchWidget, target, gridBounds());
+  const drop = searchTargetOverlapsNotes(target)
+    ? null
+    : prepareSearchDrop(state.tiles, state.searchWidget, target, gridBounds());
   if (!drop) {
     renderSearchWidget();
     return;
@@ -2631,6 +2960,7 @@ function updateSearchDropPreview(event, drag) {
   const bounds = gridBounds();
   const fits = searchPositionFits(target, bounds);
   const drop = fits
+    && !searchTargetOverlapsNotes(target)
     ? prepareSearchDrop(state.tiles, state.searchWidget, target, bounds)
     : null;
   showDropPreview({
@@ -2641,6 +2971,14 @@ function updateSearchDropPreview(event, drag) {
       || (target.x === state.searchWidget.x && target.y === state.searchWidget.y)
   });
   updateRelocationPreviews(drop?.changedTiles || []);
+}
+
+function searchTargetOverlapsNotes(target) {
+  if (!state.notesWidget.enabled) return false;
+  for (let x = target.x; x < target.x + SEARCH_WIDGET_WIDTH; x += 1) {
+    if (notesCellKeys(state.notesWidget).has(positionKey(x, target.y))) return true;
+  }
+  return false;
 }
 
 /**
@@ -3752,7 +4090,7 @@ function handlePointerDown(event) {
     pixelX: tile.x * (gridMetrics().cell + gridMetrics().gap),
     pixelY: tile.y * (gridMetrics().cell + gridMetrics().gap),
     moved: false,
-    searchCells: searchCellKeys(state.searchWidget)
+    searchCells: new Set([...searchCellKeys(state.searchWidget), ...notesCellKeys(state.notesWidget)])
   };
 
   state.dragging = { tile, tileElement, start };
@@ -5138,14 +5476,24 @@ function prepareGridDimensionCandidate(dimension, value) {
       message: `A visible search bar needs at least ${SEARCH_WIDGET_WIDTH} columns.`
     };
   }
-  const nextSearchWidget = sanitizeSearchWidget(state.searchWidget, bounds);
-  if (!gridCanFitTiles(columns, rows, state.tiles, nextSearchWidget)) {
+  if (state.notesWidget.enabled && (columns < NOTES_WIDGET_WIDTH || rows < NOTES_WIDGET_HEIGHT)) {
     return {
       valid: false,
       dimension,
       requested,
       bounds,
-      message: "This grid is too small to keep every shortcut and the visible search bar."
+      message: "A visible Notes widget needs at least a 3×3 grid."
+    };
+  }
+  const nextSearchWidget = sanitizeSearchWidget(state.searchWidget, bounds);
+  const nextNotesWidget = sanitizeNotesWidget(state.notesWidget, bounds);
+  if (!gridCanFitTiles(columns, rows, state.tiles, nextSearchWidget, nextNotesWidget)) {
+    return {
+      valid: false,
+      dimension,
+      requested,
+      bounds,
+      message: "This grid is too small to keep every shortcut and visible widget."
     };
   }
 
@@ -5161,23 +5509,36 @@ function prepareGridDimensionCandidate(dimension, value) {
       message: "The visible search bar cannot fit in this grid."
     };
   }
-  const movedTileIds = layout.tiles
+  const notesLayout = normalizeNotesLayout(
+    layout.tiles,
+    nextNotesWidget,
+    searchCellKeys(layout.searchWidget),
+    bounds
+  );
+  if (state.notesWidget.enabled && !notesLayout.notesWidget.enabled) {
+    return { valid: false, dimension, requested, bounds, message: "The visible Notes widget cannot fit in this grid." };
+  }
+  const movedTileIds = notesLayout.tiles
     .filter((tile, index) => (
       tile.x !== state.tiles[index]?.x || tile.y !== state.tiles[index]?.y
     ))
     .map((tile) => tile.id);
   const searchMoved = layout.searchWidget.x !== state.searchWidget.x
     || layout.searchWidget.y !== state.searchWidget.y;
+  const notesMoved = notesLayout.notesWidget.x !== state.notesWidget.x
+    || notesLayout.notesWidget.y !== state.notesWidget.y;
   return {
     valid: true,
     dimension,
     requested,
     bounds,
     settings,
-    tiles: layout.tiles,
+    tiles: notesLayout.tiles,
     searchWidget: layout.searchWidget,
+    notesWidget: notesLayout.notesWidget,
     movedTileIds,
-    searchMoved
+    searchMoved,
+    notesMoved
   };
 }
 
@@ -5189,8 +5550,9 @@ function gridDimensionPreviewMessage(candidate) {
     parts.push(`${shortcutCount} ${shortcutCount === 1 ? "shortcut" : "shortcuts"}`);
   }
   if (candidate.searchMoved) parts.push("the search bar");
+  if (candidate.notesMoved) parts.push("Notes");
   if (!parts.length) return "";
-  const moved = parts.length === 2 ? `${parts[0]} and ${parts[1]}` : parts[0];
+  const moved = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
   return `Releasing will move ${moved}.`;
 }
 
@@ -5299,18 +5661,20 @@ async function updateGridDimension(dimension, input) {
       const profile = state.activeProfile;
       if (!profile || profile.id !== profileId
           || preview.generation !== state.gridDimensionPreviewGeneration) return;
-      const { settings, tiles, searchWidget } = candidate;
-      const nextProfile = { ...profile, settings, tiles, searchWidget };
-      assertActiveProfileWithinStorageLimit({ settings, tiles, searchWidget });
+      const { settings, tiles, searchWidget, notesWidget } = candidate;
+      const nextProfile = { ...profile, settings, tiles, searchWidget, notesWidget };
+      assertActiveProfileWithinStorageLimit({ settings, tiles, searchWidget, notesWidget });
       await saveProfileRecord(nextProfile);
       if (profileId !== state.activeProfileId) return;
       state.activeProfile = nextProfile;
       state.settings = settings;
       state.tiles = tiles;
       state.searchWidget = searchWidget;
+      state.notesWidget = notesWidget;
       updateGridLayout();
       renderTiles();
       renderSearchWidget();
+      renderNotesWidget();
     });
   } catch (error) {
     input.value = previous;
@@ -5325,16 +5689,21 @@ async function updateGridDimension(dimension, input) {
 function toggleSettingsMenu() {
   const willOpen = settingsMenu.hidden;
   if (!willOpen) clearGridDimensionPreview();
+  if (willOpen) {
+    closeProfilesMenu();
+    closeWidgetsMenu();
+  }
   settingsMenu.hidden = !willOpen;
   if (willOpen) positionControlFlyout(settingsMenu);
   settingsButton.setAttribute("aria-expanded", String(willOpen));
   if (!willOpen) scheduleControlBarHide();
 }
 
-function closeSettingsMenu() {
+function closeSettingsMenu({ restoreFocus = false } = {}) {
   clearGridDimensionPreview();
   settingsMenu.hidden = true;
   settingsButton.setAttribute("aria-expanded", "false");
+  if (restoreFocus) settingsButton.focus({ preventScroll: true });
   scheduleControlBarHide();
 }
 
@@ -5372,6 +5741,7 @@ function positionControlFlyout(menu) {
 function positionOpenControlFlyouts() {
   if (!settingsMenu.hidden) positionControlFlyout(settingsMenu);
   if (!profilesMenu.hidden) positionControlFlyout(profilesMenu);
+  if (!widgetsMenu.hidden) positionControlFlyout(widgetsMenu);
 }
 
 function setupControlBarAutoHide() {
@@ -5512,6 +5882,7 @@ function applyTheme() {
   // images without a validated hint, so re-derive it whenever the theme or OS
   // scheme changes. Solid and hinted backgrounds resolve to their own colors.
   applyStartupBackgroundColor(state.settings);
+  renderNotesWidget();
 }
 
 function syncGlassModeToUI() {
@@ -5576,7 +5947,7 @@ function applyControlBarAutoHide() {
     return;
   }
 
-  const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden;
+  const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden || !widgetsMenu.hidden;
   const barHasInteraction = isControlBarHovered
     || controlBar.contains(document.activeElement);
   controlBar.classList.toggle("is-revealed", menuIsOpen || barHasInteraction);
@@ -5584,7 +5955,7 @@ function applyControlBarAutoHide() {
 
 function scheduleControlBarHide({ force = false } = {}) {
   if (!state.autoHideControlBar) return;
-  const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden;
+  const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden || !widgetsMenu.hidden;
   if ((force || !isControlBarHovered) && !menuIsOpen) {
     controlBar.classList.remove("is-revealed");
   }
@@ -5599,6 +5970,7 @@ function hideControlBarAfterModal() {
     }
     closeSettingsMenu();
     closeProfilesMenu();
+    closeWidgetsMenu();
     controlBar.classList.remove("is-revealed");
   });
 }
@@ -5607,6 +5979,7 @@ function hideControlBarAfterModal() {
 
 function openDataDialog() {
   closeSettingsMenu();
+  closeWidgetsMenu();
   dataDialog.showModal();
 }
 
@@ -5943,7 +6316,9 @@ function sanitizeImportedProfile(raw, trustedAssets, { legacyGlobalTheme = null 
   if (!tiles) throw new Error("The export file contains invalid shortcuts.");
   const bounds = { columns: settings.columns, rows: settings.rows };
   const hasSearchWidget = Object.prototype.hasOwnProperty.call(raw, "searchWidget");
+  const hasNotesWidget = Object.prototype.hasOwnProperty.call(raw, "notesWidget");
   const searchWidget = sanitizeSearchWidget(raw.searchWidget, bounds);
+  const notesWidget = sanitizeNotesWidget(raw.notesWidget, bounds);
   if (hasSearchWidget && (
     !importedSearchWidgetMatches(raw.searchWidget, searchWidget)
     || (searchWidget.enabled && !searchPositionFits(searchWidget, bounds))
@@ -5953,11 +6328,19 @@ function sanitizeImportedProfile(raw, trustedAssets, { legacyGlobalTheme = null 
   const capacitySearchWidget = hasSearchWidget
     ? searchWidget
     : { ...searchWidget, enabled: false };
-  if (!gridCanFitTiles(settings.columns, settings.rows, tiles, capacitySearchWidget)) {
+  if (!gridCanFitTiles(settings.columns, settings.rows, tiles, capacitySearchWidget,
+      hasNotesWidget ? notesWidget : { ...notesWidget, enabled: false })) {
     throw new Error("The export file has more shortcuts than its grid can hold.");
   }
   const tileIds = new Set();
   const occupiedPositions = hasSearchWidget ? searchCellKeys(searchWidget) : new Set();
+  if (hasNotesWidget) {
+    if (!importedNotesWidgetMatches(raw.notesWidget, notesWidget)
+        || [...notesCellKeys(notesWidget)].some((key) => occupiedPositions.has(key))) {
+      throw new Error("The export file contains invalid Notes settings.");
+    }
+    for (const key of notesCellKeys(notesWidget)) occupiedPositions.add(key);
+  }
   const sanitizedTiles = tiles.map((tile) => sanitizeImportedTile(
     tile,
     settings,
@@ -5965,17 +6348,39 @@ function sanitizeImportedProfile(raw, trustedAssets, { legacyGlobalTheme = null 
     occupiedPositions,
     trustedAssets?.trustedIcons
   ));
-  const layout = hasSearchWidget
-    ? { tiles: sanitizedTiles, searchWidget }
-    : normalizeSearchLayout(sanitizedTiles, searchWidget, bounds);
+  let layout;
+  if (hasSearchWidget) {
+    layout = { tiles: sanitizedTiles, searchWidget };
+  } else {
+    const placement = findRectanglePlacement(
+      sanitizedTiles,
+      searchWidget,
+      hasNotesWidget ? notesCellKeys(notesWidget) : new Set(),
+      bounds,
+      SEARCH_WIDGET_WIDTH,
+      SEARCH_WIDGET_HEIGHT
+    );
+    layout = placement
+      ? { tiles: placement.tiles, searchWidget: placement.widget }
+      : { tiles: sanitizedTiles, searchWidget: { ...searchWidget, enabled: false } };
+  }
+  const notesLayout = hasNotesWidget
+    ? { tiles: layout.tiles, notesWidget }
+    : normalizeNotesLayout(layout.tiles, notesWidget, searchCellKeys(layout.searchWidget), bounds);
   const rawId = typeof raw.id === "string" ? raw.id.trim() : "";
   return {
     id: rawId && rawId.length <= MAX_STORED_ID_LENGTH ? rawId : crypto.randomUUID(),
     name: raw.name.trim().slice(0, 32),
-    tiles: layout.tiles,
+    tiles: notesLayout.tiles,
     settings,
-    searchWidget: layout.searchWidget
+    searchWidget: layout.searchWidget,
+    notesWidget: notesLayout.notesWidget
   };
+}
+
+function importedNotesWidgetMatches(raw, sanitized) {
+  return Boolean(raw && typeof raw === "object" && !Array.isArray(raw)
+    && Object.keys(sanitized).every((key) => raw[key] === sanitized[key]));
 }
 
 function importedSearchWidgetMatches(raw, sanitized) {
@@ -6081,6 +6486,7 @@ function validateProfileExport(payload) {
 }
 
 async function applyImportedConfig(config) {
+  if (!await flushNotesDraft()) return;
   const previousProfileIds = state.profiles.map((profile) => profile.id);
   const previousAssetRefs = state.profiles.flatMap((profile) => profile.assetRefs);
   let nextActiveProfile;
@@ -6114,6 +6520,8 @@ async function applyImportedConfig(config) {
   state.settings = nextView.settings;
   state.tiles = nextView.tiles;
   state.searchWidget = nextView.searchWidget;
+  state.notesWidget = nextView.notesWidget;
+  state.notesDraft = nextView.notesWidget.text;
   activateIconView(state.tiles);
   const staleProfileKeys = previousProfileIds
     .filter((id) => !state.profiles.some((profile) => profile.id === id))
@@ -6135,6 +6543,7 @@ async function applyImportedConfig(config) {
   updateGridLayout();
   renderTiles();
   renderSearchWidget();
+  renderNotesWidget({ syncDraft: true });
   renderProfilesMenu();
 }
 
@@ -6183,6 +6592,7 @@ function syncSettingsToUI() {
   if (showLabelsToggle) showLabelsToggle.checked = state.settings.showLabels;
   if (autoHideControlBarToggle) autoHideControlBarToggle.checked = state.autoHideControlBar;
   if (showSearchWidgetToggle) showSearchWidgetToggle.checked = state.searchWidget.enabled;
+  if (showNotesWidgetToggle) showNotesWidgetToggle.checked = state.notesWidget.enabled;
   if (bgTypeSelect) bgTypeSelect.value = state.settings.bgType;
   if (bgColorInput) {
     bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal)
@@ -6453,6 +6863,12 @@ function storedProfileMatches(rawProfile, profile) {
       && profile.searchWidget[key] === ""
       && !Object.prototype.hasOwnProperty.call(rawSearchWidget, key);
   })) return false;
+  const rawNotesWidget = rawProfile.notesWidget;
+  if (rawNotesWidget) {
+    if (!Object.keys(profile.notesWidget).every((key) => rawNotesWidget[key] === profile.notesWidget[key])) return false;
+  } else if (profile.notesWidget.enabled || profile.notesWidget.text) {
+    return false;
+  }
   if (!Array.isArray(rawProfile.tiles) || rawProfile.tiles.length !== profile.tiles.length) return false;
   return profile.tiles.every((tile, index) => {
     const rawTile = rawProfile.tiles[index];
@@ -6493,12 +6909,19 @@ function sanitizeStoredProfile(rawProfile, profileIds, profileIndex, embeddedIma
     rawProfile.searchWidget,
     { columns: settings.columns, rows: settings.rows }
   );
+  const notesLayout = normalizeNotesLayout(
+    layout.tiles,
+    rawProfile.notesWidget,
+    searchCellKeys(layout.searchWidget),
+    { columns: settings.columns, rows: settings.rows }
+  );
   return {
     id,
     name,
-    tiles: layout.tiles,
+    tiles: notesLayout.tiles,
     settings,
-    searchWidget: layout.searchWidget
+    searchWidget: layout.searchWidget,
+    notesWidget: notesLayout.notesWidget
   };
 }
 
@@ -6938,7 +7361,8 @@ async function ensureDefaultProfile() {
     name: "Default",
     tiles: existingTiles,
     settings: existingSettings,
-    searchWidget: createDefaultSearchWidget(existingSettings)
+    searchWidget: createDefaultSearchWidget(existingSettings),
+    notesWidget: createDefaultNotesWidget(existingSettings)
   };
 
   await saveAllProfileRecords([defaultProfile], { activeProfileId: defaultProfile.id });
@@ -6947,6 +7371,8 @@ async function ensureDefaultProfile() {
   state.tiles = normalizeTilePositions(existingTiles);
   state.settings = { ...existingSettings };
   state.searchWidget = { ...defaultProfile.searchWidget };
+  state.notesWidget = { ...defaultProfile.notesWidget };
+  state.notesDraft = defaultProfile.notesWidget.text;
   renderProfilesMenu();
 }
 
@@ -6976,6 +7402,7 @@ function toggleProfilesMenu() {
   const willOpen = profilesMenu.hidden;
   if (willOpen) {
     closeSettingsMenu(); // Only one dropdown open at a time
+    closeWidgetsMenu();
     profilesMenu.hidden = false;
     renderProfilesMenu();
     positionControlFlyout(profilesMenu);
@@ -6985,9 +7412,32 @@ function toggleProfilesMenu() {
   profilesButton.setAttribute("aria-expanded", String(willOpen));
 }
 
-function closeProfilesMenu() {
+function toggleWidgetsMenu() {
+  const willOpen = widgetsMenu.hidden;
+  if (willOpen) {
+    closeProfilesMenu();
+    closeSettingsMenu();
+    widgetsMenu.hidden = false;
+    positionControlFlyout(widgetsMenu);
+  } else {
+    closeWidgetsMenu();
+  }
+  widgetsButton.setAttribute("aria-expanded", String(willOpen));
+  applyControlBarAutoHide();
+}
+
+function closeWidgetsMenu({ restoreFocus = false } = {}) {
+  if (widgetsMenu.hidden) return;
+  widgetsMenu.hidden = true;
+  widgetsButton.setAttribute("aria-expanded", "false");
+  if (restoreFocus) widgetsButton.focus({ preventScroll: true });
+  scheduleControlBarHide();
+}
+
+function closeProfilesMenu({ restoreFocus = false } = {}) {
   profilesMenu.hidden = true;
   profilesButton.setAttribute("aria-expanded", "false");
+  if (restoreFocus) profilesButton.focus({ preventScroll: true });
   scheduleControlBarHide();
 }
 
@@ -7234,6 +7684,7 @@ async function switchProfile(profileId, {
   summaries = null
 } = {}) {
   if (profileId === state.activeProfileId) return;
+  if (typeof flushNotesDraft === "function" && !await flushNotesDraft()) return;
   clearGridDimensionPreview();
   dismissShortcutUndoNotification({ immediate: true });
   const switchRequestId = ++profileSwitchRequestId;
@@ -7254,7 +7705,8 @@ async function switchProfile(profileId, {
         ...currentSource,
         tiles: [...(currentView?.tiles || state.tiles)],
         settings: { ...(currentView?.settings || state.settings) },
-        searchWidget: { ...(currentView?.searchWidget || state.searchWidget) }
+        searchWidget: { ...(currentView?.searchWidget || state.searchWidget) },
+        notesWidget: { ...(currentView?.notesWidget || state.notesWidget) }
       }
     : null;
 
@@ -7309,11 +7761,13 @@ async function switchProfile(profileId, {
   }
 }
 
-function profileViewNeedsCommit(currentName, currentSettings, currentTiles, currentSearchWidget, destinationName, destination) {
+function profileViewNeedsCommit(currentName, currentSettings, currentTiles, currentSearchWidget, destinationName, destination, currentNotesWidget) {
   if (!destination) return true;
   if ((currentName ?? "") !== (destinationName ?? "")) return true;
   if (!settingsEqualForView(currentSettings, destination.settings)) return true;
   if (!searchWidgetEqualForView(currentSearchWidget, destination.searchWidget)) return true;
+  if ((currentNotesWidget || destination.notesWidget)
+      && !searchWidgetEqualForView(currentNotesWidget, destination.notesWidget)) return true;
   const currentById = new Map();
   for (const tile of currentTiles) currentById.set(tile.id, tile);
   if (currentById.size !== destination.tiles.length) return true;
@@ -7374,16 +7828,24 @@ function prepareProfileView(profile) {
   const bounds = { columns: settings.columns, rows: settings.rows };
   const tiles = normalizeTilePositions((profile.tiles || []).filter(isTile), bounds);
   const layout = normalizeSearchLayout(tiles, profile.searchWidget, bounds);
+  const notesLayout = normalizeNotesLayout(
+    layout.tiles,
+    profile.notesWidget,
+    searchCellKeys(layout.searchWidget),
+    bounds
+  );
   return {
     settings,
-    tiles: layout.tiles,
-    searchWidget: layout.searchWidget
+    tiles: notesLayout.tiles,
+    searchWidget: layout.searchWidget,
+    notesWidget: notesLayout.notesWidget
   };
 }
 
 function commitProfileView(profile, view, {
   closeMenu = false,
   summaries = null,
+  preserveNotesDraft = false,
   retainIf = () => true
 } = {}) {
   return new Promise((resolve) => {
@@ -7398,6 +7860,10 @@ function commitProfileView(profile, view, {
       state.settings = view.settings;
       state.tiles = view.tiles;
       state.searchWidget = view.searchWidget;
+      if (view.notesWidget) {
+        state.notesWidget = view.notesWidget;
+        if (!preserveNotesDraft) state.notesDraft = view.notesWidget.text;
+      }
       activateIconView(state.tiles);
 
       releaseInactiveProfileAssetObjectUrls(view.settings, view.tiles);
@@ -7408,6 +7874,9 @@ function commitProfileView(profile, view, {
       renderBackground();
       renderTiles();
       renderSearchWidget();
+      if (typeof renderNotesWidget === "function") {
+        renderNotesWidget({ syncDraft: !preserveNotesDraft, preserveDraft: preserveNotesDraft });
+      }
       renderProfilesMenu();
       if (closeMenu) closeProfilesMenu();
       resolve(true);
@@ -7424,7 +7893,8 @@ async function handleAddProfile() {
     name: `Profile ${state.profiles.length + 1}`,
     tiles: [],
     settings: createDefaultSettings(),
-    searchWidget: createDefaultSearchWidget(DEFAULT_SETTINGS)
+    searchWidget: createDefaultSearchWidget(DEFAULT_SETTINGS),
+    notesWidget: createDefaultNotesWidget(DEFAULT_SETTINGS)
   };
 
   const newSummary = profileSummaryFromRecord(newProfile);
@@ -7567,7 +8037,8 @@ async function handleDuplicateProfile(profileId) {
         ...state.activeProfile,
         tiles: [...state.tiles],
         settings: { ...state.settings },
-        searchWidget: { ...state.searchWidget }
+        searchWidget: { ...state.searchWidget },
+        notesWidget: { ...state.notesWidget }
       }
     : await loadProfileRecord(profileId);
   if (!source) return;
@@ -7577,7 +8048,8 @@ async function handleDuplicateProfile(profileId) {
     name: copyTitle(source.name),
     tiles: source.tiles.map((t) => ({ ...t, id: crypto.randomUUID() })),
     settings: { ...source.settings },
-    searchWidget: sanitizeSearchWidget(source.searchWidget, source.settings)
+    searchWidget: sanitizeSearchWidget(source.searchWidget, source.settings),
+    notesWidget: sanitizeNotesWidget(source.notesWidget, source.settings)
   };
 
   // Insert the copy right after its source in the list
@@ -7655,15 +8127,31 @@ function handleSearchFocusShortcut(event) {
     || document.querySelector("dialog[open]")
     || !settingsMenu.hidden
     || !profilesMenu.hidden
+    || !widgetsMenu.hidden
     || !searchProviderMenu.hidden
     || state.dragging
     || state.searchDragging
+    || state.notesDragging
   ) {
     return;
   }
 
   event.preventDefault();
   searchInput.focus({ preventScroll: true });
+}
+
+function handleControlFlyoutEscape(event) {
+  if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+  if (!widgetsMenu.hidden) {
+    event.preventDefault();
+    closeWidgetsMenu({ restoreFocus: true });
+  } else if (!profilesMenu.hidden) {
+    event.preventDefault();
+    closeProfilesMenu({ restoreFocus: true });
+  } else if (!settingsMenu.hidden) {
+    event.preventDefault();
+    closeSettingsMenu({ restoreFocus: true });
+  }
 }
 
 function handleDocumentClick(event) {
@@ -7682,6 +8170,9 @@ function handleDocumentClick(event) {
   // Close profiles menu if click is outside profiles container
   if (!profilesMenu.hidden && !profilesMenu.contains(event.target) && !profilesButton.contains(event.target)) {
     closeProfilesMenu();
+  }
+  if (!widgetsMenu.hidden && !widgetsMenu.contains(event.target) && !widgetsButton.contains(event.target)) {
+    closeWidgetsMenu();
   }
 }
 
@@ -7773,7 +8264,7 @@ function prepareTileDrop(tile, start, dx, dy) {
     start,
     dx,
     dy,
-    searchCellKeys(state.searchWidget)
+    new Set([...searchCellKeys(state.searchWidget), ...notesCellKeys(state.notesWidget)])
   );
   if (
     !evaluation.valid
@@ -8687,9 +9178,14 @@ function findOpenPosition() {
   return findAvailablePositionInSet(occupiedGridPositions());
 }
 
-function occupiedGridPositions(tiles = state.tiles, searchWidget = state.searchWidget) {
+function occupiedGridPositions(
+  tiles = state.tiles,
+  searchWidget = state.searchWidget,
+  notesWidget = state.notesWidget
+) {
   const occupied = new Set(tiles.map((tile) => positionKey(tile.x, tile.y)));
   for (const key of searchCellKeys(searchWidget)) occupied.add(key);
+  for (const key of notesCellKeys(notesWidget)) occupied.add(key);
   return occupied;
 }
 
@@ -8793,6 +9289,7 @@ function handleResize() {
   updateGridLayout();
   repositionTiles();
   renderSearchWidget();
+  renderNotesWidget();
   scheduleActiveBackgroundDerivativeUpgrade();
   if (state.gridDimensionPreview) {
     renderGridDimensionPreview(state.gridDimensionPreview.candidate);
@@ -8846,6 +9343,16 @@ function updateGridLayout() {
     document.documentElement.style.setProperty("--search-width", `${searchWidth}px`);
     _layoutSearchWidth = searchWidth;
   }
+  const notesWidth = NOTES_WIDGET_WIDTH * cell + (NOTES_WIDGET_WIDTH - 1) * gap;
+  const notesHeight = NOTES_WIDGET_HEIGHT * cell + (NOTES_WIDGET_HEIGHT - 1) * gap;
+  if (_layoutNotesWidth !== notesWidth) {
+    document.documentElement.style.setProperty("--notes-width", `${notesWidth}px`);
+    _layoutNotesWidth = notesWidth;
+  }
+  if (_layoutNotesHeight !== notesHeight) {
+    document.documentElement.style.setProperty("--notes-height", `${notesHeight}px`);
+    _layoutNotesHeight = notesHeight;
+  }
 }
 
 /**
@@ -8858,6 +9365,7 @@ function applyIconSize({ render = true } = {}) {
   if (render) {
     repositionTiles();
     renderSearchWidget();
+    renderNotesWidget();
   }
 }
 
@@ -8957,9 +9465,13 @@ function gridCanFitTiles(
   columns,
   rows,
   tiles = state.tiles,
-  searchWidget = state.searchWidget
+  searchWidget = state.searchWidget,
+  notesWidget = state.notesWidget
 ) {
-  return profileLayoutHasSpace(tiles, searchWidget, { columns, rows });
+  return combinedProfileLayoutHasSpace(tiles, [
+    { widget: searchWidget, width: SEARCH_WIDGET_WIDTH, height: SEARCH_WIDGET_HEIGHT },
+    { widget: notesWidget, width: NOTES_WIDGET_WIDTH, height: NOTES_WIDGET_HEIGHT }
+  ], { columns, rows });
 }
 
 function findAvailablePositionInSet(occupied, bounds = gridBounds()) {

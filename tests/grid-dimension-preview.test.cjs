@@ -14,7 +14,8 @@ function createCandidateHarness({ layout, canFit = true } = {}) {
       { id: "a", x: 5, y: 3 },
       { id: "b", x: 1, y: 1 }
     ],
-    searchWidget: { enabled: true, x: 1, y: 0 }
+    searchWidget: { enabled: true, x: 1, y: 0 },
+    notesWidget: { enabled: false, text: "", colorMode: "default", customColor: "#f2e4b8", x: 0, y: 1 }
   };
   const harness = loadFunctions([
     "prepareGridDimensionCandidate",
@@ -22,6 +23,8 @@ function createCandidateHarness({ layout, canFit = true } = {}) {
   ], {
     state,
     SEARCH_WIDGET_WIDTH: 5,
+    NOTES_WIDGET_WIDTH: 3,
+    NOTES_WIDGET_HEIGHT: 3,
     clampInteger: (value, minimum, maximum, fallback) => {
       const parsed = Number.parseInt(value, 10);
       return Number.isFinite(parsed)
@@ -33,11 +36,14 @@ function createCandidateHarness({ layout, canFit = true } = {}) {
       x: Math.min(widget.x, bounds.columns - 5),
       y: Math.min(widget.y, bounds.rows - 1)
     }),
+    sanitizeNotesWidget: (widget) => ({ ...widget }),
     gridCanFitTiles: () => canFit,
     normalizeTilePositions: (tiles) => tiles.map((tile) => ({ ...tile })),
     normalizeSearchLayout: (tiles, widget) => layout
       ? layout(tiles, widget)
-      : { tiles, searchWidget: widget }
+      : { tiles, searchWidget: widget },
+    normalizeNotesLayout: (tiles, widget) => ({ tiles, notesWidget: widget }),
+    searchCellKeys: () => new Set()
   });
   return { state, policy: harness.policy };
 }
@@ -138,6 +144,6 @@ test("dimension commit persists the prepared candidate before live state", () =>
     appSource.indexOf("function toggleSettingsMenu(")
   );
   assert.ok(source.indexOf("await saveProfileRecord(nextProfile);") < source.indexOf("state.settings = settings;"));
-  assert.match(source, /const \{ settings, tiles, searchWidget \} = candidate;/);
+  assert.match(source, /const \{ settings, tiles, searchWidget, notesWidget \} = candidate;/);
   assert.match(source, /preview\.generation !== state\.gridDimensionPreviewGeneration/);
 });

@@ -73,6 +73,15 @@ imports must all respect the same rectangular occupancy.
 Do not add remote suggestions or transmit query or prompt text before explicit
 submission without a separate privacy decision and documentation update.
 
+### Notes is a local rectangular grid occupant
+
+The profile Notes widget is a separate fixed 3×3 plain-text occupant. It defaults
+off, retains text, color configuration, and position while hidden, and never
+participates in connected features. Search and Notes are hard peer boundaries:
+neither may overlap or relocate the other. A widget drop may move only shortcuts
+covered by that widget into cells it vacated. All grid, profile, import, recovery,
+undo, and context-menu paths must reserve both visible footprints.
+
 ### Persistence precedes live-state commit
 
 User changes must never remain committed in memory when their browser-storage
@@ -136,6 +145,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `background.js` | Context-menu registration and durable pending-add queue |
 | `url-policy.js` | URL normalization and allowed shortcut protocols |
 | `search-policy.js` | Search providers, widget sanitation, rectangular occupancy and relocation |
+| `widget-layout-policy.js` | Shared rectangular widget placement, Notes sanitation and relocation |
 | `label-color-policy.js` | Label-color sanitation and background contrast selection |
 | `theme-policy.js` | Theme sanitation and effective (Auto/Light/Dark) resolution |
 | `glass-policy.js` | Glass-effect sanitation and the Glass/Opaque surface treatment |
@@ -187,6 +197,7 @@ extension.
 | Storage writes | Failed writes do not mutate committed live state |
 | Shortcut drag | Invalid drops revert; occupied cells swap; persistence failure reverts |
 | Search widget | Fixed 5×1 occupancy; covered shortcuts move into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
+| Notes widget | Fixed 3×3 occupancy; defaults off; local text autosaves; theme/custom color, position, and text persist; never overlaps Search |
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup |
 | Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup |
 | Label colors | Automatic solid/image contrast; White, Black, and retained Custom values |

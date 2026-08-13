@@ -47,6 +47,7 @@ function createHarness(overrides = {}) {
     document,
     settingsMenu: { hidden: true, ...overrides.settingsMenu },
     profilesMenu: { hidden: true, ...overrides.profilesMenu },
+    widgetsMenu: { hidden: true, ...overrides.widgetsMenu },
     searchProviderMenu: { hidden: true, ...overrides.searchProviderMenu }
   });
   return { ...context, searchInput, document };
@@ -91,6 +92,7 @@ test("search focus shortcut is inactive when search cannot safely receive focus"
     { document: { activeElement: null, querySelector: () => ({ open: true }) } },
     { settingsMenu: { hidden: false } },
     { profilesMenu: { hidden: false } },
+    { widgetsMenu: { hidden: false } },
     { searchProviderMenu: { hidden: false } },
     { state: { dragging: {} } },
     { state: { searchDragging: {} } }

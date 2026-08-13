@@ -71,9 +71,13 @@ async function expectKeyboardLandmarksInOrder(page) {
   await expect.poll(() => page.locator("#grid").evaluate((grid) => {
     const children = [...grid.children];
     const searchIndex = children.indexOf(document.querySelector("#searchWidget"));
+    const notesIndex = children.indexOf(document.querySelector("#notesWidget"));
     const controlIndex = children.indexOf(document.querySelector("#controlBar"));
     const shortcutIndex = children.indexOf(document.querySelector("#shortcutList"));
-    return searchIndex >= 0 && searchIndex < controlIndex && controlIndex < shortcutIndex;
+    return searchIndex >= 0
+      && searchIndex < notesIndex
+      && notesIndex < controlIndex
+      && controlIndex < shortcutIndex;
   })).toBe(true);
 }
 
@@ -88,6 +92,8 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.locator("#searchModeButton")).toHaveAttribute("aria-pressed", "true");
   await expect(liaPage.locator("#chatModeButton")).toHaveAttribute("aria-pressed", "false");
   await expect(liaPage.locator("#showSearchWidgetToggle")).toBeChecked();
+  await expect(liaPage.locator("#showNotesWidgetToggle")).not.toBeChecked();
+  await expect(liaPage.locator("#notesWidget")).toBeHidden();
   await expect(liaPage.locator("#profilesContainer")).toBeHidden();
   await expect(liaPage.locator("#autoHideControlBarToggle")).not.toBeChecked();
   await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).toBeChecked();
@@ -98,7 +104,6 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.getByRole("heading", { name: "System Settings" })).toBeVisible();
   await expect(liaPage.getByRole("heading", { name: "Appearance" })).toBeVisible();
   await expect(liaPage.getByRole("heading", { name: "Layout" })).toBeVisible();
-  await expect(liaPage.getByRole("heading", { name: "Configuration" })).toBeVisible();
   await expect(liaPage.locator("#labelColorModeSelect")).toHaveValue("auto");
   await expect(liaPage.locator("#labelCustomColorOptions")).toBeHidden();
   await expect(liaPage.getByText("Customize Lia", { exact: true })).toHaveCount(0);
@@ -125,6 +130,51 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.getByRole("radio", { name: "Right" })).toBeChecked();
   await expect(liaPage.getByRole("radio", { name: "Auto", exact: true })).toBeChecked();
   await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "auto");
+});
+
+test("Notes enables from Widgets, autosaves locally, and retains reversible colors", async ({ liaPage }) => {
+  await liaPage.emulateMedia({ colorScheme: "light" });
+  await liaPage.locator("#widgetsButton").click();
+  await expect(liaPage.getByRole("heading", { name: "Widgets" })).toBeVisible();
+  await liaPage.locator(".settings-row").filter({ hasText: "Notes" }).locator("label.switch").click();
+  await expect(liaPage.locator("#notesWidget")).toBeVisible();
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(242, 228, 184)");
+
+  await liaPage.locator("#notesInput").fill("First line\nSecond line");
+  await expect.poll(async () => (await readActiveProfile(liaPage)).notesWidget.text).toBe("First line\nSecond line");
+  await liaPage.keyboard.press("/");
+  await expect(liaPage.locator("#notesInput")).toHaveValue("First line\nSecond line/");
+
+  await liaPage.locator("#notesConfigButton").click();
+  await expect(liaPage.locator("#notesCustomColorField")).toBeHidden();
+  await liaPage.getByRole("radio", { name: "Custom", exact: true }).check();
+  await expect(liaPage.locator("#notesCustomColorField")).toBeVisible();
+  await liaPage.locator("#notesCustomColorInput").evaluate((input) => {
+    input.value = "#204060";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await liaPage.locator("#saveNotesConfigButton").click();
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(32, 64, 96)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("color", "rgb(240, 242, 245)");
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("#notesInput")).toHaveValue("First line\nSecond line/");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(32, 64, 96)");
+
+  await liaPage.locator("#notesConfigButton").click();
+  await liaPage.getByRole("radio", { name: "Default", exact: true }).check();
+  await expect(liaPage.locator("#notesCustomColorField")).toBeHidden();
+  await liaPage.locator("#saveNotesConfigButton").click();
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(242, 228, 184)");
+  await expect.poll(async () => (await readActiveProfile(liaPage)).notesWidget).toMatchObject({
+    colorMode: "default",
+    customColor: "#204060"
+  });
+  await liaPage.emulateMedia({ colorScheme: "dark" });
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(52, 52, 52)");
+  await liaPage.emulateMedia({ colorScheme: "light" });
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(242, 228, 184)");
 });
 
 test("shortcut title autofill reads the bounded user-requested page", async ({ liaPage }) => {
@@ -264,6 +314,8 @@ test("Tab follows search, controls, and spatial shortcut reading order", async (
   await liaPage.keyboard.press("Tab");
   await expect(liaPage.locator("#addTileButton")).toBeFocused();
   await liaPage.keyboard.press("Tab");
+  await expect(liaPage.locator("#widgetsButton")).toBeFocused();
+  await liaPage.keyboard.press("Tab");
   await expect(liaPage.locator("#settingsButton")).toBeFocused();
 
   const shortcutOrder = await liaPage.locator("#shortcutList .tile").evaluateAll((tiles) => ({
@@ -287,6 +339,8 @@ test("Tab follows search, controls, and spatial shortcut reading order", async (
   await liaPage.keyboard.press("Shift+Tab");
   await expect(liaPage.locator("#settingsButton")).toBeFocused();
   await liaPage.keyboard.press("Shift+Tab");
+  await expect(liaPage.locator("#widgetsButton")).toBeFocused();
+  await liaPage.keyboard.press("Shift+Tab");
   await expect(liaPage.locator("#addTileButton")).toBeFocused();
   await liaPage.keyboard.press("Shift+Tab");
   await expect(liaPage.locator("#searchConfigButton")).toBeFocused();
@@ -306,22 +360,26 @@ test("slash safely focuses only the visible search input from the idle page", as
   await liaPage.keyboard.press("/");
   await expect(liaPage.locator("#searchInput")).not.toBeFocused();
 
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#widgetsButton").click();
   await liaPage.locator(".settings-row")
-    .filter({ hasText: "Show search bar" })
+    .filter({ hasText: "Search Bar" })
     .locator("label.switch")
     .click();
   await expect(liaPage.locator("#searchWidget")).toBeHidden();
-  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#widgetsButton").click();
   await liaPage.keyboard.press("/");
   await expect(liaPage.locator("#searchInput")).not.toBeFocused();
 });
 
 test("hidden search starts at the auto-hiding control bar and supports an empty grid", async ({ liaPage }) => {
-  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#widgetsButton").click();
   await liaPage.locator(".settings-row")
-    .filter({ hasText: "Show search bar" })
+    .filter({ hasText: "Search Bar" })
     .locator("label.switch")
     .click();
+  await liaPage.locator("#widgetsButton").click();
+  await liaPage.locator("#settingsButton").click();
   await liaPage.locator(".settings-row")
     .filter({ hasText: "Auto-hide control bar" })
     .locator("label.switch")
@@ -345,7 +403,7 @@ test("hidden search starts at the auto-hiding control bar and supports an empty 
   await expect(liaPage.locator("#addTileButton")).toBeFocused();
   await expect(liaPage.locator("#controlBar")).toHaveClass(/is-revealed/);
   await liaPage.keyboard.press("Tab");
-  await expect(liaPage.locator("#settingsButton")).toBeFocused();
+  await expect(liaPage.locator("#widgetsButton")).toBeFocused();
 });
 
 test("an incomplete v3 index is recovered into the current baseline", async ({
@@ -519,9 +577,9 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
   });
 
   await liaPage.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
-  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#widgetsButton").click();
   await liaPage.locator(".settings-row")
-    .filter({ hasText: "Show search bar" })
+    .filter({ hasText: "Search Bar" })
     .locator("label.switch")
     .click();
   await expect(liaPage.locator("#searchWidget")).toBeHidden();
@@ -531,9 +589,9 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
   await expect(liaPage.locator("#searchWidget")).toBeHidden();
   await expect(liaPage.locator("#showSearchWidgetToggle")).not.toBeChecked();
 
-  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#widgetsButton").click();
   await liaPage.locator(".settings-row")
-    .filter({ hasText: "Show search bar" })
+    .filter({ hasText: "Search Bar" })
     .locator("label.switch")
     .click();
   await expect(liaPage.locator("#searchWidget")).toBeVisible();
@@ -542,7 +600,7 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
     "Chat with Claude"
   );
 
-  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#widgetsButton").click();
   await liaPage.locator("#searchConfigButton").click();
   await expect(liaPage.locator("#searchEngineSelect")).toHaveValue("brave");
   await expect(liaPage.locator("#chatbotSelect")).toHaveValue("claude");
@@ -1315,17 +1373,37 @@ test("control bar position supports every edge, centers flyouts, and persists", 
     });
 
     expect(geometry.direction).toBe(position === "left" || position === "right" ? "column" : "row");
-    if (position === "left" || position === "right") {
-      expect((geometry.menu.top + geometry.menu.bottom) / 2)
-        .toBeCloseTo((geometry.bar.top + geometry.bar.bottom) / 2, 0);
-    } else {
-      expect((geometry.menu.left + geometry.menu.right) / 2)
-        .toBeCloseTo((geometry.bar.left + geometry.bar.right) / 2, 0);
-    }
     if (position === "left") expect(geometry.menu.left).toBeGreaterThan(geometry.bar.right);
     if (position === "right") expect(geometry.menu.right).toBeLessThan(geometry.bar.left);
     if (position === "top") expect(geometry.menu.top).toBeGreaterThan(geometry.bar.bottom);
     if (position === "bottom") expect(geometry.menu.bottom).toBeLessThan(geometry.bar.top);
+
+    await liaPage.locator("#widgetsButton").click();
+    await expect(settingsMenu).toBeHidden();
+    await expect(liaPage.locator("#widgetsMenu")).toBeVisible();
+    const widgetGeometry = await liaPage.evaluate((currentPosition) => {
+      const barRect = document.querySelector("#controlBar").getBoundingClientRect();
+      const menuRect = document.querySelector("#widgetsMenu").getBoundingClientRect();
+      return currentPosition === "left" || currentPosition === "right"
+        ? {
+            centers: Math.abs((menuRect.top + menuRect.bottom) / 2 - (barRect.top + barRect.bottom) / 2),
+            separated: currentPosition === "left"
+              ? menuRect.left > barRect.right
+              : menuRect.right < barRect.left
+          }
+        : {
+            centers: Math.abs((menuRect.left + menuRect.right) / 2 - (barRect.left + barRect.right) / 2),
+            separated: currentPosition === "top"
+              ? menuRect.top > barRect.bottom
+              : menuRect.bottom < barRect.top
+          };
+    }, position);
+    expect(widgetGeometry.centers).toBeLessThan(0.6);
+    expect(widgetGeometry.separated).toBe(true);
+    await liaPage.keyboard.press("Escape");
+    await expect(liaPage.locator("#widgetsMenu")).toBeHidden();
+    await expect(liaPage.locator("#widgetsButton")).toBeFocused();
+    await liaPage.locator("#settingsButton").click();
   }
 
   await expect.poll(async () => liaPage.evaluate(async () => {

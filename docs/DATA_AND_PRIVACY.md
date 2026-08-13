@@ -107,6 +107,14 @@ A current profile record is conceptually:
     "customChatbotUrl": "",
     "x": 3,
     "y": 2
+  },
+  "notesWidget": {
+    "enabled": false,
+    "text": "",
+    "colorMode": "default",
+    "customColor": "#f2e4b8",
+    "x": 0,
+    "y": 2
   }
 }
 ```
@@ -222,6 +230,7 @@ change and must update this document and the manifest rationale.
 | Profile name | 32 characters |
 | Grid | 1–25 columns and 1–25 rows |
 | Search widget | One per profile, fixed at 5×1 cells |
+| Notes widget | One local plain-text note per profile, fixed at 3×3 cells and bounded to 10,000 characters |
 | Shortcut title | 48 characters |
 | Shortcut or image URL | 2,048 characters |
 | Uploaded/remote icon source | 5 MB |
