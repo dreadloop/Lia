@@ -7,6 +7,8 @@ optional profiles.
 Lia is plain HTML, CSS, and JavaScript packaged as a Manifest V3 extension. It
 has no build step, runtime dependencies, analytics, or tracking code.
 
+The current source version is **1.0.0**.
+
 ## What Lia does
 
 - Adds, edits, duplicates, deletes, and drag-reorders website shortcuts.
@@ -89,10 +91,26 @@ Start with the [development guide](docs/DEVELOPMENT.md). The
 invariants, and [data and privacy](docs/DATA_AND_PRIVACY.md) documents storage,
 network access, imports, exports, and enforced limits.
 
+## Prepare a release package
+
+Maintainers can run the complete local release gate and create the store ZIP:
+
+```sh
+npm run release:check
+```
+
+The versioned archive is written to `dist/` from an explicit runtime-file
+allowlist. It does not include source documentation, tests, dependencies, Git
+metadata, or personal data. See the [development guide](docs/DEVELOPMENT.md#release-checklist)
+for the checks that still require a real browser or store account.
+
 ## Documentation
 
 - [Privacy policy](docs/PRIVACY.md)
 - [Chrome Web Store submission guide](docs/CHROME_WEB_STORE.md)
+- [Support](SUPPORT.md)
+- [Security policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
 
 | Audience | Start here |
 | --- | --- |
@@ -104,3 +122,7 @@ network access, imports, exports, and enforced limits.
 
 The [documentation index](docs/README.md) explains which source is authoritative
 when documentation and code disagree.
+
+## License
+
+Lia is available under the [MIT License](LICENSE).

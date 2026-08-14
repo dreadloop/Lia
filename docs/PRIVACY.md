@@ -5,7 +5,7 @@ permalink: /privacy/
 
 # Lia Privacy Policy
 
-Last updated: August 12, 2026
+Last updated: August 14, 2026
 
 Lia is a browser new-tab extension. It has no accounts, analytics, advertising,
 tracking, or Lia-operated collection server. Profiles, shortcuts, preferences,
@@ -49,6 +49,9 @@ does not operate a service that receives it.
 
 ## Contact
 
-Questions, privacy requests, and security reports can be opened through the
-public repository's issue tracker. Do not include private browsing data,
-configuration exports, or uploaded assets in a report.
+Questions and privacy requests can be opened through the public repository's
+support channel once it is published. Security-sensitive reports should use
+the repository's private reporting channel described in the
+[security policy](../SECURITY.md). Do not
+include private browsing data, configuration exports, uploaded assets, or
+undisclosed vulnerabilities in a public issue.

@@ -11,6 +11,8 @@ reload the unpacked extension, and open a fresh tab.
 - Node.js 22 or newer with npm.
 - No build command or runtime dependency installation.
 - Playwright's development-only Chromium download for browser automation.
+- The standard `zip` and `unzip` command-line tools for maintainers creating a
+  Chrome Web Store package (included with macOS and common Linux environments).
 
 ## Run locally
 
@@ -261,7 +263,15 @@ accept version 2 only.
 
 ## Release checklist
 
-- Run `npm run test:all`.
+- Run the complete local gate:
+
+  ```sh
+  npm run release:check
+  ```
+
+  It runs `test:all`, coverage, release-specific tests, package generation, and
+  inspection of `dist/lia-<manifest-version>.zip`.
+- Run `npm audit` separately while online and record the result.
 - Review any retained Playwright screenshots or traces.
 - Complete the manual smoke test in Chrome or Edge.
 - Test upgrade behavior using a browser profile with existing Lia data.
@@ -274,3 +284,8 @@ accept version 2 only.
   only where behavior changed.
 - Review the diff for generated exports, browsing data, uploaded assets,
   temporary files, and unrelated changes.
+- Extract the exact ZIP into a temporary directory, load that directory as an
+  unpacked extension, and repeat the focused startup, shortcut, profile,
+  Search/Notes, persistence, context-menu, and console smoke checks.
+- Confirm the hosted privacy policy while signed out and complete the live
+  store dashboard, screenshot, and promotional-asset checklist before upload.

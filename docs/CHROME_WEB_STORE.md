@@ -4,6 +4,24 @@ Use this document to complete the Privacy practices dashboard and store
 listing. Recheck the final package and current dashboard wording before every
 submission.
 
+## Local release package
+
+Run the complete automated gate:
+
+```sh
+npm run release:check
+```
+
+This runs the unit, installed-extension, coverage, and release-package checks,
+then creates and verifies `dist/lia-1.0.0.zip`. The manifest is at the archive
+root, and the archive contains only the explicit runtime allowlist maintained
+in `scripts/package-release.cjs`. To rebuild without rerunning the test suites,
+use `npm run release:package`; to re-inspect the existing archive, use
+`npm run release:verify`.
+
+Run `npm audit` separately while online before release. Registry availability
+must not determine whether the deterministic local gate succeeds.
+
 ## Single purpose
 
 **Single-purpose description:** Lia replaces the browser's new-tab page with a
@@ -42,9 +60,10 @@ location, or browsing-history data. Reconcile labels against the live dashboard.
 transfer of information complies with the Chrome Web Store User Data Policy,
 including its Limited Use requirements.”
 
-**Privacy policy URL:** Publish `docs/PRIVACY.md` through GitHub Pages and enter
-the anonymously reachable project URL ending in `/privacy/`. Do not submit
-while this field is a placeholder or returns an error.
+**Privacy policy URL:** Deferred until the public repository exists. Publish
+`docs/PRIVACY.md` at an anonymously reachable HTTPS URL, verify it while signed
+out, and enter that exact URL. Do not insert a placeholder or submit while the
+page is unavailable.
 
 ## Listing disclosure
 
@@ -56,6 +75,12 @@ while this field is a placeholder or returns an error.
 
 ## Manual publication record
 
+- [x] Version metadata aligned at `1.0.0` in the manifest and npm metadata.
+- [x] MIT license and local support/security guidance included in the source.
+- [x] Runtime-only package generation and archive inspection automated.
+- [x] Manifest icon set includes a padded, transparent 128×128 store icon.
+- [ ] At least one 1280×800 store screenshot created from the real extension.
+- [ ] Required 440×280 promotional tile created without personal data.
 - [ ] Exact store archive loaded unpacked and smoke-tested.
 - [ ] Packaged manifest declares Chromium 111 as the minimum version, matching
       the public installation and development documentation.
@@ -67,3 +92,7 @@ while this field is a placeholder or returns an error.
 - [ ] Limited Use certification checked.
 - [ ] Listing disclosure added.
 - [ ] Promotional assets contain no personal data.
+
+Creating store screenshots, promotional artwork, the hosted privacy endpoint,
+repository release/tag, dashboard record, upload, and submission are deliberately
+outside this local preparation change.

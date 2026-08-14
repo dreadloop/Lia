@@ -10,6 +10,10 @@ description everywhere.
 | [Architecture](ARCHITECTURE.md) | Runtime design, data flows, and invariants |
 | [Data and privacy](DATA_AND_PRIVACY.md) | Stored data, network requests, permissions, formats, and limits |
 | [Development](DEVELOPMENT.md) | Local workflow, testing, manual QA, and releases |
+| [Chrome Web Store](CHROME_WEB_STORE.md) | Listing copy, disclosures, packaging, and submission checklist |
+| [Privacy policy](PRIVACY.md) | Publication-ready user-facing privacy policy source |
+| [Support](../SUPPORT.md) | Safe support-reporting guidance |
+| [Security policy](../SECURITY.md) | Private vulnerability-reporting guidance |
 | [Agent guide](../AGENTS.md) | Constraints and change checklist for coding agents |
 | [Roadmap](../ROADMAP.md) | Unshipped ideas only |
 

@@ -1,0 +1,16 @@
+# Changelog
+
+## 1.0.0 - 2026-08-14
+
+Lia's first public release provides a local-first Chromium new-tab page with:
+
+- draggable shortcuts, configurable grids, and durable uploaded images;
+- up to five independent profiles with import and export;
+- optional Search and local Notes widgets;
+- light, dark, glass, background, and label customization;
+- explicit consent for connected title, favicon, image, search, and chat
+  features;
+- guarded persistence, conservative recovery, and cross-tab synchronization.
+
+Lia supports Chromium 111 and newer. Configuration exports use format version
+2; that transfer format is independent from Lia's application version.
