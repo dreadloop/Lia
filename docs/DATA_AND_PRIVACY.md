@@ -17,6 +17,7 @@ titles and remote images.
 | `liaAutoHideControlBar:v1` | Global control-bar auto-hide preference (`true` or `false`) |
 | `liaProfileKeyboardShortcuts:v1` | Whether Option/Alt + 1–5 profile switching is enabled |
 | `liaConnectedFeaturesConsent:v1` | Installation-local `accepted` or `declined` choice; never exported or imported |
+| `liaOnboardingStatus:v1` | Installation-local `in-progress` or `completed` setup state; never exported or imported |
 | `liaProfilesIndex:v3` | Ordered profile summaries and asset references |
 | `liaProfile:v2:<profile-id>` | One profile's name, settings, and shortcuts |
 | `liaActiveProfileId:v1` | Active profile ID |
@@ -36,6 +37,10 @@ records listed above. Pre-public profile, preference, and cache layouts are
 ignored rather than migrated or deleted. Configuration export version 2 remains
 the supported backup and transfer format, including valid files that omit newer
 optional fields.
+
+Onboarding is offered only when no profile index exists, or resumed when its
+installation-local state is explicitly `in-progress`; adding the onboarding key
+does not interrupt existing installations.
 
 When `chrome.storage.local` is unavailable in a direct source-file preview,
 configuration helpers fall back to the page's `localStorage`. That preview is

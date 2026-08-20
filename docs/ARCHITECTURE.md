@@ -22,6 +22,13 @@ queued work and aborts active icon, background, and title requests; late results
 must revalidate consent before committing UI or cache state. The key is outside
 profile and import/export schemas.
 
+The installation-local onboarding status is loaded in the same batch. A fresh
+installation is identified before the default profile is created, by the
+absence of both a stored profile index and a completed onboarding state.
+Existing installations therefore do not receive an upgrade-time interruption.
+An `in-progress` flow resumes after reload, while configuration imports never
+carry either onboarding status or connected-feature consent.
+
 ## Runtime files
 
 | File | Role |

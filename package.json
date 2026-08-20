@@ -8,6 +8,7 @@
     "test:coverage": "node --test --experimental-test-coverage '--test-coverage-exclude=tests/**' '--test-coverage-exclude=scripts/**' tests/*.test.cjs",
     "test:e2e": "playwright test",
     "test:perf": "node tests/perf/startup-benchmark.cjs",
+    "dev:fresh": "node scripts/launch-fresh-chromium.cjs",
     "test:all": "npm run test:unit && npm run test:e2e",
     "test:release": "node --test tests/release-package.test.cjs",
     "release:package": "node scripts/package-release.cjs",

@@ -1,0 +1,19 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+const root = path.resolve(__dirname, "..");
+const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+const launcher = fs.readFileSync(path.join(root, "scripts/launch-fresh-chromium.cjs"), "utf8");
+
+test("the fresh-browser harness uses a disposable profile and loads only Lia", () => {
+  assert.equal(packageJson.scripts["dev:fresh"], "node scripts/launch-fresh-chromium.cjs");
+  assert.match(launcher, /fs\.mkdtempSync\(path\.join\(os\.tmpdir\(\), "lia-fresh-chromium-"\)\)/);
+  assert.match(launcher, /--disable-extensions-except=/);
+  assert.match(launcher, /--load-extension=/);
+  assert.match(launcher, /viewport: null/);
+  assert.match(launcher, /process\.once\("exit", removeTemporaryProfile\)/);
+  assert.match(launcher, /fs\.rmSync\(userDataDir, \{ recursive: true, force: true \}\)/);
+  assert.doesNotMatch(launcher, /Brave|Google\/Chrome|Library\/Application Support/);
+});

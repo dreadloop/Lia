@@ -1,0 +1,106 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+const root = path.resolve(__dirname, "..");
+const appSource = fs.readFileSync(path.join(root, "app.js"), "utf8");
+const htmlSource = fs.readFileSync(path.join(root, "newtab.html"), "utf8");
+const stylesSource = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+
+test("onboarding offers setup, configuration restore, defaults, and explicit privacy choices", () => {
+  assert.match(htmlSource, /id="startOnboardingButton"[^>]*>Set up Lia</);
+  assert.match(htmlSource, /class="onboarding-logo" src="icon128\.png"/);
+  assert.match(htmlSource, />Welcome to Lia</);
+  assert.match(htmlSource, /id="importOnboardingButton"[^>]*>Import your setup</);
+  assert.match(htmlSource, /id="useOnboardingDefaultsButton"[^>]*>Start with defaults</);
+  assert.match(htmlSource, /id="localOnboardingButton"[^>]*>Keep Lia local</);
+  assert.match(htmlSource, /id="connectedOnboardingButton"[^>]*>Use connected features</);
+});
+
+test("onboarding is installation-local and existing profile indexes suppress an upgrade interruption", () => {
+  assert.match(appSource, /const ONBOARDING_STATUS_KEY = "liaOnboardingStatus:v1"/);
+  assert.match(appSource, /const hasStoredProfileIndex = base\[PROFILES_INDEX_KEY\] !== undefined/);
+  assert.match(
+    appSource,
+    /state\.shouldShowOnboarding = state\.onboardingStatus === ONBOARDING_IN_PROGRESS[\s\S]*!hasStoredProfileIndex/
+  );
+  const transferRegion = appSource.slice(
+    appSource.indexOf("function createConfigExport"),
+    appSource.indexOf("function safeFileName")
+  );
+  assert.doesNotMatch(transferRegion, /ONBOARDING_STATUS_KEY|onboardingStatus/);
+});
+
+test("quick setup persists its profile and global choices before committing live state", () => {
+  const start = appSource.indexOf("async function applyOnboardingSetup");
+  const end = appSource.indexOf("async function chooseOnboardingConnection", start);
+  const source = appSource.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(source, /await storageSetItems\(\{/);
+  assert.match(source, /\[HOT_PROFILE_RECORD_KEY\]: nextProfile/);
+  assert.match(source, /\[PROFILES_ENABLED_KEY\]: profilesEnabled/);
+  assert.ok(source.indexOf("await storageSetItems") < source.indexOf("state.activeProfile = nextProfile"));
+});
+
+test("onboarding polish keeps the flow reversible, concise, and consistent", () => {
+  assert.match(htmlSource, /id="backOnboardingButton"[^>]*>Back<\/button>/);
+  assert.match(htmlSource, /id="backConnectedOnboardingButton"[^>]*>Back<\/button>/);
+  assert.match(htmlSource, /id="backReadyOnboardingButton"[^>]*>Back<\/button>/);
+  assert.match(htmlSource, /Search the web or prompt a chatbot/);
+  assert.match(htmlSource, /Keep a local notepad for this profile/);
+  assert.match(htmlSource, /Create separate profiles for different scenarios/);
+  assert.match(htmlSource, />Quick Start</);
+  assert.match(htmlSource, /Choose a starting point\. You can change everything later\./);
+  assert.match(htmlSource, /class="onboarding-heading onboarding-heading--welcome"/);
+  assert.match(htmlSource, /class="onboarding-ready-heading"[\s\S]*onboardingReadyTitle[\s\S]*onboarding-mark--ready/);
+  assert.match(stylesSource, /\.onboarding-heading--welcome[\s\S]*text-align: center/);
+  assert.match(stylesSource, /\.onboarding-ready-heading[\s\S]*grid-template-columns: minmax\(0, 1fr\) auto/);
+  assert.match(htmlSource, /Drag shortcuts and widgets to arrange your page\./);
+  assert.match(htmlSource, /Customize your background, layout, colors, icon and label sizes, and manage Lia\./);
+  assert.doesNotMatch(htmlSource, /Add my first shortcut|Your privacy/);
+  assert.match(stylesSource, /--accent: #7048c8;/);
+  assert.match(stylesSource, /--accent-ink: #fff;/);
+  assert.match(stylesSource, /--accent: #9a7be8;[\s\S]*--accent-ink: #171a20;/);
+  assert.match(stylesSource, /color: var\(--accent-ink\)/);
+  assert.match(stylesSource, /button:focus-visible[\s\S]*outline: 2px solid var\(--accent\)/);
+});
+
+test("starter shortcuts use the six requested sites and normal favicon URLs", () => {
+  const source = appSource.slice(appSource.indexOf("const fallbackTiles"), appSource.indexOf("const state"));
+  const expected = [
+    ["Google", "https://www.google.com/"],
+    ["YouTube", "https://www.youtube.com/"],
+    ["Wikipedia", "https://www.wikipedia.org/"],
+    ["GitHub", "https://github.com/"],
+    ["Reddit", "https://www.reddit.com/"],
+    ["Amazon", "https://www.amazon.com/"]
+  ];
+  for (const [title, url] of expected) {
+    assert.ok(source.includes(`["${title}", "${url}"]`));
+  }
+  assert.match(source, /image: faviconForUrl\(new URL\(url\)\)/);
+  assert.match(source, /x,[\s\S]*y: 0/);
+  assert.doesNotMatch(source, /Chromium|MDN/);
+});
+
+test("setup previews remain draft-only until the atomic persistence succeeds", () => {
+  const preview = appSource.slice(
+    appSource.indexOf("function applyOnboardingPreviewPresentation"),
+    appSource.indexOf("function restoreCommittedOnboardingPresentation")
+  );
+  assert.doesNotMatch(preview, /state\.(settings|tiles|searchWidget|notesWidget|profilesEnabled)\s*=/);
+  assert.match(appSource, /function discardOnboardingDraft[\s\S]*restoreCommittedOnboardingPresentation\(\)/);
+  assert.match(appSource, /catch \(error\) \{[\s\S]*restoreCommittedOnboardingPresentation\(\)[\s\S]*Lia could not save these choices/);
+});
+
+test("onboarding completion is persisted separately from connected-feature consent", () => {
+  assert.match(
+    appSource,
+    /async function finishOnboarding[\s\S]*await storageSet\(ONBOARDING_STATUS_KEY, ONBOARDING_COMPLETED\)/
+  );
+  assert.match(
+    appSource,
+    /async function chooseOnboardingConnection[\s\S]*setConnectedFeaturesConsent\(consent/
+  );
+});

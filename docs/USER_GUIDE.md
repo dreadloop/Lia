@@ -4,6 +4,23 @@ Lia replaces the Chromium new-tab page with a local, customizable shortcut
 grid. All profiles and settings are saved in the browser profile where Lia is
 installed.
 
+## Get started
+
+On a fresh installation, Lia offers a short setup flow. You can keep the
+defaults, choose an appearance and which foundational features to show, or
+restore a full Lia configuration backup. A restored backup supplies profiles,
+shortcuts, appearance, widgets, and uploaded images; the connected-features
+choice is installation-local and is always made separately.
+
+Connected features allow requested website titles, remote images, search, and
+chat. Choosing local-only use keeps those network features off without
+disabling local shortcuts, uploaded assets, profiles, or Notes. The choice can
+be changed later under **Settings → System Settings**.
+
+The final setup screen points out Lia's shortcut, widget, organization, and
+appearance controls. Lia also starts with Google, YouTube, Wikipedia, GitHub,
+Reddit, and Amazon shortcuts so you can explore before adding your own.
+
 ## Add shortcuts
 
 Select **+**, enter a website, and select **Next**. Lia accepts full HTTP(S)

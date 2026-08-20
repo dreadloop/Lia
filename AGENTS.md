@@ -94,6 +94,16 @@ updates live state and the UI. Preserve serialization around active-profile
 saves and profile switches. Keep matching same-page `chrome.storage.onChanged`
 notifications filtered while still applying changes from other Lia tabs.
 
+### Onboarding is installation-local
+
+Offer onboarding only when no profile index existed before Lia created the
+default profile, or when the installation-local onboarding state is explicitly
+in progress. Do not interrupt existing installations merely because they lack
+the newer onboarding key. Configuration imports may replace the setup data but
+must not import or bypass the connected-features decision or onboarding state.
+Quick-setup choices follow the same persist-before-commit rule as the settings
+they configure.
+
 ### Stored and imported data is untrusted
 
 Continue to sanitize stored records, recover valid data conservatively, bound

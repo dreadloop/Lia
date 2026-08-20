@@ -16,6 +16,19 @@ reload the unpacked extension, and open a fresh tab.
 
 ## Run locally
 
+For a completely fresh disposable Chromium instance with Lia already loaded,
+run:
+
+```sh
+npm run dev:fresh
+```
+
+This uses Playwright's development-only Chromium download and a new temporary
+browser profile on every run. Close Chromium or press Ctrl+C to remove that
+profile. It does not open or modify Chrome, Edge, Brave, or any personal browser
+profile. If Chromium has not been downloaded yet, run
+`npx playwright install chromium` once.
+
 1. Open the browser's extensions page.
 2. Enable Developer mode.
 3. Load this repository root as an unpacked extension.
@@ -153,7 +166,8 @@ accessibility, real-network, service-worker lifecycle, or installed-browser
 checks. Run the relevant subset after every change and the whole list before
 release:
 
-- Fresh install creates one **Default** profile with Chromium and MDN shortcuts.
+- Fresh install creates one **Default** profile with Google, YouTube, Wikipedia,
+  GitHub, Reddit, and Amazon shortcuts in that order.
 - Existing data loads with shortcuts, labels, icons, and background appearing
   together on the first grid render.
 - Add a bare hostname and confirm it becomes HTTPS.

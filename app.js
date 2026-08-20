@@ -3,6 +3,9 @@ const CONTROL_BAR_POSITION_KEY = "liaControlBarPosition:v1";
 const AUTO_HIDE_CONTROL_BAR_KEY = "liaAutoHideControlBar:v1";
 const PROFILE_KEYBOARD_SHORTCUTS_KEY = "liaProfileKeyboardShortcuts:v1";
 const CONNECTED_FEATURES_CONSENT_KEY = "liaConnectedFeaturesConsent:v1";
+const ONBOARDING_STATUS_KEY = "liaOnboardingStatus:v1";
+const ONBOARDING_IN_PROGRESS = "in-progress";
+const ONBOARDING_COMPLETED = "completed";
 const PROFILES_INDEX_KEY = "liaProfilesIndex:v3";
 const PROFILE_RECORD_KEY_PREFIX = "liaProfile:v2:";
 const PROFILE_ASSET_REF_PREFIX = "lia-asset:v1:";
@@ -213,23 +216,20 @@ const BACKGROUND_UPLOAD_TYPES = new Set([
 ]);
 
 const fallbackTiles = [
-  {
-    id: crypto.randomUUID(),
-    title: "Chromium",
-    url: "https://www.chromium.org/",
-    image: "",
-    x: 0,
-    y: 0
-  },
-  {
-    id: crypto.randomUUID(),
-    title: "MDN",
-    url: "https://developer.mozilla.org/",
-    image: "",
-    x: 1,
-    y: 0
-  }
-];
+  ["Google", "https://www.google.com/"],
+  ["YouTube", "https://www.youtube.com/"],
+  ["Wikipedia", "https://www.wikipedia.org/"],
+  ["GitHub", "https://github.com/"],
+  ["Reddit", "https://www.reddit.com/"],
+  ["Amazon", "https://www.amazon.com/"]
+].map(([title, url], x) => ({
+  id: crypto.randomUUID(),
+  title,
+  url,
+  image: faviconForUrl(new URL(url)),
+  x,
+  y: 0
+}));
 
 const state = {
   tiles: [],
@@ -261,6 +261,8 @@ const state = {
   autoHideControlBar: false,
   profileKeyboardShortcutsEnabled: true,
   connectedFeaturesConsent: null,
+  onboardingStatus: null,
+  shouldShowOnboarding: false,
   profiles: [],
   activeProfileId: null,
   activeProfile: null,
@@ -390,6 +392,26 @@ const widgetsMenu = document.querySelector("#widgetsMenu");
 const enableProfilesToggle = document.querySelector("#enableProfilesToggle");
 const profileKeyboardShortcutsToggle = document.querySelector("#profileKeyboardShortcutsToggle");
 const connectedFeaturesToggle = document.querySelector("#connectedFeaturesToggle");
+const onboardingDialog = document.querySelector("#onboardingDialog");
+const onboardingWelcomeStep = document.querySelector("#onboardingWelcomeStep");
+const onboardingSetupStep = document.querySelector("#onboardingSetupStep");
+const onboardingConnectedStep = document.querySelector("#onboardingConnectedStep");
+const onboardingReadyStep = document.querySelector("#onboardingReadyStep");
+const startOnboardingButton = document.querySelector("#startOnboardingButton");
+const importOnboardingButton = document.querySelector("#importOnboardingButton");
+const useOnboardingDefaultsButton = document.querySelector("#useOnboardingDefaultsButton");
+const backOnboardingButton = document.querySelector("#backOnboardingButton");
+const backConnectedOnboardingButton = document.querySelector("#backConnectedOnboardingButton");
+const backReadyOnboardingButton = document.querySelector("#backReadyOnboardingButton");
+const onboardingSearchToggle = document.querySelector("#onboardingSearchToggle");
+const onboardingNotesToggle = document.querySelector("#onboardingNotesToggle");
+const onboardingProfilesToggle = document.querySelector("#onboardingProfilesToggle");
+const onboardingSetupError = document.querySelector("#onboardingSetupError");
+const onboardingConnectedError = document.querySelector("#onboardingConnectedError");
+const localOnboardingButton = document.querySelector("#localOnboardingButton");
+const connectedOnboardingButton = document.querySelector("#connectedOnboardingButton");
+const finishOnboardingButton = document.querySelector("#finishOnboardingButton");
+const onboardingReadyMessage = document.querySelector("#onboardingReadyMessage");
 const connectedFeaturesDialog = document.querySelector("#connectedFeaturesDialog");
 const connectedFeaturesError = document.querySelector("#connectedFeaturesError");
 const acceptConnectedFeaturesButton = document.querySelector("#acceptConnectedFeaturesButton");
@@ -431,6 +453,10 @@ let titleFetchRequestId = 0;
 let titleInputRevision = 0;
 let draggedProfileId = null;
 let importKind = null;
+let importReturnToOnboarding = false;
+let onboardingUsedSetup = false;
+let onboardingDraft = null;
+let onboardingConnectedBackStep = "welcome";
 let dataTransferInProgress = false;
 let editorTriggerButton = null;
 let pendingAddProcessing = null;
@@ -565,6 +591,37 @@ function bindSecondaryListeners() {
   });
   settingsButton.addEventListener("click", toggleSettingsMenu);
   widgetsButton.addEventListener("click", toggleWidgetsMenu);
+  startOnboardingButton.addEventListener("click", openOnboardingSetup);
+  importOnboardingButton.addEventListener("click", openOnboardingImport);
+  useOnboardingDefaultsButton.addEventListener("click", () => {
+    discardOnboardingDraft();
+    onboardingUsedSetup = false;
+    onboardingConnectedBackStep = "welcome";
+    showOnboardingStep("connected");
+  });
+  backOnboardingButton.addEventListener("click", () => showOnboardingStep("welcome"));
+  backConnectedOnboardingButton.addEventListener("click", () => {
+    showOnboardingStep(onboardingConnectedBackStep);
+  });
+  backReadyOnboardingButton.addEventListener("click", () => showOnboardingStep("connected"));
+  onboardingSetupStep.querySelectorAll('input[name="onboardingTheme"]').forEach((input) => {
+    input.addEventListener("change", handleOnboardingPreviewChange);
+  });
+  onboardingSearchToggle.addEventListener("change", handleOnboardingPreviewChange);
+  onboardingNotesToggle.addEventListener("change", handleOnboardingPreviewChange);
+  onboardingProfilesToggle.addEventListener("change", handleOnboardingPreviewChange);
+  onboardingSetupStep.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void applyOnboardingSetup().catch(reportStorageChangeError);
+  });
+  localOnboardingButton.addEventListener("click", () => {
+    void chooseOnboardingConnection(CONNECTED_FEATURES_DECLINED);
+  });
+  connectedOnboardingButton.addEventListener("click", () => {
+    void chooseOnboardingConnection(CONNECTED_FEATURES_ACCEPTED);
+  });
+  finishOnboardingButton.addEventListener("click", () => void finishOnboarding());
+  onboardingDialog.addEventListener("cancel", (event) => event.preventDefault());
   showNotesWidgetToggle.addEventListener("change", () => {
     void handleNotesVisibilityChange().catch(reportStorageChangeError);
   });
@@ -600,6 +657,11 @@ function bindSecondaryListeners() {
   document.querySelectorAll("[data-close-import-dialog]").forEach((button) => button.addEventListener("click", closeImportDialog));
   dataDialog.addEventListener("cancel", preventDialogCloseDuringDataTransfer);
   importDialog.addEventListener("cancel", preventDialogCloseDuringDataTransfer);
+  importDialog.addEventListener("close", () => {
+    if (!importReturnToOnboarding || dataTransferInProgress) return;
+    importReturnToOnboarding = false;
+    showOnboardingStep("welcome");
+  });
   dataTransferStatus.addEventListener("cancel", (event) => event.preventDefault());
   bulkAddForm.addEventListener("submit", handleBulkAdd);
   deleteButton.addEventListener("click", handleDelete);
@@ -768,7 +830,11 @@ function bindSecondaryListeners() {
   boardWrap.addEventListener("pointercancel", stopPan);
 
   void processPendingAddRequests().then(showPendingNotice).catch(reportStorageChangeError);
-  if (!state.connectedFeaturesConsent) showConnectedFeaturesDialog();
+  if (state.shouldShowOnboarding) {
+    void startOnboarding();
+  } else if (!state.connectedFeaturesConsent) {
+    showConnectedFeaturesDialog();
+  }
 }
 
 async function loadStartupPrerequisites() {
@@ -1116,6 +1182,7 @@ async function processExternalStorageChanges(changes) {
     } else {
       renderBackground();
       renderTiles();
+      refreshConnectedTileIcons();
       updateFaviconPreview();
     }
   }
@@ -2616,6 +2683,268 @@ async function handleSearchSubmit(event) {
   window.location.assign(destination);
 }
 
+async function startOnboarding() {
+  if (state.onboardingStatus !== ONBOARDING_IN_PROGRESS) {
+    await storageSet(ONBOARDING_STATUS_KEY, ONBOARDING_IN_PROGRESS);
+    state.onboardingStatus = ONBOARDING_IN_PROGRESS;
+  }
+  showOnboardingStep("welcome");
+}
+
+function showOnboardingStep(step) {
+  const steps = {
+    welcome: onboardingWelcomeStep,
+    setup: onboardingSetupStep,
+    connected: onboardingConnectedStep,
+    ready: onboardingReadyStep
+  };
+  for (const element of Object.values(steps)) element.hidden = true;
+  const next = steps[step] || onboardingWelcomeStep;
+  const titles = {
+    welcome: "onboardingTitle",
+    setup: "onboardingSetupTitle",
+    connected: "onboardingConnectedTitle",
+    ready: "onboardingReadyTitle"
+  };
+  onboardingDialog.setAttribute("aria-labelledby", titles[step] || titles.welcome);
+  next.hidden = false;
+  onboardingSetupError.hidden = true;
+  onboardingConnectedError.hidden = true;
+
+  if (step === "connected") {
+    document.querySelector("#onboardingConnectedProgress").hidden = !onboardingUsedSetup;
+  }
+  if (!onboardingDialog.open) onboardingDialog.showModal();
+  requestAnimationFrame(() => {
+    next.querySelector("button:not([disabled]), input:not([disabled])")?.focus({ preventScroll: true });
+  });
+}
+
+function createOnboardingDraft() {
+  return {
+    settings: sanitizeSettings(state.settings),
+    tiles: state.tiles.map((tile) => ({ ...tile })),
+    searchWidget: { ...state.searchWidget },
+    notesWidget: { ...state.notesWidget },
+    profilesEnabled: state.profilesEnabled
+  };
+}
+
+function syncOnboardingDraftControls() {
+  const input = onboardingSetupStep.querySelector(
+    `input[name="onboardingTheme"][value="${onboardingDraft.settings.theme}"]`
+  );
+  if (input) input.checked = true;
+  onboardingSearchToggle.checked = onboardingDraft.searchWidget.enabled;
+  onboardingNotesToggle.checked = onboardingDraft.notesWidget.enabled;
+  onboardingProfilesToggle.checked = onboardingDraft.profilesEnabled;
+}
+
+function openOnboardingSetup() {
+  if (!onboardingDraft) onboardingDraft = createOnboardingDraft();
+  syncOnboardingDraftControls();
+  applyOnboardingPreviewPresentation();
+  showOnboardingStep("setup");
+}
+
+function prepareOnboardingDraftFromControls() {
+  const settings = sanitizeSettings({
+    ...state.settings,
+    theme: onboardingSetupStep.querySelector('input[name="onboardingTheme"]:checked')?.value
+  });
+  let tiles = state.tiles.map((tile) => ({ ...tile }));
+  let searchWidget = sanitizeSearchWidget({
+    ...state.searchWidget,
+    enabled: onboardingSearchToggle.checked
+  }, settings);
+  let notesWidget = sanitizeNotesWidget({
+    ...state.notesWidget,
+    enabled: onboardingNotesToggle.checked
+  }, settings);
+
+  if (searchWidget.enabled && !state.searchWidget.enabled) {
+    const placement = findRectanglePlacement(
+      tiles,
+      searchWidget,
+      notesCellKeys(notesWidget),
+      settings,
+      SEARCH_WIDGET_WIDTH,
+      SEARCH_WIDGET_HEIGHT
+    );
+    if (!placement) return null;
+    tiles = placement.tiles;
+    searchWidget = placement.widget;
+  }
+  if (notesWidget.enabled && !state.notesWidget.enabled) {
+    const placement = findRectanglePlacement(
+      tiles,
+      notesWidget,
+      searchCellKeys(searchWidget),
+      settings,
+      NOTES_WIDGET_WIDTH,
+      NOTES_WIDGET_HEIGHT
+    );
+    if (!placement) return null;
+    tiles = placement.tiles;
+    notesWidget = placement.widget;
+  }
+  return {
+    settings,
+    tiles,
+    searchWidget,
+    notesWidget,
+    profilesEnabled: onboardingProfilesToggle.checked
+  };
+}
+
+function applyOnboardingPreviewPresentation() {
+  if (!onboardingDraft) return;
+  const preview = onboardingDraft;
+  document.documentElement.dataset.theme = preview.settings.theme;
+  applyStartupBackgroundColor(preview.settings);
+  const prefersDark = resolveEffectiveTheme(
+    preview.settings.theme,
+    preferredColorScheme?.matches === true
+  ) === "dark";
+  document.documentElement.style.setProperty(
+    "--tile-label-color",
+    resolveLabelColor(preview.settings, { prefersDark })
+  );
+
+  searchWidgetElement.hidden = !preview.searchWidget.enabled;
+  if (preview.searchWidget.enabled) {
+    const { cell, gap } = gridMetrics();
+    positionSearchWidgetPixels(
+      searchWidgetElement,
+      preview.searchWidget.x * (cell + gap),
+      preview.searchWidget.y * (cell + gap)
+    );
+  }
+  notesWidgetElement.hidden = !preview.notesWidget.enabled;
+  if (preview.notesWidget.enabled) {
+    const background = preview.notesWidget.colorMode === "custom"
+      ? preview.notesWidget.customColor
+      : (prefersDark ? "#343434" : "#f2e4b8");
+    const { cell, gap } = gridMetrics();
+    notesWidgetElement.style.setProperty("--notes-background", background);
+    notesWidgetElement.style.setProperty("--notes-ink", higherContrastLabelColor(background));
+    notesWidgetElement.style.setProperty("--notes-x", `${preview.notesWidget.x * (cell + gap)}px`);
+    notesWidgetElement.style.setProperty("--notes-y", `${preview.notesWidget.y * (cell + gap)}px`);
+  }
+  profilesContainer.hidden = !preview.profilesEnabled;
+}
+
+function restoreCommittedOnboardingPresentation() {
+  applyTheme();
+  renderSearchWidget();
+  renderNotesWidget({ preserveDraft: true });
+  updateProfilesVisibility();
+}
+
+function discardOnboardingDraft() {
+  onboardingDraft = null;
+  restoreCommittedOnboardingPresentation();
+}
+
+function handleOnboardingPreviewChange() {
+  const previousDraft = onboardingDraft;
+  const candidate = prepareOnboardingDraftFromControls();
+  if (!candidate) {
+    onboardingDraft = previousDraft;
+    syncOnboardingDraftControls();
+    onboardingSetupError.textContent = "This combination needs more available grid space.";
+    onboardingSetupError.hidden = false;
+    return;
+  }
+  onboardingDraft = candidate;
+  onboardingSetupError.hidden = true;
+  applyOnboardingPreviewPresentation();
+}
+
+function openOnboardingImport() {
+  discardOnboardingDraft();
+  onboardingConnectedBackStep = "welcome";
+  importReturnToOnboarding = true;
+  onboardingDialog.close();
+  openImportDialog("config");
+}
+
+async function applyOnboardingSetup() {
+  const candidate = onboardingDraft || prepareOnboardingDraftFromControls();
+  if (!candidate) return;
+  const { settings, tiles, searchWidget, notesWidget, profilesEnabled } = candidate;
+
+  const profile = state.activeProfile;
+  if (!profile) return;
+  const nextProfile = { ...profile, settings, tiles, searchWidget, notesWidget };
+  assertActiveProfileWithinStorageLimit({ settings, tiles, searchWidget, notesWidget });
+  const nextSummaries = profileSummariesWithRecords([nextProfile], state.profiles);
+  assertProfileSummariesWithinStorageLimit(nextSummaries);
+  const controls = [...onboardingSetupStep.querySelectorAll("button, input")];
+  controls.forEach((control) => { control.disabled = true; });
+  try {
+    await storageSetItems({
+      [profileRecordKey(profile.id)]: nextProfile,
+      [HOT_PROFILE_RECORD_KEY]: nextProfile,
+      [PROFILES_INDEX_KEY]: profileIndexValue(nextSummaries),
+      [PROFILES_ENABLED_KEY]: profilesEnabled
+    });
+    state.activeProfile = nextProfile;
+    state.profiles = nextSummaries;
+    state.settings = settings;
+    state.tiles = tiles;
+    state.searchWidget = searchWidget;
+    state.notesWidget = notesWidget;
+    state.notesDraft = notesWidget.text;
+    state.profilesEnabled = profilesEnabled;
+    applyTheme();
+    syncSettingsToUI();
+    updateProfilesVisibility();
+    updateGridLayout();
+    renderTiles();
+    renderSearchWidget();
+    renderNotesWidget({ syncDraft: true });
+    onboardingUsedSetup = true;
+    onboardingConnectedBackStep = "setup";
+    showOnboardingStep("connected");
+  } catch (error) {
+    restoreCommittedOnboardingPresentation();
+    onboardingSetupError.textContent = "Lia could not save these choices. Try again.";
+    onboardingSetupError.hidden = false;
+    throw error;
+  } finally {
+    controls.forEach((control) => { control.disabled = false; });
+  }
+}
+
+async function chooseOnboardingConnection(consent) {
+  localOnboardingButton.disabled = true;
+  connectedOnboardingButton.disabled = true;
+  onboardingConnectedError.hidden = true;
+  const saved = await setConnectedFeaturesConsent(consent, {
+    errorElement: onboardingConnectedError
+  });
+  localOnboardingButton.disabled = false;
+  connectedOnboardingButton.disabled = false;
+  if (!saved) return;
+  onboardingReadyMessage.textContent = consent === CONNECTED_FEATURES_DECLINED
+    ? "Your page is ready. Search and remote images will stay off unless you enable connected features later."
+    : "Add your favorite sites now, or build your page over time.";
+  showOnboardingStep("ready");
+}
+
+async function finishOnboarding() {
+  finishOnboardingButton.disabled = true;
+  try {
+    await storageSet(ONBOARDING_STATUS_KEY, ONBOARDING_COMPLETED);
+    state.onboardingStatus = ONBOARDING_COMPLETED;
+    state.shouldShowOnboarding = false;
+    onboardingDialog.close();
+  } finally {
+    finishOnboardingButton.disabled = false;
+  }
+}
+
 function connectedFeaturesEnabled() {
   return connectedFeaturesAreEnabled(state.connectedFeaturesConsent);
 }
@@ -2657,17 +2986,27 @@ function stopConnectedFeatureWork() {
   state.backgroundFetchController = null;
 }
 
-async function setConnectedFeaturesConsent(candidate) {
+function refreshConnectedTileIcons() {
+  if (!connectedFeaturesEnabled()) return;
+  for (const tile of state.tiles) {
+    if (!isHttpUrl(tile.image)) continue;
+    const element = tileElements.get(tile.id);
+    const icon = element ? tileChild(element, ".icon-art") : null;
+    if (icon) applyIconToElement(icon, tile.image);
+  }
+}
+
+async function setConnectedFeaturesConsent(candidate, { errorElement = connectedFeaturesError } = {}) {
   const consent = sanitizeConnectedFeaturesConsent(candidate);
   if (!consent || consent === state.connectedFeaturesConsent) {
     if (consent && connectedFeaturesDialog.open) connectedFeaturesDialog.close();
     syncConnectedFeaturesToUI();
-    return;
+    return Boolean(consent);
   }
   connectedFeaturesToggle.disabled = true;
   acceptConnectedFeaturesButton.disabled = true;
   declineConnectedFeaturesButton.disabled = true;
-  connectedFeaturesError.hidden = true;
+  errorElement.hidden = true;
   try {
     await storageSet(CONNECTED_FEATURES_CONSENT_KEY, consent);
     state.connectedFeaturesConsent = consent;
@@ -2677,14 +3016,17 @@ async function setConnectedFeaturesConsent(candidate) {
     } else {
       renderBackground();
       renderTiles();
+      refreshConnectedTileIcons();
       updateFaviconPreview();
     }
     if (connectedFeaturesDialog.open) connectedFeaturesDialog.close();
+    return true;
   } catch (error) {
     syncConnectedFeaturesToUI();
-    connectedFeaturesError.textContent = "Lia could not save this choice. Try again.";
-    connectedFeaturesError.hidden = false;
+    errorElement.textContent = "Lia could not save this choice. Try again.";
+    errorElement.hidden = false;
     reportStorageChangeError(error);
+    return false;
   } finally {
     connectedFeaturesToggle.disabled = false;
     acceptConnectedFeaturesButton.disabled = false;
@@ -6181,7 +6523,7 @@ async function handleImportFile(file) {
         () => applyImportedConfig(imported),
         { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
       );
-      alert("Configuration imported successfully.");
+      if (!importReturnToOnboarding) alert("Configuration imported successfully.");
     } else {
       if (state.profiles.length >= MAX_PROFILES) {
         throw new Error(`Profile limit reached. Lia supports a maximum of ${MAX_PROFILES} profiles.`);
@@ -6208,7 +6550,13 @@ async function handleImportFile(file) {
       renderProfilesMenu();
       alert(`Profile “${profile.name}” imported successfully.`);
     }
+    const continueOnboarding = requestedKind === "config" && importReturnToOnboarding;
+    importReturnToOnboarding = false;
     closeImportDialog();
+    if (continueOnboarding) {
+      onboardingUsedSetup = false;
+      showOnboardingStep("connected");
+    }
   } catch (error) {
     alert(error instanceof Error ? error.message : "The selected file could not be imported.");
   } finally {
@@ -6644,6 +6992,7 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
     AUTO_HIDE_CONTROL_BAR_KEY,
     PROFILE_KEYBOARD_SHORTCUTS_KEY,
     CONNECTED_FEATURES_CONSENT_KEY,
+    ONBOARDING_STATUS_KEY,
     PROFILES_INDEX_KEY,
     ACTIVE_PROFILE_KEY,
     HOT_PROFILE_RECORD_KEY,
@@ -6662,6 +7011,13 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
   state.connectedFeaturesConsent = sanitizeConnectedFeaturesConsent(
     base[CONNECTED_FEATURES_CONSENT_KEY]
   );
+  state.onboardingStatus = [ONBOARDING_IN_PROGRESS, ONBOARDING_COMPLETED].includes(
+    base[ONBOARDING_STATUS_KEY]
+  ) ? base[ONBOARDING_STATUS_KEY] : null;
+  const hasStoredProfileIndex = base[PROFILES_INDEX_KEY] !== undefined
+    && base[PROFILES_INDEX_KEY] !== null;
+  state.shouldShowOnboarding = state.onboardingStatus === ONBOARDING_IN_PROGRESS
+    || (!hasStoredProfileIndex && state.onboardingStatus !== ONBOARDING_COMPLETED);
   state.autoHideControlBar = sanitizeAutoHideControlBar(base[AUTO_HIDE_CONTROL_BAR_KEY]);
   const rawActiveProfileId = base[ACTIVE_PROFILE_KEY] ?? null;
   const index = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);

@@ -620,6 +620,103 @@
       </form>
     </dialog>
 
+    <dialog class="onboarding-dialog" id="onboardingDialog" aria-labelledby="onboardingTitle">
+      <div class="onboarding-step" id="onboardingWelcomeStep">
+        <img class="onboarding-logo" src="icon128.png" alt="">
+        <div class="onboarding-heading onboarding-heading--welcome">
+          <h2 id="onboardingTitle">Welcome to Lia</h2>
+        </div>
+        <div class="onboarding-primary-actions">
+          <button class="text-button primary onboarding-wide-action" id="startOnboardingButton" type="button">Set up Lia</button>
+          <button class="text-button onboarding-wide-action" id="importOnboardingButton" type="button">Import your setup</button>
+          <button class="text-button onboarding-wide-action" id="useOnboardingDefaultsButton" type="button">Start with defaults</button>
+        </div>
+      </div>
+
+      <form class="onboarding-step" id="onboardingSetupStep" hidden>
+        <div class="onboarding-progress" aria-label="Setup progress"><span>1 of 2</span><span class="onboarding-progress-track"><span></span></span></div>
+        <div class="onboarding-heading">
+          <p class="onboarding-eyebrow">Quick Start</p>
+          <h2 id="onboardingSetupTitle">Make it yours</h2>
+          <p>Choose a starting point. You can change everything later.</p>
+        </div>
+
+        <fieldset class="onboarding-choice-group">
+          <legend>Appearance</legend>
+          <div class="onboarding-segmented">
+            <label><input type="radio" name="onboardingTheme" value="auto" checked><span>Auto</span></label>
+            <label><input type="radio" name="onboardingTheme" value="light"><span>Light</span></label>
+            <label><input type="radio" name="onboardingTheme" value="dark"><span>Dark</span></label>
+          </div>
+        </fieldset>
+
+        <div class="onboarding-options">
+          <label class="onboarding-option">
+            <span><strong>Search bar</strong><small>Search the web or prompt a chatbot</small></span>
+            <span class="switch"><input id="onboardingSearchToggle" type="checkbox" checked><span class="slider"></span></span>
+          </label>
+          <label class="onboarding-option">
+            <span><strong>Notes</strong><small>Keep a local notepad for this profile</small></span>
+            <span class="switch"><input id="onboardingNotesToggle" type="checkbox"><span class="slider"></span></span>
+          </label>
+          <label class="onboarding-option">
+            <span><strong>Profiles</strong><small>Create separate profiles for different scenarios</small></span>
+            <span class="switch"><input id="onboardingProfilesToggle" type="checkbox"><span class="slider"></span></span>
+          </label>
+        </div>
+        <p class="dialog-note" id="onboardingSetupError" role="alert" hidden></p>
+        <menu class="dialog-actions onboarding-footer">
+          <button class="text-button" id="backOnboardingButton" type="button">Back</button>
+          <button class="text-button primary" type="submit">Continue</button>
+        </menu>
+      </form>
+
+      <div class="onboarding-step" id="onboardingConnectedStep" hidden>
+        <div class="onboarding-progress" id="onboardingConnectedProgress" aria-label="Setup progress"><span>2 of 2</span><span class="onboarding-progress-track"><span></span></span></div>
+        <div class="onboarding-heading">
+          <h2 id="onboardingConnectedTitle">Choose how Lia connects</h2>
+        </div>
+        <div class="onboarding-connection-list">
+          <p>Connected features let Lia:</p>
+          <ul>
+            <li>retrieve website titles and icons;</li>
+            <li>download backgrounds you request;</li>
+            <li>open searches and chatbot prompts when you submit them.</li>
+          </ul>
+        </div>
+        <p class="onboarding-assurance">Lia will never engage in any analytics, advertising, or data collection. You can disable connected features anytime in Settings.</p>
+        <p class="dialog-note" id="onboardingConnectedError" role="alert" hidden></p>
+        <menu class="dialog-actions onboarding-footer onboarding-footer--choices">
+          <button class="text-button" id="backConnectedOnboardingButton" type="button">Back</button>
+          <div class="action-pair">
+            <button class="text-button" id="localOnboardingButton" type="button">Keep Lia local</button>
+            <button class="text-button primary" id="connectedOnboardingButton" type="button">Use connected features</button>
+          </div>
+        </menu>
+      </div>
+
+      <div class="onboarding-step" id="onboardingReadyStep" hidden>
+        <div class="onboarding-ready-heading">
+          <div class="onboarding-heading">
+            <p class="onboarding-eyebrow">All set</p>
+            <h2 id="onboardingReadyTitle">Lia is ready</h2>
+            <p id="onboardingReadyMessage">Add your favorite sites now, or build your page over time.</p>
+          </div>
+          <div class="onboarding-mark onboarding-mark--ready" aria-hidden="true">&#10003;</div>
+        </div>
+        <div class="onboarding-hints" aria-label="Getting started">
+          <div><span class="onboarding-control-symbol" aria-hidden="true">+</span><span><strong>Add shortcuts</strong><small>Add one site or many at once.</small></span></div>
+          <div><span class="onboarding-control-symbol" aria-hidden="true">&#8596;</span><span><strong>Organize your page</strong><small>Drag shortcuts and widgets to arrange your page.</small></span></div>
+          <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span><span><strong>Choose widgets</strong><small>Show or hide Search and Notes.</small></span></div>
+          <div><span class="onboarding-control-symbol" aria-hidden="true">&#9776;</span><span><strong>Make it yours</strong><small>Customize your background, layout, colors, icon and label sizes, and manage Lia.</small></span></div>
+        </div>
+        <menu class="dialog-actions onboarding-footer">
+          <button class="text-button" id="backReadyOnboardingButton" type="button">Back</button>
+          <button class="text-button primary" id="finishOnboardingButton" type="button">Start using Lia</button>
+        </menu>
+      </div>
+    </dialog>
+
     <dialog class="connected-features-dialog" id="connectedFeaturesDialog" aria-labelledby="connectedFeaturesTitle" aria-describedby="connectedFeaturesDescription">
       <div class="dialog-head">
         <h2 id="connectedFeaturesTitle">Choose how Lia connects</h2>

@@ -1,5 +1,104 @@
 const { test, expect } = require("./fixtures.cjs");
 
+test("fresh-install onboarding supports quick setup, privacy choice, and a clean return", async ({ context, extensionId }) => {
+  const page = context.pages()[0] || await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/newtab.html`);
+  await page.locator("#controlBar:not(.is-loading)").waitFor();
+
+  const onboarding = page.locator("#onboardingDialog");
+  await expect(onboarding).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome to Lia" })).toBeVisible();
+  await page.locator("#startOnboardingButton").click();
+  await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
+  await page.locator(".onboarding-segmented label").filter({ hasText: "Dark" }).click();
+  await page.locator(".onboarding-option").filter({ hasText: "Search bar" }).click();
+  await page.locator(".onboarding-option").filter({ hasText: "Notes" }).click();
+  await page.locator(".onboarding-option").filter({ hasText: "Profiles" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("#searchWidget")).toBeHidden();
+  await expect(page.locator("#notesWidget")).toBeVisible();
+  await expect(page.locator("#profilesContainer")).toBeVisible();
+  const uncommitted = await readActiveProfile(page);
+  expect(uncommitted.settings.theme).toBe("auto");
+  expect(uncommitted.searchWidget.enabled).toBe(true);
+  expect(uncommitted.notesWidget.enabled).toBe(false);
+  await page.locator("#backOnboardingButton").click();
+  await expect(page.getByRole("heading", { name: "Welcome to Lia" })).toBeVisible();
+  await page.locator("#startOnboardingButton").click();
+  await expect(page.locator('input[name="onboardingTheme"][value="dark"]')).toBeChecked();
+  await expect(page.locator("#onboardingSearchToggle")).not.toBeChecked();
+  await expect(page.locator("#onboardingNotesToggle")).toBeChecked();
+  await expect(page.locator("#onboardingProfilesToggle")).toBeChecked();
+  await page.locator("#onboardingSetupStep").getByRole("button", { name: "Continue" }).click();
+
+  await expect(page.getByRole("heading", { name: "Choose how Lia connects" })).toBeVisible();
+  const savedSetup = await page.evaluate(async () => {
+    const active = await chrome.storage.local.get("liaActiveProfileId:v1");
+    const profileId = active["liaActiveProfileId:v1"];
+    const profile = await chrome.storage.local.get(`liaProfile:v2:${profileId}`);
+    const globals = await chrome.storage.local.get("liaProfilesEnabled:v1");
+    return {
+      profile: profile[`liaProfile:v2:${profileId}`],
+      profilesEnabled: globals["liaProfilesEnabled:v1"]
+    };
+  });
+  expect(savedSetup.profile.settings.theme).toBe("dark");
+  expect(savedSetup.profile.searchWidget.enabled).toBe(false);
+  expect(savedSetup.profile.notesWidget.enabled).toBe(true);
+  expect(savedSetup.profilesEnabled).toBe(true);
+
+  await page.locator("#backConnectedOnboardingButton").click();
+  await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
+  await page.locator("#onboardingSetupStep").getByRole("button", { name: "Continue" }).click();
+  await page.locator("#localOnboardingButton").click();
+  await expect(page.getByRole("heading", { name: "Lia is ready" })).toBeVisible();
+  await expect(page.locator("#onboardingReadyMessage")).toContainText("Search and remote images will stay off");
+  await page.locator("#backReadyOnboardingButton").click();
+  await expect(page.getByRole("heading", { name: "Choose how Lia connects" })).toBeVisible();
+  await page.locator("#localOnboardingButton").click();
+  await page.locator("#finishOnboardingButton").click();
+  await expect(onboarding).toBeHidden();
+  await expect.poll(() => page.evaluate(async () => {
+    const values = await chrome.storage.local.get([
+      "liaOnboardingStatus:v1",
+      "liaConnectedFeaturesConsent:v1"
+    ]);
+    return [values["liaOnboardingStatus:v1"], values["liaConnectedFeaturesConsent:v1"]];
+  })).toEqual(["completed", "declined"]);
+
+  await page.reload();
+  await page.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(onboarding).toBeHidden();
+  await expect(page.locator("#connectedFeaturesDialog")).toBeHidden();
+});
+
+test("starter icons wait for connected-feature acceptance", async ({ context, extensionId }) => {
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64"
+  );
+  const requestedDomains = [];
+  await context.route(/^https:\/\/www\.google\.com\/s2\/favicons\?/, async (route) => {
+    requestedDomains.push(new URL(route.request().url()).searchParams.get("domain"));
+    await route.fulfill({ status: 200, contentType: "image/png", body: png });
+  });
+
+  const page = context.pages()[0] || await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/newtab.html`);
+  await page.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(page.locator("#onboardingDialog")).toBeVisible();
+  await expect.poll(() => requestedDomains.length).toBe(0);
+
+  await page.locator("#useOnboardingDefaultsButton").click();
+  await expect(page.getByRole("heading", { name: "Choose how Lia connects" })).toBeVisible();
+  await expect.poll(() => requestedDomains.length).toBe(0);
+  await page.locator("#connectedOnboardingButton").click();
+  await expect.poll(() => [...new Set(requestedDomains)].sort()).toEqual([
+    "github.com", "www.amazon.com", "www.google.com", "www.reddit.com",
+    "www.wikipedia.org", "www.youtube.com"
+  ]);
+});
+
 test("first-run consent supports local-only use and later affirmative enablement", async ({ liaPage }) => {
   await liaPage.evaluate(() => chrome.storage.local.remove("liaConnectedFeaturesConsent:v1"));
   await liaPage.reload();
@@ -82,8 +181,10 @@ async function expectKeyboardLandmarksInOrder(page) {
 }
 
 test("a fresh install renders the complete default profile", async ({ liaPage }) => {
-  await expect(liaPage.locator(".tile")).toHaveCount(2);
-  await expect(liaPage.locator(".tile-title")).toHaveText(["Chromium", "MDN"]);
+  await expect(liaPage.locator(".tile")).toHaveCount(6);
+  await expect(liaPage.locator(".tile-title")).toHaveText([
+    "Google", "YouTube", "Wikipedia", "GitHub", "Reddit", "Amazon"
+  ]);
   await expect(liaPage.locator("#searchWidget")).toBeVisible();
   await expect(liaPage.locator("#searchInput")).toHaveAttribute(
     "placeholder",
@@ -387,7 +488,7 @@ test("hidden search starts at the auto-hiding control bar and supports an empty 
   await liaPage.locator("#settingsButton").click();
   await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget.enabled).toBe(false);
 
-  for (let remaining = 2; remaining > 0; remaining -= 1) {
+  for (let remaining = 6; remaining > 0; remaining -= 1) {
     await liaPage.locator("#shortcutList .tile").first().locator(".tile-edit").click();
     await liaPage.locator("#deleteTileButton").click();
     await expect(liaPage.locator("#shortcutList .tile")).toHaveCount(remaining - 1);
@@ -802,17 +903,19 @@ test("moving search relocates covered shortcuts into its previous cells", async 
   });
   const profile = await readActiveProfile(liaPage);
   const positions = profile.tiles.map(({ x, y }) => `${x}:${y}`).sort();
-  expect(positions).toEqual(["3:2", "4:2", "5:2", "6:2", "7:2"]);
+  expect(positions).toEqual([
+    "3:2", "4:2", "5:0", "5:2", "6:0", "6:2", "7:0", "7:2", "8:0"
+  ]);
 });
 
 test("shortcut changes persist across reloads", async ({ liaPage }) => {
   await addShortcut(liaPage, "example.test", "Testing example");
-  await expect(liaPage.locator(".tile")).toHaveCount(3);
+  await expect(liaPage.locator(".tile")).toHaveCount(7);
   await expect(liaPage.getByText("Testing example", { exact: true })).toBeVisible();
 
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
-  await expect(liaPage.locator(".tile")).toHaveCount(3);
+  await expect(liaPage.locator(".tile")).toHaveCount(7);
 
   const tile = liaPage.locator(".tile").filter({ hasText: "Testing example" });
   await tile.locator(".tile-edit").click();
@@ -822,14 +925,14 @@ test("shortcut changes persist across reloads", async ({ liaPage }) => {
 
   await liaPage.locator(".tile").filter({ hasText: "Renamed example" }).locator(".tile-edit").click();
   await liaPage.locator("#deleteTileButton").click();
-  await expect(liaPage.locator(".tile")).toHaveCount(2);
+  await expect(liaPage.locator(".tile")).toHaveCount(6);
   await expect(liaPage.locator("#shortcutUndoNotification")).toBeVisible();
   await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Deleted “Renamed example”");
   await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden({ timeout: 7_000 });
 
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
-  await expect(liaPage.locator(".tile")).toHaveCount(2);
+  await expect(liaPage.locator(".tile")).toHaveCount(6);
 });
 
 test("remote icon previews show result glyphs and retain the current icon on failure", async ({
@@ -852,7 +955,7 @@ test("remote icon previews show result glyphs and retain the current icon on fai
     await route.fulfill({ status: 200, contentType: "image/png", body: png });
   });
 
-  await liaPage.locator(".tile").filter({ hasText: "MDN" }).locator(".tile-edit").click();
+  await liaPage.locator(".tile").filter({ hasText: "Wikipedia" }).locator(".tile-edit").click();
   const preview = liaPage.locator("#dialogIconPreview");
   await expect(preview).toBeEnabled();
   await expect(preview).toHaveAttribute("aria-label", "Refresh icon");
@@ -916,7 +1019,7 @@ test("editor preview debounces keystrokes and fetches only the stabilized URL", 
     });
   }
 
-  await liaPage.locator(".tile").filter({ hasText: "MDN" }).locator(".tile-edit").click();
+  await liaPage.locator(".tile").filter({ hasText: "Wikipedia" }).locator(".tile-edit").click();
   const preview = liaPage.locator("#dialogIconPreview");
   await liaPage.getByRole("radio", { name: "Custom URL" }).click();
 
@@ -933,24 +1036,24 @@ test("editor preview debounces keystrokes and fetches only the stabilized URL", 
 });
 
 test("a deleted shortcut can be undone and remains restored after reload", async ({ liaPage }) => {
-  const tile = liaPage.locator(".tile").filter({ hasText: "MDN" });
+  const tile = liaPage.locator(".tile").filter({ hasText: "Wikipedia" });
   await tile.locator(".tile-edit").click();
   await liaPage.locator("#deleteTileButton").click();
-  await expect(liaPage.locator(".tile")).toHaveCount(1);
+  await expect(liaPage.locator(".tile")).toHaveCount(5);
 
   await liaPage.locator("#shortcutUndoButton").click();
   await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden();
-  await expect(liaPage.locator(".tile")).toHaveCount(2);
-  await expect(liaPage.getByText("MDN", { exact: true })).toBeVisible();
+  await expect(liaPage.locator(".tile")).toHaveCount(6);
+  await expect(liaPage.getByText("Wikipedia", { exact: true })).toBeVisible();
 
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
-  await expect(liaPage.locator(".tile")).toHaveCount(2);
-  await expect(liaPage.getByText("MDN", { exact: true })).toBeVisible();
+  await expect(liaPage.locator(".tile")).toHaveCount(6);
+  await expect(liaPage.getByText("Wikipedia", { exact: true })).toBeVisible();
 });
 
 test("a deletion notification can be dismissed with an exit animation", async ({ liaPage }) => {
-  const tile = liaPage.locator(".tile").filter({ hasText: "MDN" });
+  const tile = liaPage.locator(".tile").filter({ hasText: "Wikipedia" });
   await tile.locator(".tile-edit").click();
   await liaPage.locator("#deleteTileButton").click();
   await expect(liaPage.locator("#shortcutUndoNotification")).toBeVisible();
@@ -958,7 +1061,7 @@ test("a deletion notification can be dismissed with an exit animation", async ({
   await liaPage.locator("#shortcutUndoDismissButton").click();
   await expect(liaPage.locator("#shortcutUndoNotification")).toHaveClass(/is-leaving/);
   await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden();
-  await expect(liaPage.locator(".tile")).toHaveCount(1);
+  await expect(liaPage.locator(".tile")).toHaveCount(5);
 });
 
 test("appearance settings persist across reloads", async ({ liaPage }) => {
@@ -1219,7 +1322,7 @@ test("grid dimensions preview without moving live items and commit on release", 
   await expect(grid).toHaveClass(/is-dimension-previewing/);
   await expect(grid).not.toHaveClass(/is-dimension-preview-invalid/);
   await expect(liaPage.locator("#gridDimensionStatus"))
-    .toHaveText("Releasing will move the search bar.");
+    .toHaveText("Releasing will move 1 shortcut and the search bar.");
   expect(await grid.boundingBox()).toEqual(gridBefore);
   expect(await searchWidget.boundingBox()).toEqual(searchBefore);
   await expect.poll(() => grid.evaluate((element) => (
@@ -1449,8 +1552,8 @@ test("control bar position supports every edge, centers flyouts, and persists", 
 });
 
 test("dragging shortcuts into edge cells uses the full visible drop area and persists", async ({ liaPage }) => {
-  const chromiumTile = liaPage.locator(".tile").filter({ hasText: "Chromium" });
-  const mdnTile = liaPage.locator(".tile").filter({ hasText: "MDN" });
+  const chromiumTile = liaPage.locator(".tile").filter({ hasText: "Google" });
+  const mdnTile = liaPage.locator(".tile").filter({ hasText: "YouTube" });
   const chromiumStart = await chromiumTile.boundingBox();
   const mdnStart = await mdnTile.boundingBox();
   const gridBox = await liaPage.locator("#grid").boundingBox();
@@ -1494,24 +1597,25 @@ test("dragging shortcuts into edge cells uses the full visible drop area and per
   await expect.poll(async () => {
     const profile = await readActiveProfile(liaPage);
     return profile.tiles
+      .filter(({ title }) => title === "Google" || title === "YouTube")
       .map(({ title, x, y }) => ({ title, x, y }))
       .sort((a, b) => a.title.localeCompare(b.title));
   }).toEqual([
-    { title: "Chromium", x: 10, y: 0 },
-    { title: "MDN", x: 0, y: 0 }
+    { title: "Google", x: 10, y: 0 },
+    { title: "YouTube", x: 0, y: 0 }
   ]);
 
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
-  const chromiumReloaded = await liaPage.locator(".tile").filter({ hasText: "Chromium" }).boundingBox();
-  const mdnReloaded = await liaPage.locator(".tile").filter({ hasText: "MDN" }).boundingBox();
+  const chromiumReloaded = await liaPage.locator(".tile").filter({ hasText: "Google" }).boundingBox();
+  const mdnReloaded = await liaPage.locator(".tile").filter({ hasText: "YouTube" }).boundingBox();
   expect(chromiumReloaded.x).toBeCloseTo(gridBox.x + gridBox.width - chromiumAfterSwap.width, 0);
   expect(mdnReloaded.x).toBeCloseTo(chromiumStart.x, 0);
 });
 
 test("shortcut dragging reveals the grid and reports valid, blocked, and outside targets", async ({ liaPage }) => {
   const grid = liaPage.locator("#grid");
-  const mdnTile = liaPage.locator(".tile").filter({ hasText: "MDN" });
+  const mdnTile = liaPage.locator(".tile").filter({ hasText: "Wikipedia" });
   const tileBox = await mdnTile.boundingBox();
   const gridBox = await grid.boundingBox();
   const metrics = await grid.evaluate((element) => {
@@ -1533,7 +1637,7 @@ test("shortcut dragging reveals the grid and reports valid, blocked, and outside
   );
   await liaPage.mouse.down();
   await liaPage.mouse.move(
-    gridBox.x + 2 * stride + tileBox.width / 2,
+    gridBox.x + 6 * stride + tileBox.width / 2,
     gridBox.y + tileBox.height / 2,
     { steps: 4 }
   );
@@ -1544,7 +1648,7 @@ test("shortcut dragging reveals the grid and reports valid, blocked, and outside
   await expect.poll(
     () => grid.evaluate((element) => getComputedStyle(element, "::before").opacity)
   ).toBe("1");
-  await expect(grid).toHaveCSS("--drop-preview-x", `${2 * stride}px`);
+  await expect(grid).toHaveCSS("--drop-preview-x", `${6 * stride}px`);
   expect(await grid.evaluate((element) => {
     const preview = getComputedStyle(element, "::after");
     return {
@@ -1640,7 +1744,7 @@ test("search dragging previews its full footprint and shortcuts that will reloca
     width: `${searchWidth}px`,
     height: `${searchHeight}px`
   });
-  await expect(liaPage.locator(".tile.will-relocate")).toHaveCount(2);
+  await expect(liaPage.locator(".tile.will-relocate")).toHaveCount(5);
   await liaPage.mouse.up();
 
   await expect(grid).not.toHaveClass(/is-drop-previewing/);
@@ -1668,7 +1772,7 @@ test("profiles preserve independent shortcut collections", async ({ liaPage }) =
   await revealControls(liaPage);
   await liaPage.locator("#profilesButton").click();
   await liaPage.getByRole("button", { name: "Default", exact: true }).click();
-  await expect(liaPage.locator(".tile")).toHaveCount(2);
+  await expect(liaPage.locator(".tile")).toHaveCount(6);
 
   await revealControls(liaPage);
   await liaPage.locator("#profilesButton").click();
@@ -1743,7 +1847,7 @@ test("the default-on Option or Alt number shortcut can be disabled and remains s
 
   await liaPage.keyboard.press("Alt+Digit1");
   await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Default");
-  await expect(liaPage.locator(".tile")).toHaveCount(2);
+  await expect(liaPage.locator(".tile")).toHaveCount(6);
 
   await revealControls(liaPage);
   await liaPage.locator("#addTileButton").click();
@@ -1774,7 +1878,7 @@ test("a stale storage refresh cannot repaint the profile selected by keyboard", 
   // state.activeProfileId inside commitProfileView.
   await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
   await liaPage.keyboard.press("Alt+Digit1");
-  await expect(liaPage.locator(".tile")).toHaveCount(2);
+  await expect(liaPage.locator(".tile")).toHaveCount(6);
 
   await liaPage.evaluate(async () => {
     let releasePreload;
@@ -1852,7 +1956,9 @@ test("a stale storage refresh cannot repaint the profile selected by keyboard", 
   expect(profileRecords["Profile 2"].active).toBe(true);
   expect(profileRecords["Profile 2"].tiles).toEqual([]);
   expect(profileRecords["Externally refreshed Default"].active).toBe(false);
-  expect(profileRecords["Externally refreshed Default"].tiles).toEqual(["Chromium", "MDN"]);
+  expect(profileRecords["Externally refreshed Default"].tiles).toEqual([
+    "Google", "YouTube", "Wikipedia", "GitHub", "Reddit", "Amazon"
+  ]);
 });
 
 test("an external active-profile preload cannot mix profile identity and content", async ({
@@ -1940,7 +2046,9 @@ test("an external active-profile preload cannot mix profile identity and content
     }
     return result;
   });
-  expect(records.Default).toEqual(["Chromium", "MDN"]);
+  expect(records.Default).toEqual([
+    "Google", "YouTube", "Wikipedia", "GitHub", "Reddit", "Amazon"
+  ]);
   expect(records["Profile 2"]).toEqual([]);
   expect(records["Profile 3"]).toEqual([]);
 });
@@ -1949,7 +2057,7 @@ test("changes from one Lia tab synchronize into another", async ({ context, exte
   const secondPage = await context.newPage();
   await secondPage.goto(`chrome-extension://${extensionId}/newtab.html`);
   await secondPage.locator("#controlBar:not(.is-loading)").waitFor();
-  await expect(secondPage.locator(".tile")).toHaveCount(2);
+  await expect(secondPage.locator(".tile")).toHaveCount(6);
 
   await liaPage.locator("#settingsButton").click();
   await liaPage.getByText("Left", { exact: true }).click();
@@ -1962,7 +2070,7 @@ test("changes from one Lia tab synchronize into another", async ({ context, exte
 
   await addShortcut(liaPage, "synchronized.test", "Synchronized shortcut");
 
-  await expect(secondPage.locator(".tile")).toHaveCount(3);
+  await expect(secondPage.locator(".tile")).toHaveCount(7);
   await expect(secondPage.getByText("Synchronized shortcut", { exact: true })).toBeVisible();
 });
 
@@ -1984,7 +2092,7 @@ test("an invalid configuration import leaves the current profile untouched", asy
   });
 
   await expect.poll(() => alertMessage).not.toBe("");
-  await expect(liaPage.locator(".tile")).toHaveCount(2);
+  await expect(liaPage.locator(".tile")).toHaveCount(6);
 });
 
 test("the theme override forces a palette that survives reload and returns to Auto", async ({ liaPage }) => {
@@ -2080,5 +2188,5 @@ test("a malformed HTTP background prefix is rejected without breaking settings o
 
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
-  await expect(liaPage.locator(".tile")).toHaveCount(2);
+  await expect(liaPage.locator(".tile")).toHaveCount(6);
 });
