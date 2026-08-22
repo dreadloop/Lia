@@ -11,7 +11,15 @@ let context = null;
 let closing = false;
 
 function removeTemporaryProfile() {
-  fs.rmSync(userDataDir, { recursive: true, force: true });
+  // Chromium can finish a profile write just after Playwright reports the
+  // persistent context closed. Recursive rm retries ENOTEMPTY (and related
+  // transient errors) when these options are supplied.
+  fs.rmSync(userDataDir, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 100
+  });
 }
 
 async function close() {

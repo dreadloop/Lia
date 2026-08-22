@@ -14,6 +14,6 @@ test("the fresh-browser harness uses a disposable profile and loads only Lia", (
   assert.match(launcher, /--load-extension=/);
   assert.match(launcher, /viewport: null/);
   assert.match(launcher, /process\.once\("exit", removeTemporaryProfile\)/);
-  assert.match(launcher, /fs\.rmSync\(userDataDir, \{ recursive: true, force: true \}\)/);
+  assert.match(launcher, /fs\.rmSync\(userDataDir, \{[\s\S]*recursive: true,[\s\S]*force: true,[\s\S]*maxRetries: 5,[\s\S]*retryDelay: 100[\s\S]*\}\)/);
   assert.doesNotMatch(launcher, /Brave|Google\/Chrome|Library\/Application Support/);
 });
