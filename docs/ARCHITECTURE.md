@@ -280,6 +280,19 @@ priority-aware eviction:
 2. icons referenced only by inactive profiles;
 3. active, staged, or auxiliary-preview icons when a hard limit requires it.
 
+Views with at least sixteen distinct validated cached remote icons may also
+use a disposable lossless PNG atlas. The atlas is keyed by a hash of the
+ordered icon URLs, their validated cache metadata, the icon size, display
+density, and atlas layout. It is stored under an internal URL in the existing
+icon response cache; no atlas metadata enters profile storage or exports.
+Individual icon responses remain authoritative for validation, refreshes,
+editor previews, and fallback. A missing or invalid atlas uses the ordinary
+per-icon preload unchanged and schedules bounded idle generation after the
+complete view paints. Warm startup and profile switches decode an exact atlas
+once inside the existing atomic preload barrier. Atlas derivatives are evicted
+before source icons and may only consume otherwise-unused space under the
+existing icon-cache byte ceiling.
+
 Editor preview fetches are debounced so each keystroke does not start a
 remote download. The preview element updates synchronously (fallback
 display, `remoteIconUrl` marker, refresh state) and the actual

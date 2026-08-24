@@ -81,9 +81,9 @@ npm run test:perf
 ```
 
 The benchmark creates one disposable Chromium profile, synthesizes default,
-dense-grid, cached-icon, oversized-icon, Full HD background, and 4K background
-scenarios, and prints JSON with median and p95 usable time, long tasks, and
-resource-size context. It also reports browser first paint and attributed
+dense-grid, 8-, 16-, 35-, and 77-icon cache loads, oversized icons, Full HD
+backgrounds, and 4K backgrounds. It prints median and p95 usable time, atlas
+activation, long tasks, and resource-size context. It also reports browser first paint and attributed
 startup stages for document/script startup, profile and cache prerequisites,
 the atomic icon/background preload barrier, DOM rendering, and the frame after
 the atomic view commit. Background scenarios prepare the same disposable
@@ -94,6 +94,12 @@ and removes its temporary profile afterward. Timing varies by machine, so use
 paired before/after runs on the same machine instead of treating the current
 numbers as CI thresholds. Set `LIA_PERF_RUNS` or `LIA_PERF_WARMUPS` to adjust
 the default seven measured runs and one warmup per scenario.
+
+For atlas-sensitive changes, verify both a cold cache (ordinary individual
+icons followed by idle atlas generation) and a warm reload. Confirm that the
+warm view reports `iconAtlasActive: true`, every icon appears in the atomic
+frame, refreshes remain authoritative, and a corrupt or missing atlas falls
+back without deleting source icons.
 
 Playwright loads the unpacked extension into a new temporary Chromium profile
 for each test. External HTTP(S) requests are blocked, and the profile is removed

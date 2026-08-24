@@ -17,10 +17,26 @@ const BACKGROUND_METADATA_KEY = "liaBackgroundCacheMetadata:v2";
 const BACKGROUND_DERIVATIVE_METADATA_KEY = "liaBackgroundDerivativeMetadata:v1";
 const ICON_CACHE_NAME = "lia-icons-v2";
 const BACKGROUND_CACHE_NAME = "lia-backgrounds-v2";
+const PROFILE_ASSET_CACHE_NAME = "lia-profile-assets-v1";
+const PROFILE_ASSET_CACHE_URL_PREFIX = "https://lia-profile-assets.invalid/v1/";
+const PROFILE_ASSET_REF_PREFIX = "lia-asset:v1:";
+const expectAtlas = process.env.LIA_EXPECT_ATLAS !== "0";
+const coldAtlas = process.env.LIA_PERF_COLD_ATLAS === "1";
 
-const scenarios = [
+const allScenarios = [
   { id: "default", label: "Default profile", tileCount: 2 },
   { id: "dense-fallback", label: "77 fallback-icon shortcuts", tileCount: 77 },
+  { id: "cached-icons-8", label: "8 cached 128px icons", tileCount: 8, iconSize: 128 },
+  { id: "cached-icons-16", label: "16 cached 128px icons", tileCount: 16, iconSize: 128 },
+  {
+    id: "cached-icons-35-plus-3-uploaded",
+    label: "35 cached 128px icons and 3 uploaded icons",
+    tileCount: 38,
+    remoteIconCount: 35,
+    iconSize: 128,
+    displayIconSize: 200,
+    uploadedIconSizes: [305, 554, 1000]
+  },
   {
     id: "dense-cached-icons",
     label: "77 cached 128px icons",
@@ -46,6 +62,12 @@ const scenarios = [
     background: { width: 3840, height: 2160 }
   }
 ];
+const selectedScenarioIds = new Set(
+  (process.env.LIA_PERF_SCENARIOS || "").split(",").filter(Boolean)
+);
+const scenarios = selectedScenarioIds.size
+  ? allScenarios.filter((scenario) => selectedScenarioIds.has(scenario.id))
+  : allScenarios;
 
 function positiveInteger(value, fallback, { allowZero = false } = {}) {
   if (value == null || value === "") return fallback;
@@ -75,9 +97,11 @@ async function configureScenario(page, baseline, scenario) {
   }) => {
     const iconCache = await caches.open(keys.iconCacheName);
     const backgroundCache = await caches.open(keys.backgroundCacheName);
+    const profileAssetCache = await caches.open(keys.profileAssetCacheName);
     await Promise.all([
       Promise.all((await iconCache.keys()).map((request) => iconCache.delete(request))),
-      Promise.all((await backgroundCache.keys()).map((request) => backgroundCache.delete(request)))
+      Promise.all((await backgroundCache.keys()).map((request) => backgroundCache.delete(request))),
+      Promise.all((await profileAssetCache.keys()).map((request) => profileAssetCache.delete(request)))
     ]);
 
     const profile = structuredClone(baseline.profile);
@@ -99,8 +123,13 @@ async function configureScenario(page, baseline, scenario) {
       }));
     }
 
+    if (scenario.displayIconSize) {
+      profile.settings = { ...profile.settings, iconSize: scenario.displayIconSize };
+    }
+
     if (scenario.iconSize) {
-      for (let index = 0; index < scenario.tileCount; index += 1) {
+      const remoteIconCount = scenario.remoteIconCount ?? scenario.tileCount;
+      for (let index = 0; index < remoteIconCount; index += 1) {
         const canvas = document.createElement("canvas");
         canvas.width = scenario.iconSize;
         canvas.height = scenario.iconSize;
@@ -127,6 +156,26 @@ async function configureScenario(page, baseline, scenario) {
         cachedSourceBytes += blob.size;
         decodedPixelBytes += scenario.iconSize * scenario.iconSize * 4;
       }
+    }
+
+    for (let index = 0; index < (scenario.uploadedIconSizes?.length || 0); index += 1) {
+      const iconSize = scenario.uploadedIconSizes[index];
+      const canvas = document.createElement("canvas");
+      canvas.width = iconSize;
+      canvas.height = iconSize;
+      const context = canvas.getContext("2d");
+      context.fillStyle = `hsl(${(index * 97 + 20) % 360} 60% 40%)`;
+      context.fillRect(0, 0, iconSize, iconSize);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      const assetId = `perf-upload-${scenario.id}-${index}`;
+      const assetUrl = `${keys.profileAssetCacheUrlPrefix}${encodeURIComponent(assetId)}`;
+      await profileAssetCache.put(assetUrl, new Response(blob, {
+        headers: { "content-type": "image/png" }
+      }));
+      const tileIndex = (scenario.remoteIconCount ?? 0) + index;
+      profile.tiles[tileIndex].image = `${keys.profileAssetRefPrefix}${assetId}:${blob.size}`;
+      cachedSourceBytes += blob.size;
+      decodedPixelBytes += iconSize * iconSize * 4;
     }
 
     if (scenario.background) {
@@ -188,7 +237,10 @@ async function configureScenario(page, baseline, scenario) {
       backgroundMetadataKey: BACKGROUND_METADATA_KEY,
       backgroundDerivativeMetadataKey: BACKGROUND_DERIVATIVE_METADATA_KEY,
       iconCacheName: ICON_CACHE_NAME,
-      backgroundCacheName: BACKGROUND_CACHE_NAME
+      backgroundCacheName: BACKGROUND_CACHE_NAME,
+      profileAssetCacheName: PROFILE_ASSET_CACHE_NAME,
+      profileAssetCacheUrlPrefix: PROFILE_ASSET_CACHE_URL_PREFIX,
+      profileAssetRefPrefix: PROFILE_ASSET_REF_PREFIX
     }
   });
 }
@@ -219,6 +271,7 @@ async function measureNavigation(context, extensionUrl) {
       return {
         usableMs: performance.now(),
         tileCount: document.querySelectorAll(".tile").length,
+        iconAtlasActive: Boolean(state.activeIconAtlas?.objectUrl),
         backgroundDerivative: state.displayedBackgroundDerivative,
         backgroundRequirement: currentBackgroundDerivativeRequirement(),
         longTasks: globalThis.__liaPerfLongTasks || [],
@@ -315,8 +368,27 @@ async function main() {
           throw new Error(`Failed to prepare ${scenario.label} derivative`);
         }
       }
+      if (expectAtlas && scenario.iconSize && (scenario.remoteIconCount ?? scenario.tileCount) >= 16) {
+        for (let attempt = 0; attempt < 100; attempt += 1) {
+          const generated = await setupPage.evaluate(async () => (
+            (await (await caches.open("lia-icons-v2")).keys())
+              .some((request) => request.url.startsWith("https://lia-icon-atlases.invalid/"))
+          ));
+          if (generated) break;
+          await setupPage.waitForTimeout(100);
+        }
+      }
       const samples = [];
       for (let run = 0; run < warmupRuns + measuredRuns; run += 1) {
+        if (coldAtlas) {
+          await setupPage.evaluate(async () => {
+            const cache = await caches.open("lia-icons-v2");
+            const atlasRequests = (await cache.keys()).filter((request) => (
+              request.url.startsWith("https://lia-icon-atlases.invalid/")
+            ));
+            await Promise.all(atlasRequests.map((request) => cache.delete(request)));
+          });
+        }
         const measurement = await measureNavigation(context, extensionUrl);
         if (run >= warmupRuns) samples.push(measurement);
       }
@@ -341,6 +413,7 @@ async function main() {
         minUsableMs: rounded(Math.min(...usableValues)),
         maxUsableMs: rounded(Math.max(...usableValues)),
         tileCount: samples[0].tileCount,
+        iconAtlasActive: samples[0].iconAtlasActive,
         displayedBackgroundDerivative: samples[0].backgroundDerivative,
         backgroundRequirement: samples[0].backgroundRequirement,
         longTaskCount: longTasks.length,
@@ -383,7 +456,12 @@ async function main() {
       ],
       scenarios: results
     };
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    const serializedReport = `${JSON.stringify(report, null, 2)}\n`;
+    if (process.env.LIA_PERF_OUTPUT) {
+      fs.writeFileSync(path.resolve(process.env.LIA_PERF_OUTPUT), serializedReport);
+    } else {
+      process.stdout.write(serializedReport);
+    }
   } finally {
     await context?.close();
     fs.rmSync(userDataDir, { recursive: true, force: true });

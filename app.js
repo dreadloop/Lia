@@ -24,6 +24,11 @@ const CORRUPT_PROFILES_BACKUP_KEY = "liaCorruptProfilesBackup:v1";
 const ICON_CACHE_KEY = "liaIconCacheMetadata:v2";
 const ICON_RESPONSE_CACHE_NAME = "lia-icons-v2";
 const ICON_CACHE_BYTE_SIZE_HEADER = "x-lia-byte-size";
+const ICON_ATLAS_URL_PREFIX = "https://lia-icon-atlases.invalid/v1/";
+const ICON_ATLAS_CONTENT_TYPE = "image/png";
+const ICON_ATLAS_MAX_BYTES = 12 * 1024 * 1024;
+const ICON_ATLAS_MAX_ENTRIES = 5;
+const ICON_ATLAS_CREATED_AT_HEADER = "x-lia-created-at";
 const BACKGROUND_CACHE_KEY = "liaBackgroundCacheMetadata:v2";
 const BACKGROUND_DERIVATIVE_CACHE_KEY = "liaBackgroundDerivativeMetadata:v1";
 const BACKGROUND_RESPONSE_CACHE_NAME = "lia-backgrounds-v2";
@@ -104,6 +109,8 @@ const EXPORT_VERSION = 2;
 const DEFAULT_CONTROL_BAR_POSITION = "right";
 const CONTROL_BAR_POSITIONS = new Set(["top", "right", "bottom", "left"]);
 const {
+  planIconAtlas,
+  selectIconAtlasEvictions,
   selectIconEvictions,
   selectUnreferencedAssetRefs
 } = globalThis.LiaCachePolicy;
@@ -274,6 +281,9 @@ const state = {
   activeProfile: null,
   pendingExternalActiveProfile: null,
   iconCache: {},
+  activeIconAtlas: null,
+  iconAtlasBuilds: new Map(),
+  iconAtlasBuildTimer: 0,
   transientIconObjectUrls: new Map(),
   remoteIconElements: new Map(),
   iconResponseCache: null,
@@ -520,10 +530,11 @@ async function init() {
   // Product decision: keep the first render behind both preload barriers so
   // the completed grid appears atomically instead of icons popping in one at
   // a time. See AGENTS.md; revisit only with measured startup evidence.
-  await Promise.all([
+  const [preparedIconAtlas] = await Promise.all([
     iconCacheLoad,
     backgroundCacheLoad
   ]);
+  replaceActiveIconAtlas(preparedIconAtlas);
   performance.mark("lia:asset-preload-end");
   if (!state.settings.bgColorHint && state.preloadedBackground?.colorHint) {
     applyStartupBackgroundColor({
@@ -584,6 +595,7 @@ async function init() {
   requestAnimationFrame(() => {
     performance.mark("lia:first-frame");
     bindSecondaryListeners();
+    scheduleActiveIconAtlasBuild();
     performance.mark("lia:secondary-listeners-bound");
   });
 }
@@ -1257,18 +1269,24 @@ async function processExternalStorageChanges(changes) {
           try {
             const preloadTiles = changedIconTiles(committedTiles, destination.tiles);
             const preloadBackground = !backgroundConfigEqualForView(committedSettings, destination.settings);
-            await Promise.all([
-              preloadActiveIcons(preloadTiles),
+            const [preparedIconAtlas] = await Promise.all([
+              preloadActiveIcons(preloadTiles, {
+                atlasTiles: destination.tiles,
+                settings: destination.settings
+              }),
               preloadBackground ? preloadActiveBackground(destination.settings) : Promise.resolve()
             ]);
             const storedActiveProfileId = await storageGet(ACTIVE_PROFILE_KEY);
             if (storedActiveProfileId === synchronizedProfile.id) {
               const committed = await commitProfileView(synchronizedProfile, destination, {
                 summaries: candidate.profiles,
+                iconAtlas: preparedIconAtlas,
                 preserveNotesDraft: localNotesDraft !== null,
                 retainIf: () => state.activeProfileId === committedActiveProfileId
               });
               if (committed && localNotesDraft !== null) await flushNotesDraft();
+            } else {
+              releaseIconAtlas(preparedIconAtlas);
             }
           } finally {
             clearStagedIconView(stageToken);
@@ -1782,6 +1800,7 @@ async function cleanupProfileAssets(candidateRefs) {
 }
 
 addEventListener("pagehide", () => {
+  clearTimeout(state.iconAtlasBuildTimer);
   clearTimeout(state.backgroundDerivativeResizeTimer);
   state.backgroundDerivativeGeneration += 1;
   dismissShortcutUndoNotification({ immediate: true });
@@ -3380,12 +3399,32 @@ function clearRemoteIconUrl(el) {
   delete el.dataset.remoteIconUrl;
 }
 
+function clearIconAtlasStyles(el) {
+  delete el.dataset.iconAtlasFingerprint;
+  el.style.backgroundSize = "";
+  el.style.backgroundPosition = "";
+}
+
+function applyActiveIconAtlasToElement(el, imageUrl) {
+  const atlas = state.activeIconAtlas;
+  const cell = atlas?.cellByUrl.get(imageUrl);
+  if (!atlas?.objectUrl || !cell) return false;
+  setRemoteIconUrl(el, imageUrl);
+  el.dataset.iconAtlasFingerprint = atlas.fingerprint;
+  el.style.backgroundImage = `url("${cssUrl(atlas.objectUrl)}")`;
+  el.style.backgroundColor = "transparent";
+  el.style.backgroundSize = `${atlas.plan.columns * atlas.plan.iconSize}px ${atlas.plan.rows * atlas.plan.iconSize}px`;
+  el.style.backgroundPosition = `${-cell.column * atlas.plan.iconSize}px ${-cell.row * atlas.plan.iconSize}px`;
+  return true;
+}
+
 function applyIconToElement(el, imageUrl) {
   const allowAuxiliary = !el.closest(".tile");
   const previousRemoteIconUrl = el.dataset.remoteIconUrl;
   // Invalidate async work for a previously rendered source before reusing the
   // icon element for a changed tile.
   clearRemoteIconUrl(el);
+  clearIconAtlasStyles(el);
   delete el.dataset.profileAssetRef;
   if (allowAuxiliary && previousRemoteIconUrl) {
     queueMicrotask(pruneObsoleteAuxiliaryIconWork);
@@ -3427,6 +3466,15 @@ function applyIconToElement(el, imageUrl) {
   }
   if (!isValidTileImage(imageUrl)) {
     applyFallbackIcon(el);
+    return;
+  }
+
+  if (!allowAuxiliary && applyActiveIconAtlasToElement(el, imageUrl)) {
+    const cached = state.iconCache[imageUrl];
+    if (cached && Date.now() - cached.cachedAt > ICON_CACHE_TTL
+        && !state.failedIconUrls.has(imageUrl)) {
+      queueIconRefresh(imageUrl);
+    }
     return;
   }
 
@@ -3545,6 +3593,7 @@ function finishIconFetch(request, result) {
   // Resolve observers only after queue bookkeeping, so an immediate manual
   // retry cannot overlap the request that just finished.
   settleIconRequest(request, result);
+  if (result === "refreshed") scheduleActiveIconAtlasBuild();
 }
 
 /** Downloads, validates, and caches a single remote icon. */
@@ -3625,6 +3674,7 @@ async function refreshIconCache(request) {
     };
     if (retainObjectUrl) entry.objectUrl = replacementObjectUrl;
     state.iconCache[imageUrl] = entry;
+    state.activeIconAtlas?.cellByUrl.delete(imageUrl);
     state.failedIconUrls.delete(imageUrl);
     scheduleFailedIconUrlsSave();
     scheduleIconCacheSave();
@@ -3636,6 +3686,7 @@ async function refreshIconCache(request) {
       if (elements) {
         for (const el of elements) {
           if (el.isConnected && el.dataset.remoteIconUrl === imageUrl) {
+            clearIconAtlasStyles(el);
             el.style.backgroundImage = `url("${cssUrl(replacementObjectUrl)}")`;
             el.style.backgroundColor = "transparent";
           }
@@ -3802,6 +3853,201 @@ async function decodeIconBlob(blob) {
   }
 }
 
+async function iconAtlasFingerprint(plan) {
+  const bytes = new TextEncoder().encode(plan.fingerprintInput);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function iconAtlasRequestUrl(fingerprint) {
+  return `${ICON_ATLAS_URL_PREFIX}${fingerprint}`;
+}
+
+function isIconAtlasRequest(request) {
+  const url = typeof request === "string" ? request : request?.url;
+  return typeof url === "string" && url.startsWith(ICON_ATLAS_URL_PREFIX);
+}
+
+function iconAtlasPlan(tiles = state.tiles, settings = state.settings) {
+  return planIconAtlas(
+    tiles.map((tile) => tile.image).filter(isHttpUrl),
+    state.iconCache,
+    {
+      iconSize: settings.iconSize,
+      pixelRatio: globalThis.devicePixelRatio || 1
+    }
+  );
+}
+
+function releaseIconAtlas(atlas) {
+  if (atlas?.objectUrl) URL.revokeObjectURL(atlas.objectUrl);
+}
+
+function replaceActiveIconAtlas(atlas) {
+  const previous = state.activeIconAtlas;
+  state.activeIconAtlas = atlas || null;
+  if (previous?.objectUrl && previous.objectUrl !== atlas?.objectUrl) {
+    revokeObjectUrlsAfterPaint([previous.objectUrl]);
+  }
+}
+
+async function loadCachedIconAtlas(plan, responseCache, retainIf) {
+  if (!plan.eligible || !responseCache) return null;
+  const fingerprint = await iconAtlasFingerprint(plan);
+  if (!retainIf()) return null;
+  const requestUrl = iconAtlasRequestUrl(fingerprint);
+  const response = await responseCache.match(requestUrl);
+  if (!response) return null;
+  const blob = await response.blob();
+  const headerByteSize = Number(response.headers.get(ICON_CACHE_BYTE_SIZE_HEADER));
+  const dimensions = blob.size > 0 && blob.size <= ICON_ATLAS_MAX_BYTES
+    && headerByteSize === blob.size
+    && blob.type === ICON_ATLAS_CONTENT_TYPE
+    ? readRasterDimensions(new Uint8Array(await blob.arrayBuffer()), blob.type)[0]
+    : null;
+  if (!dimensions || dimensions.width !== plan.width || dimensions.height !== plan.height) {
+    await responseCache.delete(requestUrl);
+    return null;
+  }
+  let objectUrl;
+  try {
+    objectUrl = await decodeIconBlob(blob);
+  } catch {
+    await responseCache.delete(requestUrl);
+    return null;
+  }
+  if (!retainIf()) {
+    URL.revokeObjectURL(objectUrl);
+    return null;
+  }
+  return {
+    fingerprint,
+    objectUrl,
+    plan: { ...plan, iconSize: Number(plan.iconSize) || Number(state.settings.iconSize) },
+    cellByUrl: new Map(plan.cells.map((cell) => [cell.url, cell]))
+  };
+}
+
+function scheduleActiveIconAtlasBuild() {
+  clearTimeout(state.iconAtlasBuildTimer);
+  const generation = state.iconViewGeneration;
+  state.iconAtlasBuildTimer = setTimeout(() => {
+    const run = () => {
+      if (generation !== state.iconViewGeneration) return;
+      void buildActiveIconAtlas(generation).catch((error) => {
+        console.warn("Unable to build icon atlas", error);
+      });
+    };
+    if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 5_000 });
+    else run();
+  }, 500);
+}
+
+async function buildActiveIconAtlas(generation) {
+  const plan = iconAtlasPlan();
+  if (!plan.eligible || generation !== state.iconViewGeneration) return null;
+  const fingerprint = await iconAtlasFingerprint(plan);
+  const existingBuild = state.iconAtlasBuilds.get(fingerprint);
+  if (existingBuild) return existingBuild;
+  const build = buildIconAtlas(plan, fingerprint, generation);
+  state.iconAtlasBuilds.set(fingerprint, build);
+  try {
+    return await build;
+  } finally {
+    if (state.iconAtlasBuilds.get(fingerprint) === build) {
+      state.iconAtlasBuilds.delete(fingerprint);
+    }
+  }
+}
+
+async function buildIconAtlas(plan, fingerprint, generation) {
+  const responseCache = await getIconResponseCache();
+  if (!responseCache) return null;
+  const requestUrl = iconAtlasRequestUrl(fingerprint);
+  if (await responseCache.match(requestUrl)) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = plan.width;
+  canvas.height = plan.height;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+
+  for (let start = 0; start < plan.cells.length; start += 4) {
+    if (generation !== state.iconViewGeneration) return null;
+    const batch = plan.cells.slice(start, start + 4);
+    const decoded = await Promise.all(batch.map(async (cell) => {
+      if (generation !== state.iconViewGeneration) return { cell, obsolete: true };
+      try {
+        const entry = state.iconCache[cell.url];
+        const response = await responseCache.match(cell.url);
+        if (!iconCacheResponseMetadataMatchesEntry(cell.url, response, entry)) {
+          throw new Error("Atlas source no longer matches validated icon metadata.");
+        }
+        return { cell, bitmap: await createImageBitmap(await response.blob()) };
+      } catch (error) {
+        return { cell, error };
+      }
+    }));
+    try {
+      if (generation !== state.iconViewGeneration || decoded.some((item) => item.obsolete)) return null;
+      const failed = decoded.find((item) => item.error);
+      if (failed) throw failed.error;
+      for (const { cell, bitmap } of decoded) {
+        const scale = Math.min(plan.cellSize / bitmap.width, plan.cellSize / bitmap.height);
+        const width = Math.max(1, Math.round(bitmap.width * scale));
+        const height = Math.max(1, Math.round(bitmap.height * scale));
+        const x = cell.column * plan.cellSize + Math.round((plan.cellSize - width) / 2);
+        const y = cell.row * plan.cellSize + Math.round((plan.cellSize - height) / 2);
+        context.drawImage(bitmap, x, y, width, height);
+      }
+    } finally {
+      for (const { bitmap } of decoded) {
+        if (bitmap) bitmap.close();
+      }
+    }
+    await Promise.resolve();
+  }
+
+  const blob = await canvasToBlob(canvas, ICON_ATLAS_CONTENT_TYPE);
+  if (!blob?.size || blob.size > ICON_ATLAS_MAX_BYTES) return null;
+  const currentPlan = iconAtlasPlan();
+  if (!currentPlan.eligible
+      || generation !== state.iconViewGeneration
+      || await iconAtlasFingerprint(currentPlan) !== fingerprint) return null;
+  await responseCache.put(requestUrl, new Response(blob, {
+    headers: {
+      "content-type": ICON_ATLAS_CONTENT_TYPE,
+      [ICON_CACHE_BYTE_SIZE_HEADER]: String(blob.size),
+      [ICON_ATLAS_CREATED_AT_HEADER]: String(Date.now())
+    }
+  }));
+  const objectUrl = await decodeIconBlob(blob);
+  const decodedPlan = iconAtlasPlan();
+  if (!decodedPlan.eligible
+      || generation !== state.iconViewGeneration
+      || await iconAtlasFingerprint(decodedPlan) !== fingerprint) {
+    URL.revokeObjectURL(objectUrl);
+    return null;
+  }
+  const atlas = {
+    fingerprint,
+    objectUrl,
+    plan,
+    cellByUrl: new Map(plan.cells.map((cell) => [cell.url, cell]))
+  };
+  requestAnimationFrame(() => {
+    if (generation !== state.iconViewGeneration) {
+      releaseIconAtlas(atlas);
+      return;
+    }
+    replaceActiveIconAtlas(atlas);
+    refreshConnectedTileIcons();
+  });
+  scheduleIconCacheMaintenance();
+  return atlas;
+}
+
 async function normalizeIconBlob(blob, bytes, contentType, maxBytes) {
   if (!isSupportedStaticIconFormat(bytes, contentType)) {
     throw namedError("ImageResizeError", "Lia could not read the selected icon.");
@@ -3900,6 +4146,7 @@ function revokeObjectUrlsAfterPaint(objectUrls) {
 
 function applyFallbackIcon(el) {
   clearRemoteIconUrl(el);
+  clearIconAtlasStyles(el);
   delete el.dataset.profileAssetRef;
   el.style.backgroundImage = 'url("globe.svg")';
   el.style.backgroundColor = "rgba(128, 128, 128, 0.15)";
@@ -3984,9 +4231,12 @@ function scheduleIconCacheMaintenance() {
 async function reconcileIconCache() {
   const responseCache = await getIconResponseCache();
   if (!responseCache) return new Set();
-  const requests = await responseCache.keys();
+  const allRequests = await responseCache.keys();
+  const atlasRequests = allRequests.filter(isIconAtlasRequest);
+  const requests = allRequests.filter((request) => !isIconAtlasRequest(request));
   const cachedUrls = new Set(requests.map((request) => request.url));
-  const referencedUrls = await referencedRemoteIconUrls();
+  const profiles = await loadAllProfileRecords();
+  const referencedUrls = await referencedRemoteIconUrls(profiles);
   let changed = false;
   // The first loop is fully synchronous, so one visible-URL snapshot is
   // exactly equivalent to re-deriving it per eviction. The await-heavy loop
@@ -4015,7 +4265,52 @@ async function reconcileIconCache() {
     }
   }
   if (changed) scheduleIconCacheSave();
+  await reconcileIconAtlasCache(responseCache, atlasRequests, profiles);
   return referencedUrls;
+}
+
+async function reconcileIconAtlasCache(responseCache, requests, profiles) {
+  const entries = [];
+  for (const request of requests) {
+    const response = await responseCache.match(request);
+    const blob = await response?.blob();
+    const createdAt = Number(response?.headers.get(ICON_ATLAS_CREATED_AT_HEADER));
+    const headerByteSize = Number(response?.headers.get(ICON_CACHE_BYTE_SIZE_HEADER));
+    const dimensions = blob?.size && blob.size <= ICON_ATLAS_MAX_BYTES
+        && blob.type === ICON_ATLAS_CONTENT_TYPE
+        && headerByteSize === blob.size
+      ? readRasterDimensions(new Uint8Array(await blob.arrayBuffer()), blob.type)[0]
+      : null;
+    if (!Number.isFinite(createdAt)
+        || createdAt <= 0
+        || !dimensions
+        || dimensions.width > 4_096
+        || dimensions.height > 4_096
+        || dimensions.width * dimensions.height > 16_000_000) {
+      await responseCache.delete(request);
+      continue;
+    }
+    entries.push({ key: request.url, createdAt, byteSize: blob.size });
+  }
+  const originalBytes = Object.values(state.iconCache)
+    .reduce((total, entry) => total + (Number(entry.byteSize) || 0), 0);
+  const availableBytes = Math.max(0, MAX_ICON_CACHE_BYTES - originalBytes);
+  const activeKey = state.activeIconAtlas
+    ? iconAtlasRequestUrl(state.activeIconAtlas.fingerprint)
+    : "";
+  const validKeys = new Set();
+  for (const profile of profiles) {
+    const view = prepareProfileView(profile);
+    const plan = iconAtlasPlan(view.tiles, view.settings);
+    if (plan.eligible) validKeys.add(iconAtlasRequestUrl(await iconAtlasFingerprint(plan)));
+  }
+  const evicted = selectIconAtlasEvictions(entries, {
+    protectedKeys: activeKey ? [activeKey] : [],
+    validKeys,
+    maxEntries: ICON_ATLAS_MAX_ENTRIES,
+    maxBytes: availableBytes
+  });
+  await Promise.allSettled(evicted.map((url) => responseCache.delete(url)));
 }
 
 async function reconcileIconCacheEntry(responseCache, request, referencedUrls) {
@@ -4067,7 +4362,9 @@ function iconCacheResponseMetadataMatchesEntry(url, response, entry) {
 }
 
 async function preloadActiveIcons(tiles = state.tiles, {
-  retainIf: viewStillCurrent = () => true
+  retainIf: viewStillCurrent = () => true,
+  atlasTiles = tiles,
+  settings = state.settings
 } = {}) {
   const preloadRequestId = ++state.iconPreloadRequestId;
   const remoteUrls = new Set();
@@ -4083,8 +4380,23 @@ async function preloadActiveIcons(tiles = state.tiles, {
     && viewStillCurrent()
   );
 
+  const atlas = await loadCachedIconAtlas(
+    iconAtlasPlan(atlasTiles, settings),
+    responseCache,
+    retainIf
+  ).catch((error) => {
+    console.warn("Unable to preload cached icon atlas", error);
+    return null;
+  });
+  if (!retainIf()) {
+    releaseIconAtlas(atlas);
+    return null;
+  }
+  const atlasUrls = atlas?.cellByUrl || new Map();
+
   await Promise.allSettled([
     ...[...remoteUrls].map(async (url) => {
+      if (atlasUrls.has(url)) return;
       const entry = state.iconCache[url];
       if (!entry || entry.objectUrl) return;
       const response = await responseCache?.match(url);
@@ -4104,6 +4416,11 @@ async function preloadActiveIcons(tiles = state.tiles, {
     }),
     warmIconDecode(globeIconUrl())
   ]);
+  if (!retainIf()) {
+    releaseIconAtlas(atlas);
+    return null;
+  }
+  return atlas;
 }
 
 async function preloadIconUrl(url, {
@@ -4270,6 +4587,8 @@ function releaseAllIconObjectUrls() {
   }
   for (const objectUrl of state.transientIconObjectUrls.values()) URL.revokeObjectURL(objectUrl);
   state.transientIconObjectUrls.clear();
+  releaseIconAtlas(state.activeIconAtlas);
+  state.activeIconAtlas = null;
 }
 
 /** Restores URLs whose favicon fetch previously failed so they can use the
@@ -4302,9 +4621,9 @@ function isValidIconCacheEntry(url, entry) {
     && SUPPORTED_ICON_TYPES.has(entry.contentType);
 }
 
-async function referencedRemoteIconUrls() {
-  const profiles = await loadAllProfileRecords();
-  return new Set(profiles.flatMap((profile) => (
+async function referencedRemoteIconUrls(profiles = null) {
+  const records = profiles || await loadAllProfileRecords();
+  return new Set(records.flatMap((profile) => (
     (profile.tiles || []).map((tile) => tile.image).filter(isHttpUrl)
   )));
 }
@@ -8118,16 +8437,22 @@ async function switchProfile(profileId, {
     profileSwitchStorageOperation = persistence.catch((err) => { console.warn('Profile switch serialization failed:', err); });
     if (!await persistence) return;
 
-    await Promise.all([
+    const [preparedIconAtlas] = await Promise.all([
       preloadActiveIcons(destination.tiles, {
-        retainIf: () => switchRequestId === profileSwitchRequestId
+        retainIf: () => switchRequestId === profileSwitchRequestId,
+        atlasTiles: destination.tiles,
+        settings: destination.settings
       }),
       preloadActiveBackground(destination.settings)
     ]);
-    if (switchRequestId !== profileSwitchRequestId) return;
+    if (switchRequestId !== profileSwitchRequestId) {
+      releaseIconAtlas(preparedIconAtlas);
+      return;
+    }
 
     await commitProfileView(newProfile, destination, {
       closeMenu: true,
+      iconAtlas: preparedIconAtlas,
       retainIf: () => switchRequestId === profileSwitchRequestId
     });
   } finally {
@@ -8218,6 +8543,7 @@ function prepareProfileView(profile) {
 
 function commitProfileView(profile, view, {
   closeMenu = false,
+  iconAtlas = null,
   summaries = null,
   preserveNotesDraft = false,
   retainIf = () => true
@@ -8225,6 +8551,7 @@ function commitProfileView(profile, view, {
   return new Promise((resolve) => {
     requestAnimationFrame(() => {
       if (!retainIf()) {
+        releaseIconAtlas(iconAtlas);
         resolve(false);
         return;
       }
@@ -8239,6 +8566,7 @@ function commitProfileView(profile, view, {
         if (!preserveNotesDraft) state.notesDraft = view.notesWidget.text;
       }
       activateIconView(state.tiles);
+      replaceActiveIconAtlas(iconAtlas);
 
       releaseInactiveProfileAssetObjectUrls(view.settings, view.tiles);
       releaseInactiveIconObjectUrls();
@@ -8253,6 +8581,7 @@ function commitProfileView(profile, view, {
       }
       renderProfilesMenu();
       if (closeMenu) closeProfilesMenu();
+      scheduleActiveIconAtlasBuild();
       resolve(true);
     });
   });
@@ -9665,6 +9994,7 @@ function handleResize() {
   renderSearchWidget();
   renderNotesWidget();
   scheduleActiveBackgroundDerivativeUpgrade();
+  scheduleActiveIconAtlasBuild();
   if (state.gridDimensionPreview) {
     renderGridDimensionPreview(state.gridDimensionPreview.candidate);
   }
@@ -9736,6 +10066,11 @@ function updateGridLayout() {
  */
 function applyIconSize({ render = true } = {}) {
   updateGridLayout();
+  if (state.activeIconAtlas) {
+    state.activeIconAtlas.plan.iconSize = state.settings.iconSize;
+    refreshConnectedTileIcons();
+    scheduleActiveIconAtlasBuild();
+  }
   if (render) {
     repositionTiles();
     renderSearchWidget();

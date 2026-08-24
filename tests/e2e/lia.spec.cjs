@@ -99,6 +99,108 @@ test("starter icons wait for connected-feature acceptance", async ({ context, ex
   ]);
 });
 
+test("an eligible cached-icon view builds and atomically reuses a disposable atlas", async ({ liaPage }) => {
+  await liaPage.evaluate(async () => {
+    const values = await chrome.storage.local.get([
+      "liaActiveProfileId:v1",
+      "liaHotProfileRecord:v1",
+      "liaProfilesIndex:v3"
+    ]);
+    const profileId = values["liaActiveProfileId:v1"];
+    const profile = values["liaHotProfileRecord:v1"];
+    profile.searchWidget.enabled = false;
+    profile.notesWidget.enabled = false;
+    profile.tiles = Array.from({ length: 16 }, (_, index) => ({
+      id: `atlas-tile-${index}`,
+      title: `Atlas ${index}`,
+      url: `https://example.invalid/${index}`,
+      image: `https://lia-e2e.invalid/atlas-${index}.png`,
+      x: index % 8,
+      y: Math.floor(index / 8)
+    }));
+    const cache = await caches.open("lia-icons-v2");
+    const metadata = {};
+    for (let index = 0; index < profile.tiles.length; index += 1) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 128;
+      canvas.height = 128;
+      const context = canvas.getContext("2d");
+      context.fillStyle = `hsl(${index * 31} 70% 45%)`;
+      context.fillRect(0, 0, 128, 128);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      const imageUrl = profile.tiles[index].image;
+      await cache.put(imageUrl, new Response(blob, { headers: {
+        "content-type": "image/png",
+        "x-lia-byte-size": String(blob.size)
+      }}));
+      metadata[imageUrl] = {
+        cachedAt: Date.now() + index,
+        byteSize: blob.size,
+        contentType: "image/png",
+        static: true
+      };
+    }
+    const metadataBytes = new TextEncoder().encode(JSON.stringify(profile)).length;
+    const index = values["liaProfilesIndex:v3"].map((entry) => (
+      entry.id === profileId ? { ...entry, metadataBytes } : entry
+    ));
+    await chrome.storage.local.set({
+      [`liaProfile:v2:${profileId}`]: profile,
+      "liaHotProfileRecord:v1": profile,
+      "liaProfilesIndex:v3": index,
+      "liaIconCacheMetadata:v2": metadata
+    });
+  });
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect.poll(() => liaPage.evaluate(async () => (
+    (await (await caches.open("lia-icons-v2")).keys())
+      .filter((request) => request.url.startsWith("https://lia-icon-atlases.invalid/"))
+      .length
+  )), { timeout: 10_000 }).toBe(1);
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  const atlasState = await liaPage.evaluate(() => {
+    const icons = [...document.querySelectorAll(".tile .icon-art")];
+    return {
+      active: Boolean(state.activeIconAtlas?.objectUrl),
+      fingerprints: [...new Set(icons.map((icon) => icon.dataset.iconAtlasFingerprint))],
+      images: [...new Set(icons.map((icon) => icon.style.backgroundImage))],
+      positions: [...new Set(icons.map((icon) => icon.style.backgroundPosition))]
+    };
+  });
+  expect(atlasState.active).toBe(true);
+  expect(atlasState.fingerprints).toHaveLength(1);
+  expect(atlasState.fingerprints[0]).toMatch(/^[a-f\d]{64}$/);
+  expect(atlasState.images).toHaveLength(1);
+  expect(atlasState.positions).toHaveLength(16);
+
+  await liaPage.evaluate(async () => {
+    const cache = await caches.open("lia-icons-v2");
+    const atlasRequest = (await cache.keys()).find((request) => (
+      request.url.startsWith("https://lia-icon-atlases.invalid/")
+    ));
+    await cache.put(atlasRequest, new Response("not an atlas", {
+      headers: { "content-type": "text/plain" }
+    }));
+  });
+  await liaPage.addInitScript(() => {
+    globalThis.requestIdleCallback = () => 1;
+  });
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  const fallbackState = await liaPage.evaluate(async () => ({
+    active: Boolean(state.activeIconAtlas?.objectUrl),
+    sourceIcons: [...document.querySelectorAll(".tile .icon-art")]
+      .filter((icon) => icon.style.backgroundImage.startsWith('url("blob:')).length,
+    atlasEntries: (await (await caches.open("lia-icons-v2")).keys())
+      .filter((request) => request.url.startsWith("https://lia-icon-atlases.invalid/")).length
+  }));
+  expect(fallbackState).toEqual({ active: false, sourceIcons: 16, atlasEntries: 0 });
+});
+
 test("first-run consent supports local-only use and later affirmative enablement", async ({ liaPage }) => {
   await liaPage.evaluate(() => chrome.storage.local.remove("liaConnectedFeaturesConsent:v1"));
   await liaPage.reload();

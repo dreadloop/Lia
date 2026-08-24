@@ -325,7 +325,7 @@ test("processExternalStorageChanges skips preload and commit when the destinatio
   const source = extractFunction("processExternalStorageChanges");
   const needsCommit = source.indexOf("profileViewNeedsCommit");
   const preloadAll = source.indexOf("preloadActiveIcons(destination.tiles)");
-  const preloadChanged = source.indexOf("preloadActiveIcons(preloadTiles)");
+  const preloadChanged = source.indexOf("preloadActiveIcons(preloadTiles, {");
 
   assert.notEqual(needsCommit, -1, "should consult the view diff before preloading");
   assert.equal(preloadAll, -1, "should no longer preload every destination tile");
@@ -382,6 +382,7 @@ test("an external active-profile refresh keeps committed identity and view coher
     profileViewNeedsCommit: () => true,
     stageIconView: () => "stage",
     clearStagedIconView() {},
+    releaseIconAtlas() {},
     changedIconTiles: () => [],
     backgroundConfigEqualForView: () => true,
     preloadActiveIcons: async () => {
@@ -456,6 +457,7 @@ test("a coherent external refresh passes identity, view, and summaries to one gu
     profileViewNeedsCommit: () => true,
     stageIconView: () => "stage",
     clearStagedIconView() {},
+    releaseIconAtlas() {},
     changedIconTiles: () => destination.tiles,
     backgroundConfigEqualForView: () => false,
     preloadActiveIcons: async () => {},
@@ -524,6 +526,7 @@ test("a same-profile external refresh preserves and rebases an unsaved Notes dra
     profileViewNeedsCommit: () => true,
     stageIconView: () => "stage",
     clearStagedIconView: () => {},
+    releaseIconAtlas: () => {},
     changedIconTiles: () => [],
     backgroundConfigEqualForView: () => false,
     preloadActiveIcons: async () => {},

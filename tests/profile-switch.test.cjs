@@ -159,6 +159,9 @@ test("a profile view changes live state only inside one animation frame", async 
       frame = callback;
     },
     activateIconView: () => events.push("icons"),
+    replaceActiveIconAtlas: () => {},
+    releaseIconAtlas: () => {},
+    scheduleActiveIconAtlasBuild: () => {},
     releaseInactiveProfileAssetObjectUrls: () => events.push("assets"),
     releaseInactiveIconObjectUrls: () => events.push("icon-urls"),
     syncSettingsToUI: () => events.push("settings-ui"),
@@ -216,6 +219,9 @@ test("a superseded profile view cannot commit inside its animation frame", async
       frame = callback;
     },
     activateIconView: () => events.push("icons"),
+    replaceActiveIconAtlas: () => {},
+    releaseIconAtlas: () => {},
+    scheduleActiveIconAtlasBuild: () => {},
     releaseInactiveProfileAssetObjectUrls: () => events.push("assets"),
     releaseInactiveIconObjectUrls: () => events.push("icon-urls"),
     syncSettingsToUI: () => events.push("settings-ui"),
