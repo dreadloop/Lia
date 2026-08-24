@@ -122,3 +122,9 @@ test("pending-add startup drain surfaces failures instead of swallowing them", (
   );
   assert.doesNotMatch(source, /\.catch\(\(\) => \{\}\)/);
 });
+
+test("startup timing preserves the first atomic-view commit", () => {
+  const source = extractFunction("updateProfilesVisibility");
+  assert.match(source, /markStartupOnce\("lia:atomic-view-committed"\)/);
+  assert.doesNotMatch(source, /performance\.mark\("lia:atomic-view-committed"\)/);
+});

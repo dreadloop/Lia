@@ -1,3 +1,9 @@
+performance.mark("lia:script-start");
+
+function markStartupOnce(name) {
+  if (!performance.getEntriesByName(name, "mark").length) performance.mark(name);
+}
+
 const PROFILES_ENABLED_KEY = "liaProfilesEnabled:v1";
 const CONTROL_BAR_POSITION_KEY = "liaControlBarPosition:v1";
 const AUTO_HIDE_CONTROL_BAR_KEY = "liaAutoHideControlBar:v1";
@@ -504,7 +510,11 @@ init().catch((error) => {
 });
 
 async function init() {
+  performance.mark("lia:init-start");
+  performance.mark("lia:prerequisites-start");
   await loadStartupPrerequisites();
+  performance.mark("lia:prerequisites-end");
+  performance.mark("lia:asset-preload-start");
   const backgroundCacheLoad = preloadActiveBackground();
   const iconCacheLoad = preloadActiveIcons();
   // Product decision: keep the first render behind both preload barriers so
@@ -514,17 +524,20 @@ async function init() {
     iconCacheLoad,
     backgroundCacheLoad
   ]);
+  performance.mark("lia:asset-preload-end");
   if (!state.settings.bgColorHint && state.preloadedBackground?.colorHint) {
     applyStartupBackgroundColor({
       ...state.settings,
       bgColorHint: state.preloadedBackground.colorHint
     });
   }
+  performance.mark("lia:render-start");
   applySettings();
   preferredColorScheme?.addEventListener("change", applyTheme);
   renderSearchWidget();
   renderNotesWidget({ syncDraft: true });
   renderTiles();
+  performance.mark("lia:render-end");
 
   // Critical: interaction listeners that must respond in the first frame.
   document.addEventListener("keydown", handleProfileKeyboardShortcut);
@@ -568,7 +581,11 @@ async function init() {
   // Let the grid paint before wiring up secondary UI (dialogs, settings,
   // profiles, panning, resize observers). Human interaction can arrive
   // earlier but the first-frame cost matters more.
-  requestAnimationFrame(() => bindSecondaryListeners());
+  requestAnimationFrame(() => {
+    performance.mark("lia:first-frame");
+    bindSecondaryListeners();
+    performance.mark("lia:secondary-listeners-bound");
+  });
 }
 
 function bindSecondaryListeners() {
@@ -7741,6 +7758,7 @@ function updateProfilesVisibility() {
     controlBar.getBoundingClientRect();
   }
   controlBar.classList.remove("is-loading");
+  markStartupOnce("lia:atomic-view-committed");
   profilesContainer.hidden = !state.profilesEnabled;
   updateProfileSwitcher();
   if (!state.profilesEnabled) {

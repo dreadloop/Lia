@@ -83,7 +83,10 @@ npm run test:perf
 The benchmark creates one disposable Chromium profile, synthesizes default,
 dense-grid, cached-icon, oversized-icon, Full HD background, and 4K background
 scenarios, and prints JSON with median and p95 usable time, long tasks, and
-resource-size context. Background scenarios prepare the same disposable
+resource-size context. It also reports browser first paint and attributed
+startup stages for document/script startup, profile and cache prerequisites,
+the atomic icon/background preload barrier, DOM rendering, and the frame after
+the atomic view commit. Background scenarios prepare the same disposable
 display-sized derivative that Lia creates after first use, so they measure
 steady-state new-tab startup rather than the one-time derivative encode. It
 never reads or modifies a personal browser profile

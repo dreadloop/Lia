@@ -3,7 +3,9 @@ const os = require("node:os");
 const path = require("node:path");
 const { chromium } = require("@playwright/test");
 
-const extensionPath = path.resolve(__dirname, "../..");
+const extensionPath = process.env.LIA_EXTENSION_PATH
+  ? path.resolve(process.env.LIA_EXTENSION_PATH)
+  : path.resolve(__dirname, "../..");
 const measuredRuns = positiveInteger(process.env.LIA_PERF_RUNS, 7);
 const warmupRuns = positiveInteger(process.env.LIA_PERF_WARMUPS, 1, { allowZero: true });
 const PROFILE_INDEX_KEY = "liaProfilesIndex:v3";
@@ -219,7 +221,16 @@ async function measureNavigation(context, extensionUrl) {
         tileCount: document.querySelectorAll(".tile").length,
         backgroundDerivative: state.displayedBackgroundDerivative,
         backgroundRequirement: currentBackgroundDerivativeRequirement(),
-        longTasks: globalThis.__liaPerfLongTasks || []
+        longTasks: globalThis.__liaPerfLongTasks || [],
+        paints: performance.getEntriesByType("paint").map((entry) => ({
+          name: entry.name,
+          startTime: entry.startTime
+        })),
+        startupMarks: Object.fromEntries(
+          performance.getEntriesByType("mark")
+            .filter((entry) => entry.name.startsWith("lia:"))
+            .map((entry) => [entry.name, entry.startTime])
+        )
       };
     });
     if (pageErrors.length) throw new Error(pageErrors.join("; "));
@@ -311,6 +322,16 @@ async function main() {
       }
       const usableValues = samples.map((sample) => sample.usableMs);
       const longTasks = samples.flatMap((sample) => sample.longTasks);
+      const startupStage = (start, end) => samples.map((sample) => (
+        sample.startupMarks[end] - sample.startupMarks[start]
+      ));
+      const summarize = (values) => ({
+        medianMs: rounded(percentile(values, 50)),
+        p95Ms: rounded(percentile(values, 95))
+      });
+      const firstPaintValues = samples
+        .map((sample) => sample.paints.find((entry) => entry.name === "first-paint")?.startTime)
+        .filter(Number.isFinite);
       results.push({
         id: scenario.id,
         label: scenario.label,
@@ -324,6 +345,19 @@ async function main() {
         backgroundRequirement: samples[0].backgroundRequirement,
         longTaskCount: longTasks.length,
         maxLongTaskMs: rounded(Math.max(0, ...longTasks.map((task) => task.duration))),
+        firstPaint: firstPaintValues.length ? summarize(firstPaintValues) : null,
+        stages: {
+          navigationToScript: summarize(samples.map((sample) => (
+            sample.startupMarks["lia:script-start"]
+          ))),
+          scriptToInit: summarize(startupStage("lia:script-start", "lia:init-start")),
+          prerequisites: summarize(startupStage("lia:prerequisites-start", "lia:prerequisites-end")),
+          assetPreload: summarize(startupStage("lia:asset-preload-start", "lia:asset-preload-end")),
+          render: summarize(startupStage("lia:render-start", "lia:render-end")),
+          commitToUsableMeasurement: summarize(samples.map((sample) => (
+            sample.usableMs - sample.startupMarks["lia:atomic-view-committed"]
+          )))
+        },
         cachedSourceBytes: resources.cachedSourceBytes,
         estimatedDecodedPixelBytes: resources.decodedPixelBytes,
         generatedDerivative: resources.generatedDerivative || null
