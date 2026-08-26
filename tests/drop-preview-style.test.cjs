@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { extractFunction } = require("./app-source-helper.cjs");
 
 const stylesSource = fs.readFileSync(path.join(__dirname, "../styles.css"), "utf8");
 
@@ -53,4 +54,30 @@ test("outside-grid feedback uses the same boundary color as an invalid target", 
 
   assert.match(outside, /inset 0 0 0 2px var\(--drop-preview-invalid-edge\)/);
   assert.doesNotMatch(outside, /var\(--drop-preview-edge-light\)/);
+});
+
+test("notes drag at its origin remains valid even though prepareNotesDrop returns null", () => {
+  // prepareNotesDrop returns null for no-op moves (target equals current widget position)
+  // to prevent redundant persists. The live drag preview must still show the origin
+  // as valid (blue) rather than invalid (red), mirroring search widget parity.
+  const source = extractFunction("handleNotesPointerMove");
+  assert.match(
+    source,
+    /showDropPreview\(\{\s*target,\s*width:\s*NOTES_WIDGET_WIDTH[\s\S]*valid:\s*Boolean\(drop\)\s*\|\|\s*\(target\.x === state\.notesWidget\.x && target\.y === state\.notesWidget\.y\)/
+  );
+});
+
+test("search and notes drag previews share the same origin-valid parity", () => {
+  const searchSource = extractFunction("updateSearchDropPreview");
+  const notesSource = extractFunction("handleNotesPointerMove");
+  // Both widgets must treat the current position as a valid drop target for preview
+  // purposes, even though their respective prepare*Drop helpers return null for no-ops.
+  assert.match(
+    searchSource,
+    /valid:\s*Boolean\(drop\)\s*\|\|\s*\(target\.x === state\.searchWidget\.x && target\.y === state\.searchWidget\.y\)/
+  );
+  assert.match(
+    notesSource,
+    /valid:\s*Boolean\(drop\)\s*\|\|\s*\(target\.x === state\.notesWidget\.x && target\.y === state\.notesWidget\.y\)/
+  );
 });

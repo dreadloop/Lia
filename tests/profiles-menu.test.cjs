@@ -107,3 +107,29 @@ test("handleProfilesListDrop ignores when no drag is active", () => {
   const source = extractFunction("handleProfilesListDrop");
   assert.match(source, /!draggedProfileId/);
 });
+
+test("handleProfilesListClick stops propagation so delegated rename/duplicate/delete does not close the menu", () => {
+  // Delegated action buttons detach their target via startInlineRename/re-render,
+  // so handleDocumentClick would see a detached target and close the profiles flyout
+  // if the delegated click propagated. See 3d49509.
+  const source = extractFunction("handleProfilesListClick");
+  // Must remain inside the actionBtn branch before the early return.
+  assert.match(source, /data-profile-action[\s\S]*event\.stopPropagation\(\)[\s\S]*return;/);
+  assert.match(source, /openProfileDeleteDialog[\s\S]*event\.stopPropagation\(\)/);
+});
+
+test("renderProfilesMenu re-anchors the flyout after DOM mutations so it stays at controlBar.left - gap", () => {
+  // Width expands/contracts during rename; without repositioning the right edge
+  // shunts under the control bar or leaves a gap. See 3d49509.
+  const source = extractFunction("renderProfilesMenu");
+  assert.match(source, /profilesList\.append\(fragment\)[\s\S]*positionControlFlyout\(profilesMenu\)/);
+  // Ensure the reposition is not only in toggleProfilesMenu but in the render path itself.
+  assert.match(source, /positionControlFlyout\(profilesMenu\)/);
+});
+
+test("startInlineRename re-anchors the flyout after replacing the name button with the input", () => {
+  const source = extractFunction("startInlineRename");
+  assert.match(source, /nameBtn\.replaceWith\(input\)[\s\S]*positionControlFlyout\(profilesMenu\)/);
+  // Focus must occur after repositioning so measurement uses the expanded width.
+  assert.match(source, /positionControlFlyout\(profilesMenu\)[\s\S]*input\.focus\(\)/);
+});
