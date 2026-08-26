@@ -907,6 +907,9 @@ body.hide-labels .tile-title {
   backdrop-filter: var(--glass-blur);
 }
 
+/* The track uses an ink-based veil so it stays a visible groove in both
+   themes even when opaque surfaces remove the wallpaper contrast that glass
+   relies on; the selected knob is fully opaque for the same reason. */
 .search-widget-mode-switch {
   display: grid;
   grid-column: 1;
@@ -915,7 +918,7 @@ body.hide-labels .tile-title {
   gap: 2px;
   flex: 0 0 auto;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--panel) 42%, transparent);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
   padding: 2px;
 }
 
@@ -941,9 +944,11 @@ body.hide-labels .tile-title {
 }
 
 .search-widget-mode[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  background: var(--panel);
   color: var(--ink);
-  box-shadow: 0 2px 8px var(--glass-shadow-quiet);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 2px 8px var(--glass-shadow-quiet);
 }
 
 .search-widget-mode:focus-visible {
