@@ -248,3 +248,97 @@ test("a superseded profile view cannot commit inside its animation frame", async
   assert.equal(state.tiles[0].id, "B-tile");
   assert.deepEqual(events, []);
 });
+
+test("a successful profile view commit clears the transient search draft atomically", async () => {
+  let frame;
+  const state = {
+    activeProfileId: "A",
+    activeProfile: profile("A"),
+    settings: { profile: "A" },
+    tiles: [{ id: "A-tile" }]
+  };
+  const searchInput = { value: "keep this draft" };
+  let menuClosed = 0;
+  const harness = loadFunctions(["commitProfileView"], {
+    state,
+    searchInput,
+    closeSearchProviderMenu: () => { menuClosed += 1; },
+    requestAnimationFrame: (callback) => { frame = callback; },
+    activateIconView: () => {},
+    replaceActiveIconAtlas: () => {},
+    releaseIconAtlas: () => {},
+    scheduleActiveIconAtlasBuild: () => {},
+    releaseInactiveProfileAssetObjectUrls: () => {},
+    releaseInactiveIconObjectUrls: () => {},
+    syncSettingsToUI: () => {},
+    updateBackgroundSettingsUI: () => {},
+    updateGridLayout: () => {},
+    renderBackground: () => {},
+    renderTiles: () => {},
+    renderSearchWidget: () => {},
+    renderProfilesMenu: () => {},
+    closeProfilesMenu: () => {}
+  });
+  const view = {
+    settings: { profile: "B" },
+    tiles: [{ id: "B-tile" }],
+    searchWidget: { enabled: true, x: 3, y: 2 },
+    notesWidget: { text: "notes" }
+  };
+
+  const commit = harness.policy.commitProfileView(profile("B"), view, {});
+  assert.equal(searchInput.value, "keep this draft");
+  assert.equal(menuClosed, 0);
+  assert.equal(state.activeProfileId, "A");
+
+  frame();
+  assert.equal(await commit, true);
+  assert.equal(searchInput.value, "");
+  assert.equal(menuClosed, 1);
+  assert.equal(state.activeProfileId, "B");
+});
+
+test("a superseded profile view leaves the transient search draft untouched", async () => {
+  let frame;
+  const state = {
+    activeProfileId: "B",
+    activeProfile: profile("B"),
+    settings: { profile: "B" },
+    tiles: [{ id: "B-tile" }]
+  };
+  const searchInput = { value: "keep this draft" };
+  let menuClosed = 0;
+  const harness = loadFunctions(["commitProfileView"], {
+    state,
+    searchInput,
+    closeSearchProviderMenu: () => { menuClosed += 1; },
+    requestAnimationFrame: (callback) => { frame = callback; },
+    activateIconView: () => {},
+    replaceActiveIconAtlas: () => {},
+    releaseIconAtlas: () => {},
+    scheduleActiveIconAtlasBuild: () => {},
+    releaseInactiveProfileAssetObjectUrls: () => {},
+    releaseInactiveIconObjectUrls: () => {},
+    syncSettingsToUI: () => {},
+    updateBackgroundSettingsUI: () => {},
+    updateGridLayout: () => {},
+    renderBackground: () => {},
+    renderTiles: () => {},
+    renderSearchWidget: () => {},
+    renderProfilesMenu: () => {},
+    closeProfilesMenu: () => {}
+  });
+
+  const commit = harness.policy.commitProfileView(profile("A"), {
+    settings: { profile: "A" },
+    tiles: [{ id: "A-tile" }],
+    searchWidget: { enabled: true, x: 3, y: 2 },
+    notesWidget: { text: "notes" }
+  }, { retainIf: () => false });
+
+  frame();
+  assert.equal(await commit, false);
+  assert.equal(searchInput.value, "keep this draft");
+  assert.equal(menuClosed, 0);
+  assert.equal(state.activeProfileId, "B");
+});

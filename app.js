@@ -8621,6 +8621,11 @@ function commitProfileView(profile, view, {
         resolve(false);
         return;
       }
+      const isProfileSwitch = profile.id !== state.activeProfileId;
+      if (isProfileSwitch) {
+        if (typeof searchInput !== "undefined" && searchInput) searchInput.value = "";
+        if (typeof closeSearchProviderMenu === "function") closeSearchProviderMenu();
+      }
       state.activeProfileId = profile.id;
       state.activeProfile = profile;
       if (summaries) state.profiles = summaries;
