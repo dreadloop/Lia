@@ -8205,6 +8205,7 @@ function handleProfilesListClick(event) {
     } else if (action === "delete") {
       openProfileDeleteDialog(profileId);
     }
+    event.stopPropagation();
     return;
   }
 
@@ -8355,6 +8356,7 @@ function renderProfilesMenu() {
   } else if (limitNote) {
     limitNote.remove();
   }
+  positionControlFlyout(profilesMenu);
 }
 
 async function reorderProfiles(draggedProfileId, targetProfileId) {
@@ -8431,6 +8433,7 @@ function startInlineRename(row, profile) {
 
   actions.append(saveBtn, cancelBtn);
   nameBtn.replaceWith(input);
+  positionControlFlyout(profilesMenu);
   input.focus();
   input.select();
 }
