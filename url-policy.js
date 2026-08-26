@@ -9,7 +9,7 @@
   ]);
 
   function normalizeShortcutUrl(value) {
-    const trimmed = String(value || "").trim();
+    const trimmed = String(value || "").replace(/[\t\n\r]/g, "").trim();
     if (!trimmed) return "";
     // A bare host followed by a numeric port is not a URL scheme.
     if (/^(?:[a-z\d.-]+|\[[a-f\d:]+\]):\d+(?:[/?#]|$)/i.test(trimmed)) {

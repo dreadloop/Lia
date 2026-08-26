@@ -99,6 +99,29 @@ test("starter icons wait for connected-feature acceptance", async ({ context, ex
   ]);
 });
 
+test("a service-worker pending add is routed, persisted, and acknowledged", async ({ liaPage }) => {
+  const profileId = await liaPage.evaluate(async () => (
+    await chrome.storage.local.get("liaActiveProfileId:v1")
+  )["liaActiveProfileId:v1"]);
+  await liaPage.evaluate(async ({ profileId }) => {
+    await chrome.storage.local.set({
+      "liaPendingAddRequests:v1": [{
+        id: "e2e-context-request",
+        title: "Context menu page",
+        url: "https://context-menu.test/page",
+        profileId
+      }]
+    });
+  }, { profileId });
+
+  await expect(liaPage.getByText("Context menu page", { exact: true })).toBeVisible();
+  await expect.poll(() => liaPage.evaluate(async () => (
+    await chrome.storage.local.get("liaPendingAddRequests:v1")
+  )["liaPendingAddRequests:v1"])).toEqual([]);
+  const profile = await readActiveProfile(liaPage);
+  expect(profile.tiles.some((tile) => tile.pendingAddRequestId === "e2e-context-request")).toBe(true);
+});
+
 test("an eligible cached-icon view builds and atomically reuses a disposable atlas", async ({ liaPage }) => {
   await liaPage.evaluate(async () => {
     const values = await chrome.storage.local.get([
@@ -400,6 +423,8 @@ test("shortcut title autofill reads the bounded user-requested page", async ({ l
 
 test("shortcut title autofill never overwrites a user edit", async ({ liaPage }) => {
   const url = "https://slow-title-autofill.test/page";
+  let releaseResponse;
+  const responseReleased = new Promise((resolve) => { releaseResponse = resolve; });
   await liaPage.route(url, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 150));
     await route.fulfill({
@@ -407,12 +432,13 @@ test("shortcut title autofill never overwrites a user edit", async ({ liaPage })
       contentType: "text/html; charset=utf-8",
       body: "<!doctype html><title>Late fetched title</title>"
     }).catch(() => {});
+    releaseResponse();
   });
 
   await openShortcutEditor(liaPage, url);
   await liaPage.locator("#tileTitle").fill("My title");
   await expect(liaPage.locator("#titleAutofillStatus")).toBeHidden();
-  await liaPage.waitForTimeout(200);
+  await responseReleased;
   await expect(liaPage.locator("#tileTitle")).toHaveValue("My title");
 });
 
@@ -683,7 +709,7 @@ test("dark mode renders distinct graphite canvas and elevated glass", async ({ l
   await liaPage.locator("#settingsButton").click();
   await expect(liaPage.locator("#settingsMenu")).toHaveCSS(
     "background-color",
-    "rgba(31, 36, 45, 0.62)"
+    "rgba(31, 36, 45, 0.9)"
   );
 });
 
@@ -2195,6 +2221,45 @@ test("an invalid configuration import leaves the current profile untouched", asy
 
   await expect.poll(() => alertMessage).not.toBe("");
   await expect(liaPage.locator(".tile")).toHaveCount(6);
+});
+
+test("a configuration export round-trips multiple profiles and widget state", async ({ liaPage }) => {
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Enable profiles" })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#profilesContainer")).toBeVisible();
+  await liaPage.locator("#profilesButton").click();
+  await liaPage.locator("#addProfileButton").click();
+  await expect(liaPage.locator(".profile-row")).toHaveCount(2);
+
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#importExportButton").click();
+  const downloadPromise = liaPage.waitForEvent("download");
+  await liaPage.locator("#exportConfigButton").click();
+  const download = await downloadPromise;
+  const exportPath = await download.path();
+  expect(exportPath).toBeTruthy();
+
+  await addShortcut(liaPage, "roundtrip-change.test", "Temporary change");
+  liaPage.on("dialog", async (dialog) => dialog.accept());
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#importExportButton").click();
+  await liaPage.locator("#importConfigButton").click();
+  await liaPage.locator("#importFileInput").setInputFiles(exportPath);
+
+  await expect.poll(() => liaPage.evaluate(async () => {
+    const values = await chrome.storage.local.get("liaProfilesIndex:v3");
+    return values["liaProfilesIndex:v3"]?.length;
+  })).toBe(2);
+  await expect(liaPage.getByText("Temporary change", { exact: true })).toHaveCount(0);
+  const restored = await readActiveProfile(liaPage);
+  expect(restored.searchWidget.enabled).toBe(true);
+  expect(restored.notesWidget.enabled).toBe(false);
 });
 
 test("the theme override forces a palette that survives reload and returns to Auto", async ({ liaPage }) => {

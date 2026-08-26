@@ -142,6 +142,13 @@ test("icon eviction is oldest-first within the same priority", () => {
   );
 });
 
+test("malformed eviction timestamps sort deterministically as oldest", () => {
+  assert.deepEqual(selectIconEvictions({
+    valid: { cachedAt: 20, byteSize: 4 },
+    malformed: { cachedAt: "yesterday", byteSize: 4 }
+  }, { maxEntries: 1, maxBytes: 100 }), ["malformed"]);
+});
+
 test("the byte ceiling is enforced even when the entry ceiling has room", () => {
   const entries = {
     oldest: { cachedAt: 10, byteSize: 6 },

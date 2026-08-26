@@ -15,6 +15,7 @@
      [data-glass="opaque"] restores the denser light-mode fill below. */
   --glass-surface: rgba(233, 237, 241, 0.56);
   --glass-surface-strong: rgba(233, 237, 241, 0.62);
+  --glass-text-surface: rgba(233, 237, 241, 0.9);
   --glass-border: rgba(75, 85, 99, 0.28);
   --glass-highlight: rgba(255, 255, 255, 0.72);
   --modal-backdrop: rgba(28, 35, 45, 0.48);
@@ -28,6 +29,8 @@
   --tile-label-color: var(--ink);
   --accent: #7048c8;
   --accent-ink: #fff;
+  --danger: #9f1726;
+  --error: #9f1726;
   /* Drag previews sit directly over arbitrary user backgrounds, so their
      contrast cannot depend on the active theme or accent alone. */
   --drop-preview-veil: rgba(12, 18, 26, 0.1);
@@ -66,12 +69,15 @@
     --glass-shadow-modal: rgba(0, 0, 0, 0.44);
     --glass-surface: rgba(25, 29, 37, 0.56);
     --glass-surface-strong: rgba(31, 36, 45, 0.62);
+    --glass-text-surface: rgba(31, 36, 45, 0.9);
     --glass-border: rgba(222, 229, 238, 0.14);
     --glass-highlight: rgba(255, 255, 255, 0.08);
     --modal-backdrop: rgba(5, 7, 11, 0.58);
     --switch-knob: #f3f5f7;
     --accent: #9a7be8;
     --accent-ink: #171a20;
+    --danger: #ff858e;
+    --error: #ff858e;
   }
 
   :root:not([data-theme="light"])[data-glass="opaque"] {
@@ -96,12 +102,15 @@
   --glass-shadow-modal: rgba(0, 0, 0, 0.44);
   --glass-surface: rgba(25, 29, 37, 0.56);
   --glass-surface-strong: rgba(31, 36, 45, 0.62);
+  --glass-text-surface: rgba(31, 36, 45, 0.9);
   --glass-border: rgba(222, 229, 238, 0.14);
   --glass-highlight: rgba(255, 255, 255, 0.08);
   --modal-backdrop: rgba(5, 7, 11, 0.58);
   --switch-knob: #f3f5f7;
   --accent: #9a7be8;
   --accent-ink: #171a20;
+  --danger: #ff858e;
+  --error: #ff858e;
 }
 
 :root[data-theme="dark"][data-glass="opaque"] {
@@ -984,7 +993,6 @@ body.hide-labels .tile-title {
 .search-provider-option:hover,
 .search-provider-option:focus-visible {
   background: var(--panel-soft);
-  outline: none;
 }
 
 .search-provider-option-check {
@@ -1169,7 +1177,7 @@ body.hide-labels .tile-title {
   margin: auto;
   border: 1px solid var(--glass-border);
   border-radius: calc(var(--radius) + 8px);
-  background: var(--glass-surface);
+  background: var(--glass-text-surface);
   color: var(--ink);
   box-shadow:
     0 24px 70px var(--glass-shadow-modal),
@@ -1752,7 +1760,32 @@ input[type="color"] {
 }
 
 .text-button.danger {
-  color: #bd2430;
+  color: var(--danger);
+}
+
+.fatal-startup-notice {
+  position: fixed;
+  z-index: 1000;
+  inset: 50% auto auto 50%;
+  width: min(30rem, calc(100vw - 2rem));
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--glass-text-surface);
+  color: var(--ink);
+  padding: 18px 20px;
+  text-align: center;
+  box-shadow: 0 24px 70px var(--glass-shadow-modal);
+}
+
+.has-fatal-startup-error main,
+.has-fatal-startup-error .background-image-layer { visibility: hidden; }
+
+.settings-menu,
+.profiles-menu,
+.widgets-menu,
+.search-provider-menu {
+  background: var(--glass-text-surface);
 }
 
 .bulk-add-button {
@@ -2112,7 +2145,7 @@ input[type="color"] {
 
 .settings-background-status {
   margin: 4px 0 0 12px;
-  color: #c43d3d;
+  color: var(--error);
   font-size: 0.76rem;
   font-weight: 650;
   line-height: 1.35;
@@ -2135,7 +2168,7 @@ input[type="color"] {
 }
 
 .grid-dimension-status[data-tone="invalid"] {
-  color: #c43d3d;
+  color: var(--error);
 }
 
 /* Select element styling in settings */
@@ -2436,8 +2469,8 @@ input[type="color"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   border: none;
   border-radius: 4px;
   background: transparent;
@@ -2460,15 +2493,15 @@ input[type="color"] {
 
 .profile-icon-btn.danger:hover {
   background: rgba(189, 36, 48, 0.12);
-  color: #bd2430;
+  color: var(--danger);
 }
 
 .profile-drag-handle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: none;
   background: transparent;
@@ -2597,6 +2630,10 @@ body.bg-texture-plaid::before {
 
 /* Custom Icon Dialog Styling */
 .image-source-selection {
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;

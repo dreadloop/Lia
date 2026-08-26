@@ -21,6 +21,10 @@ test("ordinary hostnames still default to HTTPS", () => {
   assert.equal(isSupported(normalizeShortcutUrl("example.com")), true);
 });
 
+test("shortcut normalization strips parser-ignored interior line controls", () => {
+  assert.equal(normalizeShortcutUrl("exa\tmple.com\r\n/path"), "https://example.com/path");
+});
+
 test("bare host and port inputs are not mistaken for URL schemes", () => {
   assert.equal(normalizeShortcutUrl("localhost:3000"), "https://localhost:3000");
   assert.equal(normalizeShortcutUrl("127.0.0.1:8080/path"), "https://127.0.0.1:8080/path");

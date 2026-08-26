@@ -143,3 +143,17 @@ test("context-menu clicks log a storage failure instead of throwing or dropping 
   assert.equal(harness.stored["liaPendingAddRequests:v1"].length, 0);
   assert.ok(errors.some((args) => args[0] === "Failed to queue a shortcut from the context menu"));
 });
+
+test("pending context-menu additions are capped and drop the oldest request", async () => {
+  const harness = createBackgroundHarness();
+  for (let index = 0; index < 51; index += 1) {
+    await harness.click({
+      menuItemId: "add-page-to-lia",
+      pageUrl: `https://example.com/${index}`
+    }, { title: `Page ${index}` });
+  }
+  const queued = harness.stored["liaPendingAddRequests:v1"];
+  assert.equal(queued.length, 50);
+  assert.equal(queued[0].url, "https://example.com/1");
+  assert.equal(queued.at(-1).url, "https://example.com/50");
+});

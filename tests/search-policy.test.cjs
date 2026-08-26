@@ -103,6 +103,13 @@ test("custom provider templates require one HTTPS query placeholder without cred
     customProviderUrlError("https://user:secret@search.example.com/?q=%s"),
     "Custom URLs cannot include a username or password."
   );
+  for (const template of [
+    "https://search.example.com/?q=%%s",
+    "https://search.example.com/?q=%s&legacy={query}",
+    "https://search.example.com/?q=%s&literal=%GG"
+  ]) {
+    assert.match(customProviderUrlError(template), /Use only one %s placeholder/);
+  }
   assert.equal(
     customProviderUrlError("https://%s.search.example.com/"),
     "Place %s after the URL's hostname."
@@ -276,4 +283,11 @@ test("search drops outside the grid are rejected", () => {
   const widget = createDefaultSearchWidget(bounds);
   assert.equal(prepareSearchDrop([], widget, { x: 8, y: 2 }, bounds), null);
   assert.equal(prepareSearchDrop([], widget, { x: 3, y: 6 }, bounds), null);
+});
+
+test("search drops reject every cell in a rectangular peer footprint", () => {
+  const widget = { ...createDefaultSearchWidget(bounds), x: 0, y: 0 };
+  const peerCells = new Set(["6:2", "7:2", "8:2", "6:3"]);
+  assert.equal(prepareSearchDrop([], widget, peerCells, { x: 2, y: 2 }, bounds), null);
+  assert.ok(prepareSearchDrop([], widget, peerCells, { x: 2, y: 4 }, bounds));
 });

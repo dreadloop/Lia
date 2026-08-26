@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added first-run onboarding and installation-local connected-feature choices.
+- Improved icon caching with a reusable atlas and display-sized background derivatives.
+- Added the local Notes widget and shared Search/Notes layout safeguards.
+- Hardened profile concurrency, release verification, accessibility, and input boundaries.
+
 ## 1.0.0 - 2026-08-14
 
 Lia's first public release provides a local-first Chromium new-tab page with:

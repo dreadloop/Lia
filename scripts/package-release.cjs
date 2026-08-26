@@ -4,6 +4,7 @@ const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, ut
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 
 const ROOT = resolve(__dirname, '..');
 const STABLE_TIME = new Date('1980-01-01T00:00:00.000Z');
@@ -104,6 +105,23 @@ function inspectArchive(archivePath) {
   return validateArchiveEntries(entries);
 }
 
+function sha256(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function verifyArchiveMatchesSource(archivePath, root = ROOT) {
+  const entries = inspectArchive(archivePath);
+  for (const file of entries) {
+    const archived = spawnSync('unzip', ['-p', archivePath, file]);
+    if (archived.error) throw archived.error;
+    if (archived.status !== 0) throw new Error(`Unable to read ${file} from archive`);
+    if (sha256(archived.stdout) !== sha256(readFileSync(join(root, file)))) {
+      throw new Error(`Archive entry does not match current source: ${file}`);
+    }
+  }
+  return entries;
+}
+
 function buildRelease(root = ROOT) {
   const { archiveName } = validateReleaseInputs(root);
   const dist = join(root, 'dist');
@@ -137,7 +155,9 @@ if (require.main === module) {
   try {
     const verifyOnly = process.argv.slice(2).includes('--verify');
     const archivePath = verifyOnly ? defaultArchivePath() : buildRelease();
-    const entries = inspectArchive(archivePath);
+    const entries = verifyOnly
+      ? verifyArchiveMatchesSource(archivePath)
+      : inspectArchive(archivePath);
     console.log(`${verifyOnly ? 'Verified' : 'Created'} ${archivePath}`);
     console.log(`Runtime files: ${entries.length}`);
     console.log('Still required before submission: hosted privacy policy, store screenshots and promo tile, dashboard declarations, and manual packaged-extension smoke test.');
@@ -151,5 +171,6 @@ module.exports = {
   RUNTIME_FILES,
   collectPageReferences,
   validateArchiveEntries,
-  validateReleaseInputs
+  validateReleaseInputs,
+  verifyArchiveMatchesSource
 };

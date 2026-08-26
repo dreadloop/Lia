@@ -108,6 +108,9 @@
     if (template.split(CUSTOM_QUERY_TOKEN).length !== 2) {
       return `Include exactly one ${CUSTOM_QUERY_TOKEN} placeholder for the search text.`;
     }
+    if (/%%|%(?!s|[\da-f]{2})|\{query\}/i.test(template)) {
+      return `Use only one ${CUSTOM_QUERY_TOKEN} placeholder for the search text.`;
+    }
     if (/\s/.test(template)) return "Enter a valid HTTPS URL.";
     let parsed;
     try {
@@ -307,8 +310,20 @@
     };
   }
 
-  function prepareSearchDrop(tiles, widget, target, bounds) {
+  function prepareSearchDrop(tiles, widget, peerCells, target, bounds) {
+    // Preserve the old call shape for external consumers while app.js moves
+    // all production callers to the peer-aware form.
+    if (!(peerCells instanceof Set)) {
+      bounds = target;
+      target = peerCells;
+      peerCells = new Set();
+    }
     if (!widget?.enabled || !searchPositionFits(target, bounds)) return null;
+    for (let y = target.y; y < target.y + SEARCH_WIDGET_HEIGHT; y += 1) {
+      for (let x = target.x; x < target.x + SEARCH_WIDGET_WIDTH; x += 1) {
+        if (peerCells.has(positionKey(x, y))) return null;
+      }
+    }
     if (target.x === widget.x && target.y === widget.y) return null;
     const nextWidget = { ...widget, x: target.x, y: target.y };
     const oldCells = searchCellKeys(widget);

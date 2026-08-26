@@ -27,7 +27,12 @@
       totalBytes += byteSize;
       if (excludedSet.has(url)) continue;
       const priority = protectedSet.has(url) ? 2 : referencedSet.has(url) ? 1 : 0;
-      candidates.push({ url, byteSize, priority, cachedAt: entry.cachedAt });
+      candidates.push({
+        url,
+        byteSize,
+        priority,
+        cachedAt: Number.isFinite(entry?.cachedAt) ? entry.cachedAt : 0
+      });
     }
 
     candidates.sort((left, right) => (
@@ -126,7 +131,8 @@
     const candidates = entries.map((entry) => ({
       ...entry,
       byteSize: Number.isFinite(entry.byteSize) && entry.byteSize > 0 ? entry.byteSize : 0,
-      priority: protectedSet.has(entry.key) ? 2 : validSet.has(entry.key) ? 1 : 0
+      priority: protectedSet.has(entry.key) ? 2 : validSet.has(entry.key) ? 1 : 0,
+      createdAt: Number.isFinite(entry.createdAt) ? entry.createdAt : 0
     })).sort((left, right) => (
       left.priority - right.priority || left.createdAt - right.createdAt
     ));

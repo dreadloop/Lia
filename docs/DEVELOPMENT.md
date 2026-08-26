@@ -105,6 +105,10 @@ Playwright loads the unpacked extension into a new temporary Chromium profile
 for each test. External HTTP(S) requests are blocked, and the profile is removed
 afterward, so tests never depend on or modify personal browsing data.
 
+Representative fast-suite coverage is summarized below. The authoritative,
+automatically discovered inventory is `tests/*.test.cjs`; new test files do not
+need to be added to this table for the test command to include them.
+
 The fast suite covers:
 
 | Test file | Primary contract |

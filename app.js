@@ -514,10 +514,22 @@ addEventListener("unhandledrejection", (event) => {
 init().catch((error) => {
   if (error?.name === "StorageError") {
     reportStorageError(error);
-    return;
+    showFatalStartupError("Lia could not load its saved data. Reload this tab to try again.");
+  } else if (error?.name === "DataLimitError") {
+    showFatalStartupError(error.message);
+  } else {
+    console.error("Failed to initialize Lia", error);
+    showFatalStartupError("Lia could not start. Reload this tab to try again.");
   }
-  console.error("Failed to initialize Lia", error);
 });
+
+function showFatalStartupError(message) {
+  const notice = document.querySelector("#fatalStartupNotice");
+  if (!notice) return;
+  notice.textContent = message || "Lia could not start. Reload this tab to try again.";
+  notice.hidden = false;
+  document.body.classList.add("has-fatal-startup-error");
+}
 
 async function init() {
   performance.mark("lia:init-start");
@@ -1799,7 +1811,8 @@ async function cleanupProfileAssets(candidateRefs) {
   }
 }
 
-addEventListener("pagehide", () => {
+addEventListener("pagehide", (event) => {
+  if (event.persisted) return;
   clearTimeout(state.iconAtlasBuildTimer);
   clearTimeout(state.backgroundDerivativeResizeTimer);
   state.backgroundDerivativeGeneration += 1;
@@ -1807,6 +1820,14 @@ addEventListener("pagehide", () => {
   stopAllIconWork();
   releaseProfileAssetObjectUrls();
   releaseAllIconObjectUrls();
+});
+
+addEventListener("pageshow", (event) => {
+  if (!event.persisted) return;
+  renderBackground();
+  renderTiles();
+  renderSearchWidget();
+  renderNotesWidget({ syncDraft: false, preserveDraft: true });
 });
 
 /**
@@ -1883,7 +1904,7 @@ async function drainPendingAddRequestsUnlocked() {
 
       const nextTiles = [...tiles, {
         ...createTileFromUrl(parsedUrl, position),
-        title: request.title.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH) || titleFromUrl(parsedUrl),
+        title: [...request.title.trim()].slice(0, MAX_SHORTCUT_TITLE_LENGTH).join("") || titleFromUrl(parsedUrl),
         pendingAddRequestId: request.id
       }];
       const nextProfile = { ...profile, tiles: nextTiles };
@@ -3287,9 +3308,13 @@ async function handleSearchPointerUp(event) {
     state.suppressNextSearchConfigClick = false;
   }, 0);
   const target = searchDragTarget(event, drag);
-  const drop = searchTargetOverlapsNotes(target)
-    ? null
-    : prepareSearchDrop(state.tiles, state.searchWidget, target, gridBounds());
+  const drop = prepareSearchDrop(
+    state.tiles,
+    state.searchWidget,
+    notesCellKeys(state.notesWidget),
+    target,
+    gridBounds()
+  );
   if (!drop) {
     renderSearchWidget();
     return;
@@ -3338,8 +3363,13 @@ function updateSearchDropPreview(event, drag) {
   const bounds = gridBounds();
   const fits = searchPositionFits(target, bounds);
   const drop = fits
-    && !searchTargetOverlapsNotes(target)
-    ? prepareSearchDrop(state.tiles, state.searchWidget, target, bounds)
+    ? prepareSearchDrop(
+      state.tiles,
+      state.searchWidget,
+      notesCellKeys(state.notesWidget),
+      target,
+      bounds
+    )
     : null;
   showDropPreview({
     target: fits ? target : null,
@@ -3349,14 +3379,6 @@ function updateSearchDropPreview(event, drag) {
       || (target.x === state.searchWidget.x && target.y === state.searchWidget.y)
   });
   updateRelocationPreviews(drop?.changedTiles || []);
-}
-
-function searchTargetOverlapsNotes(target) {
-  if (!state.notesWidget.enabled) return false;
-  for (let x = target.x; x < target.x + SEARCH_WIDGET_WIDTH; x += 1) {
-    if (notesCellKeys(state.notesWidget).has(positionKey(x, target.y))) return true;
-  }
-  return false;
 }
 
 /**
@@ -7054,7 +7076,7 @@ function sanitizeImportedProfile(raw, trustedAssets, { legacyGlobalTheme = null 
   const rawId = typeof raw.id === "string" ? raw.id.trim() : "";
   return {
     id: rawId && rawId.length <= MAX_STORED_ID_LENGTH ? rawId : crypto.randomUUID(),
-    name: raw.name.trim().slice(0, 32),
+    name: [...raw.name.trim()].slice(0, 32).join(""),
     tiles: notesLayout.tiles,
     settings,
     searchWidget: layout.searchWidget,
@@ -7092,7 +7114,7 @@ function sanitizeImportedTile(
     throw new Error("The export file contains invalid shortcuts.");
   }
   const id = rawTile.id.trim();
-  const title = rawTile.title.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH);
+  const title = [...rawTile.title.trim()].slice(0, MAX_SHORTCUT_TITLE_LENGTH).join("");
   const url = normalizeUrl(rawTile.url);
   if (!id || tileIds.has(id) || !title || !isSupportedShortcutUrl(url)) {
     throw new Error("The export file contains invalid shortcuts.");
@@ -7171,6 +7193,12 @@ function validateProfileExport(payload) {
 
 async function applyImportedConfig(config) {
   if (!await flushNotesDraft()) return;
+  // A configuration import replaces the complete profile store. Invalidate
+  // any destination that is still preloading before the replacement write so
+  // stale switch work cannot commit over the imported view afterward.
+  profileSwitchRequestId += 1;
+  clearStagedIconView();
+  await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
   const previousProfileIds = state.profiles.map((profile) => profile.id);
   const previousAssetRefs = state.profiles.flatMap((profile) => profile.assetRefs);
   let nextActiveProfile;
@@ -7424,7 +7452,7 @@ function normalizeProfilesIndex(rawIndex) {
     const id = entry?.id;
     if (typeof id !== "string" || !id || id.length > MAX_STORED_ID_LENGTH || ids.has(id)) continue;
     const name = typeof entry.name === "string" && entry.name.trim()
-      ? entry.name.trim().slice(0, 32)
+      ? [...entry.name.trim()].slice(0, 32).join("")
       : `Profile ${entries.length + 1}`;
     const metadataBytes = Number.isFinite(entry.metadataBytes)
       && entry.metadataBytes >= 0
@@ -7593,7 +7621,7 @@ function sanitizeStoredProfile(rawProfile, profileIds, profileIndex, embeddedIma
     }
   }
   const name = typeof rawProfile.name === "string" && rawProfile.name.trim()
-    ? rawProfile.name.trim().slice(0, 32)
+    ? [...rawProfile.name.trim()].slice(0, 32).join("")
     : `Profile ${profileIndex + 1}`;
   const tiles = sanitizeStoredTiles(rawProfile.tiles, settings, embeddedImageBudget);
   const layout = normalizeSearchLayout(
@@ -7658,7 +7686,7 @@ function sanitizeStoredTiles(rawTiles, settings, embeddedImageBudget) {
     }
     const tile = {
       id,
-      title: rawTile.title.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH)
+      title: [...rawTile.title.trim()].slice(0, MAX_SHORTCUT_TITLE_LENGTH).join("")
         || titleFromUrl(parsedUrl),
       url,
       image,
@@ -8226,6 +8254,7 @@ function renderProfilesMenu() {
     nameBtn.type = "button";
     nameBtn.textContent = profile.name;
     nameBtn.title = profile.name;
+    if (isActive) nameBtn.setAttribute("aria-current", "true");
 
     // Action buttons
     const actions = document.createElement("div");
@@ -8302,19 +8331,26 @@ function renderProfilesMenu() {
 }
 
 async function reorderProfiles(draggedProfileId, targetProfileId) {
-  await activeProfileSaveOperation;
-  const fromIndex = state.profiles.findIndex((profile) => profile.id === draggedProfileId);
-  const targetIndex = state.profiles.findIndex((profile) => profile.id === targetProfileId);
-  if (fromIndex === -1 || targetIndex === -1 || fromIndex === targetIndex) return;
+  return enqueueProfileIndexMutation(async () => {
+    const fromIndex = state.profiles.findIndex((profile) => profile.id === draggedProfileId);
+    const targetIndex = state.profiles.findIndex((profile) => profile.id === targetProfileId);
+    if (fromIndex === -1 || targetIndex === -1 || fromIndex === targetIndex) return;
 
-  const nextProfiles = [...state.profiles];
-  const [draggedProfile] = nextProfiles.splice(fromIndex, 1);
-  // Insert at the target's original index. When moving downward, removing
-  // the source shifts the target left, so this naturally places the source
-  // after the target; upward moves place it before the target.
-  nextProfiles.splice(targetIndex, 0, draggedProfile);
-  await saveProfilesIndex({ summaries: nextProfiles });
-  renderProfilesMenu();
+    const nextProfiles = [...state.profiles];
+    const [draggedProfile] = nextProfiles.splice(fromIndex, 1);
+    nextProfiles.splice(targetIndex, 0, draggedProfile);
+    await saveProfilesIndex({ summaries: nextProfiles });
+    renderProfilesMenu();
+  });
+}
+
+function enqueueProfileIndexMutation(mutation) {
+  const operation = Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation])
+    .then(mutation);
+  profileSwitchStorageOperation = operation.catch((error) => {
+    console.warn("Profile index serialization failed:", error);
+  });
+  return operation;
 }
 
 function startInlineRename(row, profile) {
@@ -8610,18 +8646,19 @@ async function handleAddProfile() {
 }
 
 async function renameProfile(profileId, newName) {
-  await activeProfileSaveOperation;
-  const profile = profileId === state.activeProfileId
-    ? state.activeProfile
-    : await loadProfileRecord(profileId);
-  if (!profile) return;
-  const nextProfile = {
-    ...profile,
-    name: newName.slice(0, 32) || profile.name
-  };
-  await saveProfileRecord(nextProfile);
-  if (profileId === state.activeProfileId) state.activeProfile = nextProfile;
-  renderProfilesMenu();
+  return enqueueProfileIndexMutation(async () => {
+    const profile = profileId === state.activeProfileId
+      ? state.activeProfile
+      : await loadProfileRecord(profileId);
+    if (!profile || !state.profiles.some((summary) => summary.id === profileId)) return;
+    const nextProfile = {
+      ...profile,
+      name: truncateCodePoints(newName, 32) || profile.name
+    };
+    await saveProfileRecord(nextProfile, { summaries: state.profiles });
+    if (profileId === state.activeProfileId) state.activeProfile = nextProfile;
+    renderProfilesMenu();
+  });
 }
 
 async function handleDeleteProfile(profileId) {
@@ -9311,7 +9348,7 @@ async function handleSave(event) {
     alert(`Shortcut URLs must be valid HTTP or HTTPS URLs no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
     return;
   }
-  const title = fields.title.value.trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH);
+  const title = truncateCodePoints(fields.title.value.trim(), MAX_SHORTCUT_TITLE_LENGTH);
   if (!title) return;
   let position = {
     x: Number(form.dataset.x || 0),
@@ -9324,6 +9361,24 @@ async function handleSave(event) {
       return;
     }
     position = openPosition;
+  } else {
+    const occupied = new Set([
+      ...searchCellKeys(state.searchWidget),
+      ...notesCellKeys(state.notesWidget),
+      ...state.tiles
+        .filter((candidate) => candidate.id !== existing.id)
+        .map((candidate) => positionKey(candidate.x, candidate.y))
+    ]);
+    const currentKey = positionKey(position.x, position.y);
+    const inBounds = position.x >= 0 && position.x < state.settings.columns
+      && position.y >= 0 && position.y < state.settings.rows;
+    if (!inBounds || occupied.has(currentKey)) {
+      position = findOpenPosition(occupied);
+      if (!position) {
+        showGridFullMessage();
+        return;
+      }
+    }
   }
 
   const selectedSource = document.querySelector('input[name="imageSource"]:checked').value;
@@ -9869,7 +9924,7 @@ function extractTitleMetadata(html) {
 
 function normalizeFetchedTitle(value) {
   return typeof value === "string"
-    ? value.replace(/\s+/g, " ").trim().slice(0, MAX_SHORTCUT_TITLE_LENGTH)
+    ? truncateCodePoints(value.replace(/\s+/g, " ").trim(), MAX_SHORTCUT_TITLE_LENGTH)
     : "";
 }
 
@@ -9877,8 +9932,8 @@ function findTile(id) {
   return state.tiles.find((tile) => tile.id === id);
 }
 
-function findOpenPosition() {
-  return findAvailablePositionInSet(occupiedGridPositions());
+function findOpenPosition(occupied = occupiedGridPositions()) {
+  return findAvailablePositionInSet(occupied);
 }
 
 function occupiedGridPositions(
@@ -9899,7 +9954,11 @@ function showGridFullMessage() {
 function copyTitle(title) {
   const base = String(title || "Shortcut").trim() || "Shortcut";
   const copy = `${base} Copy`;
-  return copy.length > 48 ? copy.slice(0, 48).trim() : copy;
+  return truncateCodePoints(copy, 48).trim();
+}
+
+function truncateCodePoints(value, maximum) {
+  return [...String(value || "")].slice(0, maximum).join("");
 }
 
 async function readUploadedImage(file) {
@@ -9973,7 +10032,7 @@ function createTileFromUrl(parsedUrl, position) {
 
 function titleFromUrl(parsedUrl) {
   const hostname = parsedUrl.hostname.replace(/^www\./, "");
-  return (hostname || parsedUrl.href).slice(0, MAX_SHORTCUT_TITLE_LENGTH);
+  return [...(hostname || parsedUrl.href)].slice(0, MAX_SHORTCUT_TITLE_LENGTH).join("");
 }
 
 function faviconForUrl(parsedUrl) {

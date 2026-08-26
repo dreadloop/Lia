@@ -13,7 +13,7 @@ npm run release:check
 ```
 
 This runs the unit, installed-extension, coverage, and release-package checks,
-then creates and verifies `dist/lia-1.0.0.zip`. The manifest is at the archive
+then creates and verifies `dist/lia-<manifest-version>.zip`. The manifest is at the archive
 root, and the archive contains only the explicit runtime allowlist maintained
 in `scripts/package-release.cjs`. To rebuild without rerunning the test suites,
 use `npm run release:package`; to re-inspect the existing archive, use

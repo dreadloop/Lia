@@ -50,7 +50,9 @@
       : defaults.customColor;
     return {
       enabled: typeof source.enabled === "boolean" ? source.enabled : defaults.enabled,
-      text: typeof source.text === "string" ? source.text.slice(0, MAX_NOTES_TEXT_LENGTH) : "",
+      text: typeof source.text === "string"
+        ? [...source.text].slice(0, MAX_NOTES_TEXT_LENGTH).join("")
+        : "",
       colorMode: source.colorMode === "custom" ? "custom" : "default",
       customColor,
       x: clampInteger(source.x, 0, maxX, defaults.x),

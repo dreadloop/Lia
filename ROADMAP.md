@@ -5,7 +5,6 @@ shipped behavior, use the [user guide](docs/USER_GUIDE.md) and the code.
 
 ## Nearer-term candidates
 
-- Add a first-run onboarding experience.
 - Let future onboarding offer a preferred search engine instead of assuming
   the current DuckDuckGo default is permanent.
 - Unify the visual language across controls and dialogs.

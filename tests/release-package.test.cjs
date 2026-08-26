@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
-const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { spawnSync } = require('node:child_process');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 const test = require('node:test');
@@ -8,7 +9,8 @@ const {
   RUNTIME_FILES,
   collectPageReferences,
   validateArchiveEntries,
-  validateReleaseInputs
+  validateReleaseInputs,
+  verifyArchiveMatchesSource
 } = require('../scripts/package-release.cjs');
 
 const ROOT = resolve(__dirname, '..');
@@ -62,6 +64,23 @@ test('release validation rejects version drift', () => {
       packages: { '': { version: '1.0.0' } }
     }));
     assert.throws(() => validateReleaseInputs(directory), /versions must match/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('release verification rejects an archive after its source changes', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'lia-parity-test-'));
+  const source = join(directory, 'source');
+  mkdirSync(source);
+  try {
+    for (const file of RUNTIME_FILES) writeFileSync(join(source, file), readFileSync(join(ROOT, file)));
+    const archive = join(directory, 'lia.zip');
+    const zipped = spawnSync('zip', ['-X', '-q', archive, ...RUNTIME_FILES], { cwd: source });
+    assert.equal(zipped.status, 0);
+    assert.deepEqual(verifyArchiveMatchesSource(archive, source), RUNTIME_FILES);
+    writeFileSync(join(source, 'app.js'), `${readFileSync(join(source, 'app.js'), 'utf8')}\n// changed\n`);
+    assert.throws(() => verifyArchiveMatchesSource(archive, source), /app\.js/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
