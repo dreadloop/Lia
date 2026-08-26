@@ -6,6 +6,8 @@
 - Improved icon caching with a reusable atlas and display-sized background derivatives.
 - Added the local Notes widget and shared Search/Notes layout safeguards.
 - Hardened profile concurrency, release verification, accessibility, and input boundaries.
+- Restored the Glass/Opaque surface treatment across all Lia surfaces, including flyout menus, dialogs, notices, and toasts.
+- Made Opaque the default surface treatment for fresh installs and new profiles, listed it before Glass, and added the choice to onboarding quick setup.
 
 ## 1.0.0 - 2026-08-14
 

@@ -645,7 +645,7 @@ function bindSecondaryListeners() {
     showOnboardingStep(onboardingConnectedBackStep);
   });
   backReadyOnboardingButton.addEventListener("click", () => showOnboardingStep("connected"));
-  onboardingSetupStep.querySelectorAll('input[name="onboardingTheme"]').forEach((input) => {
+  onboardingSetupStep.querySelectorAll('input[name="onboardingTheme"], input[name="onboardingGlass"]').forEach((input) => {
     input.addEventListener("change", handleOnboardingPreviewChange);
   });
   onboardingSearchToggle.addEventListener("change", handleOnboardingPreviewChange);
@@ -2792,6 +2792,10 @@ function syncOnboardingDraftControls() {
     `input[name="onboardingTheme"][value="${onboardingDraft.settings.theme}"]`
   );
   if (input) input.checked = true;
+  const glassInput = onboardingSetupStep.querySelector(
+    `input[name="onboardingGlass"][value="${onboardingDraft.settings.glassMode}"]`
+  );
+  if (glassInput) glassInput.checked = true;
   onboardingSearchToggle.checked = onboardingDraft.searchWidget.enabled;
   onboardingNotesToggle.checked = onboardingDraft.notesWidget.enabled;
   onboardingProfilesToggle.checked = onboardingDraft.profilesEnabled;
@@ -2807,7 +2811,8 @@ function openOnboardingSetup() {
 function prepareOnboardingDraftFromControls() {
   const settings = sanitizeSettings({
     ...state.settings,
-    theme: onboardingSetupStep.querySelector('input[name="onboardingTheme"]:checked')?.value
+    theme: onboardingSetupStep.querySelector('input[name="onboardingTheme"]:checked')?.value,
+    glassMode: onboardingSetupStep.querySelector('input[name="onboardingGlass"]:checked')?.value
   });
   let tiles = state.tiles.map((tile) => ({ ...tile }));
   let searchWidget = sanitizeSearchWidget({
@@ -2858,6 +2863,7 @@ function applyOnboardingPreviewPresentation() {
   if (!onboardingDraft) return;
   const preview = onboardingDraft;
   document.documentElement.dataset.theme = preview.settings.theme;
+  document.documentElement.dataset.glass = preview.settings.glassMode;
   applyStartupBackgroundColor(preview.settings);
   const prefersDark = resolveEffectiveTheme(
     preview.settings.theme,
@@ -2893,6 +2899,7 @@ function applyOnboardingPreviewPresentation() {
 
 function restoreCommittedOnboardingPresentation() {
   applyTheme();
+  applyGlassMode();
   renderSearchWidget();
   renderNotesWidget({ preserveDraft: true });
   updateProfilesVisibility();
@@ -2955,6 +2962,7 @@ async function applyOnboardingSetup() {
     state.notesDraft = notesWidget.text;
     state.profilesEnabled = profilesEnabled;
     applyTheme();
+    applyGlassMode();
     syncSettingsToUI();
     updateProfilesVisibility();
     updateGridLayout();
@@ -4835,11 +4843,24 @@ function applySettings() {
   const labelSizeValue = settingsElement("labelSizeValue");
 
   showLabelsToggle.checked = state.settings.showLabels;
+  function syncLabelSettingsDisabled() {
+    const disabled = !showLabelsToggle.checked;
+    labelSizeSlider.disabled = disabled;
+    labelSizeValue.style.opacity = disabled ? "0.5" : "1";
+    labelSizeLabel.classList.toggle("disabled", disabled);
+    labelColorModeSelect.disabled = disabled;
+    labelCustomColorInput.disabled = disabled;
+    labelColorModeLabel.classList.toggle("disabled", disabled);
+  }
+
   showLabelsToggle.addEventListener("change", async () => {
     state.settings.showLabels = showLabelsToggle.checked;
     document.body.classList.toggle("hide-labels", !state.settings.showLabels);
+    syncLabelSettingsDisabled();
     await saveSettings();
   });
+
+  syncLabelSettingsDisabled();
 
   autoHideControlBarToggle.checked = state.autoHideControlBar;
   autoHideControlBarToggle.addEventListener("change", () => {
@@ -7330,6 +7351,11 @@ function syncSettingsToUI() {
   if (labelCustomColorInput) labelCustomColorInput.value = labelCustomColorInputValue();
   updateLabelColorSettingsUI();
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
+  const disabled = !state.settings.showLabels;
+  if (labelSizeSlider) labelSizeSlider.disabled = disabled;
+  if (labelSizeValue) labelSizeValue.style.opacity = disabled ? "0.5" : "1";
+  if (labelColorModeSelect) labelColorModeSelect.disabled = disabled;
+  if (labelCustomColorInput) labelCustomColorInput.disabled = disabled;
   applyControlBarPosition();
   applyTheme();
   applyGlassMode();

@@ -15,7 +15,6 @@
      [data-glass="opaque"] restores the denser light-mode fill below. */
   --glass-surface: rgba(233, 237, 241, 0.56);
   --glass-surface-strong: rgba(233, 237, 241, 0.62);
-  --glass-text-surface: rgba(233, 237, 241, 0.9);
   --glass-border: rgba(75, 85, 99, 0.28);
   --glass-highlight: rgba(255, 255, 255, 0.72);
   --modal-backdrop: rgba(28, 35, 45, 0.48);
@@ -69,7 +68,6 @@
     --glass-shadow-modal: rgba(0, 0, 0, 0.44);
     --glass-surface: rgba(25, 29, 37, 0.56);
     --glass-surface-strong: rgba(31, 36, 45, 0.62);
-    --glass-text-surface: rgba(31, 36, 45, 0.9);
     --glass-border: rgba(222, 229, 238, 0.14);
     --glass-highlight: rgba(255, 255, 255, 0.08);
     --modal-backdrop: rgba(5, 7, 11, 0.58);
@@ -102,7 +100,6 @@
   --glass-shadow-modal: rgba(0, 0, 0, 0.44);
   --glass-surface: rgba(25, 29, 37, 0.56);
   --glass-surface-strong: rgba(31, 36, 45, 0.62);
-  --glass-text-surface: rgba(31, 36, 45, 0.9);
   --glass-border: rgba(222, 229, 238, 0.14);
   --glass-highlight: rgba(255, 255, 255, 0.08);
   --modal-backdrop: rgba(5, 7, 11, 0.58);
@@ -1182,7 +1179,7 @@ body.hide-labels .tile-title {
   margin: auto;
   border: 1px solid var(--glass-border);
   border-radius: calc(var(--radius) + 8px);
-  background: var(--glass-text-surface);
+  background: var(--glass-surface);
   color: var(--ink);
   box-shadow:
     0 24px 70px var(--glass-shadow-modal),
@@ -1332,6 +1329,10 @@ body.hide-labels .tile-title {
   border: 1px solid var(--glass-border);
   border-radius: 12px;
   background: var(--panel-soft);
+}
+
+.onboarding-segmented--pair {
+  grid-template-columns: repeat(2, 1fr);
 }
 
 .onboarding-segmented input {
@@ -1776,7 +1777,7 @@ input[type="color"] {
   transform: translate(-50%, -50%);
   border: 1px solid var(--glass-border);
   border-radius: 14px;
-  background: var(--glass-text-surface);
+  background: var(--glass-surface-strong);
   color: var(--ink);
   padding: 18px 20px;
   text-align: center;
@@ -1785,13 +1786,6 @@ input[type="color"] {
 
 .has-fatal-startup-error main,
 .has-fatal-startup-error .background-image-layer { visibility: hidden; }
-
-.settings-menu,
-.profiles-menu,
-.widgets-menu,
-.search-provider-menu {
-  background: var(--glass-text-surface);
-}
 
 .bulk-add-button {
   display: inline-grid;
@@ -2319,6 +2313,24 @@ input[type="color"] {
   height: 4px;
   background: var(--line);
   border-radius: 2px;
+}
+
+.settings-range:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+.settings-range:disabled::-webkit-slider-thumb,
+.settings-range:disabled::-moz-range-thumb {
+  cursor: not-allowed;
+}
+.settings-select:disabled {
+  opacity: 0.62;
+  cursor: not-allowed !important;
+}
+
+.settings-row-label.disabled,
+.settings-label-color .settings-row > span:first-child.disabled {
+  opacity: 0.5;
 }
 
 .settings-slider-value {

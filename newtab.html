@@ -85,44 +85,6 @@
                     </div>
                   </div>
                 </fieldset>
-                <div class="settings-row">
-                  <span id="showLabelsLabel">Show labels</span>
-                  <label class="switch">
-                    <input id="showLabelsToggle" type="checkbox" aria-labelledby="showLabelsLabel">
-                    <span class="slider"></span>
-                  </label>
-                </div>
-                <div class="settings-row settings-row--slider">
-                  <span id="iconSizeLabel">Icon size</span>
-                  <div class="settings-slider-group">
-                    <input id="iconSizeSlider" class="settings-range" type="range" min="50" max="200" step="5" aria-labelledby="iconSizeLabel">
-                    <span id="iconSizeValue" class="settings-slider-value">64</span>
-                  </div>
-                </div>
-                <div class="settings-row settings-row--slider">
-                  <span id="labelSizeLabel">Label size</span>
-                  <div class="settings-slider-group">
-                    <input id="labelSizeSlider" class="settings-range" type="range" min="10" max="20" step="1" aria-labelledby="labelSizeLabel">
-                    <span id="labelSizeValue" class="settings-slider-value">12</span>
-                  </div>
-                </div>
-                <div class="settings-label-color">
-                  <div class="settings-row">
-                    <span id="labelColorModeLabel">Label color</span>
-                    <select id="labelColorModeSelect" class="settings-select" aria-labelledby="labelColorModeLabel">
-                      <option value="auto">Automatic</option>
-                      <option value="white">White</option>
-                      <option value="black">Black</option>
-                      <option value="custom">Custom</option>
-                    </select>
-                  </div>
-                  <div class="settings-label-color-options" id="labelCustomColorOptions" hidden>
-                    <div class="settings-row">
-                      <span id="labelCustomColorLabel">Custom color</span>
-                      <input id="labelCustomColorInput" type="color" class="settings-color" aria-labelledby="labelCustomColorLabel">
-                    </div>
-                  </div>
-                </div>
 
                 <fieldset class="glass-mode">
                   <legend class="visually-hidden">Glass effect</legend>
@@ -130,12 +92,12 @@
                     <span class="settings-segmented-label" aria-hidden="true">Glass effect</span>
                     <div class="glass-mode-options">
                       <label>
-                        <input type="radio" name="glassMode" value="glass" checked>
-                        <span>Glass</span>
+                        <input type="radio" name="glassMode" value="opaque" checked>
+                        <span>Opaque</span>
                       </label>
                       <label>
-                        <input type="radio" name="glassMode" value="opaque">
-                        <span>Opaque</span>
+                        <input type="radio" name="glassMode" value="glass">
+                        <span>Glass</span>
                       </label>
                     </div>
                   </div>
@@ -182,6 +144,44 @@
                       </label>
                     </div>
                     <p class="settings-background-status" id="bgStatus" role="status" aria-live="polite" hidden></p>
+                  </div>
+                </div>
+                <div class="settings-row settings-row--slider">
+                  <span id="iconSizeLabel">Icon size</span>
+                  <div class="settings-slider-group">
+                    <input id="iconSizeSlider" class="settings-range" type="range" min="50" max="200" step="5" aria-labelledby="iconSizeLabel">
+                    <span id="iconSizeValue" class="settings-slider-value">64</span>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <span id="showLabelsLabel">Show labels</span>
+                  <label class="switch">
+                    <input id="showLabelsToggle" type="checkbox" aria-labelledby="showLabelsLabel">
+                    <span class="slider"></span>
+                  </label>
+                </div>
+                <div class="settings-row settings-row--slider">
+                  <span id="labelSizeLabel" class="settings-row-label">Label size</span>
+                  <div class="settings-slider-group">
+                    <input id="labelSizeSlider" class="settings-range" type="range" min="10" max="20" step="1" aria-labelledby="labelSizeLabel">
+                    <span id="labelSizeValue" class="settings-slider-value">12</span>
+                  </div>
+                </div>
+                <div class="settings-label-color">
+                  <div class="settings-row">
+                    <span id="labelColorModeLabel" class="settings-row-label">Label color</span>
+                    <select id="labelColorModeSelect" class="settings-select" aria-labelledby="labelColorModeLabel">
+                      <option value="auto">Automatic</option>
+                      <option value="white">White</option>
+                      <option value="black">Black</option>
+                      <option value="custom">Custom</option>
+                    </select>
+                  </div>
+                  <div class="settings-label-color-options" id="labelCustomColorOptions" hidden>
+                    <div class="settings-row">
+                      <span id="labelCustomColorLabel">Custom color</span>
+                      <input id="labelCustomColorInput" type="color" class="settings-color" aria-labelledby="labelCustomColorLabel">
+                    </div>
                   </div>
                 </div>
               </div>
@@ -645,10 +645,14 @@
 
         <fieldset class="onboarding-choice-group">
           <legend>Appearance</legend>
-          <div class="onboarding-segmented">
+          <div class="onboarding-segmented" role="radiogroup" aria-label="Theme">
             <label><input type="radio" name="onboardingTheme" value="auto" checked><span>Auto</span></label>
             <label><input type="radio" name="onboardingTheme" value="light"><span>Light</span></label>
             <label><input type="radio" name="onboardingTheme" value="dark"><span>Dark</span></label>
+          </div>
+          <div class="onboarding-segmented onboarding-segmented--pair" role="radiogroup" aria-label="Glass effect">
+            <label><input type="radio" name="onboardingGlass" value="opaque" checked><span>Opaque</span></label>
+            <label><input type="radio" name="onboardingGlass" value="glass"><span>Glass</span></label>
           </div>
         </fieldset>
 

@@ -3,7 +3,7 @@
   if (typeof module === "object" && module.exports) module.exports = policy;
   else root.LiaGlassPolicy = policy;
 }(typeof globalThis === "object" ? globalThis : this, () => {
-  const DEFAULT_GLASS_MODE = "glass";
+  const DEFAULT_GLASS_MODE = "opaque";
   const GLASS_MODES = new Set(["glass", "opaque"]);
 
   function sanitizeGlassMode(value) {

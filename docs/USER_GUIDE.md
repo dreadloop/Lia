@@ -183,9 +183,10 @@ provider-specific automation.
 Open **Settings**:
 
 - Under **Profile Settings**, choose the **Theme** (Auto follows the browser or
-  operating system appearance), toggle shortcut labels, set icon and label
-  sizes, choose the label color and background, change the grid dimensions, and
-  choose whether the search bar remains visible. Theme and appearance carry per
+  operating system appearance) and **Glass effect** in that order, then pick
+  the background type, set icon size, toggle shortcut labels, set label size,
+  and choose the label color; the same section also covers grid dimensions and
+  whether the search bar remains visible. Theme and appearance carry per
   profile; auto-hide is off by default.
 - Under **System Settings**, enable profiles, control Option/Alt + 1–5
   profile switching, toggle control-bar **auto-hide**, place the control bar
@@ -195,9 +196,10 @@ Open **Settings**:
   off.
 
 **Glass effect** is stored per profile and controls the translucency of Lia's
-control bar, flyout menus, search bar, and dialogs. **Glass** (the default)
-lets the background show through with a frosted blur in both light and dark
-themes. **Opaque** uses a denser, near-solid fill for sharper legibility.
+control bar, flyout menus, search bar, and dialogs. **Opaque** (the default)
+uses a denser, near-solid fill for sharper legibility. **Glass** lets the
+background show through with a frosted blur in both light and dark themes;
+onboarding Quick Start offers the same choice beneath its theme picker.
 Because the setting travels with each profile, one profile can stay Glass while
 another is Opaque.
 

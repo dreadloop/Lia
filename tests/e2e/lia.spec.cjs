@@ -11,21 +11,25 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   await page.locator("#startOnboardingButton").click();
   await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
   await page.locator(".onboarding-segmented label").filter({ hasText: "Dark" }).click();
+  await page.locator(".onboarding-segmented label").filter({ hasText: "Glass" }).click();
   await page.locator(".onboarding-option").filter({ hasText: "Search bar" }).click();
   await page.locator(".onboarding-option").filter({ hasText: "Notes" }).click();
   await page.locator(".onboarding-option").filter({ hasText: "Profiles" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-glass", "glass");
   await expect(page.locator("#searchWidget")).toBeHidden();
   await expect(page.locator("#notesWidget")).toBeVisible();
   await expect(page.locator("#profilesContainer")).toBeVisible();
   const uncommitted = await readActiveProfile(page);
   expect(uncommitted.settings.theme).toBe("auto");
+  expect(uncommitted.settings.glassMode).toBe("opaque");
   expect(uncommitted.searchWidget.enabled).toBe(true);
   expect(uncommitted.notesWidget.enabled).toBe(false);
   await page.locator("#backOnboardingButton").click();
   await expect(page.getByRole("heading", { name: "Welcome to Lia" })).toBeVisible();
   await page.locator("#startOnboardingButton").click();
   await expect(page.locator('input[name="onboardingTheme"][value="dark"]')).toBeChecked();
+  await expect(page.locator('input[name="onboardingGlass"][value="glass"]')).toBeChecked();
   await expect(page.locator("#onboardingSearchToggle")).not.toBeChecked();
   await expect(page.locator("#onboardingNotesToggle")).toBeChecked();
   await expect(page.locator("#onboardingProfilesToggle")).toBeChecked();
@@ -43,6 +47,7 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
     };
   });
   expect(savedSetup.profile.settings.theme).toBe("dark");
+  expect(savedSetup.profile.settings.glassMode).toBe("glass");
   expect(savedSetup.profile.searchWidget.enabled).toBe(false);
   expect(savedSetup.profile.notesWidget.enabled).toBe(true);
   expect(savedSetup.profilesEnabled).toBe(true);
@@ -69,6 +74,8 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   await page.reload();
   await page.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(onboarding).toBeHidden();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-glass", "glass");
   await expect(page.locator("#connectedFeaturesDialog")).toBeHidden();
 });
 
@@ -325,6 +332,7 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).toBeChecked();
   await expect(liaPage.locator("#controlBar")).not.toHaveClass(/is-auto-hiding/);
   await expect(liaPage.locator("#controlBar")).toHaveAttribute("data-position", "right");
+  await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "opaque");
   await liaPage.locator("#settingsButton").click();
   await expect(liaPage.getByRole("heading", { name: "Profile Settings" })).toBeVisible();
   await expect(liaPage.getByRole("heading", { name: "System Settings" })).toBeVisible();
@@ -354,6 +362,7 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
     expect(Math.abs(label.top - options.top)).toBeLessThan(34);
   }
   await expect(liaPage.getByRole("radio", { name: "Right" })).toBeChecked();
+  await expect(liaPage.getByRole("radio", { name: "Opaque", exact: true })).toBeChecked();
   await expect(liaPage.getByRole("radio", { name: "Auto", exact: true })).toBeChecked();
   await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "auto");
 });
@@ -685,7 +694,7 @@ test("light mode renders the low-glare canvas and slate surfaces", async ({ liaP
   await expect(liaPage.locator(".tile-title").first()).toHaveCSS("color", "rgb(37, 43, 52)");
   await expect(liaPage.locator("#controlBar")).toHaveCSS(
     "background-color",
-    "rgba(233, 237, 241, 0.62)"
+    "rgba(233, 237, 241, 0.94)"
   );
 });
 
@@ -699,17 +708,17 @@ test("dark mode renders distinct graphite canvas and elevated glass", async ({ l
   );
   await expect(liaPage.locator("#controlBar")).toHaveCSS(
     "background-color",
-    "rgba(31, 36, 45, 0.62)"
+    "rgba(31, 36, 45, 0.94)"
   );
   await expect(liaPage.locator(".search-widget-form")).toHaveCSS(
     "background-color",
-    "rgba(31, 36, 45, 0.62)"
+    "rgba(31, 36, 45, 0.94)"
   );
 
   await liaPage.locator("#settingsButton").click();
   await expect(liaPage.locator("#settingsMenu")).toHaveCSS(
     "background-color",
-    "rgba(31, 36, 45, 0.9)"
+    "rgba(31, 36, 45, 0.94)"
   );
 });
 
@@ -2293,29 +2302,41 @@ test("the glass effect toggle persists per profile and survives reload", async (
   await liaPage.emulateMedia({ colorScheme: "light" });
 
   await liaPage.locator("#settingsButton").click();
-  await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "glass");
+  await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "opaque");
+  await expect(liaPage.locator("#controlBar")).toHaveCSS(
+    "background-color",
+    "rgba(233, 237, 241, 0.94)"
+  );
 
+  await liaPage.getByRole("radio", { name: "Glass", exact: true }).check();
+  await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "glass");
+  await expect(liaPage.locator("#controlBar")).toHaveCSS(
+    "background-color",
+    "rgba(233, 237, 241, 0.62)"
+  );
+  await expect(liaPage.locator("#settingsMenu")).toHaveCSS(
+    "background-color",
+    "rgba(233, 237, 241, 0.62)"
+  );
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "glass");
+  await expect(liaPage.locator("#controlBar")).toHaveCSS(
+    "background-color",
+    "rgba(233, 237, 241, 0.62)"
+  );
+
+  await liaPage.locator("#settingsButton").click();
   await liaPage.getByRole("radio", { name: "Opaque", exact: true }).check();
   await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "opaque");
   await expect(liaPage.locator("#controlBar")).toHaveCSS(
     "background-color",
     "rgba(233, 237, 241, 0.94)"
   );
-
-  await liaPage.reload();
-  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
-  await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "opaque");
-  await expect(liaPage.locator("#controlBar")).toHaveCSS(
+  await expect(liaPage.locator("#settingsMenu")).toHaveCSS(
     "background-color",
     "rgba(233, 237, 241, 0.94)"
-  );
-
-  await liaPage.locator("#settingsButton").click();
-  await liaPage.getByRole("radio", { name: "Glass", exact: true }).check();
-  await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "glass");
-  await expect(liaPage.locator("#controlBar")).toHaveCSS(
-    "background-color",
-    "rgba(233, 237, 241, 0.62)"
   );
 });
 

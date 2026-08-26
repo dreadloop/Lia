@@ -77,6 +77,64 @@ test("explicit dark opaque overrides the glass surface alpha", () => {
   assert.match(body, /--glass-surface-strong:\s*rgba\(31, 36, 45, 0\.94\);/);
 });
 
+test("dialogs and flyout menus consume mode-responsive glass surfaces", () => {
+  const dialogBody = ruleBody(".tile-dialog,");
+  assert.match(dialogBody, /background:\s*var\(--glass-surface\);/);
+  const flyoutBody = ruleBody(".settings-menu,");
+  assert.match(flyoutBody, /background:\s*var\(--glass-surface-strong\);/);
+  const noticeBody = ruleBody(".fatal-startup-notice");
+  assert.match(noticeBody, /background:\s*var\(--glass-surface-strong\);/);
+});
+
+test("no fixed text surface bypasses the glass mode", () => {
+  assert.doesNotMatch(stylesSource, /--glass-text-surface/);
+});
+
+test("Opaque is listed first and checked in the settings surface", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
+  const opaqueIndex = html.indexOf('<input type="radio" name="glassMode" value="opaque" checked>');
+  const glassIndex = html.indexOf('<input type="radio" name="glassMode" value="glass">');
+  assert.notEqual(opaqueIndex, -1, "expected a checked Opaque radio");
+  assert.notEqual(glassIndex, -1, "expected an unchecked Glass radio");
+  assert.ok(opaqueIndex < glassIndex, "Opaque must be listed before Glass");
+});
+
+test("appearance controls follow the documented order", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
+  const markers = [
+    'name="theme"',
+    'name="glassMode"',
+    'id="bgTypeSelect"',
+    'id="iconSizeSlider"',
+    'id="showLabelsToggle"',
+    'id="labelSizeSlider"',
+    'id="labelColorModeSelect"'
+  ].map((marker) => html.indexOf(marker));
+  for (const [index, marker] of markers.entries()) {
+    assert.notEqual(index, -1, `expected ${marker} in newtab.html`);
+  }
+  for (let i = 1; i < markers.length; i += 1) {
+    assert.ok(markers[i - 1] < markers[i], `expected ${markers[i]} after ${markers[i - 1]}`);
+  }
+});
+
+test("onboarding exposes the glass effect beneath the theme selector", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
+  const themeGroupIndex = html.indexOf('name="onboardingTheme"');
+  const glassGroupIndex = html.indexOf('name="onboardingGlass"');
+  assert.notEqual(themeGroupIndex, -1, "expected onboarding theme radios");
+  assert.notEqual(glassGroupIndex, -1, "expected onboarding glass radios");
+  assert.ok(themeGroupIndex < glassGroupIndex, "glass choice must follow theme");
+  assert.match(html, /<input type="radio" name="onboardingGlass" value="opaque" checked>/);
+  assert.match(
+    appSource,
+    /querySelectorAll\('input\[name="onboardingTheme"\], input\[name="onboardingGlass"\]'\)/
+  );
+  assert.match(appSource, /glassMode: onboardingSetupStep\.querySelector\('input\[name="onboardingGlass"\]:checked'\)\?\.value/);
+  assert.match(appSource, /document\.documentElement\.dataset\.glass = preview\.settings\.glassMode;/);
+  assert.match(appSource, /function restoreCommittedOnboardingPresentation\(\) \{\s*applyTheme\(\);\s*applyGlassMode\(\);/);
+});
+
 test("applyGlassMode sets the data-glass attribute from settings", () => {
   assert.match(appSource, /function applyGlassMode\(\)/);
   assert.match(

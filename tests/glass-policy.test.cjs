@@ -8,18 +8,18 @@ const {
 
 test("the glass mode set is exactly glass and opaque", () => {
   assert.deepEqual([...GLASS_MODES].sort(), ["glass", "opaque"]);
-  assert.equal(DEFAULT_GLASS_MODE, "glass");
+  assert.equal(DEFAULT_GLASS_MODE, "opaque");
 });
 
-test("sanitizeGlassMode retains known values and falls back to glass otherwise", () => {
+test("sanitizeGlassMode retains known values and falls back to opaque otherwise", () => {
   for (const mode of GLASS_MODES) {
     assert.equal(sanitizeGlassMode(mode), mode);
   }
-  assert.equal(sanitizeGlassMode("frosted"), "glass");
-  assert.equal(sanitizeGlassMode(null), "glass");
-  assert.equal(sanitizeGlassMode(undefined), "glass");
-  assert.equal(sanitizeGlassMode(""), "glass");
-  assert.equal(sanitizeGlassMode(2), "glass");
+  assert.equal(sanitizeGlassMode("frosted"), "opaque");
+  assert.equal(sanitizeGlassMode(null), "opaque");
+  assert.equal(sanitizeGlassMode(undefined), "opaque");
+  assert.equal(sanitizeGlassMode(""), "opaque");
+  assert.equal(sanitizeGlassMode(2), "opaque");
 });
 
 test("the glass policy surface is frozen", () => {
