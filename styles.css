@@ -693,10 +693,10 @@ h2 {
   box-sizing: border-box;
   width: var(--drop-preview-width, var(--cell));
   height: var(--drop-preview-height, var(--cell));
-  border: 2px solid color-mix(in srgb, var(--accent) 74%, var(--ink));
+  border: 2px solid color-mix(in srgb, #2f6fed 74%, var(--ink));
   border-radius: 16px;
-  background: color-mix(in srgb, var(--accent) 13%, transparent);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 22%, transparent);
+  background: color-mix(in srgb, #2f6fed 13%, transparent);
+  box-shadow: 0 4px 16px color-mix(in srgb, #2f6fed 22%, transparent);
   transform: scale(0.97);
   transition:
     opacity 80ms ease,

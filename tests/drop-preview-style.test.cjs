@@ -42,7 +42,8 @@ test("valid and invalid targets use their own border colors without contrast rin
     assert.doesNotMatch(body, /var\(--drop-preview-edge-light\)/);
     assert.doesNotMatch(body, /var\(--drop-preview-edge-dark\)/);
   }
-  assert.match(target, /var\(--accent\)/);
+  assert.match(target, /#2f6fed/);
+  assert.doesNotMatch(target, /var\(--accent\)/);
   assert.doesNotMatch(target, /border-color\s+\d+ms/);
   assert.match(invalid, /border-color:\s*var\(--drop-preview-invalid-edge\)/);
 });

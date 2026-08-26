@@ -2687,7 +2687,7 @@ function handleNotesPointerMove(event) {
   const { cell, gap } = gridMetrics();
   const target = { x: Math.round((drag.pixelX + dx) / (cell + gap)), y: Math.round((drag.pixelY + dy) / (cell + gap)) };
   const drop = prepareNotesDrop(state.tiles, state.notesWidget, searchCellKeys(state.searchWidget), target, gridBounds());
-  showDropPreview({ target, width: NOTES_WIDGET_WIDTH, height: NOTES_WIDGET_HEIGHT, valid: Boolean(drop) });
+  showDropPreview({ target, width: NOTES_WIDGET_WIDTH, height: NOTES_WIDGET_HEIGHT, valid: Boolean(drop) || (target.x === state.notesWidget.x && target.y === state.notesWidget.y) });
   updateRelocationPreviews(drop?.changedTiles || []);
 }
 
