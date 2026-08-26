@@ -185,9 +185,9 @@ Open **Settings**:
 - Under **Profile Settings**, choose the **Theme** (Auto follows the browser or
   operating system appearance) and **Glass effect** in that order, then pick
   the background type, set icon size, toggle shortcut labels, set label size,
-  and choose the label color; the same section also covers grid dimensions and
-  whether the search bar remains visible. Theme and appearance carry per
-  profile; auto-hide is off by default.
+  and choose the label color; the same section also covers grid dimensions.
+  Search visibility is controlled separately under **Widgets → Search Bar**.
+  Theme and appearance carry per profile; auto-hide is off by default.
 - Under **System Settings**, enable profiles, control Option/Alt + 1–5
   profile switching, toggle control-bar **auto-hide**, place the control bar
   along the top, right, bottom, or left edge, and open the import/export data

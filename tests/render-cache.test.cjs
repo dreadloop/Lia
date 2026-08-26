@@ -66,6 +66,15 @@ test("syncSettingsToUI caches its settings element lookups", () => {
   assert.match(source, /settingsElement\("/);
 });
 
+test("label-control disabled styling stays synchronized across settings refreshes", () => {
+  const helper = extractFunction("syncLabelSettingsDisabled");
+  const syncSource = extractFunction("syncSettingsToUI");
+
+  assert.match(helper, /labelSizeLabel\.classList\.toggle\("disabled", disabled\)/);
+  assert.match(helper, /labelColorModeLabel\.classList\.toggle\("disabled", disabled\)/);
+  assert.match(syncSource, /syncLabelSettingsDisabled\(state\.settings\.showLabels\)/);
+});
+
 test("updateTilePosition only touches pixel position and never inspects tile content", () => {
   const source = extractFunction("updateTilePosition");
 

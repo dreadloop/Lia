@@ -4843,24 +4843,15 @@ function applySettings() {
   const labelSizeValue = settingsElement("labelSizeValue");
 
   showLabelsToggle.checked = state.settings.showLabels;
-  function syncLabelSettingsDisabled() {
-    const disabled = !showLabelsToggle.checked;
-    labelSizeSlider.disabled = disabled;
-    labelSizeValue.style.opacity = disabled ? "0.5" : "1";
-    labelSizeLabel.classList.toggle("disabled", disabled);
-    labelColorModeSelect.disabled = disabled;
-    labelCustomColorInput.disabled = disabled;
-    labelColorModeLabel.classList.toggle("disabled", disabled);
-  }
 
   showLabelsToggle.addEventListener("change", async () => {
     state.settings.showLabels = showLabelsToggle.checked;
     document.body.classList.toggle("hide-labels", !state.settings.showLabels);
-    syncLabelSettingsDisabled();
+    syncLabelSettingsDisabled(state.settings.showLabels);
     await saveSettings();
   });
 
-  syncLabelSettingsDisabled();
+  syncLabelSettingsDisabled(state.settings.showLabels);
 
   autoHideControlBarToggle.checked = state.autoHideControlBar;
   autoHideControlBarToggle.addEventListener("change", () => {
@@ -7303,6 +7294,20 @@ function settingsElement(id) {
     || (settingsElementCache[id] = document.getElementById(id));
 }
 
+function syncLabelSettingsDisabled(showLabels) {
+  const disabled = !showLabels;
+  const labelSizeSlider = settingsElement("labelSizeSlider");
+  const labelSizeValue = settingsElement("labelSizeValue");
+  const labelSizeLabel = settingsElement("labelSizeLabel");
+  const labelColorModeLabel = settingsElement("labelColorModeLabel");
+  if (labelSizeSlider) labelSizeSlider.disabled = disabled;
+  if (labelSizeValue) labelSizeValue.style.opacity = disabled ? "0.5" : "1";
+  if (labelSizeLabel) labelSizeLabel.classList.toggle("disabled", disabled);
+  if (labelColorModeSelect) labelColorModeSelect.disabled = disabled;
+  if (labelCustomColorInput) labelCustomColorInput.disabled = disabled;
+  if (labelColorModeLabel) labelColorModeLabel.classList.toggle("disabled", disabled);
+}
+
 function syncSettingsToUI() {
   clearGridDimensionPreview();
   const columnsInput = settingsElement("columnsInput");
@@ -7351,11 +7356,7 @@ function syncSettingsToUI() {
   if (labelCustomColorInput) labelCustomColorInput.value = labelCustomColorInputValue();
   updateLabelColorSettingsUI();
   document.body.classList.toggle("hide-labels", !state.settings.showLabels);
-  const disabled = !state.settings.showLabels;
-  if (labelSizeSlider) labelSizeSlider.disabled = disabled;
-  if (labelSizeValue) labelSizeValue.style.opacity = disabled ? "0.5" : "1";
-  if (labelColorModeSelect) labelColorModeSelect.disabled = disabled;
-  if (labelCustomColorInput) labelCustomColorInput.disabled = disabled;
+  syncLabelSettingsDisabled(state.settings.showLabels);
   applyControlBarPosition();
   applyTheme();
   applyGlassMode();
