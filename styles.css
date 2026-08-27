@@ -1987,7 +1987,8 @@ input[type="color"] {
   animation: data-transfer-spin 700ms linear infinite;
 }
 
-.shortcut-undo-notification {
+.shortcut-undo-notification,
+.profile-copy-notification {
   position: fixed;
   left: 50%;
   bottom: 24px;
@@ -2011,16 +2012,19 @@ input[type="color"] {
   backdrop-filter: var(--glass-blur);
 }
 
-.shortcut-undo-notification.is-leaving {
+.shortcut-undo-notification.is-leaving,
+.profile-copy-notification.is-leaving {
   pointer-events: none;
   animation: shortcut-undo-exit 140ms ease-in forwards;
 }
 
-.shortcut-undo-notification[hidden] {
+.shortcut-undo-notification[hidden],
+.profile-copy-notification[hidden] {
   display: none;
 }
 
-.shortcut-undo-message {
+.shortcut-undo-message,
+.profile-copy-message {
   min-width: 0;
   overflow: hidden;
   font-size: 0.88rem;
@@ -2057,7 +2061,8 @@ input[type="color"] {
   outline-offset: 2px;
 }
 
-.icon-button.shortcut-undo-dismiss {
+.icon-button.shortcut-undo-dismiss,
+.icon-button.profile-copy-dismiss {
   width: 32px;
   height: 32px;
   border-color: transparent;
@@ -2065,12 +2070,14 @@ input[type="color"] {
   font-size: 1.08rem;
 }
 
-.icon-button.shortcut-undo-dismiss:hover {
+.icon-button.shortcut-undo-dismiss:hover,
+.icon-button.profile-copy-dismiss:hover {
   background: color-mix(in srgb, var(--panel) 58%, transparent);
   color: var(--ink);
 }
 
-.shortcut-undo-dismiss:focus-visible {
+.shortcut-undo-dismiss:focus-visible,
+.profile-copy-dismiss:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

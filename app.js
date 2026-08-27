@@ -94,6 +94,8 @@ const LARGE_TRANSFER_INDICATOR_BYTES = 5 * 1024 * 1024;
 const DATA_TRANSFER_INDICATOR_DELAY_MS = 500;
 const SHORTCUT_UNDO_TIMEOUT_MS = 5_000;
 const SHORTCUT_UNDO_EXIT_MS = 140;
+const PROFILE_COPY_TIMEOUT_MS = 3000;
+const PROFILE_COPY_EXIT_MS = SHORTCUT_UNDO_EXIT_MS;
 const MAX_STORED_ID_LENGTH = 128;
 const SUPPORTED_ICON_TYPES = new Set([
   "image/png",
@@ -443,6 +445,10 @@ const shortcutUndoMessage = document.querySelector("#shortcutUndoMessage");
 const shortcutUndoStatus = document.querySelector("#shortcutUndoStatus");
 const shortcutUndoButton = document.querySelector("#shortcutUndoButton");
 const shortcutUndoDismissButton = document.querySelector("#shortcutUndoDismissButton");
+const profileCopyNotification = document.querySelector("#profileCopyNotification");
+const profileCopyMessage = document.querySelector("#profileCopyMessage");
+const profileCopyStatus = document.querySelector("#profileCopyStatus");
+const profileCopyDismissButton = document.querySelector("#profileCopyDismissButton");
 const importExportButton = document.querySelector("#importExportButton");
 const dataDialog = document.querySelector("#dataDialog");
 const importDialog = document.querySelector("#importDialog");
@@ -487,6 +493,10 @@ let shortcutUndoTimerId = 0;
 let shortcutUndoExitTimerId = 0;
 let shortcutUndoTimerStartedAt = 0;
 let shortcutUndoRemainingMs = 0;
+let profileCopyTimerId = 0;
+let profileCopyExitTimerId = 0;
+let profileCopyTimerStartedAt = 0;
+let profileCopyRemainingMs = 0;
 let editorIconPreviewRequestId = 0;
 let editorIconRefreshRequestId = 0;
 let editorIconRefreshFeedbackTimer = 0;
@@ -715,6 +725,15 @@ function bindSecondaryListeners() {
   shortcutUndoNotification.addEventListener("focusout", () => {
     queueMicrotask(() => {
       if (!shortcutUndoNotification.contains(document.activeElement)) resumeShortcutUndoTimer();
+    });
+  });
+  profileCopyDismissButton.addEventListener("click", () => dismissProfileCopyNotification());
+  profileCopyNotification.addEventListener("pointerenter", pauseProfileCopyTimer);
+  profileCopyNotification.addEventListener("pointerleave", resumeProfileCopyTimer);
+  profileCopyNotification.addEventListener("focusin", pauseProfileCopyTimer);
+  profileCopyNotification.addEventListener("focusout", () => {
+    queueMicrotask(() => {
+      if (!profileCopyNotification.contains(document.activeElement)) resumeProfileCopyTimer();
     });
   });
   document.querySelectorAll('input[name="imageSource"]').forEach((radio) => {
@@ -8446,6 +8465,7 @@ async function switchProfile(profileId, {
   if (typeof flushNotesDraft === "function" && !await flushNotesDraft()) return;
   clearGridDimensionPreview();
   dismissShortcutUndoNotification({ immediate: true });
+  dismissProfileCopyNotification({ immediate: true });
   const switchRequestId = ++profileSwitchRequestId;
   clearStagedIconView();
   await activeProfileSaveOperation;
@@ -8838,6 +8858,7 @@ async function handleDuplicateProfile(profileId) {
     persistProfiles: [copy],
     summaries: nextProfiles
   });
+  showProfileCopyNotification();
 }
 
 function isEditableKeyboardTarget(target) {
@@ -9597,6 +9618,79 @@ function showShortcutUndoFailure(message) {
   shortcutUndoButton.hidden = true;
   shortcutUndoNotification.hidden = false;
   startShortcutUndoTimer();
+}
+
+function showProfileCopyNotification() {
+  dismissProfileCopyNotification({ immediate: true });
+  profileCopyMessage.textContent = "Profile successfully copied";
+  profileCopyStatus.textContent = "Profile successfully copied";
+  profileCopyNotification.hidden = false;
+  startProfileCopyTimer();
+}
+
+function startProfileCopyTimer(duration = PROFILE_COPY_TIMEOUT_MS) {
+  clearTimeout(profileCopyTimerId);
+  profileCopyRemainingMs = duration;
+  profileCopyTimerStartedAt = 0;
+  resumeProfileCopyTimer();
+  queueMicrotask(() => {
+    if (profileCopyNotification.matches(":hover")
+        || profileCopyNotification.contains(document.activeElement)) {
+      pauseProfileCopyTimer();
+    }
+  });
+}
+
+function pauseProfileCopyTimer() {
+  if (!profileCopyTimerId) return;
+  clearTimeout(profileCopyTimerId);
+  profileCopyTimerId = 0;
+  profileCopyRemainingMs = Math.max(
+    0,
+    profileCopyRemainingMs - (performance.now() - profileCopyTimerStartedAt)
+  );
+  profileCopyTimerStartedAt = 0;
+}
+
+function resumeProfileCopyTimer() {
+  if (profileCopyNotification.hidden
+      || profileCopyNotification.classList.contains("is-leaving")
+      || profileCopyTimerId) return;
+  if (profileCopyRemainingMs <= 0) {
+    dismissProfileCopyNotification();
+    return;
+  }
+  profileCopyTimerStartedAt = performance.now();
+  profileCopyTimerId = setTimeout(
+    dismissProfileCopyNotification,
+    profileCopyRemainingMs
+  );
+}
+
+function dismissProfileCopyNotification({ immediate = false } = {}) {
+  clearTimeout(profileCopyTimerId);
+  profileCopyTimerId = 0;
+  profileCopyTimerStartedAt = 0;
+  profileCopyRemainingMs = 0;
+  profileCopyStatus.textContent = "";
+  if (profileCopyNotification.hidden || immediate) {
+    finishProfileCopyDismissal();
+    return;
+  }
+  profileCopyNotification.classList.add("is-leaving");
+  clearTimeout(profileCopyExitTimerId);
+  profileCopyExitTimerId = setTimeout(
+    finishProfileCopyDismissal,
+    PROFILE_COPY_EXIT_MS
+  );
+}
+
+function finishProfileCopyDismissal() {
+  clearTimeout(profileCopyExitTimerId);
+  profileCopyExitTimerId = 0;
+  profileCopyNotification.hidden = true;
+  profileCopyNotification.classList.remove("is-leaving");
+  profileCopyMessage.textContent = "";
 }
 
 async function handleUndoShortcutDeletion() {

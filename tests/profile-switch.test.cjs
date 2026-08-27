@@ -34,6 +34,7 @@ function createSwitchHarness({ loadProfileRecord, saveProfileRecords } = {}) {
     state,
     clearGridDimensionPreview: () => {},
     dismissShortcutUndoNotification: () => {},
+    dismissProfileCopyNotification: () => {},
     clearStagedIconView: (token) => clearedTokens.push(token),
     loadProfileRecord: loadProfileRecord || (async (id) => profile(id)),
     prepareProfileView: (candidate) => ({
