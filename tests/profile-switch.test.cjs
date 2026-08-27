@@ -250,6 +250,13 @@ test("a superseded profile view cannot commit inside its animation frame", async
   assert.deepEqual(events, []);
 });
 
+test("switchProfile reports whether the requested profile actually committed", () => {
+  const source = extractFunction("switchProfile");
+  assert.match(source, /if \(profileId === state\.activeProfileId\) return true;/);
+  assert.match(source, /if \(switchRequestId !== profileSwitchRequestId\) return false;/);
+  assert.match(source, /return await commitProfileView\(newProfile, destination/);
+});
+
 test("a successful profile view commit clears the transient search draft atomically", async () => {
   let frame;
   const state = {

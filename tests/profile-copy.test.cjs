@@ -60,11 +60,11 @@ test("switchProfile dismisses both undo and copy toasts immediately", () => {
   assert.ok(undoIdx < copyIdx, "undo dismiss before copy dismiss");
 });
 
-test("handleDuplicateProfile shows copy toast only after successful switch", () => {
+test("handleDuplicateProfile shows copy toast only when the profile switch succeeds", () => {
   const src = extractFunction("handleDuplicateProfile");
-  assert.match(src, /await switchProfile\(copy\.id/);
-  assert.match(src, /showProfileCopyNotification\(\)/);
-  const switchIdx = src.indexOf("await switchProfile");
+  assert.match(src, /const copied = await switchProfile\(copy\.id/);
+  assert.match(src, /if \(copied\) showProfileCopyNotification\(\)/);
+  const switchIdx = src.indexOf("const copied = await switchProfile");
   const toastIdx = src.indexOf("showProfileCopyNotification");
   assert.ok(switchIdx < toastIdx, "toast after switchProfile await");
   // No toast on early returns (limit, missing source, storage limit)
@@ -122,7 +122,7 @@ test("handleDuplicateProfile deep-copies tiles and toasts after switch (active p
     assertProfileSummariesWithinStorageLimit: () => {},
     sanitizeSearchWidget: (w) => w,
     sanitizeNotesWidget: (w) => w,
-    switchProfile: async (id, opts) => { switchId = id; switchOpts = opts; },
+    switchProfile: async (id, opts) => { switchId = id; switchOpts = opts; return true; },
     showProfileCopyNotification: () => { toasted = true; },
     crypto: { randomUUID: () => `u${++uid}` }
   };
@@ -134,6 +134,43 @@ test("handleDuplicateProfile deep-copies tiles and toasts after switch (active p
   assert.equal(switchOpts.summaries.length, 2);
   assert.equal(switchOpts.summaries[1].name, "Work Copy");
   assert.equal(switchOpts.persistProfiles.length, 1);
+});
+
+test("handleDuplicateProfile does not claim success when its switch is superseded", async () => {
+  let toasted = false;
+  const context = {
+    state: {
+      activeProfileId: "p1",
+      activeProfile: { id: "p1", name: "Work", tiles: [], settings: {}, searchWidget: {}, notesWidget: {} },
+      profiles: [{ id: "p1", name: "Work" }],
+      tiles: [],
+      settings: {},
+      searchWidget: {},
+      notesWidget: {}
+    },
+    activeProfileSaveOperation: Promise.resolve(),
+    MAX_PROFILES: 5,
+    loadProfileRecord: async () => null,
+    copyTitle: (n) => `${n} Copy`,
+    profileSummaryFromRecord: (rec) => ({ id: rec.id, name: rec.name }),
+    assertProfileSummariesWithinStorageLimit: () => {},
+    sanitizeSearchWidget: (w) => w,
+    sanitizeNotesWidget: (w) => w,
+    switchProfile: async () => false,
+    showProfileCopyNotification: () => { toasted = true; },
+    crypto: { randomUUID: () => "u1" }
+  };
+  vm.createContext(context);
+  vm.runInContext(extractFunction("handleDuplicateProfile") + "\nthis.policy = { handleDuplicateProfile };", context);
+  await context.policy.handleDuplicateProfile("p1");
+  assert.equal(toasted, false);
+});
+
+test("shortcut feedback replaces a visible profile-copy notification", () => {
+  for (const name of ["showShortcutUndoNotification", "showShortcutUndoFailure"]) {
+    const src = extractFunction(name);
+    assert.match(src, /dismissProfileCopyNotification\(\{\s*immediate:\s*true\s*\}\)/);
+  }
 });
 
 test("handleDuplicateProfile does not toast when at profile limit or source missing", async () => {

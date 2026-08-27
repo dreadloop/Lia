@@ -8461,15 +8461,15 @@ async function switchProfile(profileId, {
   persistProfiles = [],
   summaries = null
 } = {}) {
-  if (profileId === state.activeProfileId) return;
-  if (typeof flushNotesDraft === "function" && !await flushNotesDraft()) return;
+  if (profileId === state.activeProfileId) return true;
+  if (typeof flushNotesDraft === "function" && !await flushNotesDraft()) return false;
   clearGridDimensionPreview();
   dismissShortcutUndoNotification({ immediate: true });
   dismissProfileCopyNotification({ immediate: true });
   const switchRequestId = ++profileSwitchRequestId;
   clearStagedIconView();
   await activeProfileSaveOperation;
-  if (switchRequestId !== profileSwitchRequestId) return;
+  if (switchRequestId !== profileSwitchRequestId) return false;
   const targetSummaries = summaries || state.profiles;
 
   // Keep the currently rendered profile untouched while the destination is
@@ -8493,7 +8493,7 @@ async function switchProfile(profileId, {
   // passed in directly so they do not need a storage round-trip.
   const newProfile = persistProfiles.find((profile) => profile.id === profileId)
     || await loadProfileRecord(profileId);
-  if (!newProfile || switchRequestId !== profileSwitchRequestId) return;
+  if (!newProfile || switchRequestId !== profileSwitchRequestId) return false;
   const destination = prepareProfileView(newProfile);
   const stageToken = stageIconView(destination.tiles);
 
@@ -8521,7 +8521,7 @@ async function switchProfile(profileId, {
       return switchRequestId === profileSwitchRequestId;
     });
     profileSwitchStorageOperation = persistence.catch((err) => { console.warn('Profile switch serialization failed:', err); });
-    if (!await persistence) return;
+    if (!await persistence) return false;
 
     const [preparedIconAtlas] = await Promise.all([
       preloadActiveIcons(destination.tiles, {
@@ -8533,10 +8533,10 @@ async function switchProfile(profileId, {
     ]);
     if (switchRequestId !== profileSwitchRequestId) {
       releaseIconAtlas(preparedIconAtlas);
-      return;
+      return false;
     }
 
-    await commitProfileView(newProfile, destination, {
+    return await commitProfileView(newProfile, destination, {
       closeMenu: true,
       iconAtlas: preparedIconAtlas,
       retainIf: () => switchRequestId === profileSwitchRequestId
@@ -8854,11 +8854,11 @@ async function handleDuplicateProfile(profileId) {
   nextProfiles.splice(sourceIdx + 1, 0, copySummary);
   assertProfileSummariesWithinStorageLimit(nextProfiles);
 
-  await switchProfile(copy.id, {
+  const copied = await switchProfile(copy.id, {
     persistProfiles: [copy],
     summaries: nextProfiles
   });
-  showProfileCopyNotification();
+  if (copied) showProfileCopyNotification();
 }
 
 function isEditableKeyboardTarget(target) {
@@ -9523,6 +9523,7 @@ async function handleDelete() {
 }
 
 function showShortcutUndoNotification(tile, index, profileId) {
+  dismissProfileCopyNotification({ immediate: true });
   dismissShortcutUndoNotification({ immediate: true });
   pendingShortcutDeletion = {
     tile: { ...tile },
@@ -9612,6 +9613,7 @@ function finishShortcutUndoDismissal() {
 }
 
 function showShortcutUndoFailure(message) {
+  dismissProfileCopyNotification({ immediate: true });
   dismissShortcutUndoNotification({ immediate: true });
   shortcutUndoMessage.textContent = message;
   shortcutUndoStatus.textContent = message;
