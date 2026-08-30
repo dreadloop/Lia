@@ -89,8 +89,11 @@ write failed. The authoritative committed record (such as the active profile's
 settings) is updated only after its storage write succeeds. Theme and
 control-bar auto-hide deliberately preview their effect optimistically with the
 control disabled and roll back to the last committed value when the write fails;
-every other settings path prepares a candidate, persists it, and only then
-updates live state and the UI. Preserve serialization around active-profile
+appearance controls also retain their existing live previews in `state.settings`,
+while `state.activeProfile.settings` remains the committed record. A failed
+write or size-limit check restores the current failed preview without replacing
+newer edits. Other settings paths prepare a candidate, persist it, and only then
+update live state and the UI. Preserve serialization around active-profile
 saves and profile switches. Keep matching same-page `chrome.storage.onChanged`
 notifications filtered while still applying changes from other Lia tabs.
 

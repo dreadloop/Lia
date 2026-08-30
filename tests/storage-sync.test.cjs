@@ -322,7 +322,7 @@ test("backgroundConfigEqualForView compares only the image config", () => {
 
 test("processExternalStorageChanges skips preload and commit when the destination matches live state", () => {
   const { extractFunction } = require("./app-source-helper.cjs");
-  const source = extractFunction("processExternalStorageChanges");
+  const source = extractFunction("synchronizeExternalStorageChanges");
   const needsCommit = source.indexOf("profileViewNeedsCommit");
   const preloadAll = source.indexOf("preloadActiveIcons(destination.tiles)");
   const preloadChanged = source.indexOf("preloadActiveIcons(preloadTiles, {");
@@ -355,7 +355,7 @@ test("an external active-profile refresh keeps committed identity and view coher
   };
   const commits = [];
   let storedActiveProfileId = "b";
-  const { policy } = loadFunctions(["processExternalStorageChanges"], {
+  const { policy } = loadFunctions(["processExternalStorageChanges", "synchronizeExternalStorageChanges"], {
     state,
     clearGridDimensionPreview: () => {},
     flushNotesDraft: async () => true,
@@ -435,7 +435,7 @@ test("a coherent external refresh passes identity, view, and summaries to one gu
     searchWidget: { enabled: false },
     notesWidget: { enabled: false, text: "" }
   };
-  const { policy } = loadFunctions(["processExternalStorageChanges"], {
+  const { policy } = loadFunctions(["processExternalStorageChanges", "synchronizeExternalStorageChanges"], {
     state,
     clearGridDimensionPreview: () => {},
     flushNotesDraft: async () => true,
@@ -504,7 +504,7 @@ test("a same-profile external refresh preserves and rebases an unsaved Notes dra
   };
   let preserveNotesDraft = false;
   let flushes = 0;
-  const { policy } = loadFunctions(["processExternalStorageChanges"], {
+  const { policy } = loadFunctions(["processExternalStorageChanges", "synchronizeExternalStorageChanges"], {
     state,
     clearGridDimensionPreview: () => {},
     flushNotesDraft: async () => { flushes += 1; return true; },

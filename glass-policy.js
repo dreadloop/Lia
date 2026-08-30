@@ -12,7 +12,7 @@
 
   return Object.freeze({
     DEFAULT_GLASS_MODE,
-    GLASS_MODES,
+    GLASS_MODES: new Set(GLASS_MODES),
     sanitizeGlassMode
   });
 }));

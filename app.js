@@ -336,9 +336,7 @@ const state = {
 let _layoutColumns, _layoutRows, _layoutCell, _layoutGap,
     _layoutIconSize, _layoutSearchWidth, _layoutNotesWidth, _layoutNotesHeight;
 const preferredColorScheme = globalThis.matchMedia?.("(prefers-color-scheme: dark)") || null;
-const scheduleSettingsSave = debounce(() => {
-  void saveSettings();
-}, 200);
+const scheduleSettingsSave = debounceSettingsUpdate(saveSettings, 200);
 
 const grid = document.querySelector("#grid");
 const shortcutList = document.querySelector("#shortcutList");
@@ -942,10 +940,6 @@ function isHexColor(value) {
 }
 
 function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
-  if (!trustedUploadedBackgrounds && raw && typeof raw === "object") {
-    const cached = sanitizeSettings._cache?.get(raw);
-    if (cached) return cached;
-  }
   const source = raw && typeof raw === "object" ? raw : {};
   const bgType = BACKGROUND_TYPES.has(source.bgType) ? source.bgType : DEFAULT_SETTINGS.bgType;
   const bgTexture = BACKGROUND_TEXTURES.has(source.bgTexture)
@@ -1005,31 +999,24 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
       ? source.lastBgUrl
       : (bgType === "url" && bgVal ? bgVal : "")
   };
-  if (!trustedUploadedBackgrounds && raw && typeof raw === "object") {
-    if (!sanitizeSettings._cache) sanitizeSettings._cache = new WeakMap();
-    sanitizeSettings._cache.set(raw, result);
-  }
   return result;
 }
 
 async function saveSettings() {
-  sanitizeSettings._cache?.delete(state.settings);
   const settingsSnapshot = sanitizeSettings(state.settings);
   const profileId = state.activeProfileId;
   return enqueueActiveProfileSave(async () => {
     const profile = state.activeProfile;
     if (!profile || profile.id !== profileId) return;
 
-    sanitizeSettings._cache?.delete(state.settings);
     const liveSettings = sanitizeSettings(state.settings);
     const settings = backgroundIdentityMatches(settingsSnapshot, liveSettings)
       ? { ...settingsSnapshot, bgColorHint: liveSettings.bgColorHint }
       : settingsSnapshot;
     const previousSettings = sanitizeSettings(profile.settings);
     const nextProfile = { ...profile, settings };
-    assertActiveProfileWithinStorageLimit({ settings });
-
     try {
+      assertActiveProfileWithinStorageLimit({ settings });
       await saveProfileRecord(nextProfile);
       state.activeProfile = nextProfile;
     } catch (error) {
@@ -1201,6 +1188,16 @@ function storageValueFingerprint(value) {
 }
 
 async function processExternalStorageChanges(changes) {
+  try {
+    await synchronizeExternalStorageChanges(changes);
+  } catch (error) {
+    // A failed profile refresh must not skip an independent durable add queue.
+    reportStorageChangeError(error);
+  }
+  if (changes[PENDING_ADD_REQUESTS_KEY]) await processPendingAddRequests();
+}
+
+async function synchronizeExternalStorageChanges(changes) {
   if (changes[PROFILES_ENABLED_KEY]) {
     state.profilesEnabled = changes[PROFILES_ENABLED_KEY].newValue === true;
     updateProfilesVisibility();
@@ -1271,6 +1268,9 @@ async function processExternalStorageChanges(changes) {
     const candidate = await loadExternalProfileStateCandidate();
     if (candidate?.activeProfile) {
       const synchronizedProfile = candidate.activeProfile;
+      // Index-only notifications can also reveal a different stored selection.
+      if (synchronizedProfile.id !== committedActiveProfileId
+          && !await flushNotesDraft()) return;
       const localNotesDraft = state.notesDraft !== state.notesWidget.text
         && synchronizedProfile.id === committedActiveProfileId
         ? state.notesDraft
@@ -1330,8 +1330,6 @@ async function processExternalStorageChanges(changes) {
       }
     }
   }
-
-  if (changes[PENDING_ADD_REQUESTS_KEY]) await processPendingAddRequests();
 }
 
 async function loadExternalProfileStateCandidate() {
@@ -1871,6 +1869,12 @@ async function drainPendingAddRequestsUnlocked() {
     const rawRequests = await storageGet(PENDING_ADD_REQUESTS_KEY);
     const requests = Array.isArray(rawRequests) ? rawRequests : [];
     if (!requests.length) return;
+    // A failed external refresh may leave the visible profile summaries stale.
+    // Route against storage without committing a different profile view.
+    const stored = await storageGetItems([PROFILES_INDEX_KEY, ACTIVE_PROFILE_KEY]);
+    const profiles = normalizeProfilesIndex(stored[PROFILES_INDEX_KEY]);
+    const activeProfileId = stored[ACTIVE_PROFILE_KEY];
+    if (!profiles.some((profile) => profile.id === activeProfileId)) return;
 
     const acknowledgedIds = [];
     let gridWasFull = false;
@@ -1881,9 +1885,9 @@ async function drainPendingAddRequestsUnlocked() {
       if (!isPendingAddRequest(request)) continue;
       acknowledgedIds.push(request.id);
 
-      const requestedProfileId = state.profiles.some((candidate) => candidate.id === request.profileId)
+      const requestedProfileId = profiles.some((candidate) => candidate.id === request.profileId)
         ? request.profileId
-        : state.activeProfileId;
+        : activeProfileId;
       let profile = changedProfiles.get(requestedProfileId)
         || (requestedProfileId === state.activeProfileId
           ? state.activeProfile
@@ -1932,7 +1936,7 @@ async function drainPendingAddRequestsUnlocked() {
     }
 
     if (acknowledgedIds.length) {
-      await saveProfileRecords([...changedProfiles.values()]);
+      await saveProfileRecords([...changedProfiles.values()], { summaries: profiles, activeProfileId });
       const activeProfile = changedProfiles.get(state.activeProfileId);
       if (activeProfile) {
         state.activeProfile = activeProfile;
@@ -1948,7 +1952,7 @@ async function drainPendingAddRequestsUnlocked() {
         activateIconView(state.tiles);
         updateGridLayout();
         renderSearchWidget();
-        renderNotesWidget();
+        renderNotesWidget({ syncDraft: false, preserveDraft: true });
         renderTiles();
       }
       renderProfilesMenu();
@@ -4964,7 +4968,7 @@ function applySettings() {
     if (state.settings.labelColorMode === "custom") applyLabelColor();
     await saveSettings();
   };
-  const scheduleCustomLabelColorUpdate = debounce(updateCustomLabelColor, 50);
+  const scheduleCustomLabelColorUpdate = debounceSettingsUpdate(updateCustomLabelColor, 50);
   labelCustomColorInput.addEventListener("input", scheduleCustomLabelColorUpdate);
   labelCustomColorInput.addEventListener("change", () => scheduleCustomLabelColorUpdate.flush());
   labelCustomColorInput.addEventListener("blur", () => scheduleCustomLabelColorUpdate.flush());
@@ -5049,7 +5053,7 @@ function applySettings() {
       await saveSettings();
     }
   };
-  const scheduleSolidBackgroundUpdate = debounce(updateSolidBackground, 50);
+  const scheduleSolidBackgroundUpdate = debounceSettingsUpdate(updateSolidBackground, 50);
   bgColorInput.addEventListener("input", scheduleSolidBackgroundUpdate);
   bgColorInput.addEventListener("change", () => scheduleSolidBackgroundUpdate.flush());
   bgColorInput.addEventListener("blur", () => scheduleSolidBackgroundUpdate.flush());
@@ -5077,7 +5081,7 @@ function applySettings() {
       await saveSettings();
     }
   };
-  const scheduleRemoteBackgroundUpdate = debounce(updateRemoteBackground, 300);
+  const scheduleRemoteBackgroundUpdate = debounceSettingsUpdate(updateRemoteBackground, 300);
   bgUrlInput.addEventListener("input", scheduleRemoteBackgroundUpdate);
   bgUrlInput.addEventListener("change", () => scheduleRemoteBackgroundUpdate.flush());
   bgUrlInput.addEventListener("blur", () => scheduleRemoteBackgroundUpdate.flush());
@@ -5685,7 +5689,6 @@ async function persistBackgroundColorHint(colorHint, bgType, bgVal) {
   const profileId = state.activeProfileId;
   await enqueueActiveProfileSave(async () => {
     const profile = state.activeProfile;
-    sanitizeSettings._cache?.delete(state.settings);
     const currentSettings = sanitizeSettings(state.settings);
     if (!profile
         || profile.id !== profileId
@@ -10610,6 +10613,10 @@ async function showPendingNotice() {
   if (!notice?.message) return;
   await storageRemove(PENDING_NOTICE_KEY);
   alert(notice.message);
+}
+
+function debounceSettingsUpdate(update, delay) {
+  return debounce(() => update().catch(reportStorageChangeError), delay);
 }
 
 function debounce(callback, delay) {

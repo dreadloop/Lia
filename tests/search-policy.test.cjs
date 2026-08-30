@@ -291,3 +291,26 @@ test("search drops reject every cell in a rectangular peer footprint", () => {
   assert.equal(prepareSearchDrop([], widget, peerCells, { x: 2, y: 2 }, bounds), null);
   assert.ok(prepareSearchDrop([], widget, peerCells, { x: 2, y: 4 }, bounds));
 });
+
+test("boolean search coordinates fall back while numeric strings remain supported", () => {
+  const defaults = createDefaultSearchWidget(bounds);
+  for (const value of [true, false]) {
+    const widget = sanitizeSearchWidget({ x: value, y: value }, bounds);
+    assert.equal(widget.x, defaults.x);
+    assert.equal(widget.y, defaults.y);
+  }
+  const widget = sanitizeSearchWidget({ x: "2", y: "3" }, bounds);
+  assert.equal(widget.x, 2);
+  assert.equal(widget.y, 3);
+});
+
+test("search relocation excludes peers even in an invalid starting layout", () => {
+  const widget = { ...createDefaultSearchWidget(bounds), enabled: true, x: 0, y: 0 };
+  const tiles = [{ id: "covered", x: 0, y: 1 }];
+  const moved = prepareSearchDrop(tiles, widget, new Set(["0:0"]), { x: 0, y: 1 }, bounds);
+  assert.equal(moved.tiles[0].x, 1);
+  assert.equal(moved.tiles[0].y, 0);
+  assert.equal(prepareSearchDrop(tiles, widget,
+    new Set(["0:0", "1:0", "2:0", "3:0", "4:0"]), { x: 0, y: 1 }, bounds), null);
+  assert.deepEqual(tiles, [{ id: "covered", x: 0, y: 1 }]);
+});

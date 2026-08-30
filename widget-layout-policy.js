@@ -13,6 +13,7 @@
   }
 
   function clampInteger(value, min, max, fallback) {
+    if (typeof value === "boolean") return fallback;
     const parsed = Number(value);
     if (!Number.isInteger(parsed)) return fallback;
     return Math.min(max, Math.max(min, parsed));

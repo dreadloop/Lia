@@ -69,3 +69,16 @@ test("combined capacity includes all visible rectangles", () => {
     { widget: { enabled: true }, width: 3, height: 3 }
   ], { columns: 5, rows: 5 }), false);
 });
+
+test("boolean Notes coordinates fall back while numeric strings remain supported", () => {
+  const bounds = { columns: 11, rows: 7 };
+  const defaults = policy.createDefaultNotesWidget(bounds);
+  for (const value of [true, false]) {
+    const widget = policy.sanitizeNotesWidget({ x: value, y: value }, bounds);
+    assert.equal(widget.x, defaults.x);
+    assert.equal(widget.y, defaults.y);
+  }
+  const widget = policy.sanitizeNotesWidget({ x: "2", y: "3" }, bounds);
+  assert.equal(widget.x, 2);
+  assert.equal(widget.y, 3);
+});

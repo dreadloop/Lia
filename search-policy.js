@@ -88,6 +88,7 @@
   const CHATBOT_BY_ID = new Map(CHATBOTS.map((chatbot) => [chatbot.id, chatbot]));
 
   function clampInteger(value, min, max, fallback) {
+    if (typeof value === "boolean") return fallback;
     const parsed = Number(value);
     if (!Number.isInteger(parsed)) return fallback;
     return Math.min(max, Math.max(min, parsed));
@@ -330,7 +331,7 @@
     const targetCells = searchCellKeys(nextWidget);
     const colliding = tiles.filter((tile) => targetCells.has(positionKey(tile.x, tile.y)));
     const destinations = [...oldCells]
-      .filter((key) => !targetCells.has(key))
+      .filter((key) => !targetCells.has(key) && !peerCells.has(key))
       .map((key) => {
         const [x, y] = key.split(":").map(Number);
         return { x, y };

@@ -105,11 +105,18 @@ to `localStorage`.
 State-changing paths prepare a candidate and commit authoritative state only
 after the storage write succeeds. Theme and control-bar auto-hide preview their
 effect optimistically with the control disabled and roll back when the write
-fails; every other path stays strictly persist-first. Active-profile saves and
-switches are serialized. Expected storage-change events from the same page are
-matched by their exact serialized values and ignored within a bounded expiry
-window. External changes from another new tab reload and atomically commit the
-affected profile view.
+fails. Appearance controls also preview through `state.settings`; their
+committed record remains `state.activeProfile.settings`. Failed writes and
+size-limit checks restore only the still-current failed preview. Settings
+sanitation returns a fresh value because these preview inputs are mutable.
+Other paths stay persist-first. Active-profile saves and switches are serialized.
+Expected storage-change events from the same page are matched by their exact
+serialized values and ignored within a bounded expiry window. External changes from another new tab reload and atomically commit the
+affected profile view. Pending context-menu additions are processed independently
+of refresh failures. Routing and writes use the stored profile index and active
+selection so stale visible summaries cannot redirect an addition or replace the
+index. Requests are acknowledged only after persistence, and the redraw
+preserves unsaved Notes drafts.
 
 Profile records are independently writable. The profile index contains only
 order and summaries: ID, name, metadata byte size, and referenced uploaded

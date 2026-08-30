@@ -1,7 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadFunctions } = require("./app-source-helper.cjs");
-const { DEFAULT_THEME } = require("../theme-policy.js");
+const themePolicy = require("../theme-policy.js");
+const glassPolicy = require("../glass-policy.js");
+const labelPolicy = require("../label-color-policy.js");
+const { DEFAULT_THEME } = themePolicy;
 
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
@@ -14,6 +17,9 @@ const DEFAULT_SETTINGS = Object.freeze({
   iconSize: 64,
   labelSize: 12,
   theme: DEFAULT_THEME,
+  glassMode: "opaque",
+  lastSolidColor: "",
+  lastBgUrl: "",
   labelColorMode: "auto",
   labelCustomColor: "",
   labelCustomColorSet: false
@@ -29,7 +35,7 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function createHarness({ write } = {}) {
+function createHarness({ write, validate = () => {}, enqueue } = {}) {
   const state = {
     activeProfileId: "profile-1",
     activeProfile: {
@@ -43,14 +49,22 @@ function createHarness({ write } = {}) {
   let restores = 0;
   const harness = loadFunctions([
     "saveSettings",
+    "sanitizeSettings", "clampInteger", "clamp", "isHexColor", "isHttpUrl",
     "backgroundIdentityMatches",
     "settingsSnapshotsMatch"
   ], {
     DEFAULT_SETTINGS,
     state,
-    sanitizeSettings: (settings) => ({ ...settings }),
-    enqueueActiveProfileSave: (operation) => operation(),
-    assertActiveProfileWithinStorageLimit: () => {},
+    URL,
+    ...themePolicy, ...glassPolicy, ...labelPolicy,
+    ICON_SIZE_MIN: 50, ICON_SIZE_MAX: 200,
+    MAX_SHORTCUT_URL_LENGTH: 2048,
+    BACKGROUND_TYPES: new Set(["default", "solid", "url", "upload"]),
+    BACKGROUND_TEXTURES: new Set(["none", "grid", "dots", "hstripes", "vstripes", "plaid"]),
+    isProfileAssetRef: () => false,
+    isSafeImageDataUrl: () => false,
+    enqueueActiveProfileSave: enqueue || ((operation) => operation()),
+    assertActiveProfileWithinStorageLimit: validate,
     saveProfileRecord: write || (async () => {}),
     restoreCommittedSettingsPresentation: () => {
       restores += 1;
@@ -124,4 +138,89 @@ test("label color mode and retained custom color commit with the profile setting
   assert.equal(state.activeProfile.settings.labelColorMode, "custom");
   assert.equal(state.activeProfile.settings.labelCustomColor, "#336699");
   assert.equal(state.activeProfile.settings.labelCustomColorSet, true);
+});
+
+
+test("sanitation reflects input mutations and never shares returned settings", () => {
+  const { harness } = createHarness();
+  const input = { ...DEFAULT_SETTINGS };
+  const first = harness.policy.sanitizeSettings(input);
+  input.columns = 8;
+  input.theme = "dark";
+  const second = harness.policy.sanitizeSettings(input);
+  assert.equal(second.columns, 8);
+  assert.equal(second.theme, "dark");
+  second.columns = 4;
+  assert.equal(harness.policy.sanitizeSettings(input).columns, 8);
+  assert.equal(first.columns, 12);
+});
+
+test("size-limit rejection restores the current preview without writing", async () => {
+  const failure = Object.assign(new Error("limit"), { name: "DataLimitError" });
+  const { harness, state, restoreCount } = createHarness({
+    validate: () => { throw failure; },
+    write: async () => assert.fail("must not write an oversized candidate")
+  });
+  await assert.rejects(harness.policy.saveSettings(), failure);
+  assert.equal(state.settings.columns, 12);
+  assert.equal(state.activeProfile.settings.columns, 12);
+  assert.equal(restoreCount(), 1);
+});
+
+test("a queued size-limit rejection preserves a newer preview", async () => {
+  let queued;
+  const failure = Object.assign(new Error("limit"), { name: "DataLimitError" });
+  const { harness, state, restoreCount } = createHarness({
+    enqueue: (operation) => { queued = operation; },
+    validate: () => { throw failure; }
+  });
+  await harness.policy.saveSettings();
+  state.settings.columns = 10;
+  await assert.rejects(queued(), failure);
+  assert.equal(state.settings.columns, 10);
+  assert.equal(state.activeProfile.settings.columns, 12);
+  assert.equal(restoreCount(), 0);
+});
+
+test("a queued settings save cannot write into a different active profile", async () => {
+  let queued;
+  const { harness, state } = createHarness({
+    enqueue: (operation) => { queued = operation; },
+    write: async () => assert.fail("must not write the old candidate into the destination")
+  });
+  await harness.policy.saveSettings();
+  state.activeProfileId = "profile-2";
+  state.activeProfile = { id: "profile-2", settings: { ...DEFAULT_SETTINGS } };
+  state.settings = { ...DEFAULT_SETTINGS };
+  await queued();
+  assert.equal(state.activeProfile.id, "profile-2");
+  assert.equal(state.activeProfile.settings.columns, 12);
+});
+
+test("debounced settings failures report once for timer and explicit flush", async () => {
+  for (const flush of [false, true]) {
+    const timers = new Map();
+    const errors = [];
+    let timerId = 0;
+    let writes = 0;
+    const failure = Object.assign(new Error("storage failed"), { name: "StorageError" });
+    const { policy } = loadFunctions(["debounceSettingsUpdate", "debounce"], {
+      setTimeout: (callback, delay) => {
+        assert.equal(delay, 200);
+        timers.set(++timerId, callback);
+        return timerId;
+      },
+      clearTimeout: (id) => timers.delete(id),
+      reportStorageChangeError: (error) => errors.push(error)
+    });
+    const save = policy.debounceSettingsUpdate(async () => { writes += 1; throw failure; }, 200);
+    save();
+    save();
+    assert.equal(timers.size, 1);
+    if (flush) await save.flush();
+    else await [...timers.values()][0]();
+    await save.flush();
+    assert.equal(writes, 1);
+    assert.deepEqual(errors, [failure]);
+  }
 });

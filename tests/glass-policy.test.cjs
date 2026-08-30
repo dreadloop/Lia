@@ -25,3 +25,18 @@ test("sanitizeGlassMode retains known values and falls back to opaque otherwise"
 test("the glass policy surface is frozen", () => {
   assert.equal(Object.isFrozen(require("../glass-policy.js")), true);
 });
+
+test("exported glass Set mutations cannot change sanitation", () => {
+  const original = [...GLASS_MODES];
+  try {
+    GLASS_MODES.add("frosted");
+    GLASS_MODES.delete("glass");
+    assert.equal(sanitizeGlassMode("frosted"), "opaque");
+    assert.equal(sanitizeGlassMode("glass"), "glass");
+    GLASS_MODES.clear();
+    assert.equal(sanitizeGlassMode("glass"), "glass");
+  } finally {
+    GLASS_MODES.clear();
+    original.forEach((value) => GLASS_MODES.add(value));
+  }
+});

@@ -2378,3 +2378,95 @@ test("a malformed HTTP background prefix is rejected without breaking settings o
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(liaPage.locator(".tile")).toHaveCount(6);
 });
+
+for (const failureType of ["StorageError", "DataLimitError"]) {
+  test(`a debounced icon-size ${failureType} restores the visible and stored setting`, async ({ liaPage }) => {
+    const baseline = await liaPage.evaluate(() => ({
+      iconSize: state.settings.iconSize,
+      profileId: state.activeProfileId
+    }));
+    const alerts = [];
+    liaPage.on("dialog", async (dialog) => {
+      alerts.push(dialog.message());
+      await dialog.accept();
+    });
+    await revealControls(liaPage);
+    await liaPage.locator("#settingsButton").click();
+    await liaPage.evaluate((failureType) => {
+      const fail = () => { throw namedError(failureType, "Synthetic settings failure"); };
+      if (failureType === "StorageError") saveProfileRecord = async () => fail();
+      else assertActiveProfileWithinStorageLimit = fail;
+    }, failureType);
+    await liaPage.locator("#iconSizeSlider").evaluate((slider, value) => {
+      slider.value = String(value);
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    }, baseline.iconSize + 5);
+    await expect.poll(() => alerts.length).toBe(1);
+    await expect(liaPage.locator("#iconSizeSlider")).toHaveValue(String(baseline.iconSize));
+    await expect(liaPage.locator("#iconSizeValue")).toHaveText(String(baseline.iconSize));
+    const savedSize = await liaPage.evaluate(async (profileId) => {
+      const key = `liaProfile:v2:${profileId}`;
+      return (await chrome.storage.local.get(key))[key].settings.iconSize;
+    }, baseline.profileId);
+    expect(savedSize).toBe(baseline.iconSize);
+    await liaPage.reload();
+    await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+    expect(await liaPage.evaluate(() => state.settings.iconSize)).toBe(baseline.iconSize);
+    expect(alerts).toHaveLength(1);
+  });
+}
+
+test("a failed Notes flush cannot misroute an add for a newly created external profile", async ({ liaPage }) => {
+  const alerts = [];
+  liaPage.on("dialog", async (dialog) => {
+    alerts.push(dialog.message());
+    await dialog.accept();
+  });
+  const originalId = await liaPage.evaluate(async () => {
+    const originalId = state.activeProfileId;
+    const destination = {
+      ...structuredClone(state.activeProfile),
+      id: "e2e-external-profile",
+      name: "External profile",
+      tiles: []
+    };
+    state.notesDraft = "Unsaved synthetic note";
+    notesInput.value = state.notesDraft;
+    flushNotesDraft = async () => { throw namedError("StorageError", "Synthetic Notes failure"); };
+    await chrome.storage.local.set({
+      [profileRecordKey(destination.id)]: destination,
+      [PROFILES_INDEX_KEY]: [...state.profiles, profileSummaryFromRecord(destination)],
+      [ACTIVE_PROFILE_KEY]: destination.id,
+      [PENDING_ADD_REQUESTS_KEY]: [{
+        id: "e2e-external-add", profileId: destination.id,
+        title: "External queued page", url: "https://external-queue.test/"
+      }]
+    });
+    return originalId;
+  });
+  await expect.poll(() => liaPage.evaluate(async () => (
+    await chrome.storage.local.get("liaPendingAddRequests:v1")
+  )["liaPendingAddRequests:v1"])).toEqual([]);
+  const result = await liaPage.evaluate(async (originalId) => {
+    const stored = await chrome.storage.local.get([
+      profileRecordKey(originalId), profileRecordKey("e2e-external-profile"),
+      PROFILES_INDEX_KEY, ACTIVE_PROFILE_KEY, HOT_PROFILE_RECORD_KEY
+    ]);
+    return {
+      visibleId: state.activeProfileId, draft: state.notesDraft,
+      originalHasAdd: stored[profileRecordKey(originalId)].tiles.some(tile => tile.pendingAddRequestId === "e2e-external-add"),
+      destinationTiles: stored[profileRecordKey("e2e-external-profile")].tiles,
+      indexIds: stored[PROFILES_INDEX_KEY].map(profile => profile.id),
+      activeId: stored[ACTIVE_PROFILE_KEY], hotId: stored[HOT_PROFILE_RECORD_KEY].id
+    };
+  }, originalId);
+  expect(result.visibleId).toBe(originalId);
+  expect(result.draft).toBe("Unsaved synthetic note");
+  expect(result.originalHasAdd).toBe(false);
+  expect(result.destinationTiles).toHaveLength(1);
+  expect(result.destinationTiles[0].pendingAddRequestId).toBe("e2e-external-add");
+  expect(result.indexIds).toEqual([originalId, "e2e-external-profile"]);
+  expect(result.activeId).toBe("e2e-external-profile");
+  expect(result.hotId).toBe(result.activeId);
+  expect(alerts).toHaveLength(1);
+});

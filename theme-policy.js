@@ -18,7 +18,7 @@
 
   return Object.freeze({
     DEFAULT_THEME,
-    THEMES,
+    THEMES: new Set(THEMES),
     sanitizeTheme,
     resolveEffectiveTheme
   });
