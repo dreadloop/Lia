@@ -2470,3 +2470,84 @@ test("a failed Notes flush cannot misroute an add for a newly created external p
   expect(result.hotId).toBe(result.activeId);
   expect(alerts).toHaveLength(1);
 });
+
+for (const failureType of ['StorageError', 'DataLimitError']) {
+  test(`bulk-add ${failureType} reports failure and retains the draft`, async ({ liaPage }) => {
+    const baseline = await readActiveProfile(liaPage);
+    const messages = [];
+    liaPage.on('dialog', async dialog => { messages.push(dialog.message()); await dialog.accept(); });
+    await liaPage.evaluate(failureType => {
+      window.auditUnhandled = [];
+      window.addEventListener('unhandledrejection', event => window.auditUnhandled.push(String(event.reason)));
+      const fail = () => { throw namedError(failureType, 'Synthetic bulk-add failure'); };
+      if (failureType === 'StorageError') saveProfileRecord = async () => fail();
+      else assertActiveProfileWithinStorageLimit = fail;
+    }, failureType);
+    await revealControls(liaPage);
+    await liaPage.locator('#addTileButton').click();
+    await liaPage.locator('#bulkAddButton').click();
+    await liaPage.locator('#bulkUrlsInput').fill('https://bulk-failure.test/');
+    await liaPage.locator('#bulkAddSubmitButton').click();
+    await expect.poll(() => messages.length).toBe(1);
+    await expect(liaPage.locator('#bulkAddDialog')).toBeVisible();
+    await expect(liaPage.locator('#bulkUrlsInput')).toHaveValue('https://bulk-failure.test/');
+    await expect(liaPage.locator('#bulkAddSubmitButton')).toBeEnabled();
+    expect(await readActiveProfile(liaPage)).toEqual(baseline);
+    expect(await liaPage.evaluate(() => state.tiles)).toEqual(baseline.tiles);
+    expect(await liaPage.evaluate(() => window.auditUnhandled)).toEqual([]);
+    await liaPage.reload();
+    await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
+    expect(await readActiveProfile(liaPage)).toEqual(baseline);
+  });
+}
+
+test('padded JPEG uploads survive reload and a failed configuration write', async ({ liaPage }) => {
+  const jpeg = await liaPage.evaluate(async () => {
+    const canvas = document.createElement('canvas'); canvas.width = 8; canvas.height = 8;
+    const ctx = canvas.getContext('2d'); ctx.fillStyle = '#426780'; ctx.fillRect(0, 0, 8, 8);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg'));
+    return [...new Uint8Array(await blob.arrayBuffer()), 0, 255, 0, 255];
+  });
+  const upload = { name: 'padded.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg) };
+  await openShortcutEditor(liaPage, 'https://padded-jpeg.test/');
+  await liaPage.locator('#tileTitle').fill('Padded JPEG');
+  await liaPage.getByRole('radio', { name: 'Custom Upload' }).click();
+  await liaPage.locator('#tileFile').setInputFiles(upload);
+  await liaPage.locator('#saveTileButton').click();
+  await expect(liaPage.locator('#tileDialog')).not.toHaveAttribute('open', '');
+  await liaPage.reload();
+  await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
+  await revealControls(liaPage);
+  await liaPage.locator('#settingsButton').click();
+  await liaPage.locator('#bgTypeSelect').selectOption('upload');
+  await liaPage.locator('#bgUploadInput').setInputFiles(upload);
+  await expect.poll(() => liaPage.evaluate(() => document.querySelector('#backgroundImageLayer').style.backgroundImage)).toContain('blob:');
+  await expect.poll(async () => (await readActiveProfile(liaPage)).settings.bgVal).toMatch(/^lia-asset:/);
+  const baseline = await readActiveProfile(liaPage);
+  expect(baseline.tiles.find(tile => tile.title === 'Padded JPEG').image).toMatch(/^lia-asset:/);
+
+  const result = await liaPage.evaluate(async () => {
+    const keys = [PROFILES_INDEX_KEY, ACTIVE_PROFILE_KEY, HOT_PROFILE_RECORD_KEY, profileRecordKey(state.activeProfileId)];
+    const before = await chrome.storage.local.get(keys);
+    const original = structuredClone(state.activeProfile);
+    const incoming = { ...structuredClone(original), id: 'synthetic-import', name: 'Incoming', tiles: [] };
+    const write = storageSetItems;
+    storageSetItems = async () => { throw namedError('StorageError', 'Synthetic import failure'); };
+    let errorName;
+    try { await applyImportedConfig({ profiles: [incoming], activeProfileId: incoming.id }); }
+    catch (error) { errorName = error.name; }
+    finally { storageSetItems = write; }
+    const refs = [original.settings.bgVal, original.tiles.find(tile => tile.title === 'Padded JPEG').image];
+    const readable = await Promise.all(refs.map(async ref => (await readProfileAssetBlob(ref)).size > 0));
+    return { before, after: await chrome.storage.local.get(keys), errorName, readable, activeId: state.activeProfileId };
+  });
+  expect(result.errorName).toBe('StorageError');
+  expect(result.after).toEqual(result.before);
+  expect(result.activeId).toBe(baseline.id);
+  expect(result.readable).toEqual([true, true]);
+  await liaPage.reload();
+  await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
+  expect(await readActiveProfile(liaPage)).toEqual(baseline);
+  await expect(liaPage.getByText('Padded JPEG', { exact: true })).toBeVisible();
+  expect(await liaPage.evaluate(() => document.querySelector('#backgroundImageLayer').style.backgroundImage)).toContain('blob:');
+});

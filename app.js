@@ -712,7 +712,9 @@ function bindSecondaryListeners() {
     showOnboardingStep("welcome");
   });
   dataTransferStatus.addEventListener("cancel", (event) => event.preventDefault());
-  bulkAddForm.addEventListener("submit", handleBulkAdd);
+  bulkAddForm.addEventListener("submit", (event) => {
+    void handleBulkAdd(event).catch(reportStorageChangeError);
+  });
   deleteButton.addEventListener("click", handleDelete);
   duplicateButton.addEventListener("click", handleDuplicate);
   shortcutUndoButton.addEventListener("click", handleUndoShortcutDeletion);
@@ -10555,11 +10557,15 @@ function isStaticWebp(bytes) {
 }
 
 function isJpeg(bytes) {
-  return bytes.length >= 4
+  // Some encoders pad the file after EOI. Only tolerate zero/fill bytes;
+  // dimension validation and decoding still validate the actual image.
+  let end = bytes.length;
+  while (end > 4 && (bytes[end - 1] === 0x00 || bytes[end - 1] === 0xff)) end -= 1;
+  return end >= 4
     && bytes[0] === 0xff
     && bytes[1] === 0xd8
-    && bytes[bytes.length - 2] === 0xff
-    && bytes[bytes.length - 1] === 0xd9;
+    && bytes[end - 2] === 0xff
+    && bytes[end - 1] === 0xd9;
 }
 
 function isIco(bytes) {

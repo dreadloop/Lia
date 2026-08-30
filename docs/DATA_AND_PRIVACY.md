@@ -227,6 +227,17 @@ its composer for the user to review and send.
 Adding a permission, host pattern, remote service, or cloud feature is a privacy
 change and must update this document and the manifest rationale.
 
+Host access covers arbitrary user-selected page and image origins, including
+multiple origins within one profile. Browser permission makes those requests
+possible; Lia's separate connected-features choice controls whether Lia makes
+them. Disabling connected features does not revoke the browser permission.
+
+Lia currently declares this access at installation rather than requesting each
+origin during use. Optional host permissions would require explicit request
+flows plus handling for denied requests, later revocation, and profiles whose
+pages and images span multiple origins. That is a separate interaction and
+privacy change, not a drop-in replacement for the connected-features choice.
+
 ## Enforced limits
 
 | Data | Limit |
