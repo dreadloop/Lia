@@ -112,8 +112,11 @@ sanitation returns a fresh value because these preview inputs are mutable.
 Other paths stay persist-first. Active-profile saves and switches are serialized.
 Expected storage-change events from the same page are matched by their exact
 serialized values and ignored within a bounded expiry window. External changes from another new tab reload and atomically commit the
-affected profile view. Pending context-menu additions are processed independently
-of refresh failures. Routing and writes use the stored profile index and active
+affected profile view. A refresh captures the committed profile, summaries,
+settings, and Notes draft before loading; its animation-frame guard rejects
+stale candidates and rereads storage when a local edit wins during the wait.
+Pending context-menu additions are processed independently of refresh failures.
+Routing and writes use the stored profile index and active
 selection so stale visible summaries cannot redirect an addition or replace the
 index. Requests are acknowledged only after persistence, and the redraw
 preserves unsaved Notes drafts.
@@ -135,7 +138,7 @@ Shortcut positions are integer cells. The optional search widget is a separate
 profile record that reserves a fixed 5×1 rectangle; it is not represented as a
 shortcut. Invalid or overlapping stored positions are normalized into
 available cells. Shrinking a grid is allowed only when its cells can hold every
-shortcut plus the visible search widget.
+shortcut plus both visible widget footprints.
 
 Row and column slider input prepares a detached candidate with the same tile
 normalization and search-layout policy used by the final commit. A CSS-generated
@@ -162,7 +165,15 @@ storage succeeds.
 fixed 5×1 Search and 3×3 Notes occupants. The widgets are hard peers: neither
 may overlap or relocate the other. Notes is a profile-scoped, local-only record;
 its draft autosaves through the serialized active-profile queue, while committed
-state advances only after the profile write succeeds.
+state advances only after the profile write succeeds. Presentation-only renders
+never replace the draft. Explicit profile adoption synchronizes text; layout
+and color saves retain the latest committed text rather than an earlier
+snapshot. A transient text-save failure retries once after one second before
+exposing the local Retry control and storage alert. Quota, size, and unexpected
+errors surface immediately. Concurrent flushes share the result; profile
+transitions wait for the latest draft, while the delay leaves the storage queue
+free. A failed text save keeps the draft; a failed Notes drop restores the
+committed position.
 
 `renderTiles()` reconciles by shortcut ID:
 
@@ -192,8 +203,8 @@ provider menu; selecting a provider preserves the draft and returns focus to
 the input.
 If the form is submitted while a mode or provider change is still being
 persisted, submission waits and proceeds only after the candidate commits. The
-mode, both selected providers, opening behavior, optional custom names and
-templates, position, and visibility remain in the profile. Selecting a
+mode, both selected providers, optional custom names and templates, position,
+and visibility remain in the profile. Selecting a
 built-in provider does not erase a retained custom definition. Legacy stored
 records and version-2 exports without chatbot or custom-provider fields gain
 safe defaults during sanitation.
@@ -337,6 +348,20 @@ compositor-friendly layer. Solid colors stay on `body` so the atomic-startup
 backdrop reads through, and the existing texture overlay (`body::before` at
 `z-index: -1`) continues to paint above the image.
 
+## Upload ownership
+
+Background uploads retain the initiating profile, settings object, and selection
+token across decoding and asset storage. Superseded results release their object
+URLs and schedule unreferenced-asset cleanup. Cleanup rereads complete stored
+profiles and protects live, staged, and Undo references; incomplete data stops
+deletion. A still-current upload persists its candidate before adopting the
+prepared image into the view.
+
+Shortcut Save becomes busy before uploaded-icon processing. Editor sessions
+invalidate work on close, replacement, or profile switch; the queued transaction
+rechecks the edited tile and available grid position before writing. A successful
+write remains committed even if the dialog closes while storage is responding.
+
 ## Context-menu queue
 
 The service worker registers a single HTTP(S)-restricted page action. A click
@@ -346,6 +371,9 @@ ID at click time. Storage updates are serialized to prevent lost queue writes.
 The new-tab page drains this queue inside the active-profile save sequence,
 marks inserted shortcuts with the request ID for retry idempotence, saves
 affected profile records, and asks the worker to acknowledge completed IDs.
+Each request builds on the accumulated candidate for its destination, including
+the active profile. Queue and stored-shortcut title limits use Unicode code
+points consistently.
 
 ## Recovery and compatibility
 

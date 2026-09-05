@@ -129,6 +129,21 @@ test("a service-worker pending add is routed, persisted, and acknowledged", asyn
   expect(profile.tiles.some((tile) => tile.pendingAddRequestId === "e2e-context-request")).toBe(true);
 });
 
+test("a queued batch including Unicode titles survives reload without overlaps", async ({ liaPage }) => {
+  await liaPage.evaluate(async () => {
+    await storageSet(PENDING_ADD_REQUESTS_KEY, [0, 1, 2].map(index => ({
+      id: `batch-${index}`, profileId: state.activeProfileId,
+      url: `https://batch.test/${index}`, title: '😀'.repeat(30)
+    })));
+    await processPendingAddRequests();
+  });
+  await liaPage.reload();
+  await expect(liaPage.locator('.tile')).toHaveCount(9);
+  const profile = await readActiveProfile(liaPage);
+  expect(profile.tiles.filter(tile => tile.pendingAddRequestId?.startsWith('batch-'))).toHaveLength(3);
+  expect(new Set(profile.tiles.map(tile => `${tile.x}:${tile.y}`)).size).toBe(9);
+});
+
 test("an eligible cached-icon view builds and atomically reuses a disposable atlas", async ({ liaPage }) => {
   await liaPage.evaluate(async () => {
     const values = await chrome.storage.local.get([
@@ -2550,4 +2565,264 @@ test('padded JPEG uploads survive reload and a failed configuration write', asyn
   expect(await readActiveProfile(liaPage)).toEqual(baseline);
   await expect(liaPage.getByText('Padded JPEG', { exact: true })).toBeVisible();
   expect(await liaPage.evaluate(() => document.querySelector('#backgroundImageLayer').style.backgroundImage)).toContain('blob:');
+});
+
+
+test("Notes retains a failed draft through theme and resize, and Retry persists it", async ({ liaPage }) => {
+  await liaPage.evaluate(async () => {
+    showNotesWidgetToggle.checked = true;
+    await handleNotesVisibilityChange();
+    globalThis.originalNotesSave = saveProfileRecord;
+    saveProfileRecord = async () => { throw new Error('injected Notes failure'); };
+  });
+  await liaPage.locator('#notesInput').fill('Keep this draft');
+  await liaPage.evaluate(async () => {
+    await flushNotesDraft().catch(() => {});
+    settingsButton.focus();
+    applyTheme();
+    handleResize();
+  });
+  await expect(liaPage.locator('#notesInput')).toHaveValue('Keep this draft');
+  await expect(liaPage.locator('#notesSaveStatus')).toBeVisible();
+  expect((await readActiveProfile(liaPage)).notesWidget.text).toBe('');
+  await liaPage.evaluate(() => { saveProfileRecord = originalNotesSave; });
+  await liaPage.getByRole('button', { name: 'Retry saving Notes' }).click();
+  await expect(liaPage.locator('#notesSaveStatus')).toBeHidden();
+  await liaPage.reload();
+  await expect(liaPage.locator('#notesInput')).toHaveValue('Keep this draft');
+});
+
+test("Notes presentation cannot restore old text while a successful save is pending", async ({ liaPage }) => {
+  await liaPage.evaluate(async () => {
+    showNotesWidgetToggle.checked = true;
+    await handleNotesVisibilityChange();
+    globalThis.originalNotesSave = saveProfileRecord;
+    saveProfileRecord = async (...args) => {
+      await new Promise(resolve => { globalThis.releaseNotesSave = resolve; });
+      return originalNotesSave(...args);
+    };
+    notesInput.value = 'New text';
+    handleNotesInput();
+    globalThis.pendingNotesSave = flushNotesDraft();
+  });
+  await liaPage.waitForFunction(() => Boolean(globalThis.releaseNotesSave));
+  await liaPage.evaluate(() => { settingsButton.focus(); applyTheme(); handleResize(); });
+  await expect(liaPage.locator('#notesInput')).toHaveValue('New text');
+  await liaPage.evaluate(async () => {
+    saveProfileRecord = originalNotesSave;
+    releaseNotesSave();
+    await pendingNotesSave;
+    await activeProfileSaveOperation;
+  });
+  await liaPage.reload();
+  await expect(liaPage.locator('#notesInput')).toHaveValue('New text');
+});
+
+
+for (const phase of ['preload', 'frame']) {
+  test(`an external refresh cannot discard a local commit during ${phase}`, async ({ liaPage }) => {
+    await liaPage.evaluate(async (phase) => {
+      const external = { ...state.activeProfile,
+        tiles: state.tiles.map((tile, index) => index === 0 ? { ...tile, title: 'External title' } : tile) };
+      await storageSet(profileRecordKey(external.id), external);
+      let first = true;
+      const holdOnce = async () => {
+        if (!first) return;
+        first = false;
+        globalThis.refreshPaused = true;
+        await new Promise(resolve => { globalThis.releaseRefresh = resolve; });
+      };
+      if (phase === 'preload') {
+        const original = preloadActiveIcons;
+        preloadActiveIcons = async (...args) => { await holdOnce(); return original(...args); };
+      } else {
+        const original = commitProfileView;
+        commitProfileView = async (...args) => { await holdOnce(); return original(...args); };
+      }
+      globalThis.pendingRefresh = synchronizeExternalStorageChanges({
+        [profileRecordKey(external.id)]: { newValue: external }
+      });
+    }, phase);
+    await liaPage.waitForFunction(() => globalThis.refreshPaused);
+    await liaPage.evaluate(async phase => {
+      if (phase === 'preload') {
+        await saveTiles([...state.tiles, { id: 'local-during-refresh', title: 'Local edit',
+          url: 'https://local-edit.test', image: '', ...findOpenPosition() }]);
+        renderTiles();
+      } else {
+        await setTheme('dark');
+      }
+      releaseRefresh();
+      await pendingRefresh;
+      await saveSettings();
+    }, phase);
+    if (phase === 'preload') await expect(liaPage.locator('.tile')).toHaveCount(7);
+    else await expect(liaPage.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await liaPage.reload();
+    if (phase === 'preload') await expect(liaPage.locator('.tile')).toHaveCount(7);
+    else await expect(liaPage.locator('html')).toHaveAttribute('data-theme', 'dark');
+  });
+}
+
+function syntheticPngUpload(name = 'synthetic.png') {
+  return { name, mimeType: 'image/png', buffer: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'
+  ) };
+}
+
+for (const cancel of [false, true]) {
+  test(`uploaded shortcut ${cancel ? 'cancels safely' : 'ignores repeated submissions and uses current placement'}`, async ({ liaPage }) => {
+    await openShortcutEditor(liaPage, 'https://upload-race.test');
+    await liaPage.locator('#tileTitle').fill('Uploaded race');
+    await liaPage.getByRole('radio', { name: 'Custom Upload' }).click();
+    await liaPage.locator('#tileFile').setInputFiles(syntheticPngUpload());
+    await liaPage.evaluate(() => {
+      const original = persistUploadedIcon;
+      globalThis.uploadCalls = 0;
+      persistUploadedIcon = async (...args) => {
+        uploadCalls++;
+        await new Promise(resolve => { globalThis.releaseIconUpload = resolve; });
+        return original(...args);
+      };
+      const cleanup = scheduleProfileAssetCleanup;
+      scheduleProfileAssetCleanup = ref => { globalThis.abandonedIcon = ref; cleanup(ref); };
+    });
+    await liaPage.locator('#saveTileButton').click();
+    await liaPage.waitForFunction(() => Boolean(globalThis.releaseIconUpload));
+    await expect(liaPage.locator('#saveTileButton')).toBeDisabled();
+    await liaPage.evaluate(() => form.requestSubmit());
+    if (cancel) await liaPage.keyboard.press('Escape');
+    else await liaPage.evaluate(async () => {
+      await saveTiles([...state.tiles, { id: 'intervening', title: 'Intervening add',
+        url: 'https://intervening.test', image: '', ...findOpenPosition() }]);
+      renderTiles();
+    });
+    await liaPage.evaluate(() => releaseIconUpload());
+    if (cancel) await liaPage.waitForFunction(() => Boolean(globalThis.abandonedIcon));
+    else await expect(liaPage.locator('#tileDialog')).not.toHaveAttribute('open', '');
+    expect(await liaPage.evaluate(() => uploadCalls)).toBe(1);
+    await liaPage.reload();
+    await expect(liaPage.locator('.tile')).toHaveCount(cancel ? 6 : 8);
+    const profile = await readActiveProfile(liaPage);
+    expect(new Set(profile.tiles.map(tile => `${tile.x}:${tile.y}`)).size).toBe(profile.tiles.length);
+    if (!cancel) expect(profile.tiles.find(tile => tile.title === 'Uploaded race').image).toMatch(/^lia-asset:/);
+  });
+}
+
+for (const change of ['profile', 'selection']) {
+  test(`background uploads retain ownership across a newer ${change}`, async ({ liaPage }) => {
+    await liaPage.evaluate(async () => {
+      state.settings.bgType = 'upload';
+      state.settings.bgVal = '';
+      await saveSettings();
+      globalThis.uploadSourceProfile = state.activeProfileId;
+      const store = storeProfileAssetBlob;
+      let count = 0;
+      storeProfileAssetBlob = async blob => {
+        const index = ++count;
+        if (index === 1) await new Promise(resolve => { globalThis.releaseBackgroundUpload = resolve; });
+        const ref = await store(blob);
+        if (index === 1) globalThis.firstUploadedRef = ref;
+        else globalThis.secondUploadedRef = ref;
+        return ref;
+      };
+      const cleanup = scheduleProfileAssetCleanup;
+      scheduleProfileAssetCleanup = ref => { globalThis.cleanedUpload = ref; cleanup(ref); };
+    });
+    await liaPage.locator('#bgUploadInput').setInputFiles(syntheticPngUpload('first.png'));
+    await liaPage.waitForFunction(() => Boolean(globalThis.releaseBackgroundUpload));
+    if (change === 'profile') await liaPage.evaluate(() => handleAddProfile());
+    else {
+      await liaPage.locator('#bgUploadInput').setInputFiles(syntheticPngUpload('second.png'));
+      await liaPage.waitForFunction(() => globalThis.secondUploadedRef && state.settings.bgVal === secondUploadedRef);
+    }
+    await liaPage.evaluate(() => releaseBackgroundUpload());
+    await liaPage.waitForFunction(() => globalThis.firstUploadedRef && globalThis.cleanedUpload === firstUploadedRef);
+    const result = await liaPage.evaluate(async () => {
+      await cleanupProfileAssets([firstUploadedRef]);
+      const old = await storageGet(profileRecordKey(uploadSourceProfile));
+      return {
+        oldBackground: old.settings.bgVal, currentBackground: state.settings.bgVal,
+        expected: globalThis.secondUploadedRef || '',
+        abandonedAsset: await storageGet(profileAssetStorageKey(profileAssetId(firstUploadedRef)))
+      };
+    });
+    expect(result.abandonedAsset).toBeNull();
+    expect(result.currentBackground).toBe(result.expected);
+    expect(result.oldBackground).toBe(change === 'profile' ? '' : result.expected);
+    await liaPage.reload();
+    await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
+    expect((await readActiveProfile(liaPage)).settings.bgVal).toBe(result.expected);
+  });
+}
+
+for (const failures of [1, 2]) {
+  test(`Notes silently retries a transient save with ${failures} failed attempts`, async ({ liaPage }) => {
+    await liaPage.evaluate(async failures => {
+      showNotesWidgetToggle.checked = true;
+      await handleNotesVisibilityChange();
+      const original = saveProfileRecord;
+      globalThis.notesAttempts = 0;
+      globalThis.notesAlerts = [];
+      globalThis.alert = message => notesAlerts.push(message);
+      saveProfileRecord = async (...args) => {
+        notesAttempts++;
+        if (notesAttempts <= failures) throw Object.assign(new Error('temporary storage failure'), { name: 'StorageError' });
+        return original(...args);
+      };
+      notesInput.value = 'Retry this note';
+      handleNotesInput();
+      globalThis.notesOutcome = flushNotesDraft().catch(reportStorageChangeError);
+    }, failures);
+    await liaPage.waitForFunction(() => notesAttempts === 1);
+    await expect(liaPage.locator('#notesSaveStatus')).toBeHidden();
+    expect(await liaPage.evaluate(() => notesAlerts)).toEqual([]);
+    // Blur and another flush share the delayed attempt; typing updates its text.
+    await liaPage.locator('#notesInput').fill('Latest retry text');
+    await liaPage.evaluate(() => { void flushNotesDraft().catch(reportStorageChangeError); });
+    await liaPage.evaluate(() => notesOutcome);
+    expect(await liaPage.evaluate(() => notesAttempts)).toBe(2);
+    if (failures === 1) {
+      await expect(liaPage.locator('#notesSaveStatus')).toBeHidden();
+      expect(await liaPage.evaluate(() => notesAlerts)).toEqual([]);
+    } else {
+      await expect(liaPage.locator('#notesSaveStatus')).toBeVisible();
+      expect(await liaPage.evaluate(() => notesAlerts.length)).toBe(1);
+      await expect(liaPage.locator('#notesInput')).toHaveValue('Latest retry text');
+      await liaPage.getByRole('button', { name: 'Retry saving Notes' }).click();
+      await expect(liaPage.locator('#notesSaveStatus')).toBeHidden();
+    }
+    await liaPage.reload();
+    await expect(liaPage.locator('#notesInput')).toHaveValue('Latest retry text');
+  });
+}
+
+test('a profile switch waits for the silent Notes retry to persist its latest draft', async ({ liaPage }) => {
+  const ids = await liaPage.evaluate(async () => {
+    const first = state.activeProfileId;
+    await handleAddProfile();
+    const second = state.activeProfileId;
+    await switchProfile(first);
+    showNotesWidgetToggle.checked = true;
+    await handleNotesVisibilityChange();
+    const original = saveProfileRecord;
+    globalThis.notesAttempts = 0;
+    saveProfileRecord = async (...args) => {
+      if (++notesAttempts === 1) throw Object.assign(new Error('temporary storage failure'), { name: 'StorageError' });
+      return original(...args);
+    };
+    notesInput.value = 'Save before switching';
+    handleNotesInput();
+    globalThis.notesOutcome = flushNotesDraft();
+    globalThis.notesSwitch = switchProfile(second);
+    return { first, second };
+  });
+  await liaPage.waitForFunction(() => notesAttempts === 1);
+  expect(await liaPage.evaluate(() => state.activeProfileId)).toBe(ids.first);
+  await expect(liaPage.locator('#notesSaveStatus')).toBeHidden();
+  await liaPage.evaluate(() => notesSwitch);
+  expect(await liaPage.evaluate(() => state.activeProfileId)).toBe(ids.second);
+  await liaPage.evaluate(id => switchProfile(id), ids.first);
+  await liaPage.reload();
+  await expect(liaPage.locator('#notesInput')).toHaveValue('Save before switching');
 });

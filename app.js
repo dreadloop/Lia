@@ -256,6 +256,8 @@ const state = {
   notesCommittedRevision: 0,
   notesSaveTimer: 0,
   notesSaving: false,
+  notesSaveOperation: null,
+  notesSaveFailed: false,
   layout: {
     cell: 76,
     gap: 8
@@ -310,6 +312,7 @@ const state = {
   iconCacheMaintenanceScheduled: false,
   iconCacheMaintenanceTimer: 0,
   failedIconUrlsSaveTimer: 0,
+  backgroundUploadRequestId: 0,
   backgroundValidationRequestId: 0,
   backgroundPreloadRequestId: 0,
   backgroundCacheSaveTimer: 0,
@@ -372,6 +375,8 @@ const searchProviderMenu = document.querySelector("#searchProviderMenu");
 const searchConfigButton = document.querySelector("#searchConfigButton");
 const notesWidgetElement = document.querySelector("#notesWidget");
 const notesInput = document.querySelector("#notesInput");
+const notesSaveStatus = document.querySelector("#notesSaveStatus");
+const notesRetryButton = document.querySelector("#notesRetryButton");
 const notesConfigButton = document.querySelector("#notesConfigButton");
 const notesConfigDialog = document.querySelector("#notesConfigDialog");
 const notesConfigForm = document.querySelector("#notesConfigForm");
@@ -479,6 +484,7 @@ let onboardingDraft = null;
 let onboardingConnectedBackStep = "welcome";
 let dataTransferInProgress = false;
 let editorTriggerButton = null;
+let editorSessionId = 0;
 let pendingAddProcessing = null;
 let profileSwitchRequestId = 0;
 let profileSwitchStorageOperation = Promise.resolve();
@@ -588,6 +594,9 @@ async function init() {
   searchConfigButton.addEventListener("pointerdown", handleSearchPointerDown);
   searchConfigButton.addEventListener("click", handleSearchConfigClick);
   notesInput.addEventListener("input", handleNotesInput);
+  notesRetryButton.addEventListener("click", () => {
+    void flushNotesDraft().catch(reportStorageChangeError);
+  });
   notesInput.addEventListener("blur", () => { void flushNotesDraft().catch(reportStorageChangeError); });
   notesConfigButton.addEventListener("pointerdown", handleNotesPointerDown);
   notesConfigButton.addEventListener("click", handleNotesConfigClick);
@@ -1250,7 +1259,7 @@ async function synchronizeExternalStorageChanges(changes) {
   const profileStateChanged = changes[ACTIVE_PROFILE_KEY]
     || changes[PROFILES_INDEX_KEY]
     || (activeRecordKey && changes[activeRecordKey]);
-  if (profileStateChanged) {
+  while (profileStateChanged) {
     const externalActiveProfileId = changes[ACTIVE_PROFILE_KEY]?.newValue;
     if (externalActiveProfileId
         && externalActiveProfileId !== state.activeProfileId
@@ -1261,18 +1270,29 @@ async function synchronizeExternalStorageChanges(changes) {
     // otherwise an intervening user save could combine the new profile's ID
     // with the previously rendered profile's settings or tiles.
     const committedActiveProfileId = state.activeProfileId;
+    const committedProfile = state.activeProfile;
+    const committedNotesDraft = state.notesDraft;
+    const committedSettingsFingerprint = JSON.stringify(state.settings);
     const committedProfiles = state.profiles;
     const committedName = state.activeProfile?.name;
     const committedSettings = state.settings;
     const committedTiles = state.tiles;
     const committedSearchWidget = state.searchWidget;
     const committedNotesWidget = state.notesWidget;
+    const viewStillCurrent = () => state.activeProfileId === committedActiveProfileId
+      && state.activeProfile === committedProfile
+      && state.profiles === committedProfiles
+      && state.notesDraft === committedNotesDraft
+      && JSON.stringify(state.settings) === committedSettingsFingerprint;
     const candidate = await loadExternalProfileStateCandidate();
+    if (state.activeProfileId !== committedActiveProfileId) return;
+    if (!viewStillCurrent()) continue;
     if (candidate?.activeProfile) {
       const synchronizedProfile = candidate.activeProfile;
       // Index-only notifications can also reveal a different stored selection.
       if (synchronizedProfile.id !== committedActiveProfileId
           && !await flushNotesDraft()) return;
+      if (!viewStillCurrent()) continue;
       const localNotesDraft = state.notesDraft !== state.notesWidget.text
         && synchronizedProfile.id === committedActiveProfileId
         ? state.notesDraft
@@ -1292,34 +1312,46 @@ async function synchronizeExternalStorageChanges(changes) {
         if (!identityChanged
             && !profileViewNeedsCommit(committedName, committedSettings, committedTiles, committedSearchWidget, synchronizedProfile.name, destination, committedNotesWidget)) {
           if (summariesChanged) {
-            await commitExternalProfileSummaries(candidate.profiles, {
-              retainIf: () => state.activeProfileId === committedActiveProfileId
-                && state.profiles === committedProfiles
+            const committed = await commitExternalProfileSummaries(candidate.profiles, {
+              retainIf: viewStillCurrent
             });
+            if (committed === false && state.activeProfileId === committedActiveProfileId) continue;
           }
         } else {
           const stageToken = stageIconView(destination.tiles);
           try {
             const preloadTiles = changedIconTiles(committedTiles, destination.tiles);
             const preloadBackground = !backgroundConfigEqualForView(committedSettings, destination.settings);
+            const backgroundPreload = preloadBackground
+              ? preloadActiveBackground(destination.settings) : Promise.resolve();
+            const backgroundRequestId = state.backgroundPreloadRequestId;
             const [preparedIconAtlas] = await Promise.all([
               preloadActiveIcons(preloadTiles, {
                 atlasTiles: destination.tiles,
                 settings: destination.settings
               }),
-              preloadBackground ? preloadActiveBackground(destination.settings) : Promise.resolve()
+              backgroundPreload
             ]);
             const storedActiveProfileId = await storageGet(ACTIVE_PROFILE_KEY);
+            let committed = false;
             if (storedActiveProfileId === synchronizedProfile.id) {
-              const committed = await commitProfileView(synchronizedProfile, destination, {
+              committed = await commitProfileView(synchronizedProfile, destination, {
                 summaries: candidate.profiles,
                 iconAtlas: preparedIconAtlas,
                 preserveNotesDraft: localNotesDraft !== null,
-                retainIf: () => state.activeProfileId === committedActiveProfileId
+                retainIf: viewStillCurrent
               });
               if (committed && localNotesDraft !== null) await flushNotesDraft();
             } else {
               releaseIconAtlas(preparedIconAtlas);
+            }
+            if (committed === false) {
+              if (preloadBackground && state.backgroundPreloadRequestId === backgroundRequestId) {
+                releasePreloadedBackground();
+              }
+              // A local edit won during loading or the animation-frame wait.
+              // Re-read storage; never install the detached older record.
+              if (state.activeProfileId === committedActiveProfileId && !viewStillCurrent()) continue;
             }
           } finally {
             clearStagedIconView(stageToken);
@@ -1331,6 +1363,7 @@ async function synchronizeExternalStorageChanges(changes) {
         }
       }
     }
+    return;
   }
 }
 
@@ -1790,6 +1823,37 @@ function scheduleProfileAssetCleanup(candidateRefs) {
   else setTimeout(run, 1_000);
 }
 
+async function referencedProfileAssetRefs() {
+  const rawIndex = await storageGet(PROFILES_INDEX_KEY);
+  const index = normalizeProfilesIndex(rawIndex);
+  if (!index.length || !profilesIndexIsComplete(rawIndex, index)) {
+    throw new Error("Cannot clean uploaded assets while the profile index is incomplete.");
+  }
+  const records = await storageGetItems(index.map(entry => profileRecordKey(entry.id)));
+  const refs = new Set(index.flatMap(entry => entry.assetRefs));
+  const collect = profile => {
+    if (isProfileAssetRef(profile.settings?.bgVal)) refs.add(profile.settings.bgVal);
+    for (const tile of profile.tiles || []) {
+      if (isProfileAssetRef(tile?.image)) refs.add(tile.image);
+    }
+  };
+  for (const entry of index) {
+    const profile = records[profileRecordKey(entry.id)];
+    if (!profile || profile.id !== entry.id || !profile.settings || !Array.isArray(profile.tiles)) {
+      throw new Error("Cannot clean uploaded assets while a profile record is incomplete.");
+    }
+    collect(profile);
+  }
+  // Storage is authoritative; live previews, staged views, and Undo may also
+  // own an asset temporarily without a committed profile reference.
+  collect({ settings: state.settings, tiles: state.tiles });
+  if (state.activeProfile) collect(state.activeProfile);
+  for (const ref of state.stagedProfileAssetRefs) refs.add(ref);
+  const undoImage = pendingShortcutDeletion?.tile?.image;
+  if (isProfileAssetRef(undoImage)) refs.add(undoImage);
+  return refs;
+}
+
 async function cleanupProfileAssets(candidateRefs) {
   const referencedRefs = await referencedProfileAssetRefs();
   const removableRefs = selectUnreferencedAssetRefs(candidateRefs, referencedRefs);
@@ -1906,9 +1970,7 @@ async function drainPendingAddRequestsUnlocked() {
       // same queued request twice when it is retried.
       if (profile.tiles.some((tile) => tile.pendingAddRequestId === request.id)) continue;
 
-      const tiles = profile.id === state.activeProfileId
-        ? state.tiles
-        : (Array.isArray(profile.tiles) ? profile.tiles.filter(isTile) : []);
+      const tiles = Array.isArray(profile.tiles) ? profile.tiles.filter(isTile) : [];
       const profileSettings = sanitizeSettings(profile.settings);
       const profileSearchWidget = profile.id === state.activeProfileId
         ? state.searchWidget
@@ -1979,7 +2041,8 @@ function isPendingAddRequest(request) {
     && typeof request.id === "string"
     && request.id.length <= MAX_STORED_ID_LENGTH
     && typeof request.title === "string"
-    && request.title.length <= MAX_SHORTCUT_TITLE_LENGTH
+    && request.title.length <= MAX_SHORTCUT_TITLE_LENGTH * 2
+    && [...request.title].length <= MAX_SHORTCUT_TITLE_LENGTH
     && typeof request.url === "string"
     && request.url.length <= MAX_SHORTCUT_URL_LENGTH
     && ((typeof request.profileId === "string" && request.profileId.length <= MAX_STORED_ID_LENGTH)
@@ -2469,6 +2532,8 @@ async function persistWidgetLayout({
   return enqueueActiveProfileSave(async () => {
     const profile = state.activeProfile;
     if (!profile || profile.id !== profileId) return false;
+    // Layout and color edits must not restore text captured before an autosave.
+    notesWidget = { ...notesWidget, text: profile.notesWidget.text };
     const nextProfile = { ...profile, tiles, searchWidget, notesWidget };
     assertActiveProfileWithinStorageLimit({ tiles, searchWidget, notesWidget });
     await saveProfileRecord(nextProfile);
@@ -2525,10 +2590,12 @@ function renderNotesWidget({ syncDraft = false, preserveDraft = false } = {}) {
   const widget = state.notesWidget;
   notesWidgetElement.hidden = !widget.enabled;
   showNotesWidgetToggle.checked = widget.enabled;
-  if (!preserveDraft && (syncDraft || document.activeElement !== notesInput)) {
+  if (syncDraft && !preserveDraft) {
     state.notesDraft = widget.text;
     notesInput.value = widget.text;
+    state.notesSaveFailed = false;
   }
+  renderNotesSaveStatus();
   const dark = effectiveThemeIsDark();
   const background = widget.colorMode === "custom"
     ? widget.customColor
@@ -2539,6 +2606,13 @@ function renderNotesWidget({ syncDraft = false, preserveDraft = false } = {}) {
   const { cell, gap } = gridMetrics();
   notesWidgetElement.style.setProperty("--notes-x", `${widget.x * (cell + gap)}px`);
   notesWidgetElement.style.setProperty("--notes-y", `${widget.y * (cell + gap)}px`);
+}
+
+function renderNotesSaveStatus() {
+  const failed = state.notesSaveFailed && state.notesDraft !== state.notesWidget.text;
+  notesSaveStatus.hidden = !failed;
+  notesWidgetElement.classList.toggle("has-save-error", Boolean(failed));
+  notesRetryButton.disabled = state.notesSaving;
 }
 
 function handleNotesInput() {
@@ -2554,35 +2628,72 @@ function handleNotesInput() {
 async function flushNotesDraft() {
   clearTimeout(state.notesSaveTimer);
   state.notesSaveTimer = 0;
-  if (state.notesDraft === state.notesWidget.text) return true;
-  const profileId = state.activeProfileId;
-  const revision = state.notesDraftRevision;
-  const text = state.notesDraft.slice(0, 10_000);
-  state.notesSaving = true;
+  // Blur, autosave, and profile transitions must share the pending outcome.
+  if (state.notesSaveOperation) return state.notesSaveOperation;
+  if (state.notesDraft === state.notesWidget.text) {
+    state.notesSaveFailed = false;
+    renderNotesSaveStatus();
+    return true;
+  }
+  const operation = saveNotesDraftWithRetry();
+  state.notesSaveOperation = operation;
   try {
-    const committed = await enqueueActiveProfileSave(async () => {
-      const profile = state.activeProfile;
-      if (!profile || profile.id !== profileId) return false;
-      const notesWidget = sanitizeNotesWidget({ ...state.notesWidget, text }, gridBounds());
-      const nextProfile = { ...profile, notesWidget };
-      assertActiveProfileWithinStorageLimit({ notesWidget });
-      await saveProfileRecord(nextProfile);
-      if (state.activeProfileId !== profileId) return false;
-      state.activeProfile = nextProfile;
-      state.notesWidget = notesWidget;
-      state.notesCommittedRevision = revision;
-      return true;
-    });
-    if (committed && revision !== state.notesDraftRevision) {
-      clearTimeout(state.notesSaveTimer);
-      state.notesSaveTimer = setTimeout(() => {
-        state.notesSaveTimer = 0;
-        void flushNotesDraft().catch(reportStorageChangeError);
-      }, 400);
+    return await operation;
+  } finally {
+    if (state.notesSaveOperation === operation) state.notesSaveOperation = null;
+  }
+}
+
+async function saveNotesDraftWithRetry() {
+  const profileId = state.activeProfileId;
+  let retried = false;
+  state.notesSaving = true;
+  renderNotesSaveStatus();
+  try {
+    while (state.activeProfileId === profileId) {
+      try {
+        let revision;
+        const committed = await enqueueActiveProfileSave(async () => {
+          const profile = state.activeProfile;
+          if (!profile || profile.id !== profileId) return false;
+          // Read at execution time, including typing during the retry delay.
+          revision = state.notesDraftRevision;
+          const text = state.notesDraft.slice(0, 10_000);
+          if (text === state.notesWidget.text) return true;
+          const notesWidget = sanitizeNotesWidget({ ...state.notesWidget, text }, gridBounds());
+          const nextProfile = { ...profile, notesWidget };
+          assertActiveProfileWithinStorageLimit({ notesWidget });
+          await saveProfileRecord(nextProfile);
+          if (state.activeProfileId !== profileId) return false;
+          state.activeProfile = nextProfile;
+          state.notesWidget = notesWidget;
+          state.notesCommittedRevision = revision;
+          return true;
+        });
+        if (!committed) return false;
+        if (revision === state.notesDraftRevision) {
+          state.notesSaveFailed = false;
+          return true;
+        }
+        // Finish newer typing too before allowing a waiting transition.
+      } catch (error) {
+        if (state.activeProfileId !== profileId) return false;
+        const transient = error?.name === "StorageError"
+          && !/quota|exceed|limit|no space|disk.*full/i.test(error.message || "");
+        if (retried || !transient) {
+          state.notesSaveFailed = true;
+          throw error;
+        }
+        retried = true;
+        // This delay is outside the storage queue and independent of the input
+        // debounce timer, so typing cannot cancel a transition's awaited save.
+        await new Promise(resolve => setTimeout(resolve, 1_000));
+      }
     }
-    return committed;
+    return false;
   } finally {
     state.notesSaving = false;
+    renderNotesSaveStatus();
   }
 }
 
@@ -2616,7 +2727,7 @@ async function handleNotesVisibilityChange() {
   try {
     if (!await persistWidgetLayout({ tiles, notesWidget: candidate })) return;
     renderTiles();
-    renderNotesWidget({ syncDraft: true });
+    renderNotesWidget();
   } catch (error) {
     showNotesWidgetToggle.checked = state.notesWidget.enabled;
     throw error;
@@ -2730,9 +2841,12 @@ async function handleNotesPointerUp(event) {
   };
   const drop = prepareNotesDrop(state.tiles, state.notesWidget, searchCellKeys(state.searchWidget), target, gridBounds());
   if (!drop) return renderNotesWidget();
-  if (!await persistWidgetLayout(drop)) return renderNotesWidget();
-  renderTiles();
-  renderNotesWidget();
+  try {
+    if (!await persistWidgetLayout(drop)) return;
+    renderTiles();
+  } finally {
+    renderNotesWidget();
+  }
 }
 
 function handleNotesPointerCancel() { stopNotesDrag(); renderNotesWidget(); }
@@ -5008,6 +5122,7 @@ function applySettings() {
 
   // Background Type change
   bgTypeSelect.addEventListener("change", async () => {
+    state.backgroundUploadRequestId += 1;
     scheduleRemoteBackgroundUpdate.flush();
     const val = bgTypeSelect.value;
     const previousBackground = state.settings.bgVal;
@@ -5088,88 +5203,90 @@ function applySettings() {
   bgUrlInput.addEventListener("change", () => scheduleRemoteBackgroundUpdate.flush());
   bgUrlInput.addEventListener("blur", () => scheduleRemoteBackgroundUpdate.flush());
 
-  // File Upload change
-  bgUploadInput.addEventListener("change", async () => {
-    if (state.settings.bgType === "upload") {
-      const file = bgUploadInput.files?.[0];
-      if (!file) return;
+  bgUploadInput.addEventListener("change", handleBackgroundUpload);
+}
 
-      if (!BACKGROUND_UPLOAD_TYPES.has(file.type) || file.size > MAX_BACKGROUND_UPLOAD_BYTES) {
-        const message = `Unsupported or oversized background. Please use a static PNG, JPEG, or WebP no larger than ${formatByteLimit(MAX_BACKGROUND_UPLOAD_BYTES)}.`;
-        setBackgroundStatus(message);
-        alert(message);
-        bgUploadInput.value = "";
-        return;
-      }
+async function handleBackgroundUpload() {
+  const requestId = ++state.backgroundUploadRequestId;
+  const profileId = state.activeProfileId;
+  const sourceSettings = state.settings;
+  const previousAsset = sourceSettings.bgVal;
+  const input = settingsElement("bgUploadInput");
+  const file = input.files?.[0];
+  const isCurrent = () => requestId === state.backgroundUploadRequestId
+    && state.activeProfileId === profileId
+    && state.settings === sourceSettings
+    && state.settings.bgType === "upload"
+    && state.settings.bgVal === previousAsset;
+  if (!isCurrent() || !file) return;
 
-      let storedAssetRef = "";
-      try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const contentType = staticBackgroundFormatContentType(bytes);
-        if (!contentType) {
-          const message = "Unsupported background image. Please use a static PNG, JPEG, or WebP.";
-          setBackgroundStatus(message);
-          alert(message);
-          bgUploadInput.value = "";
-          return;
-        }
-        if (!backgroundDimensionsAreSafe(bytes, contentType)) {
-          const message = "The background has unusually large pixel dimensions. Please use an image no larger than 40 megapixels or 16,384 pixels on either side.";
-          setBackgroundStatus(message);
-          alert(message);
-          bgUploadInput.value = "";
-          return;
-        }
-        setBackgroundStatus("Decoding background…", "loading");
-        const blob = new Blob([bytes], { type: contentType });
-        const decoded = await decodeBackgroundBlob(blob, { deriveColorHint: true });
-        try {
-          const assetRef = await storeProfileAssetBlob(blob);
-          storedAssetRef = assetRef;
-          state.preloadedBackground = {
-            assetRef,
-            sourceIdentity: backgroundSourceIdentity("upload", assetRef),
-            ...decoded
-          };
-          scheduleBackgroundDerivativeFromDecoded(
-            decoded,
-            backgroundSourceIdentity("upload", assetRef)
-          );
-          const previousAsset = state.settings.bgVal;
-          state.settings.bgVal = assetRef;
-          state.settings.bgColorHint = decoded.colorHint;
-          state.backgroundPreloadError = "";
-          setBackgroundStatus("");
-          renderBackground();
-          await saveSettings();
-          if (isProfileAssetRef(previousAsset) && previousAsset !== assetRef) {
-            scheduleProfileAssetCleanup(previousAsset);
-          }
-        } catch (error) {
-          URL.revokeObjectURL(decoded.objectUrl);
-          throw error;
-        }
-      } catch (error) {
-        if (storedAssetRef) scheduleProfileAssetCleanup(storedAssetRef);
-        if (state.preloadedBackground?.assetRef === storedAssetRef) {
-          state.preloadedBackground = null;
-        }
-        if (error?.name === "StorageError" || error?.name === "DataLimitError") {
-          throw error;
-        }
-        if (error?.message === "Chromium could not decode the background image.") {
-          const message = "Chromium could not decode the selected background image.";
-          setBackgroundStatus(message);
-          alert(message);
-          bgUploadInput.value = "";
-          return;
-        }
-        const message = "Lia could not read the selected background image.";
-        setBackgroundStatus(message);
-        alert(message);
-      }
+  let decoded = null;
+  let assetRef = "";
+  let adopted = false;
+  try {
+    if (!BACKGROUND_UPLOAD_TYPES.has(file.type) || file.size > MAX_BACKGROUND_UPLOAD_BYTES) {
+      throw new Error(`Unsupported or oversized background. Please use a static PNG, JPEG, or WebP no larger than ${formatByteLimit(MAX_BACKGROUND_UPLOAD_BYTES)}.`);
     }
-  });
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!isCurrent()) return;
+    const contentType = staticBackgroundFormatContentType(bytes);
+    if (!contentType) throw new Error("Unsupported background image. Please use a static PNG, JPEG, or WebP.");
+    if (!backgroundDimensionsAreSafe(bytes, contentType)) {
+      throw new Error("The background has unusually large pixel dimensions. Please use an image no larger than 40 megapixels or 16,384 pixels on either side.");
+    }
+    setBackgroundStatus("Decoding background…", "loading");
+    const blob = new Blob([bytes], { type: contentType });
+    decoded = await decodeBackgroundBlob(blob, { deriveColorHint: true });
+    if (!isCurrent()) return;
+    assetRef = await storeProfileAssetBlob(blob);
+    if (!isCurrent()) return;
+
+    await enqueueActiveProfileSave(async () => {
+      if (!isCurrent()) return;
+      const profile = state.activeProfile;
+      const settings = sanitizeSettings({ ...state.settings, bgVal: assetRef, bgColorHint: decoded.colorHint });
+      const nextProfile = { ...profile, settings };
+      assertActiveProfileWithinStorageLimit({ settings });
+      await saveProfileRecord(nextProfile);
+      if (state.activeProfileId !== profileId) return;
+      state.activeProfile = nextProfile;
+      if (!isCurrent()) return;
+      // Adopt the prepared image only while its original selection still owns
+      // the view. Image processing never changes another profile's settings.
+      state.settings = settings;
+      releasePreloadedBackground();
+      state.preloadedBackground = {
+        assetRef,
+        sourceIdentity: backgroundSourceIdentity("upload", assetRef),
+        ...decoded
+      };
+      adopted = true;
+      state.backgroundPreloadError = "";
+      scheduleBackgroundDerivativeFromDecoded(decoded, backgroundSourceIdentity("upload", assetRef));
+      setBackgroundStatus("");
+      renderBackground();
+      if (isProfileAssetRef(previousAsset) && previousAsset !== assetRef) {
+        scheduleProfileAssetCleanup(previousAsset);
+      }
+    });
+  } catch (error) {
+    if (!isCurrent()) return;
+    if (error?.name === "StorageError" || error?.name === "DataLimitError") {
+      setBackgroundStatus("Lia could not save the selected background. Try again.");
+      throw error;
+    }
+    const message = error?.message === "Chromium could not decode the background image."
+      ? "Chromium could not decode the selected background image."
+      : (error instanceof Error ? error.message : "Lia could not read the selected background image.");
+    setBackgroundStatus(message);
+    alert(message);
+    input.value = "";
+  } finally {
+    if (!adopted) {
+      if (decoded?.objectUrl) URL.revokeObjectURL(decoded.objectUrl);
+      if (assetRef) scheduleProfileAssetCleanup(assetRef);
+    }
+  }
 }
 
 function updateBackgroundSettingsUI() {
@@ -6397,7 +6514,8 @@ async function updateGridDimension(dimension, input) {
       const profile = state.activeProfile;
       if (!profile || profile.id !== profileId
           || preview.generation !== state.gridDimensionPreviewGeneration) return;
-      const { settings, tiles, searchWidget, notesWidget } = candidate;
+      const { settings, tiles, searchWidget } = candidate;
+      const notesWidget = { ...candidate.notesWidget, text: profile.notesWidget.text };
       const nextProfile = { ...profile, settings, tiles, searchWidget, notesWidget };
       assertActiveProfileWithinStorageLimit({ settings, tiles, searchWidget, notesWidget });
       await saveProfileRecord(nextProfile);
@@ -7228,6 +7346,7 @@ function validateProfileExport(payload) {
 }
 
 async function applyImportedConfig(config) {
+  editorSessionId += 1;
   if (!await flushNotesDraft()) return;
   // A configuration import replaces the complete profile store. Invalidate
   // any destination that is still preloading before the replacement write so
@@ -8648,6 +8767,7 @@ function commitProfileView(profile, view, {
       }
       const isProfileSwitch = profile.id !== state.activeProfileId;
       if (isProfileSwitch) {
+        editorSessionId += 1;
         if (typeof searchInput !== "undefined" && searchInput) searchInput.value = "";
         if (typeof closeSearchProviderMenu === "function") closeSearchProviderMenu();
       }
@@ -9146,6 +9266,8 @@ function clearDropPreview() {
 }
 
 function openEditor(tile = null) {
+  editorSessionId += 1;
+  setTileEditorSaving(false);
   cancelTitleFetch();
   const nextPosition = findOpenPosition();
   if (!tile && !nextPosition) {
@@ -9401,7 +9523,9 @@ async function updateFaviconPreview() {
 async function handleSave(event) {
   event.preventDefault();
   if (form.dataset.saving === "true") return;
-
+  const profileId = state.activeProfileId;
+  const sessionId = editorSessionId;
+  const isCurrent = () => state.activeProfileId === profileId && editorSessionId === sessionId;
   const existing = findTile(fields.id.value);
   const previousImage = existing?.image || "";
   const tileUrl = normalizeUrl(fields.url.value.trim());
@@ -9411,99 +9535,79 @@ async function handleSave(event) {
   }
   const title = truncateCodePoints(fields.title.value.trim(), MAX_SHORTCUT_TITLE_LENGTH);
   if (!title) return;
-  let position = {
-    x: Number(form.dataset.x || 0),
-    y: Number(form.dataset.y || 0)
-  };
-  if (!existing) {
-    const openPosition = findOpenPosition();
-    if (!openPosition) {
-      showGridFullMessage();
-      return;
-    }
-    position = openPosition;
-  } else {
-    const occupied = new Set([
-      ...searchCellKeys(state.searchWidget),
-      ...notesCellKeys(state.notesWidget),
-      ...state.tiles
-        .filter((candidate) => candidate.id !== existing.id)
-        .map((candidate) => positionKey(candidate.x, candidate.y))
-    ]);
-    const currentKey = positionKey(position.x, position.y);
-    const inBounds = position.x >= 0 && position.x < state.settings.columns
-      && position.y >= 0 && position.y < state.settings.rows;
-    if (!inBounds || occupied.has(currentKey)) {
-      position = findOpenPosition(occupied);
-      if (!position) {
-        showGridFullMessage();
-        return;
-      }
-    }
-  }
-
   const selectedSource = document.querySelector('input[name="imageSource"]:checked').value;
-  let image = "";
-
-  if (selectedSource === "url") {
-    image = fields.image.value.trim();
-    if (image && (image.length > MAX_ICON_URL_LENGTH || !isHttpUrl(image))) {
-      alert(`Icon URLs must be valid HTTP(S) URLs no longer than ${MAX_ICON_URL_LENGTH} characters.`);
-      return;
-    }
-  } else if (selectedSource === "upload") {
-    let uploadedImage = "";
-    try {
-      uploadedImage = await persistUploadedIcon(fields.file.files?.[0]);
-    } catch (error) {
-      alert(error instanceof Error ? error.message : "Lia could not read the selected icon.");
-      return;
-    }
-    if (uploadedImage) {
-      image = uploadedImage;
-    } else if (existing?.image?.startsWith("data:") || isProfileAssetRef(existing?.image)) {
-      image = existing.image;
-    }
+  let image = selectedSource === "url" ? fields.image.value.trim() : "";
+  if (image && (image.length > MAX_ICON_URL_LENGTH || !isHttpUrl(image))) {
+    alert(`Icon URLs must be valid HTTP(S) URLs no longer than ${MAX_ICON_URL_LENGTH} characters.`);
+    return;
   }
 
-  if (!image && tileUrl) {
-    try {
-      const hostname = new URL(tileUrl).hostname;
-      image = `https://www.google.com/s2/favicons?domain=${hostname}&sz=128`;
-    } catch {
-      // Invalid URL
-    }
-  }
-
-  const tile = {
-    id: existing?.id || crypto.randomUUID(),
-    title,
-    url: tileUrl,
-    image,
-    ...position
-  };
-
-  const nextTiles = existing
-    ? state.tiles.map((candidate) => candidate.id === existing.id ? tile : candidate)
-    : [...state.tiles, tile];
-
+  let uploadedImage = "";
+  let committed = false;
   setTileEditorSaving(true);
   try {
-    await saveTiles(nextTiles);
-    if (isProfileAssetRef(previousImage) && previousImage !== image) {
-      scheduleProfileAssetCleanup(previousImage);
+    if (selectedSource === "upload") {
+      try {
+        uploadedImage = await persistUploadedIcon(fields.file.files?.[0]);
+      } catch (error) {
+        if (isCurrent()) alert(error instanceof Error ? error.message : "Lia could not read the selected icon.");
+        return;
+      }
+      if (!isCurrent()) return;
+      image = uploadedImage || ((previousImage.startsWith("data:") || isProfileAssetRef(previousImage)) ? previousImage : "");
     }
-    updateGridLayout();
-    renderChangedTiles([tile]);
-    closeEditor();
-  } catch (error) {
-    if (isProfileAssetRef(image) && image !== previousImage) {
-      scheduleProfileAssetCleanup(image);
+    if (!image) image = faviconForUrl(new URL(tileUrl));
+    const savedTile = await persistEditorTile({
+      id: existing?.id || crypto.randomUUID(), title, url: tileUrl, image
+    }, existing?.id || null, isCurrent);
+    if (!savedTile) return;
+    committed = true;
+    if (isProfileAssetRef(previousImage) && previousImage !== image) scheduleProfileAssetCleanup(previousImage);
+    if (isCurrent()) {
+      updateGridLayout();
+      closeEditor();
     }
-    throw error;
   } finally {
-    setTileEditorSaving(false);
+    if (!committed && uploadedImage) scheduleProfileAssetCleanup(uploadedImage);
+    if (editorSessionId === sessionId) setTileEditorSaving(false);
   }
+}
+
+async function persistEditorTile(tile, existingId, retainIf) {
+  const profileId = state.activeProfileId;
+  return enqueueActiveProfileSave(async () => {
+    if (state.activeProfileId !== profileId || !retainIf()) return null;
+    const existing = existingId ? findTile(existingId) : null;
+    // An external deletion during image processing must not resurrect the tile.
+    if (existingId && !existing) return null;
+    const occupied = new Set([
+      ...searchCellKeys(state.searchWidget), ...notesCellKeys(state.notesWidget),
+      ...state.tiles.filter(candidate => candidate.id !== existingId)
+        .map(candidate => positionKey(candidate.x, candidate.y))
+    ]);
+    let position = existing && { x: existing.x, y: existing.y };
+    if (!position || occupied.has(positionKey(position.x, position.y))
+        || position.x < 0 || position.x >= state.settings.columns
+        || position.y < 0 || position.y >= state.settings.rows) {
+      position = findOpenPosition(occupied);
+    }
+    if (!position) { showGridFullMessage(); return null; }
+    const savedTile = { ...existing, ...tile, ...position };
+    const tiles = existing
+      ? state.tiles.map(candidate => candidate.id === existingId ? savedTile : candidate)
+      : [...state.tiles, savedTile];
+    const profile = state.activeProfile;
+    const nextProfile = { ...profile, tiles };
+    assertActiveProfileWithinStorageLimit({ tiles });
+    await saveProfileRecord(nextProfile);
+    if (state.activeProfileId !== profileId) return null;
+    state.activeProfile = nextProfile;
+    state.tiles = tiles;
+    activateIconView(tiles);
+    // Closing the dialog during the storage write does not undo that write.
+    renderChangedTiles([savedTile]);
+    return savedTile;
+  });
 }
 
 async function handleDelete() {
@@ -9874,6 +9978,8 @@ function openDialog() {
 }
 
 function closeEditor() {
+  editorSessionId += 1;
+  setTileEditorSaving(false);
   cancelTitleFetch();
   if (typeof dialog.close === "function") {
     dialog.close();
@@ -9887,6 +9993,8 @@ function closeEditor() {
 // Native dialogs can be dismissed with Escape, which does not invoke the
 // button handlers above. Keep the page state in sync for every close path.
 dialog.addEventListener("close", () => {
+  editorSessionId += 1;
+  setTileEditorSaving(false);
   cancelTitleFetch();
   editorIconPreviewRequestId += 1;
   clearTimeout(editorIconPreviewDebounceTimer);
@@ -10328,7 +10436,8 @@ function isTile(tile) {
     typeof tile.id === "string" &&
     tile.id.length <= MAX_STORED_ID_LENGTH &&
     typeof tile.title === "string" &&
-    tile.title.length <= MAX_SHORTCUT_TITLE_LENGTH &&
+    tile.title.length <= MAX_SHORTCUT_TITLE_LENGTH * 2 &&
+    [...tile.title].length <= MAX_SHORTCUT_TITLE_LENGTH &&
     isSupportedShortcutUrl(tile.url) &&
     isValidTileImage(tile.image) &&
     Number.isInteger(tile.x) &&
@@ -10341,7 +10450,8 @@ function isStoredTileShape(tile) {
     && typeof tile.id === "string"
     && tile.id.length <= MAX_STORED_ID_LENGTH
     && typeof tile.title === "string"
-    && tile.title.length <= MAX_SHORTCUT_TITLE_LENGTH
+    && tile.title.length <= MAX_SHORTCUT_TITLE_LENGTH * 2
+    && [...tile.title].length <= MAX_SHORTCUT_TITLE_LENGTH
     && isSupportedShortcutUrl(tile.url)
     && Number.isInteger(tile.x)
     && Number.isInteger(tile.y);

@@ -16,14 +16,11 @@ shipped behavior, use the [user guide](docs/USER_GUIDE.md) and the code.
   Option/Alt + 1–5 toggle with user-selectable key combinations.
 - Add shortcut folders.
 - Add optional cloud synchronization.
-- If Lia gains additional widgets, replace the current profile setting used to
-  restore search with a unified, canvas-oriented widget add flow.
 
 ## Low-priority or speculative
 
 - Evaluate opt-in support for local files, browser-internal pages, application
   deep links, or custom protocols through appropriate browser APIs.
-- Explore minimal widget support.
 - Explore optional LLM API integrations.
 
 Any proposal that adds permissions, host access, remote services, executable

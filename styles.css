@@ -1137,6 +1137,31 @@ body.hide-labels .tile-title {
 .notes-widget-input::placeholder { color: color-mix(in srgb, var(--notes-ink) 58%, transparent); }
 .notes-widget:focus-within { border-color: color-mix(in srgb, var(--notes-ink) 30%, transparent); }
 
+.notes-save-status {
+  position: absolute;
+  inset: auto 12px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--notes-background);
+  color: var(--notes-ink);
+  font-size: 12px;
+}
+
+.notes-save-status[hidden] { display: none; }
+.notes-widget.has-save-error .notes-widget-input { padding-bottom: 54px; }
+.notes-save-status button {
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
 .notes-widget-config {
   grid-column: 2;
   grid-row: 1;

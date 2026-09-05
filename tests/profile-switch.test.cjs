@@ -155,6 +155,7 @@ test("a profile view changes live state only inside one animation frame", async 
     tiles: [{ id: "A-tile" }]
   };
   const harness = loadFunctions(["commitProfileView"], {
+    editorSessionId: 0,
     state,
     requestAnimationFrame: (callback) => {
       frame = callback;
@@ -215,6 +216,7 @@ test("a superseded profile view cannot commit inside its animation frame", async
     tiles: [{ id: "B-tile" }]
   };
   const harness = loadFunctions(["commitProfileView"], {
+    editorSessionId: 0,
     state,
     requestAnimationFrame: (callback) => {
       frame = callback;
@@ -268,6 +270,7 @@ test("a successful profile view commit clears the transient search draft atomica
   const searchInput = { value: "keep this draft" };
   let menuClosed = 0;
   const harness = loadFunctions(["commitProfileView"], {
+    editorSessionId: 0,
     state,
     searchInput,
     closeSearchProviderMenu: () => { menuClosed += 1; },
@@ -317,6 +320,7 @@ test("a superseded profile view leaves the transient search draft untouched", as
   const searchInput = { value: "keep this draft" };
   let menuClosed = 0;
   const harness = loadFunctions(["commitProfileView"], {
+    editorSessionId: 0,
     state,
     searchInput,
     closeSearchProviderMenu: () => { menuClosed += 1; },

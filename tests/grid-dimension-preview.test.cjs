@@ -138,12 +138,27 @@ test("returning a dimension slider to its committed value clears on pointer rele
   assert.match(settingsSource, /rowsInput\.addEventListener\("pointerup"/);
 });
 
-test("dimension commit persists the prepared candidate before live state", () => {
-  const source = appSource.slice(
-    appSource.indexOf("async function updateGridDimension("),
-    appSource.indexOf("function toggleSettingsMenu(")
-  );
-  assert.ok(source.indexOf("await saveProfileRecord(nextProfile);") < source.indexOf("state.settings = settings;"));
-  assert.match(source, /const \{ settings, tiles, searchWidget, notesWidget \} = candidate;/);
-  assert.match(source, /preview\.generation !== state\.gridDimensionPreviewGeneration/);
+test("dimension commit preserves newer Notes text and waits for persistence", async () => {
+  let release;
+  let queued;
+  let written;
+  const saved = new Promise(resolve => { release = resolve; });
+  const state = { activeProfileId: 'a', activeProfile: { id: 'a', notesWidget: { text: 'new text' } },
+    settings: { columns: 11 }, gridDimensionPreviewGeneration: 1 };
+  const candidate = { valid: true, requested: 12, settings: { columns: 12 }, tiles: [],
+    searchWidget: { enabled: false }, notesWidget: { text: 'old text', x: 0 } };
+  const { policy } = loadFunctions(['updateGridDimension'], {
+    state, takeGridDimensionPreview: () => ({ candidate, generation: 1 }),
+    document: { getElementById: () => ({}) }, settingsElement: () => ({}),
+    enqueueActiveProfileSave: operation => { queued = operation(); return queued; },
+    assertActiveProfileWithinStorageLimit() {}, saveProfileRecord: async profile => { written = profile; await saved; },
+    updateGridLayout() {}, renderTiles() {}, renderSearchWidget() {}, renderNotesWidget() {}
+  });
+  const update = policy.updateGridDimension('columns', {});
+  assert.equal(state.settings.columns, 11);
+  assert.equal(written.notesWidget.text, 'new text');
+  release();
+  await update;
+  assert.equal(state.settings.columns, 12);
+  assert.equal(state.notesWidget.text, 'new text');
 });

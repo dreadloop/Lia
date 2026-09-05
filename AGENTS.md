@@ -80,7 +80,12 @@ off, retains text, color configuration, and position while hidden, and never
 participates in connected features. Search and Notes are hard peer boundaries:
 neither may overlap or relocate the other. A widget drop may move only shortcuts
 covered by that widget into cells it vacated. All grid, profile, import, recovery,
-undo, and context-menu paths must reserve both visible footprints.
+undo, and context-menu paths must reserve both visible footprints. Notes
+presentation updates must preserve unsaved drafts regardless of focus. Failed
+text saves retry once silently for transient storage errors, then retain a
+visible retry state if unsuccessful; quota and size errors surface immediately.
+Failed moves restore the committed
+position without resetting the draft.
 
 ### Persistence precedes live-state commit
 
@@ -90,7 +95,9 @@ settings) is updated only after its storage write succeeds. Theme and
 control-bar auto-hide deliberately preview their effect optimistically with the
 control disabled and roll back to the last committed value when the write fails;
 appearance controls also retain their existing live previews in `state.settings`,
-while `state.activeProfile.settings` remains the committed record. A failed
+while `state.activeProfile.settings` remains the committed record. Uploaded
+backgrounds finish preparation and persist before replacing the visible image,
+so stale processing cannot preview into another profile. A failed
 write or size-limit check restores the current failed preview without replacing
 newer edits. Other settings paths prepare a candidate, persist it, and only then
 update live state and the UI. Preserve serialization around active-profile

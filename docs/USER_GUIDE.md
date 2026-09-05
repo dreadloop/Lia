@@ -156,7 +156,10 @@ Submitting a search or prompt replaces the current new-tab page.
 Open **Widgets** from the control bar and enable **Notes** to add a 3×3 plain-text
 note to the active profile. Notes starts off in every new profile. Text saves
 automatically after a short pause and when focus leaves the note; hiding Notes
-retains its text, color, and position.
+retains its text, color, and position. Lia retries a temporary save failure once
+automatically. If saving still fails, the draft stays visible
+with **Not saved** and a **Retry** button. Keep the tab open until the save
+succeeds, or copy the text before reloading.
 
 Use the Notes three-dot control to open its settings or drag the complete widget.
 The default warm-paper background follows Lia's effective Light or Dark theme.

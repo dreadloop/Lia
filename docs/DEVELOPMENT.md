@@ -204,7 +204,7 @@ release:
   active.
 - Open each active mode's quick-provider menu by selecting its icon again;
   verify keyboard navigation and dismissal, draft retention, configured custom
-  entries, persisted selection, and current-tab and new-tab submissions.
+  entries, persisted selection, and submissions replacing the current tab.
 - Press `/` from the idle page and verify it focuses visible search without
   entering a character. Verify it remains ordinary text while typing and does
   nothing with a menu/dialog open, during either drag type, or while search is
@@ -214,7 +214,7 @@ release:
   retention while a built-in is selected, reload persistence, and import/export.
 - Switch to chatbot mode without losing a draft, confirm a pointer activation
   immediately returns focus to the input, then submit through ChatGPT, Claude,
-  Grok, and Perplexity. Verify both opening behaviors, test Claude and Grok
+  Grok, and Perplexity. Verify current-tab replacement, test Claude and Grok
   while signed in, and confirm Claude leaves its prompt ready to review and
   send.
 - Configure, reset, hide, restore, and drag search. Cover empty, overlapping,
@@ -223,6 +223,18 @@ release:
   previews without moving live items, relocation warnings match the affected
   shortcuts/search bar, invalid sizes revert, and valid sizes persist on
   release.
+- With Notes enabled, verify one transient save failure retries silently after
+  one second, including typing and a profile switch during the delay. Two
+  failures show the error; quota and size failures show it immediately.
+  Verify a failed save retains the draft through theme
+  changes and resizing, shows **Not saved**, and succeeds through **Retry**.
+  Check that a failed widget move restores its committed position.
+- In a disposable profile, pause image processing and verify repeated shortcut
+  Save submissions produce one shortcut; closing the editor cancels pending
+  processing. Background uploads must not apply after a profile switch or
+  overwrite a more recent file selection.
+- Queue several context-menu additions before opening Lia. Verify every
+  addition survives reload, including titles containing emoji.
 - Export and re-import one profile.
 - Export a full configuration, change data, import it, confirm the overwrite,
   and compare the restored state.

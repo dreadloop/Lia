@@ -30,11 +30,14 @@ function createHarness(write, overrides = {}) {
     notesCommittedRevision: 0,
     notesSaveTimer: 0,
     notesSaving: false,
+    notesSaveOperation: null,
+    notesSaveFailed: false,
     ...overrides.state
   };
   const scheduled = [];
-  const context = loadFunctions(["flushNotesDraft"], {
+  const context = loadFunctions(["flushNotesDraft", "saveNotesDraftWithRetry"], {
     state,
+    renderNotesSaveStatus: () => {},
     clearTimeout: () => {},
     setTimeout: (callback, delay) => {
       scheduled.push({ callback, delay });
@@ -80,7 +83,7 @@ test("a failed Notes save retains the visible draft and committed profile state"
   assert.equal(state.notesSaving, false);
 });
 
-test("new typing during a Notes save schedules the newer revision", async () => {
+test("new typing during a Notes save is persisted before a waiting flush resolves", async () => {
   const first = deferred();
   const writes = [];
   const { context, scheduled, state } = createHarness((profile) => {
@@ -94,12 +97,7 @@ test("new typing during a Notes save schedules the newer revision", async () => 
   state.notesDraftRevision = 2;
   first.resolve();
   assert.equal(await save, true);
-  assert.equal(state.notesWidget.text, "draft");
-  assert.deepEqual(writes, ["draft"]);
-  assert.equal(scheduled.at(-1).delay, 400);
-
-  scheduled.at(-1).callback();
-  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(scheduled.length, 0);
   assert.deepEqual(writes, ["draft", "newer draft"]);
   assert.equal(state.notesWidget.text, "newer draft");
   assert.equal(state.notesCommittedRevision, 2);
@@ -176,4 +174,187 @@ test("profile replacement paths flush Notes and external sync preserves a local 
   assert.match(appSource, /const localNotesDraft = state\.notesDraft !== state\.notesWidget\.text/);
   assert.match(appSource, /preserveNotesDraft: localNotesDraft !== null/);
   assert.match(appSource, /if \(committed && localNotesDraft !== null\) await flushNotesDraft\(\);/);
+});
+
+for (const failure of [false, true]) {
+  test(`Notes repaint preserves draft during a ${failure ? 'failed' : 'delayed'} save`, async () => {
+    const gate = deferred();
+    const h = createHarness(() => gate.promise);
+    const notesInput = { value: h.state.notesDraft };
+    const status = {};
+    const retry = {};
+    const { policy } = loadFunctions(['renderNotesWidget', 'renderNotesSaveStatus'], {
+      state: h.state, notesInput, notesSaveStatus: status, notesRetryButton: retry,
+      notesWidgetElement: { style: { setProperty() {} }, classList: { toggle() {} } },
+      showNotesWidgetToggle: {}, effectiveThemeIsDark: () => false,
+      higherContrastLabelColor: () => '#000000', gridMetrics: () => ({ cell: 100, gap: 8 })
+    });
+    const saving = h.context.policy.flushNotesDraft();
+    policy.renderNotesWidget();
+    assert.equal(notesInput.value, 'draft');
+    assert.equal(h.state.notesDraft, 'draft');
+    if (failure) {
+      gate.reject(new Error('save failed'));
+      await assert.rejects(saving, /save failed/);
+    } else {
+      gate.resolve();
+      await saving;
+    }
+    policy.renderNotesWidget();
+    assert.equal(notesInput.value, 'draft');
+    assert.equal(h.state.notesDraft, 'draft');
+    assert.equal(status.hidden, !failure);
+    assert.equal(retry.disabled, false);
+    if (failure) {
+      h.context.saveProfileRecord = async () => {};
+      await h.context.policy.flushNotesDraft();
+      policy.renderNotesWidget();
+      assert.equal(status.hidden, true);
+      assert.equal(h.state.notesWidget.text, 'draft');
+    }
+    h.state.notesWidget = { ...h.state.notesWidget, text: 'destination' };
+    policy.renderNotesWidget({ syncDraft: true });
+    assert.equal(notesInput.value, 'destination');
+  });
+}
+
+test('a layout save reads the text committed by an earlier queued autosave', async () => {
+  const h = createHarness(async () => {});
+  let queued;
+  const writes = [];
+  const { policy } = loadFunctions(['persistWidgetLayout'], {
+    state: h.state, enqueueActiveProfileSave: (operation) => { queued = operation; },
+    assertActiveProfileWithinStorageLimit() {}, saveProfileRecord: async profile => writes.push(profile)
+  });
+  policy.persistWidgetLayout({ notesWidget: { ...h.state.notesWidget, x: 2 } });
+  h.state.activeProfile = { ...h.state.activeProfile, notesWidget: { ...h.state.notesWidget, text: 'newly saved' } };
+  await queued();
+  assert.equal(writes[0].notesWidget.text, 'newly saved');
+  assert.equal(h.state.notesWidget.x, 2);
+});
+
+test('a rejected Notes drop restores presentation and retains its draft', async () => {
+  const notes = require('../widget-layout-policy.js');
+  const state = {
+    tiles: [], searchWidget: { enabled: false }, notesDraft: 'unsaved',
+    notesWidget: { enabled: true, text: 'saved', x: 0, y: 0 },
+    notesDragging: { pointerX: 0, pointerY: 0, pixelX: 0, pixelY: 0, moved: true }
+  };
+  let painted;
+  const { policy } = loadFunctions(['handleNotesPointerUp'], {
+    state, stopNotesDrag() {}, gridMetrics: () => ({ cell: 100, gap: 8 }),
+    gridBounds: () => ({ columns: 11, rows: 7 }), searchCellKeys: () => new Set(),
+    prepareNotesDrop: notes.prepareNotesDrop,
+    persistWidgetLayout: async () => { throw new Error('save failed'); },
+    renderNotesWidget: () => { painted = state.notesWidget.x; }, renderTiles() {}
+  });
+  await assert.rejects(policy.handleNotesPointerUp({ clientX: 108, clientY: 0, preventDefault() {} }), /save failed/);
+  assert.equal(painted, 0);
+  assert.equal(state.notesDraft, 'unsaved');
+});
+
+function storageFailure(message = 'temporarily unavailable') {
+  return Object.assign(new Error(message), { name: 'StorageError' });
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('a transient Notes failure retries once silently and shares the awaited result', async () => {
+  const writes = [];
+  const h = createHarness(async profile => {
+    writes.push(profile.notesWidget.text);
+    if (writes.length === 1) throw storageFailure();
+  });
+  let finished = false;
+  const saving = h.context.policy.flushNotesDraft().then(value => { finished = true; return value; });
+  await settle();
+  assert.equal(h.state.notesSaveFailed, false);
+  assert.equal(h.state.notesSaving, true);
+  assert.equal(finished, false);
+  assert.equal(h.scheduled.length, 1);
+  assert.equal(h.scheduled[0].delay, 1000);
+  const overlapping = h.context.policy.flushNotesDraft();
+  await settle();
+  assert.equal(writes.length, 1);
+  h.state.notesDraft = 'latest typing';
+  h.state.notesDraftRevision++;
+  h.scheduled[0].callback();
+  assert.equal(await saving, true);
+  assert.equal(await overlapping, true);
+  assert.deepEqual(writes, ['draft', 'latest typing']);
+  assert.equal(h.state.notesWidget.text, 'latest typing');
+  assert.equal(h.state.notesSaveFailed, false);
+  assert.equal(h.state.notesSaving, false);
+  assert.equal(h.state.notesSaveOperation, null);
+});
+
+test('a second transient failure surfaces the error and manual Retry starts a fresh save', async () => {
+  let attempts = 0;
+  const error = storageFailure();
+  const h = createHarness(async () => { attempts++; throw error; });
+  const saving = h.context.policy.flushNotesDraft();
+  const rejected = assert.rejects(saving, error);
+  await settle();
+  assert.equal(h.state.notesSaveFailed, false);
+  h.scheduled[0].callback();
+  await rejected;
+  assert.equal(attempts, 2);
+  assert.equal(h.scheduled.length, 1);
+  assert.equal(h.state.notesSaveFailed, true);
+  assert.equal(h.state.notesDraft, 'draft');
+  assert.equal(h.state.notesWidget.text, 'committed');
+  h.context.saveProfileRecord = async () => { attempts++; };
+  await h.context.policy.flushNotesDraft();
+  assert.equal(attempts, 3);
+  assert.equal(h.state.notesSaveFailed, false);
+});
+
+for (const error of [
+  Object.assign(new Error('profile too large'), { name: 'DataLimitError' }),
+  storageFailure('QUOTA_BYTES quota exceeded'),
+  new TypeError('unexpected application error')
+]) {
+  test(`Notes does not retry ${error.name}: ${error.message}`, async () => {
+    const h = createHarness(async () => { throw error; });
+    await assert.rejects(h.context.policy.flushNotesDraft(), error);
+    assert.equal(h.scheduled.length, 0);
+    assert.equal(h.state.notesSaveFailed, true);
+    assert.equal(h.state.notesSaving, false);
+  });
+}
+
+test('a delayed retry never writes into a replacement profile', async () => {
+  let attempts = 0;
+  const h = createHarness(async () => { attempts++; throw storageFailure(); });
+  const saving = h.context.policy.flushNotesDraft();
+  await settle();
+  h.state.activeProfileId = 'replacement';
+  h.state.activeProfile = { id: 'replacement', notesWidget: { text: 'other note' } };
+  h.scheduled[0].callback();
+  assert.equal(await saving, false);
+  assert.equal(attempts, 1);
+  assert.equal(h.state.activeProfile.notesWidget.text, 'other note');
+  assert.equal(h.state.notesSaveFailed, false);
+});
+
+test('adopting clean committed text during retry avoids a redundant write', async () => {
+  let attempts = 0;
+  const h = createHarness(async () => { attempts++; throw storageFailure(); });
+  const saving = h.context.policy.flushNotesDraft();
+  await settle();
+  h.state.notesDraft = h.state.notesWidget.text;
+  h.scheduled[0].callback();
+  assert.equal(await saving, true);
+  assert.equal(attempts, 1);
+  assert.equal(h.state.notesSaveFailed, false);
+});
+
+test('a bounded Notes write completes without repeatedly saving a truncated draft', async () => {
+  let writes = 0;
+  const h = createHarness(async () => { if (++writes > 1) throw new Error('redundant write'); },
+    { state: { notesDraft: 'x'.repeat(10001) } });
+  assert.equal(await h.context.policy.flushNotesDraft(), true);
+  assert.equal(writes, 1);
+  assert.equal(h.state.notesWidget.text.length, 10000);
+  assert.equal(h.state.notesDraft.length, 10001);
 });

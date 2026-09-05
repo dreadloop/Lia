@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fixed lost queued shortcuts, including Unicode titles surviving reload.
+- Preserved unsaved Notes through repaints and failed moves, with one silent retry for transient save failures and a manual retry control.
+- Prevented stale external refreshes and image uploads from replacing newer edits.
+- Prevented repeated uploaded-shortcut submissions and rechecked placement before saving.
+- Restored conservative cleanup of abandoned uploaded assets.
+
 - Added first-run onboarding and installation-local connected-feature choices.
 - Improved icon caching with a reusable atlas and display-sized background derivatives.
 - Added the local Notes widget and shared Search/Notes layout safeguards.

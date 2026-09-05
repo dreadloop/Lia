@@ -17,6 +17,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     notesWidget: records.get('a').notesWidget, notesDraft: 'unsaved draft' };
   const notesInput = { value: state.notesDraft };
   const queue = [{ id: 'request-1', profileId: 'a', url: 'https://example.test/', title: 'Example' }];
+  let tileId = 0;
   const errors = [];
   const events = [];
   const controls = { failSave: false, failAck: false, storedActiveId: 'a' };
@@ -26,6 +27,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     'enqueueActiveProfileSave', 'isPendingAddRequest', 'findOpenPositionForProfile',
     'positionKey', 'renderNotesWidget', 'normalizeProfilesIndex'
   ], {
+    renderNotesSaveStatus() {},
     state, notesInput, document: { activeElement: null },
     notesWidgetElement: { style: { setProperty() {} } }, showNotesWidgetToggle: {},
     effectiveThemeIsDark: () => false, higherContrastLabelColor,
@@ -41,13 +43,13 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     clearGridDimensionPreview() {}, loadExternalProfileStateCandidate: async () => controls.refreshCandidateId
       ? { activeProfile: records.get(controls.refreshCandidateId) } : null,
     reportStorageChangeError: (error) => errors.push(error),
-    storageGet: async () => queue,
+    storageGet: async () => queue, storageSet: async () => {},
     storageGetItems: async () => ({ profilesIndex: [...records.keys()].map(id => ({ id })), activeProfile: controls.storedActiveId }),
     loadProfileRecord: async (id) => records.get(id),
     normalizeUrl: (url) => url, parseUrl: (url) => new URL(url), isSupportedShortcutUrl: () => true,
     isTile: () => true, sanitizeSettings: (value) => ({ ...value }),
     ...searchPolicy, ...notesPolicy,
-    createTileFromUrl: (url, position) => ({ id: 'tile-1', url: url.href, ...position }),
+    createTileFromUrl: (url, position) => ({ id: `tile-${++tileId}`, url: url.href, ...position }),
     titleFromUrl: (url) => url.hostname,
     saveProfileRecords: async (profiles, options) => {
       assert.deepEqual(Array.from(options.summaries, summary => summary.id), [...records.keys()]);
@@ -160,4 +162,39 @@ test('an index-only refresh must flush Notes before committing a different store
   assert.deepEqual(h.errors, [error]);
   assert.equal(h.state.activeProfileId, 'a');
   assert.equal(h.state.notesDraft, 'unsaved draft');
+});
+
+for (const destinations of [['a', 'a', 'a'], ['b', 'b', 'b'], ['a', 'b', 'a', 'b']]) {
+  test(`queued batch accumulates distinct positions for ${destinations.join(',')}`, async () => {
+    const h = createHarness();
+    h.queue.splice(0, h.queue.length, ...destinations.map((profileId, index) => ({
+      id: `batch-${index}`, profileId, url: `https://example.test/${index}`, title: '😀'.repeat(30)
+    })));
+    h.controls.failAck = true;
+    await h.policy.processPendingAddRequests();
+    for (const id of ['a', 'b']) {
+      const tiles = h.records.get(id).tiles;
+      assert.equal(tiles.length, destinations.filter(value => value === id).length);
+      assert.equal(new Set(tiles.map(tile => `${tile.x}:${tile.y}`)).size, tiles.length);
+      assert.ok(tiles.every(tile => tile.title === '😀'.repeat(30)));
+    }
+    h.controls.failAck = false;
+    await h.policy.processPendingAddRequests();
+    assert.equal(h.queue.length, 0);
+    assert.equal([...h.records.values()].reduce((sum, profile) => sum + profile.tiles.length, 0), destinations.length);
+  });
+}
+
+test('batch capacity counts previous additions and preserves successful requests across failed writes', async () => {
+  const h = createHarness();
+  h.records.get('a').settings = { columns: 1, rows: 1 };
+  h.queue.push({ ...h.queue[0], id: 'request-2' });
+  h.controls.failSave = true;
+  await assert.rejects(h.policy.processPendingAddRequests(), /save failed/);
+  assert.equal(h.queue.length, 2);
+  h.controls.failSave = false;
+  await h.policy.processPendingAddRequests();
+  assert.equal(h.records.get('a').tiles.length, 1);
+  assert.equal(h.records.get('a').tiles[0].pendingAddRequestId, 'request-1');
+  assert.equal(h.queue.length, 0);
 });
