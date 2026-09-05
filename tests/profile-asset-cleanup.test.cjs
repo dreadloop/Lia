@@ -39,6 +39,19 @@ test('cleanup preserves stored, shared, preview, staged, and Undo references', a
   assert.deepEqual(h.cachedDeletes, ['asset:orphan']);
 });
 
+test('cleanup retains a persisted background candidate until its stored reference is replaced', async () => {
+  const h = harness();
+  h.records['profile:b'].settings.bgVal = 'asset:new';
+  await h.policy.cleanupProfileAssets(['asset:new']);
+  assert.deepEqual(h.removed, []);
+  assert.deepEqual(h.cachedDeletes, []);
+
+  h.records['profile:b'].settings.bgVal = 'asset:replacement';
+  await h.policy.cleanupProfileAssets(['asset:new']);
+  assert.deepEqual(h.removed, ['asset:new']);
+  assert.deepEqual(h.cachedDeletes, ['asset:new']);
+});
+
 test('a reference restored before the confirming read is not deleted', async () => {
   const h = harness();
   h.controls.onRead = count => { if (count === 2) h.records['profile:b'].tiles.push({ image: 'asset:restored' }); };

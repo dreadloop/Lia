@@ -54,6 +54,33 @@ function createHarness(write, overrides = {}) {
   return { context, scheduled, state };
 }
 
+test("Notes flush finishes without writing when the queued draft returns to committed text", async () => {
+  const gate = deferred();
+  let queueCalls = 0;
+  let writes = 0;
+  const { context, state } = createHarness(async () => { writes++; }, {
+    context: {
+      enqueueActiveProfileSave: async operation => {
+        assert.equal(++queueCalls, 1, "a no-op must not requeue indefinitely");
+        await gate.promise;
+        return operation();
+      }
+    }
+  });
+  const save = context.policy.flushNotesDraft();
+  assert.equal(state.notesSaving, true);
+  state.notesDraft = state.notesWidget.text;
+  state.notesDraftRevision++;
+  gate.resolve();
+
+  assert.equal(await save, true);
+  assert.equal(queueCalls, 1);
+  assert.equal(writes, 0);
+  assert.equal(state.notesSaving, false);
+  assert.equal(state.notesSaveOperation, null);
+  assert.equal(state.notesSaveFailed, false);
+});
+
 test("Notes text remains draft-only until profile storage succeeds", async () => {
   const pending = deferred();
   const { context, state } = createHarness(() => pending.promise);

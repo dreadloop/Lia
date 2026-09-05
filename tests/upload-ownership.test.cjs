@@ -34,6 +34,27 @@ function backgroundHarness({ store, save, decode } = {}) {
   return { ...context, context, state, writes, cleaned, revoked, alerts, statuses, input };
 }
 
+test('background superseded during persistence releases its decoded image and schedules reference-checked cleanup', async () => {
+  const started = deferred();
+  const gate = deferred();
+  const h = backgroundHarness({ save: async () => { started.resolve(); await gate.promise; } });
+  const sourceSettings = h.state.settings;
+  const upload = h.policy.handleBackgroundUpload();
+  await started.promise;
+  h.state.backgroundUploadRequestId++;
+  gate.resolve();
+  await upload;
+
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.writes[0].settings.bgVal, 'asset:new');
+  assert.equal(h.state.activeProfile.settings.bgVal, 'asset:new');
+  assert.equal(h.state.settings, sourceSettings);
+  assert.equal(h.state.settings.bgVal, 'asset:old');
+  assert.equal(h.state.preloadedBackground, undefined);
+  assert.deepEqual(h.revoked, ['blob:1']);
+  assert.deepEqual(h.cleaned, ['asset:new']);
+});
+
 test('newer background selection wins reversed image storage completion', async () => {
   const gates = [deferred(), deferred()];
   let stores = 0;
