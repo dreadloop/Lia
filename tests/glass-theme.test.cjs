@@ -111,7 +111,7 @@ test("appearance controls follow the documented order", () => {
     'id="labelColorModeSelect"'
   ].map((marker) => html.indexOf(marker));
   for (const [index, marker] of markers.entries()) {
-    assert.notEqual(index, -1, `expected ${marker} in newtab.html`);
+    assert.notEqual(marker, -1, `expected appearance control ${index} in newtab.html`);
   }
   for (let i = 1; i < markers.length; i += 1) {
     assert.ok(markers[i - 1] < markers[i], `expected ${markers[i]} after ${markers[i - 1]}`);

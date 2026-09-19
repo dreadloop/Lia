@@ -89,7 +89,7 @@ Google, Brave Search, Bing, Startpage, Kagi, or Yandex.
 Pressing Tab from the browser enters Lia at the search input, then moves through
 the search controls, a visible Notes widget, the control bar, and the shortcuts from left to right and
 top to bottom. Each shortcut's details button follows its link. When the search
-bar is hidden, keyboard navigation begins at the control bar.
+bar is hidden, keyboard navigation begins at Notes when visible, otherwise at the control bar.
 
 Press **/** from the idle page to focus the visible search input without
 entering the slash. Lia leaves the shortcut inactive while typing, dragging,
@@ -210,9 +210,7 @@ another is Opaque.
 operating system appearance, while **Light** and **Dark** pin a profile to one
 palette regardless of the system scheme. Because the setting travels with each
 profile, one profile can stay light for daytime work while another defaults to
-dark. Lia carries the previously-global theme into every existing profile the
-first time it runs after this change, and the same field is exported and
-imported with each profile.
+dark. The theme is exported and imported with each profile.
 
 **Label color** is stored per profile. **Automatic** uses Lia's normal
 system-matched text color on the default background. For a solid background it

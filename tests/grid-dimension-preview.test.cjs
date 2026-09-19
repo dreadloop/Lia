@@ -148,6 +148,7 @@ test("dimension commit preserves newer Notes text and waits for persistence", as
   const candidate = { valid: true, requested: 12, settings: { columns: 12 }, tiles: [],
     searchWidget: { enabled: false }, notesWidget: { text: 'old text', x: 0 } };
   const { policy } = loadFunctions(['updateGridDimension'], {
+    prepareGridDimensionCandidate: () => candidate,
     state, takeGridDimensionPreview: () => ({ candidate, generation: 1 }),
     document: { getElementById: () => ({}) }, settingsElement: () => ({}),
     enqueueActiveProfileSave: operation => { queued = operation(); return queued; },

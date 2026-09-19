@@ -150,7 +150,6 @@ const {
   normalizeSearchLayout,
   prepareSearchDrop,
   profileLayoutHasSpace,
-  relocateTilesOutOfSearch,
   sanitizeSearchWidget,
   searchCellKeys,
   searchPositionFits,
@@ -158,6 +157,7 @@ const {
   searchWidgetUrl
 } = globalThis.LiaSearchPolicy;
 const {
+  MAX_NOTES_TEXT_LENGTH,
   NOTES_WIDGET_HEIGHT,
   NOTES_WIDGET_WIDTH,
   createDefaultNotesWidget,
@@ -253,7 +253,6 @@ const state = {
   notesWidget: createDefaultNotesWidget(DEFAULT_SETTINGS),
   notesDraft: "",
   notesDraftRevision: 0,
-  notesCommittedRevision: 0,
   notesSaveTimer: 0,
   notesSaving: false,
   notesSaveOperation: null,
@@ -272,6 +271,7 @@ const state = {
   searchSelectionSaving: false,
   searchProviderOptionsPopulated: false,
   suppressNextSearchConfigClick: false,
+  suppressNextNotesConfigClick: false,
   suppressNextClick: false,
   profilesEnabled: false,
   controlBarPosition: DEFAULT_CONTROL_BAR_POSITION,
@@ -2090,7 +2090,7 @@ async function saveTiles(tiles) {
 }
 
 function enqueueActiveProfileSave(save) {
-  const operation = activeProfileSaveOperation.then(save);
+  const operation = Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]).then(save);
   activeProfileSaveOperation = operation.catch((err) => { console.warn('Active profile save serialization failed:', err); });
   return operation;
 }
@@ -2504,11 +2504,14 @@ function handleSearchProviderMenuKeydown(event) {
   options[nextIndex].focus({ preventScroll: true });
 }
 
-async function persistSearchLayout({ tiles, searchWidget }) {
+async function persistSearchLayout(prepare) {
   const profileId = state.activeProfileId;
   return enqueueActiveProfileSave(async () => {
     const profile = state.activeProfile;
     if (!profile || profile.id !== profileId) return false;
+    const candidate = typeof prepare === "function" ? prepare(profile) : prepare;
+    if (!candidate) return false;
+    const { tiles = profile.tiles, searchWidget = profile.searchWidget } = candidate;
     const nextProfile = {
       ...profile,
       tiles,
@@ -2523,17 +2526,16 @@ async function persistSearchLayout({ tiles, searchWidget }) {
   });
 }
 
-async function persistWidgetLayout({
-  tiles = state.tiles,
-  searchWidget = state.searchWidget,
-  notesWidget = state.notesWidget
-}) {
+async function persistWidgetLayout(prepare) {
   const profileId = state.activeProfileId;
   return enqueueActiveProfileSave(async () => {
     const profile = state.activeProfile;
     if (!profile || profile.id !== profileId) return false;
+    const candidate = typeof prepare === "function" ? prepare(profile) : prepare;
+    if (!candidate) return false;
+    const { tiles = profile.tiles, searchWidget = profile.searchWidget } = candidate;
     // Layout and color edits must not restore text captured before an autosave.
-    notesWidget = { ...notesWidget, text: profile.notesWidget.text };
+    const notesWidget = { ...(candidate.notesWidget || profile.notesWidget), text: profile.notesWidget.text };
     const nextProfile = { ...profile, tiles, searchWidget, notesWidget };
     assertActiveProfileWithinStorageLimit({ tiles, searchWidget, notesWidget });
     await saveProfileRecord(nextProfile);
@@ -2549,7 +2551,7 @@ async function handleSearchVisibilityChange() {
   const enabled = showSearchWidgetToggle.checked;
   if (enabled === state.searchWidget.enabled) return;
   const candidate = { ...state.searchWidget, enabled };
-  let tiles = state.tiles.map((tile) => ({ ...tile }));
+  const tiles = state.tiles;
 
   if (enabled) {
     const placement = findRectanglePlacement(
@@ -2567,13 +2569,18 @@ async function handleSearchVisibilityChange() {
       );
       return;
     }
-    tiles = placement.tiles;
-    Object.assign(candidate, placement.widget);
   }
 
   showSearchWidgetToggle.disabled = true;
   try {
-    const committed = await persistSearchLayout({ tiles, searchWidget: candidate });
+    const committed = await persistSearchLayout((profile) => {
+      const searchWidget = { ...profile.searchWidget, enabled };
+      if (!enabled) return { searchWidget };
+      const placement = findRectanglePlacement(profile.tiles, searchWidget,
+        notesCellKeys(profile.notesWidget), gridBounds(), SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT);
+      if (!placement) throw new Error("Search no longer fits in the available grid space.");
+      return { tiles: placement.tiles, searchWidget: placement.widget };
+    });
     if (!committed) return;
     updateGridLayout();
     renderTiles();
@@ -2616,7 +2623,8 @@ function renderNotesSaveStatus() {
 }
 
 function handleNotesInput() {
-  state.notesDraft = notesInput.value;
+  state.notesDraft = truncateCodePoints(notesInput.value, MAX_NOTES_TEXT_LENGTH);
+  if (notesInput.value !== state.notesDraft) notesInput.value = state.notesDraft;
   state.notesDraftRevision += 1;
   clearTimeout(state.notesSaveTimer);
   state.notesSaveTimer = setTimeout(() => {
@@ -2658,7 +2666,7 @@ async function saveNotesDraftWithRetry() {
           if (!profile || profile.id !== profileId) return false;
           // Read at execution time, including typing during the retry delay.
           revision = state.notesDraftRevision;
-          const text = state.notesDraft.slice(0, 10_000);
+          const text = truncateCodePoints(state.notesDraft, MAX_NOTES_TEXT_LENGTH);
           if (text === state.notesWidget.text) return true;
           const notesWidget = sanitizeNotesWidget({ ...state.notesWidget, text }, gridBounds());
           const nextProfile = { ...profile, notesWidget };
@@ -2667,7 +2675,6 @@ async function saveNotesDraftWithRetry() {
           if (state.activeProfileId !== profileId) return false;
           state.activeProfile = nextProfile;
           state.notesWidget = notesWidget;
-          state.notesCommittedRevision = revision;
           return true;
         });
         if (!committed) return false;
@@ -2700,12 +2707,17 @@ async function saveNotesDraftWithRetry() {
 async function handleNotesVisibilityChange() {
   const enabled = showNotesWidgetToggle.checked;
   if (enabled === state.notesWidget.enabled) return;
-  if (!enabled && !await flushNotesDraft()) {
-    showNotesWidgetToggle.checked = true;
-    return;
+  try {
+    if (!enabled && !await flushNotesDraft()) {
+      showNotesWidgetToggle.checked = true;
+      return;
+    }
+  } catch (error) {
+    showNotesWidgetToggle.checked = state.notesWidget.enabled;
+    throw error;
   }
-  let tiles = state.tiles.map((tile) => ({ ...tile }));
-  let candidate = { ...state.notesWidget, enabled };
+  const tiles = state.tiles;
+  const candidate = { ...state.notesWidget, enabled };
   if (enabled) {
     const placement = findRectanglePlacement(
       tiles,
@@ -2720,12 +2732,17 @@ async function handleNotesVisibilityChange() {
       alert("Notes needs an available 3×3 area. Increase the grid size or remove shortcuts before showing it.");
       return;
     }
-    tiles = placement.tiles;
-    candidate = placement.widget;
   }
   showNotesWidgetToggle.disabled = true;
   try {
-    if (!await persistWidgetLayout({ tiles, notesWidget: candidate })) return;
+    if (!await persistWidgetLayout((profile) => {
+      const notesWidget = { ...profile.notesWidget, enabled };
+      if (!enabled) return { notesWidget };
+      const placement = findRectanglePlacement(profile.tiles, notesWidget,
+        searchCellKeys(profile.searchWidget), gridBounds(), NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT);
+      if (!placement) throw new Error("Notes no longer fits in the available grid space.");
+      return { tiles: placement.tiles, notesWidget: placement.widget };
+    })) return;
     renderTiles();
     renderNotesWidget();
   } catch (error) {
@@ -2778,7 +2795,13 @@ async function handleNotesConfigSave(event) {
   notesConfigForm.dataset.saving = "true";
   saveNotesConfigButton.disabled = true;
   try {
-    if (!await persistWidgetLayout({ notesWidget: candidate })) {
+    if (!await persistWidgetLayout((profile) => ({
+      notesWidget: {
+        ...profile.notesWidget,
+        colorMode: candidate.colorMode,
+        customColor: candidate.customColor
+      }
+    }))) {
       syncNotesConfigForm();
       return;
     }
@@ -2834,6 +2857,7 @@ async function handleNotesPointerUp(event) {
   if (!drag.moved) return;
   event.preventDefault();
   state.suppressNextNotesConfigClick = true;
+  setTimeout(() => { state.suppressNextNotesConfigClick = false; }, 0);
   const { cell, gap } = gridMetrics();
   const target = {
     x: Math.round((drag.pixelX + event.clientX - drag.pointerX) / (cell + gap)),
@@ -2842,7 +2866,9 @@ async function handleNotesPointerUp(event) {
   const drop = prepareNotesDrop(state.tiles, state.notesWidget, searchCellKeys(state.searchWidget), target, gridBounds());
   if (!drop) return renderNotesWidget();
   try {
-    if (!await persistWidgetLayout(drop)) return;
+    if (!await persistWidgetLayout((profile) => prepareNotesDrop(
+      profile.tiles, profile.notesWidget, searchCellKeys(profile.searchWidget), target, gridBounds()
+    ))) return;
     renderTiles();
   } finally {
     renderNotesWidget();
@@ -3094,7 +3120,7 @@ async function applyOnboardingSetup() {
     });
     state.activeProfile = nextProfile;
     state.profiles = nextSummaries;
-    state.settings = settings;
+    state.settings = { ...settings };
     state.tiles = tiles;
     state.searchWidget = searchWidget;
     state.notesWidget = notesWidget;
@@ -3280,10 +3306,9 @@ async function handleSearchModeChange(mode) {
   state.searchSelectionSaving = true;
   renderSearchWidget();
   try {
-    const committed = await persistSearchLayout({
-      tiles: state.tiles.map((tile) => ({ ...tile })),
-      searchWidget: candidate
-    });
+    const committed = await persistSearchLayout((profile) => ({
+      searchWidget: { ...profile.searchWidget, mode: candidate.mode }
+    }));
     return committed;
   } finally {
     state.searchSelectionSaving = false;
@@ -3315,10 +3340,9 @@ async function handleSearchProviderChange(mode, providerId) {
   state.searchSelectionSaving = true;
   renderSearchWidget();
   try {
-    return await persistSearchLayout({
-      tiles: state.tiles.map((tile) => ({ ...tile })),
-      searchWidget: candidate
-    });
+    return await persistSearchLayout((profile) => ({
+      searchWidget: { ...profile.searchWidget, [field]: candidate[field] }
+    }));
   } finally {
     state.searchSelectionSaving = false;
     renderSearchWidget();
@@ -3399,10 +3423,14 @@ async function handleSearchConfigSave(event) {
   saveSearchConfigButton.disabled = true;
   resetSearchConfigButton.disabled = true;
   try {
-    const committed = await persistSearchLayout({
-      tiles: state.tiles.map((tile) => ({ ...tile })),
-      searchWidget: candidate
-    });
+    const committed = await persistSearchLayout((profile) => ({
+      searchWidget: {
+        ...candidate,
+        enabled: profile.searchWidget.enabled,
+        x: profile.searchWidget.x,
+        y: profile.searchWidget.y
+      }
+    }));
     if (!committed) return;
     renderSearchWidget();
     searchConfigDialog.close();
@@ -3468,13 +3496,13 @@ async function handleSearchPointerUp(event) {
   }
 
   try {
-    const committed = await persistSearchLayout(drop);
+    const committed = await persistSearchLayout((profile) => prepareSearchDrop(
+      profile.tiles, profile.searchWidget, notesCellKeys(profile.notesWidget), target, gridBounds()
+    ));
     if (!committed) return;
     renderTiles();
+  } finally {
     renderSearchWidget();
-  } catch (error) {
-    renderSearchWidget();
-    throw error;
   }
 }
 
@@ -4192,12 +4220,17 @@ async function buildIconAtlas(plan, fingerprint, generation) {
     }
   }));
   const objectUrl = await decodeIconBlob(blob);
-  const decodedPlan = iconAtlasPlan();
-  if (!decodedPlan.eligible
-      || generation !== state.iconViewGeneration
-      || await iconAtlasFingerprint(decodedPlan) !== fingerprint) {
+  try {
+    const decodedPlan = iconAtlasPlan();
+    if (!decodedPlan.eligible
+        || generation !== state.iconViewGeneration
+        || await iconAtlasFingerprint(decodedPlan) !== fingerprint) {
+      URL.revokeObjectURL(objectUrl);
+      return null;
+    }
+  } catch (error) {
     URL.revokeObjectURL(objectUrl);
-    return null;
+    throw error;
   }
   const atlas = {
     fingerprint,
@@ -4570,6 +4603,7 @@ async function preloadActiveIcons(tiles = state.tiles, {
       if (!entry || entry.objectUrl) return;
       const response = await responseCache?.match(url);
       if (!response) {
+        if (state.iconCache[url] !== entry) return;
         delete state.iconCache[url];
         scheduleIconCacheSave();
         queueIconRefresh(url);
@@ -4601,6 +4635,7 @@ async function preloadIconUrl(url, {
   const responseCache = await getIconResponseCache();
   const response = await responseCache?.match(url);
   if (!response) {
+    if (state.iconCache[url] !== entry) return Boolean(state.iconCache[url]?.objectUrl);
     delete state.iconCache[url];
     scheduleIconCacheSave();
     queueIconRefresh(url, { allowAuxiliary });
@@ -4624,6 +4659,7 @@ async function processCachedIconBlob(url, entry, cachedBlob, responseCache, {
     if (!cachedBlob.size
         || cachedBlob.size > MAX_STORED_ICON_BYTES
         || !SUPPORTED_ICON_TYPES.has(cachedBlob.type)) {
+      if (state.iconCache[url] !== entry || entry.objectUrl) return Boolean(state.iconCache[url]?.objectUrl);
       delete state.iconCache[url];
       await responseCache.delete(url);
       scheduleIconCacheSave();
@@ -4636,13 +4672,14 @@ async function processCachedIconBlob(url, entry, cachedBlob, responseCache, {
         URL.revokeObjectURL(objectUrl);
         return false;
       }
-      if (state.iconCache[url] !== entry) {
+      if (state.iconCache[url] !== entry || entry.objectUrl) {
         URL.revokeObjectURL(objectUrl);
         return Boolean(state.iconCache[url]?.objectUrl);
       }
       entry.objectUrl = objectUrl;
       return true;
     } catch {
+      if (state.iconCache[url] !== entry || entry.objectUrl) return Boolean(state.iconCache[url]?.objectUrl);
       delete state.iconCache[url];
       await responseCache.delete(url);
       scheduleIconCacheSave();
@@ -4659,6 +4696,7 @@ async function processCachedIconBlob(url, entry, cachedBlob, responseCache, {
       || cachedBlob.size > MAX_STORED_ICON_BYTES
       || !SUPPORTED_ICON_TYPES.has(cachedBlob.type)
       || (!trustedStatic && !isSupportedStaticIconBytes(bytes, cachedBlob.type))) {
+    if (state.iconCache[url] !== entry || entry.objectUrl) return Boolean(state.iconCache[url]?.objectUrl);
     delete state.iconCache[url];
     await responseCache.delete(url);
     scheduleIconCacheSave();
@@ -4703,13 +4741,14 @@ async function processCachedIconBlob(url, entry, cachedBlob, responseCache, {
     }
     // A concurrent refresh may have replaced this cache entry while the blob
     // was being decoded. Never attach a stale object URL to the new entry.
-    if (state.iconCache[url] !== entry) {
+    if (state.iconCache[url] !== entry || entry.objectUrl) {
       URL.revokeObjectURL(objectUrl);
       return Boolean(state.iconCache[url]?.objectUrl);
     }
     entry.objectUrl = objectUrl;
     return true;
   } catch {
+    if (state.iconCache[url] !== entry || entry.objectUrl) return Boolean(state.iconCache[url]?.objectUrl);
     delete state.iconCache[url];
     await responseCache.delete(url);
     scheduleIconCacheSave();
@@ -4767,8 +4806,11 @@ async function loadFailedIconUrls(raw) {
   const now = Date.now();
   let changed = false;
   if (Array.isArray(raw)) {
-    for (const entry of raw) {
-      if (Array.isArray(entry) && isHttpUrl(entry[0]) && Number.isFinite(entry[1]) && now - entry[1] <= FAILED_ICON_URLS_TTL) {
+    if (raw.length > MAX_FAILED_ICON_URLS) changed = true;
+    for (const entry of raw.slice(-MAX_FAILED_ICON_URLS)) {
+      if (Array.isArray(entry) && typeof entry[0] === "string"
+          && entry[0].length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(entry[0])
+          && Number.isFinite(entry[1]) && entry[1] <= now && now - entry[1] <= FAILED_ICON_URLS_TTL) {
         state.failedIconUrls.set(entry[0], entry[1]);
       } else {
         changed = true;
@@ -5253,7 +5295,7 @@ async function handleBackgroundUpload() {
       if (!isCurrent()) return;
       // Adopt the prepared image only while its original selection still owns
       // the view. Image processing never changes another profile's settings.
-      state.settings = settings;
+      state.settings = { ...settings };
       releasePreloadedBackground();
       state.preloadedBackground = {
         assetRef,
@@ -5686,7 +5728,7 @@ async function refreshBackgroundCache(imageUrl, cacheKey, requestId) {
           byteSize: validatedBlob.size,
           contentType
         };
-        const evictedUrls = enforceBackgroundCacheLimit();
+        const evictedUrls = await enforceBackgroundCacheLimit(`url:${cacheKey}`);
         await deleteBackgroundResponses(evictedUrls);
         scheduleBackgroundCacheSave();
       } catch (error) {
@@ -5975,7 +6017,7 @@ async function loadBackgroundCache(raw) {
       else changed = true;
     }
   }
-  const evictedUrls = enforceBackgroundCacheLimit();
+  const evictedUrls = await enforceBackgroundCacheLimit();
   if (evictedUrls.length) {
     changed = true;
     void deleteBackgroundResponses(evictedUrls).catch((error) => {
@@ -6059,43 +6101,40 @@ function backgroundEntryByteSize(entry) {
   return Number.isFinite(entry?.byteSize) && entry.byteSize > 0 ? entry.byteSize : 0;
 }
 
-function cachedDataUrlByteSize(entry) {
-  const payload = typeof entry?.dataUrl === "string" ? entry.dataUrl.split(",", 2)[1] || "" : "";
-  const estimatedBytes = Math.floor((payload.length * 3) / 4);
-  const recordedBytes = Number.isFinite(entry?.byteSize) && entry.byteSize >= 0
-    ? entry.byteSize
-    : 0;
-  return Math.max(estimatedBytes, recordedBytes);
-}
-
-function enforceBackgroundCacheLimit() {
-  const entries = Object.entries(state.backgroundCache)
-    .sort(([, a], [, b]) => a.cachedAt - b.cachedAt);
-  const derivativeEntries = Object.entries(state.backgroundDerivatives)
-    .sort(([, a], [, b]) => a.cachedAt - b.cachedAt);
-  let totalBytes = entries.reduce((total, [, entry]) => total + backgroundEntryByteSize(entry), 0)
-    + derivativeEntries.reduce((total, [, entry]) => total + backgroundEntryByteSize(entry), 0);
-  const evictedUrls = [];
-  while (totalBytes > MAX_BACKGROUND_CACHE_BYTES && derivativeEntries.length) {
-    const [sourceIdentity, entry] = derivativeEntries.shift();
-    totalBytes -= backgroundEntryByteSize(entry);
-    delete state.backgroundDerivatives[sourceIdentity];
-    evictedUrls.push(entry.cacheKey);
+async function enforceBackgroundCacheLimit(stagedSourceIdentity = "") {
+  let sourceCount = Object.keys(state.backgroundCache).length;
+  let totalBytes = [...Object.values(state.backgroundCache), ...Object.values(state.backgroundDerivatives)]
+    .reduce((total, entry) => total + backgroundEntryByteSize(entry), 0);
+  if (sourceCount <= MAX_BACKGROUND_CACHE_ENTRIES && totalBytes <= MAX_BACKGROUND_CACHE_BYTES) return [];
+  const records = await loadAllProfileRecords();
+  const referenced = new Set(records.map((profile) => backgroundSourceIdentity(profile.settings.bgType, profile.settings.bgVal)));
+  const protectedSources = new Set([
+    stagedSourceIdentity,
+    backgroundSourceIdentity(state.settings?.bgType, state.settings?.bgVal),
+    state.preloadedBackground?.sourceIdentity
+  ]);
+  // Re-read after the reference scan: another cache write may have completed.
+  sourceCount = Object.keys(state.backgroundCache).length;
+  const candidates = [
+    ...Object.entries(state.backgroundCache).map(([key, entry]) => ({ key, entry, source: `url:${key}`, derivative: false })),
+    ...Object.entries(state.backgroundDerivatives).map(([key, entry]) => ({ key, entry, source: key, derivative: true }))
+  ];
+  const priority = (candidate) => protectedSources.has(candidate.source) ? 2 : referenced.has(candidate.source) ? 1 : 0;
+  candidates.sort((a, b) => priority(a) - priority(b)
+    || Number(b.derivative) - Number(a.derivative) || a.entry.cachedAt - b.entry.cachedAt);
+  totalBytes = candidates.reduce((total, candidate) => total + backgroundEntryByteSize(candidate.entry), 0);
+  const evicted = [];
+  for (const candidate of candidates) {
+    if (sourceCount <= MAX_BACKGROUND_CACHE_ENTRIES && totalBytes <= MAX_BACKGROUND_CACHE_BYTES) break;
+    if (candidate.derivative && totalBytes <= MAX_BACKGROUND_CACHE_BYTES) continue;
+    const entries = candidate.derivative ? state.backgroundDerivatives : state.backgroundCache;
+    if (entries[candidate.key] !== candidate.entry) continue;
+    delete entries[candidate.key];
+    totalBytes -= backgroundEntryByteSize(candidate.entry);
+    evicted.push(candidate.derivative ? candidate.entry.cacheKey : candidate.key);
+    if (!candidate.derivative) sourceCount -= 1;
   }
-  while (entries.length > MAX_BACKGROUND_CACHE_ENTRIES || totalBytes > MAX_BACKGROUND_CACHE_BYTES) {
-    const [url, entry] = entries.shift();
-    totalBytes -= backgroundEntryByteSize(entry);
-    delete state.backgroundCache[url];
-    evictedUrls.push(url);
-    const sourceIdentity = `url:${url}`;
-    const derivative = state.backgroundDerivatives[sourceIdentity];
-    if (derivative) {
-      totalBytes -= backgroundEntryByteSize(derivative);
-      delete state.backgroundDerivatives[sourceIdentity];
-      evictedUrls.push(derivative.cacheKey);
-    }
-  }
-  return evictedUrls;
+  return evicted;
 }
 
 async function deleteBackgroundResponses(urls) {
@@ -6200,7 +6239,7 @@ async function createBackgroundDerivative(image, sourceIdentity, requirement) {
   if (previous?.cacheKey && previous.cacheKey !== cacheKey) {
     await responseCache.delete(previous.cacheKey);
   }
-  const evictedUrls = enforceBackgroundCacheLimit();
+  const evictedUrls = await enforceBackgroundCacheLimit(sourceIdentity);
   await deleteBackgroundResponses(evictedUrls);
   scheduleBackgroundCacheSave();
   scheduleBackgroundDerivativeSave();
@@ -6514,14 +6553,16 @@ async function updateGridDimension(dimension, input) {
       const profile = state.activeProfile;
       if (!profile || profile.id !== profileId
           || preview.generation !== state.gridDimensionPreviewGeneration) return;
-      const { settings, tiles, searchWidget } = candidate;
-      const notesWidget = { ...candidate.notesWidget, text: profile.notesWidget.text };
+      const currentCandidate = prepareGridDimensionCandidate(dimension, candidate.requested);
+      if (!currentCandidate.valid) throw new Error("The requested grid size no longer fits its contents.");
+      const { settings, tiles, searchWidget } = currentCandidate;
+      const notesWidget = { ...currentCandidate.notesWidget, text: profile.notesWidget.text };
       const nextProfile = { ...profile, settings, tiles, searchWidget, notesWidget };
       assertActiveProfileWithinStorageLimit({ settings, tiles, searchWidget, notesWidget });
       await saveProfileRecord(nextProfile);
       if (profileId !== state.activeProfileId) return;
       state.activeProfile = nextProfile;
-      state.settings = settings;
+      state.settings = { ...settings };
       state.tiles = tiles;
       state.searchWidget = searchWidget;
       state.notesWidget = notesWidget;
@@ -7607,6 +7648,11 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
     return cacheState;
   }
 
+  if (hasStoredProfileIndex) {
+    const recovery = await preserveCorruptProfilesBackup(base[PROFILES_INDEX_KEY], rawActiveProfileId);
+    reportProfileRecovery(recovery.backupPreserved);
+  }
+
   state.profiles = [];
   state.activeProfileId = null;
   state.activeProfile = null;
@@ -8594,25 +8640,6 @@ async function switchProfile(profileId, {
   clearStagedIconView();
   await activeProfileSaveOperation;
   if (switchRequestId !== profileSwitchRequestId) return false;
-  const targetSummaries = summaries || state.profiles;
-
-  // Keep the currently rendered profile untouched while the destination is
-  // loaded, persisted, and preloaded off-screen.
-  const pendingCurrent = state.pendingExternalActiveProfile;
-  const usePendingCurrent = pendingCurrent?.profile?.id === state.activeProfileId
-    && pendingCurrent.baseProfile === state.activeProfile;
-  const currentSource = usePendingCurrent ? pendingCurrent.profile : state.activeProfile;
-  const currentView = usePendingCurrent ? prepareProfileView(currentSource) : null;
-  const currentProfile = currentSource
-    ? {
-        ...currentSource,
-        tiles: [...(currentView?.tiles || state.tiles)],
-        settings: { ...(currentView?.settings || state.settings) },
-        searchWidget: { ...(currentView?.searchWidget || state.searchWidget) },
-        notesWidget: { ...(currentView?.notesWidget || state.notesWidget) }
-      }
-    : null;
-
   // Load only the destination record. Newly created/duplicated profiles are
   // passed in directly so they do not need a storage round-trip.
   const newProfile = persistProfiles.find((profile) => profile.id === profileId)
@@ -8622,31 +8649,6 @@ async function switchProfile(profileId, {
   const stageToken = stageIconView(destination.tiles);
 
   try {
-    const changedProfiles = [...new Map(
-      [currentProfile, ...persistProfiles].filter(Boolean).map((profile) => [profile.id, profile])
-    ).values()];
-    const persistence = profileSwitchStorageOperation.then(async () => {
-      if (switchRequestId !== profileSwitchRequestId) return false;
-      if (changedProfiles.length) {
-        await saveProfileRecords(changedProfiles, {
-          includeActiveProfile: true,
-          activeProfileId: profileId,
-          summaries: targetSummaries,
-          hotProfileRecord: newProfile
-        });
-      } else {
-        await saveProfilesIndex({
-          includeActiveProfile: true,
-          activeProfileId: profileId,
-          summaries: targetSummaries,
-          hotProfileRecord: newProfile
-        });
-      }
-      return switchRequestId === profileSwitchRequestId;
-    });
-    profileSwitchStorageOperation = persistence.catch((err) => { console.warn('Profile switch serialization failed:', err); });
-    if (!await persistence) return false;
-
     const [preparedIconAtlas] = await Promise.all([
       preloadActiveIcons(destination.tiles, {
         retainIf: () => switchRequestId === profileSwitchRequestId,
@@ -8660,10 +8662,60 @@ async function switchProfile(profileId, {
       return false;
     }
 
-    return await commitProfileView(newProfile, destination, {
-      closeMenu: true,
-      iconAtlas: preparedIconAtlas,
-      retainIf: () => switchRequestId === profileSwitchRequestId
+    // Serialize the persistence and atomic view commit with all active saves.
+    // Preloading stays outside the queue so a newer switch can supersede it.
+    return await enqueueActiveProfileSave(async () => {
+      if (switchRequestId !== profileSwitchRequestId) {
+        releaseIconAtlas(preparedIconAtlas);
+        return false;
+      }
+      const targetSummaries = summaries || state.profiles;
+
+      // Keep the currently rendered profile untouched while the destination is
+      // loaded, persisted, and preloaded off-screen.
+      const pendingCurrent = state.pendingExternalActiveProfile;
+      const usePendingCurrent = pendingCurrent?.profile?.id === state.activeProfileId
+        && pendingCurrent.baseProfile === state.activeProfile;
+      const currentSource = usePendingCurrent ? pendingCurrent.profile : state.activeProfile;
+      const currentView = currentSource ? prepareProfileView(currentSource) : null;
+      const currentProfile = currentSource
+        ? {
+            ...currentSource,
+            tiles: [...(currentView?.tiles || state.tiles)],
+            settings: { ...(currentView?.settings || state.settings) },
+            searchWidget: { ...(currentView?.searchWidget || state.searchWidget) },
+            notesWidget: { ...(currentView?.notesWidget || state.notesWidget) }
+          }
+        : null;
+
+      const changedProfiles = [...new Map(
+        [currentProfile, ...persistProfiles].filter(Boolean).map((profile) => [profile.id, profile])
+      ).values()];
+      try {
+        if (changedProfiles.length) {
+          await saveProfileRecords(changedProfiles, {
+            includeActiveProfile: true,
+            activeProfileId: profileId,
+            summaries: targetSummaries,
+            hotProfileRecord: newProfile
+          });
+        } else {
+          await saveProfilesIndex({
+            includeActiveProfile: true,
+            activeProfileId: profileId,
+            summaries: targetSummaries,
+            hotProfileRecord: newProfile
+          });
+        }
+        return await commitProfileView(newProfile, destination, {
+          closeMenu: true,
+          iconAtlas: preparedIconAtlas,
+          retainIf: () => switchRequestId === profileSwitchRequestId
+        });
+      } catch (error) {
+        releaseIconAtlas(preparedIconAtlas);
+        throw error;
+      }
     });
   } finally {
     clearStagedIconView(stageToken);
@@ -8875,37 +8927,38 @@ async function handleDeleteProfile(profileId) {
     const stageToken = stageIconView(destination.tiles);
 
     try {
-      let indexSaved = false;
-      const persistence = profileSwitchStorageOperation.then(async () => {
-        if (deleteSwitchRequestId !== profileSwitchRequestId) return false;
-        await saveProfilesIndex({
-          includeActiveProfile: true,
-          activeProfileId: fallback.id,
-          summaries: nextProfiles,
-          hotProfileRecord: fallback
-        });
-        // The index no longer references the deleted profile even when this
-        // delete is superseded, so its record can still be removed.
-        indexSaved = true;
-        return deleteSwitchRequestId === profileSwitchRequestId;
-      });
-      profileSwitchStorageOperation = persistence.catch((err) => { console.warn('Profile switch serialization failed:', err); });
-      const shouldCommit = await persistence;
-      if (indexSaved) removeDeletedProfileRecord();
-      if (!shouldCommit) return;
-
-      await Promise.all([
+      const [preparedIconAtlas] = await Promise.all([
         preloadActiveIcons(destination.tiles, {
+          atlasTiles: destination.tiles,
+          settings: destination.settings,
           retainIf: () => deleteSwitchRequestId === profileSwitchRequestId
         }),
         preloadActiveBackground(destination.settings)
       ]);
-      if (deleteSwitchRequestId !== profileSwitchRequestId) return;
-
-      await commitProfileView(fallback, destination, {
-        closeMenu: true,
-        retainIf: () => deleteSwitchRequestId === profileSwitchRequestId
-      });
+      try {
+        await enqueueActiveProfileSave(async () => {
+          if (deleteSwitchRequestId !== profileSwitchRequestId) {
+            releaseIconAtlas(preparedIconAtlas);
+            return;
+          }
+          const summaries = state.profiles.filter((profile) => profile.id !== profileId);
+          await saveProfilesIndex({
+            includeActiveProfile: true,
+            activeProfileId: fallback.id,
+            summaries,
+            hotProfileRecord: fallback
+          });
+          removeDeletedProfileRecord();
+          await commitProfileView(fallback, destination, {
+            closeMenu: true,
+            iconAtlas: preparedIconAtlas,
+            retainIf: () => deleteSwitchRequestId === profileSwitchRequestId
+          });
+        });
+      } catch (error) {
+        releaseIconAtlas(preparedIconAtlas);
+        throw error;
+      }
     } finally {
       clearStagedIconView(stageToken);
     }
@@ -10726,9 +10779,9 @@ function isSafeImageDataUrl(value) {
 
 async function showPendingNotice() {
   const notice = await storageGet(PENDING_NOTICE_KEY);
-  if (!notice?.message) return;
+  if (notice == null) return;
   await storageRemove(PENDING_NOTICE_KEY);
-  alert(notice.message);
+  if (typeof notice.message === "string" && notice.message.length <= 1_000) alert(notice.message);
 }
 
 function debounceSettingsUpdate(update, delay) {

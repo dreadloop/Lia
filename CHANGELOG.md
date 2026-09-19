@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Kept committed settings separate from previews and serialized profile view commits with saves.
+- Rebased widget changes and grid resizing on current state, preserving unrelated edits.
+- Fixed stale icon-decode cleanup, duplicate object-URL ownership, deletion atlas handoff, and background cache eviction priority.
+- Preserved malformed-index recovery backups and corrected Notes hiding, drag-click suppression, and Unicode length handling.
+- Corrected import, theme, keyboard navigation, consent, and cache-validation documentation.
+- Clear transient search drafts on profile switches, show profile-copy feedback, and retain bulk-add drafts and padded JPEG uploads through save failures.
+
 - Fixed lost queued shortcuts, including Unicode titles surviving reload.
 - Preserved unsaved Notes through repaints and failed moves, with one silent retry for transient save failures and a manual retry control.
 - Prevented stale external refreshes and image uploads from replacing newer edits.

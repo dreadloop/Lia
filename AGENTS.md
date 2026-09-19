@@ -130,8 +130,13 @@ must remain explicitly confirmed.
 - Remote URLs are fetched only after validation and with existing byte, time,
   format, and dimension limits.
 - Animated PNG and WebP images are rejected. GIF, AVIF, and SVG are unsupported.
-- Inspect image headers before decoding. Do not weaken pre-decode dimension
-  limits as a convenience.
+- Inspect image headers before decoding new or untrusted image inputs. Do not
+  weaken pre-decode dimension limits as a convenience. The existing startup
+  fast path trusts static-icon metadata and self-generated background derivatives
+  validated at creation; it checks stored size/type and decode success without
+  rescanning headers. Previously validated background sources are also reused
+  when producing larger derivatives. Icon maintenance independently revalidates
+  cached bytes.
 
 ### Uploaded assets are durable; remote caches are disposable
 

@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } = require('node:fs');
 const { spawnSync } = require('node:child_process');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
@@ -81,6 +81,21 @@ test('release verification rejects an archive after its source changes', () => {
     assert.deepEqual(verifyArchiveMatchesSource(archive, source), RUNTIME_FILES);
     writeFileSync(join(source, 'app.js'), `${readFileSync(join(source, 'app.js'), 'utf8')}\n// changed\n`);
     assert.throws(() => verifyArchiveMatchesSource(archive, source), /app\.js/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+
+test('release validation rejects symlinked runtime inputs', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'lia-symlink-test-'));
+  try {
+    for (const file of [...RUNTIME_FILES, 'package.json', 'package-lock.json']) {
+      writeFileSync(join(directory, file), readFileSync(join(ROOT, file)));
+    }
+    rmSync(join(directory, 'app.js'));
+    symlinkSync(join(ROOT, 'app.js'), join(directory, 'app.js'));
+    assert.throws(() => validateReleaseInputs(directory), /app\.js/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

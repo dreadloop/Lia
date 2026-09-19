@@ -17,7 +17,7 @@ Lia asks before enabling features that contact other services. If enabled, it
 may send:
 
 - a shortcut URL to that website to look up its page title;
-- a website origin to Google's favicon service to retrieve a default icon;
+- a website hostname to Google's favicon service to retrieve a default icon;
 - an image URL to its host when the user requests a remote icon or background;
 - submitted query or prompt text to the search or chat provider selected by the
   user, by navigating to that provider's HTTPS page.
@@ -34,8 +34,8 @@ Lia retains its data in browser-local extension storage and Cache Storage until
 the user changes or deletes it, clears the extension's data, or uninstalls the
 extension. Remote-image caches are bounded and disposable. Configuration
 exports are created only on request and may contain the user's saved
-configuration and embedded uploaded assets. Imports are read locally after
-explicit selection and confirmation. The connected-features choice is not
+configuration and embedded uploaded assets. Imports are read and validated locally after explicit file selection.
+Replacing the existing configuration requires a separate confirmation. The connected-features choice is not
 exported or imported.
 
 ## Data use and Limited Use

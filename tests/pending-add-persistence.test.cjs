@@ -31,7 +31,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     state, notesInput, document: { activeElement: null },
     notesWidgetElement: { style: { setProperty() {} } }, showNotesWidgetToggle: {},
     effectiveThemeIsDark: () => false, higherContrastLabelColor,
-    console: { warn() {} }, activeProfileSaveOperation: Promise.resolve(), pendingAddProcessing: null,
+    console: { warn() {} }, activeProfileSaveOperation: Promise.resolve(), profileSwitchStorageOperation: Promise.resolve(), pendingAddProcessing: null,
     PROFILES_ENABLED_KEY: 'profilesEnabled', CONTROL_BAR_POSITION_KEY: 'controlPosition',
     AUTO_HIDE_CONTROL_BAR_KEY: 'autoHide', PROFILE_KEYBOARD_SHORTCUTS_KEY: 'keyboardShortcuts',
     ACTIVE_PROFILE_KEY: 'activeProfile', PROFILES_INDEX_KEY: 'profilesIndex',

@@ -44,7 +44,7 @@ not download or execute remote code, WebAssembly, or remotely hosted scripts.
 
 **Prominent-disclosure summary:** Lia stores its configuration locally. With
 connected features enabled, it sends a shortcut URL to that site for title
-lookup, an origin to Google's favicon service, an image URL to its host, or a
+lookup, a hostname to Google's favicon service, an image URL to its host, or a
 submitted query or prompt to the selected provider. Lia has no collection
 server, analytics, advertising, or tracking. Users can choose local-only mode
 and change the choice later.

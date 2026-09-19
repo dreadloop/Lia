@@ -32,6 +32,7 @@ function createSwitchHarness({ loadProfileRecord, saveProfileRecords } = {}) {
   };
   const context = {
     state,
+    releaseIconAtlas() {},
     clearGridDimensionPreview: () => {},
     dismissShortcutUndoNotification: () => {},
     dismissProfileCopyNotification: () => {},
@@ -57,6 +58,7 @@ function createSwitchHarness({ loadProfileRecord, saveProfileRecords } = {}) {
     "let profileSwitchRequestId = 0;",
     "let profileSwitchStorageOperation = Promise.resolve();",
     "let activeProfileSaveOperation = Promise.resolve();",
+    extractFunction("enqueueActiveProfileSave"),
     extractFunction("switchProfile"),
     "this.switchProfile = switchProfile;"
   ].join("\n"), context);

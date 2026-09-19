@@ -17,7 +17,8 @@ The new-tab page owns the UI and almost all application logic. The service
 worker exists to accept context-menu commands when no Lia page is active.
 
 Connected-feature consent is loaded with the startup storage batch and checked
-again at every outbound request or navigation boundary. Revocation invalidates
+again at each connected-feature request and search/chat submission boundary.
+Opening a saved shortcut is an ordinary user navigation and does not require this consent. Revocation invalidates
 queued work and aborts active icon, background, and title requests; late results
 must revalidate consent before committing UI or cache state. The key is outside
 profile and import/export schemas.
@@ -222,15 +223,16 @@ A switch request:
 2. loads only the destination record;
 3. sanitizes its settings and positions;
 4. marks its remote icons as staged;
-5. persists the active-profile selection;
-6. preloads destination icons and background off-screen;
-7. commits settings, background, shortcuts, and search widget in one animation
-   frame.
+5. preloads destination icons and background off-screen;
+6. joins the active-save queue, re-reads the departing profile, and persists the
+   active-profile selection;
+7. commits settings, background, shortcuts, and widgets in one animation frame
+   before releasing the save queue.
 
 Request IDs prevent an older, slower switch from overwriting a newer choice.
 Storage-triggered refreshes also capture one coherent profile, recheck the
-authoritative active ID after preloading, and verify it again at the animation
-frame boundary so stale cross-tab work cannot repaint a newer switch. The
+authoritative stored active ID after preloading, then check the captured
+request and local state again at the animation-frame boundary so stale cross-tab work cannot repaint a newer switch. The
 refresh reads the index, active ID, and active record into a detached candidate;
 committed identity and view state remain untouched during preload. When a user
 switch overlaps a same-profile external refresh, the switch preserves the
@@ -334,8 +336,9 @@ truth. Window or display changes debounce a larger derivative when necessary;
 if a smaller derivative is currently visible, Lia decodes the replacement
 before swapping it, and otherwise leaves the original untouched until a future
 tab. Derivatives never upscale sources, share the remote-background byte
-ceiling, evict before originals, and fall back atomically when missing or
-invalid.
+ceiling, and fall back atomically when missing or invalid. Eviction prefers
+unreferenced sources, then inactive-profile references, then active or staged
+sources; within each tier, derivatives are removed before originals.
 
 Request IDs and abort controllers prevent an outdated background request from
 applying. Only the current decoded background object URL remains retained.

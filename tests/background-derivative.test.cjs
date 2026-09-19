@@ -79,7 +79,7 @@ test("background reconciliation drops genuinely missing derivative metadata", as
   assert.deepEqual(saves, ["source", "derivative"]);
 });
 
-test("background derivatives count toward the shared byte ceiling and evict first", () => {
+test("background derivatives count toward the shared byte ceiling and evict first within a reference tier", async () => {
   const state = {
     backgroundCache: {
       "https://example.com/source.png": { cachedAt: 2, byteSize: 8 }
@@ -96,12 +96,14 @@ test("background derivatives count toward the shared byte ceiling and evict firs
     ["backgroundEntryByteSize", "enforceBackgroundCacheLimit"],
     {
       state,
+      loadAllProfileRecords: async () => [],
+      backgroundSourceIdentity: () => "",
       MAX_BACKGROUND_CACHE_ENTRIES: 5,
       MAX_BACKGROUND_CACHE_BYTES: 10
     }
   );
 
-  assert.deepEqual([...harness.policy.enforceBackgroundCacheLimit()], [
+  assert.deepEqual([...await harness.policy.enforceBackgroundCacheLimit()], [
     "https://lia-background-derivatives.invalid/v1/test"
   ]);
   assert.deepEqual(state.backgroundDerivatives, {});

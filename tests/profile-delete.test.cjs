@@ -28,6 +28,9 @@ function createDeleteHarness({
   const commits = [];
   const clearedTokens = [];
   const removedRecords = [];
+  const atlas = { objectUrl: "blob:atlas" };
+  const atlases = [];
+  const released = [];
   const state = {
     activeProfileId: "A",
     activeProfile: profile("A"),
@@ -37,6 +40,7 @@ function createDeleteHarness({
   };
   const context = {
     state,
+    releaseIconAtlas: value => released.push(value),
     dismissShortcutUndoNotification: () => {},
     clearStagedIconView: (token) => clearedTokens.push(token),
     loadProfileRecord: loadProfileRecord || (async (id) => profile(id)),
@@ -51,9 +55,14 @@ function createDeleteHarness({
       removedRecords.push(key);
     },
     profileRecordKey: (id) => `liaProfile:v2:${id}`,
-    preloadActiveIcons: async () => {},
+    preloadActiveIcons: async (_tiles, options) => {
+      assert.ok(options.atlasTiles);
+      assert.ok(options.settings);
+      return atlas;
+    },
     preloadActiveBackground: preloadActiveBackground || (async () => {}),
-    commitProfileView: async (candidate) => {
+    commitProfileView: async (candidate, _destination, options) => {
+      atlases.push(options.iconAtlas);
       commits.push(candidate.id);
       state.activeProfileId = candidate.id;
       state.activeProfile = candidate;
@@ -67,15 +76,16 @@ function createDeleteHarness({
     "let profileSwitchStorageOperation = Promise.resolve();",
     "let activeProfileSaveOperation = Promise.resolve();",
     "this.bumpSwitchRequest = () => { profileSwitchRequestId += 1; };",
+    extractFunction("enqueueActiveProfileSave"),
     extractFunction("handleDeleteProfile"),
     "this.handleDeleteProfile = handleDeleteProfile;"
   ].join("\n"), context);
-  return { context, state, commits, clearedTokens, removedRecords };
+  return { context, state, commits, clearedTokens, removedRecords, atlas, atlases, released };
 }
 
 test("deleting the active profile switches to the nearest one and removes its record", async () => {
   let savedOptions = null;
-  const { context, state, commits, removedRecords, clearedTokens } = createDeleteHarness({
+  const { context, state, commits, removedRecords, clearedTokens, atlas, atlases, released } = createDeleteHarness({
     saveProfilesIndex: async (options) => {
       savedOptions = options;
     }
@@ -84,6 +94,8 @@ test("deleting the active profile switches to the nearest one and removes its re
   await context.handleDeleteProfile("A");
 
   assert.equal(state.activeProfileId, "B");
+  assert.deepEqual(atlases, [atlas]);
+  assert.deepEqual(released, []);
   assert.equal(savedOptions.activeProfileId, "B");
   assert.equal(savedOptions.hotProfileRecord.id, "B");
   assert.deepEqual(commits, ["B"]);
@@ -92,18 +104,18 @@ test("deleting the active profile switches to the nearest one and removes its re
 });
 
 test("a newer switch during the delete's preload supersedes the stale fallback commit", async () => {
-  const indexSaved = deferred();
+  const preloadStarted = deferred();
   const slowPreload = deferred();
-  const { context, state, commits, removedRecords, clearedTokens } = createDeleteHarness({
+  const { context, state, commits, removedRecords, clearedTokens, atlas, atlases, released } = createDeleteHarness({
     saveProfilesIndex: async () => {
-      indexSaved.resolve();
+      throw new Error("Superseded deletion must not persist");
     },
-    preloadActiveBackground: () => slowPreload.promise
+    preloadActiveBackground: () => { preloadStarted.resolve(); return slowPreload.promise; }
   });
 
   const deletion = context.handleDeleteProfile("A");
-  await indexSaved.promise;
-  // The delete has persisted the index and is preloading the fallback (B) when
+  await preloadStarted.promise;
+  // The delete is preloading the fallback (B) when
   // a newer profile switch bumps the request id.
   context.bumpSwitchRequest();
   slowPreload.resolve();
@@ -111,7 +123,8 @@ test("a newer switch during the delete's preload supersedes the stale fallback c
 
   assert.equal(state.activeProfileId, "A");
   assert.deepEqual(commits, []);
-  assert.deepEqual(removedRecords, ["liaProfile:v2:A"]);
+  assert.deepEqual(removedRecords, []);
+  assert.deepEqual(released, [atlas]);
   assert.equal(clearedTokens.length, 2);
 });
 

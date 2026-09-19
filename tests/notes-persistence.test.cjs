@@ -27,7 +27,6 @@ function createHarness(write, overrides = {}) {
     notesWidget,
     notesDraft: "draft",
     notesDraftRevision: 1,
-    notesCommittedRevision: 0,
     notesSaveTimer: 0,
     notesSaving: false,
     notesSaveOperation: null,
@@ -37,6 +36,8 @@ function createHarness(write, overrides = {}) {
   const scheduled = [];
   const context = loadFunctions(["flushNotesDraft", "saveNotesDraftWithRetry"], {
     state,
+    MAX_NOTES_TEXT_LENGTH: 10_000,
+    truncateCodePoints: (text, max) => [...text].slice(0, max).join(""),
     renderNotesSaveStatus: () => {},
     clearTimeout: () => {},
     setTimeout: (callback, delay) => {
@@ -95,7 +96,6 @@ test("Notes text remains draft-only until profile storage succeeds", async () =>
   assert.equal(await save, true);
   assert.equal(state.notesWidget.text, "draft");
   assert.equal(state.activeProfile.notesWidget.text, "draft");
-  assert.equal(state.notesCommittedRevision, 1);
   assert.equal(state.notesSaving, false);
 });
 
@@ -127,7 +127,6 @@ test("new typing during a Notes save is persisted before a waiting flush resolve
   assert.equal(scheduled.length, 0);
   assert.deepEqual(writes, ["draft", "newer draft"]);
   assert.equal(state.notesWidget.text, "newer draft");
-  assert.equal(state.notesCommittedRevision, 2);
 });
 
 test("a late Notes save cannot commit into another active profile", async () => {
@@ -269,7 +268,7 @@ test('a rejected Notes drop restores presentation and retains its draft', async 
   };
   let painted;
   const { policy } = loadFunctions(['handleNotesPointerUp'], {
-    state, stopNotesDrag() {}, gridMetrics: () => ({ cell: 100, gap: 8 }),
+    state, setTimeout() {}, stopNotesDrag() {}, gridMetrics: () => ({ cell: 100, gap: 8 }),
     gridBounds: () => ({ columns: 11, rows: 7 }), searchCellKeys: () => new Set(),
     prepareNotesDrop: notes.prepareNotesDrop,
     persistWidgetLayout: async () => { throw new Error('save failed'); },
@@ -384,4 +383,20 @@ test('a bounded Notes write completes without repeatedly saving a truncated draf
   assert.equal(writes, 1);
   assert.equal(h.state.notesWidget.text.length, 10000);
   assert.equal(h.state.notesDraft.length, 10001);
+});
+
+test('a drag with no synthetic click does not swallow the next intentional Notes settings click', async () => {
+  let reset, opened = 0;
+  const state = { notesDragging: { moved: true, pixelX: 0, pixelY: 0, pointerX: 0, pointerY: 0 },
+    tiles: [], notesWidget: { x: 0, y: 0 }, searchWidget: {} };
+  const { policy } = loadFunctions(['handleNotesPointerUp', 'handleNotesConfigClick'], {
+    state, stopNotesDrag() {}, setTimeout: callback => { reset = callback; },
+    gridMetrics: () => ({ cell: 10, gap: 0 }), gridBounds: () => ({}), searchCellKeys: () => new Set(),
+    prepareNotesDrop: () => null, renderNotesWidget() {}, openNotesConfigDialog: () => opened++
+  });
+  await policy.handleNotesPointerUp({ clientX: 10, clientY: 0, preventDefault() {} });
+  assert.equal(state.suppressNextNotesConfigClick, true);
+  reset();
+  policy.handleNotesConfigClick({ preventDefault() { throw new Error('intentional click swallowed'); } });
+  assert.equal(opened, 1);
 });

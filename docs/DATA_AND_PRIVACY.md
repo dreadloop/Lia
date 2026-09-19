@@ -163,8 +163,9 @@ are never exported.
 
 Import validation rejects wrong formats or versions, malformed and unused
 assets, duplicate IDs, unsupported URLs or images, overlapping or out-of-range
-positions, overfilled grids, and any applicable aggregate limit. Imported
-profiles receive new profile and shortcut IDs. Older exports that carried a
+positions, overfilled grids, and any applicable aggregate limit. Single-profile
+imports receive new profile and shortcut IDs; full-configuration
+imports preserve their validated IDs. Older exports that carried a
 single top-level `theme` field are accepted: the value is applied to every
 imported profile that did not set its own theme. Older exports that carried
 `autoHideControlBar` on each profile's settings are accepted too: the active (or
@@ -246,23 +247,26 @@ privacy change, not a drop-in replacement for the connected-features choice.
 | Profile name | 32 characters |
 | Grid | 1–25 columns and 1–25 rows |
 | Search widget | One per profile, fixed at 5×1 cells |
-| Notes widget | One local plain-text note per profile, fixed at 3×3 cells and bounded to 10,000 characters |
+| Notes widget | One local plain-text note per profile, fixed at 3×3 cells and bounded to 10,000 Unicode code points |
 | Shortcut title | 48 characters |
 | Shortcut or image URL | 2,048 characters |
-| Uploaded/remote icon source | 5 MB |
-| Newly stored normalized icon | 512 KB, 1,000 px per side, 1 megapixel |
+| Uploaded/remote icon source | 5 MiB |
+| Newly stored normalized icon | 512 KiB, 1,000 px per side, 1 megapixel |
 | Pre-decode icon source | 4,096 px per side, 4 megapixels |
 | Previously accepted uploaded icon | Up to 750,000 bytes remains readable |
-| Uploaded/remote background | 10 MB, 16,384 px per side, 40 megapixels |
+| Uploaded/remote background | 10 MiB, 16,384 px per side, 40 megapixels |
 | Combined unique uploaded assets | 75 MB of decoded image bytes |
-| Saved profile metadata | 40 MB |
-| Import/export JSON file | 150 MB |
-| Recovery backup | 8 MB |
-| Remote icon cache | 750 entries and 100 MB |
-| Remote background cache and display derivatives | 5 remote sources and 50 MB combined |
+| Saved profile metadata | 40 MiB |
+| Import/export JSON file | 150 MiB |
+| Recovery backup | 8 MiB |
+| Remote icon cache | 750 entries and 100 MiB |
+| Remote background cache and display derivatives | 5 remote sources and 50 MiB combined |
 | Concurrent remote icon fetches | 4 |
 | Icon/background request timeout | 10 seconds |
-| Page-title request | 5 seconds and 256 KB of response body |
+| Page-title request | 5 seconds and 256 KiB of response body |
+
+MiB and KiB denote 1,048,576 and 1,024 bytes respectively. The combined
+uploaded-asset limit uses decimal MB (1,000,000 bytes).
 
 PNG, JPEG, and WebP are supported for icons and backgrounds; ICO is additionally
 supported for icons. Animated PNG and WebP are rejected. GIF, AVIF, and SVG are
@@ -283,3 +287,10 @@ URL.
 Deleting the extension or clearing its site/extension data can remove all local
 Lia data. Export a configuration before doing either. Lia does not provide a
 server-side recovery mechanism.
+
+Cached static icons and generated background derivatives reuse validation performed
+when they were created. Their startup read path checks size/type and decode
+success without repeating header inspection; icon maintenance independently
+revalidates stored bytes. New remote and uploaded image inputs are header-checked
+before decoding. Previously validated original background bytes are also reused
+when producing a larger derivative.

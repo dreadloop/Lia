@@ -70,7 +70,7 @@ function enqueuePendingAddRequest(request) {
 
 function acknowledgePendingAddRequests(ids) {
   const acknowledged = new Set(ids.filter((id) => typeof id === "string"));
-  return updatePendingAddRequests((requests) => requests.filter((request) => !acknowledged.has(request.id)));
+  return updatePendingAddRequests((requests) => requests.filter((request) => !acknowledged.has(request?.id)));
 }
 
 function updatePendingAddRequests(update) {

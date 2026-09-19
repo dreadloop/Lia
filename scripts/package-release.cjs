@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } = require('node:fs');
+const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, lstatSync, utimesSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -56,7 +56,7 @@ function validateReleaseInputs(root = ROOT) {
   }
 
   for (const file of RUNTIME_FILES) {
-    if (!statSync(join(root, file)).isFile()) {
+    if (!lstatSync(join(root, file)).isFile()) {
       throw new Error(`Missing runtime file: ${file}`);
     }
   }

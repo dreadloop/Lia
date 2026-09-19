@@ -216,7 +216,7 @@
       && tiles.length + reserved <= bounds.columns * bounds.rows;
   }
 
-  return {
+  return Object.freeze({
     DEFAULT_NOTES_CUSTOM_COLOR,
     MAX_NOTES_TEXT_LENGTH,
     NOTES_WIDGET_HEIGHT,
@@ -231,5 +231,5 @@
     rectangleFits,
     rectanglesOverlap,
     sanitizeNotesWidget
-  };
+  });
 }));
