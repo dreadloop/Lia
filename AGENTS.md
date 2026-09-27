@@ -41,9 +41,10 @@ frame as the rest of the grid.
 
 Do not report this startup barrier as a performance problem or recommend
 progressive or per-icon initial rendering based only on general best practices.
-Revisit it only when profiling or user-visible measurements demonstrate a real
-startup regression. A change that deliberately alters this behavior must
-include that evidence and update this guide.
+Revisit it only when profiling (for example `npm run test:perf`) or
+user-visible measurements demonstrate a real startup regression. A change
+that deliberately alters this behavior must include that evidence and update
+this guide.
 
 Profile switches follow the same product principle: the destination profile is
 loaded and preloaded off-screen, then its settings, background, and tiles are
@@ -55,11 +56,11 @@ The profile search bar is a separate, fixed 5×1 widget, not a shortcut with a
 special URL. It defaults on in web-search mode, while its mode, search engine,
 chatbot service, and last position remain stored when hidden. Submissions always
 replace the current new-tab page. Built-in providers use allowlisted HTTPS
-prompt-passthrough URLs. Each
-profile may also retain one custom search template and one custom chatbot
-template; both must be bounded HTTPS URLs containing exactly one `%s` query
-placeholder and no embedded credentials. Provider support does not use APIs,
-API keys, automatic template checks, or background availability checks.
+prompt-passthrough URLs. Each profile may also retain one custom search
+template and one custom chatbot template; both must be bounded HTTPS URLs
+containing exactly one `%s` query placeholder and no embedded credentials.
+Provider support does not use APIs, API keys, automatic template checks, or
+background availability checks.
 
 The widget's three-dot settings control is also its only pointer drag handle.
 The search/chat segmented control switches the persisted mode without clearing
@@ -84,8 +85,7 @@ undo, and context-menu paths must reserve both visible footprints. Notes
 presentation updates must preserve unsaved drafts regardless of focus. Failed
 text saves retry once silently for transient storage errors, then retain a
 visible retry state if unsuccessful; quota and size errors surface immediately.
-Failed moves restore the committed
-position without resetting the draft.
+Failed moves restore the committed position without resetting the draft.
 
 ### Persistence precedes live-state commit
 
@@ -97,9 +97,9 @@ control disabled and roll back to the last committed value when the write fails;
 appearance controls also retain their existing live previews in `state.settings`,
 while `state.activeProfile.settings` remains the committed record. Uploaded
 backgrounds finish preparation and persist before replacing the visible image,
-so stale processing cannot preview into another profile. A failed
-write or size-limit check restores the current failed preview without replacing
-newer edits. Other settings paths prepare a candidate, persist it, and only then
+so stale processing cannot preview into another profile. A failed write or
+size-limit check restores the current failed preview without replacing newer
+edits. Other settings paths prepare a candidate, persist it, and only then
 update live state and the UI. Preserve serialization around active-profile
 saves and profile switches. Keep matching same-page `chrome.storage.onChanged`
 notifications filtered while still applying changes from other Lia tabs.
@@ -182,6 +182,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `tests/*.test.cjs` | Node tests for extracted policies and source-level regressions |
 | `tests/e2e/*.spec.cjs` | Playwright tests against a disposable installed extension |
 | `playwright.config.cjs` | Real-browser test configuration |
+| `scripts/*.cjs` | Syntax check, release packaging and verification, fresh-browser dev harness |
 
 `app.js` is intentionally dependency-free but large. Prefer extracting a
 browser-neutral policy into a small UMD-style module when it can be tested
@@ -196,7 +197,10 @@ with the globals consumed by `app.js`.
    public storage baseline and configuration export version 2 unless removal is
    an explicit goal; pre-public storage layouts are unsupported.
 4. Add or update regression coverage for policy changes and failure paths.
-5. Run `npm run test:all`.
+5. While iterating, run only the affected tests (for example,
+   `node --test tests/icon-pipeline.test.cjs`) together with
+   `npm run test:syntax`. Run the full `npm run test:all` before
+   treating the change as done.
 6. Load the unpacked extension in Chrome or Edge and perform the relevant manual checks from
    `docs/DEVELOPMENT.md`.
 7. Update user, architecture, data, agent, or roadmap documentation when its
@@ -213,6 +217,19 @@ privacy surface and requires explicit justification and documentation.
 `@playwright/test` is an intentional development-only dependency for disposable
 real-extension testing; it is not loaded by Lia and does not alter the shipped
 extension.
+
+## Commit messages
+
+- Use a concise imperative subject describing the concrete change.
+  Follow the repository's existing plain-language style.
+- Add a body for nontrivial behavior changes, race conditions,
+  persistence changes, performance work, or changes spanning several
+  concerns. Explain the problem, resulting behavior, and important
+  rationale or constraints.
+- A subject alone is sufficient when it fully explains a simple change.
+  Scale detail to the reasoning required, not the number of files.
+- Summarize meaningful secondary changes without listing every file or
+  restating the diff. Use short paragraphs or bullets as appropriate.
 
 ## Regression checklist by area
 
