@@ -16,7 +16,6 @@ description everywhere.
 | [Security policy](../SECURITY.md) | Private vulnerability-reporting guidance |
 | [Agent guide](../AGENTS.md) | Constraints and change checklist for coding agents |
 | [Changelog](../CHANGELOG.md) | Shipped changes |
-| [Audit review](AUDIT_REVIEW.md) | Verified audit findings and remediation |
 | [Roadmap](../ROADMAP.md) | Unshipped ideas only |
 
 ## Documentation authority

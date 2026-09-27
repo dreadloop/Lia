@@ -3,3 +3,7 @@ node_modules/
 dist/
 playwright-report/
 test-results/
+
+# Local cross-agent audit reports (not repository docs)
+*AUDIT*.md
+*audit*.md

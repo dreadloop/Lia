@@ -218,6 +218,10 @@ privacy surface and requires explicit justification and documentation.
 real-extension testing; it is not loaded by Lia and does not alter the shipped
 extension.
 
+One-off audit and cross-agent review reports are local handoff artifacts. They
+are git-ignored and must never be committed or added to the documentation index.
+Lasting rules belong in this guide, the architecture docs, and tests.
+
 ## Commit messages
 
 - Use a concise imperative subject describing the concrete change.
