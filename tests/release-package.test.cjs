@@ -17,8 +17,8 @@ const ROOT = resolve(__dirname, '..');
 
 test('release metadata and every packaged runtime reference are valid', () => {
   const result = validateReleaseInputs(ROOT);
-  assert.equal(result.manifest.version, '1.0.0');
-  assert.equal(result.archiveName, 'lia-1.0.0.zip');
+  assert.equal(result.manifest.version, JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version);
+  assert.equal(result.archiveName, `lia-${result.manifest.version}.zip`);
   assert.deepEqual(collectPageReferences(readFileSync(join(ROOT, 'newtab.html'), 'utf8')), [
     'styles.css',
     'cache-policy.js',

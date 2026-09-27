@@ -140,3 +140,84 @@ test('a wholly malformed stored index is backed up without triggering onboarding
   expect(recovery.onboarding).toBe(false);
   expect(recovery.profiles).toBe(1);
 });
+
+test('configuration replacement wins over saves queued during asset preparation with reused IDs', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const incoming = structuredClone(state.activeProfile);
+    incoming.settings.theme = 'dark';
+    const config = {
+      profiles: [incoming], activeProfileId: incoming.id, profilesEnabled: false,
+      controlBarPosition: state.controlBarPosition, autoHideControlBar: false,
+      profileKeyboardShortcutsEnabled: true
+    };
+    const original = externalizeProfilesAssets;
+    let release, entered;
+    const gate = new Promise(resolve => { release = resolve; });
+    const started = new Promise(resolve => { entered = resolve; });
+    externalizeProfilesAssets = async (...args) => { entered(); await gate; return original(...args); };
+    try {
+      const importing = applyImportedConfig(config);
+      await started;
+      state.settings.theme = 'light';
+      const staleSave = saveSettings();
+      const staleRename = renameProfile(incoming.id, 'Stale name');
+      release();
+      await Promise.all([importing, staleSave, staleRename]);
+      const stored = await storageGet(profileRecordKey(incoming.id));
+      return { live: state.settings.theme, stored: stored.settings.theme, name: stored.name, expectedName: incoming.name };
+    } finally { externalizeProfilesAssets = original; }
+  });
+  expect(result.live).toBe('dark');
+  expect(result.stored).toBe('dark');
+  expect(result.name).toBe(result.expectedName);
+});
+
+test('external auto-hide preference updates the second installed-extension tab', async ({ liaPage, context }) => {
+  const second = await context.newPage();
+  await second.goto(liaPage.url());
+  await second.locator('#controlBar:not(.is-loading)').waitFor();
+  await liaPage.evaluate(() => storageSet(AUTO_HIDE_CONTROL_BAR_KEY, true));
+  await expect.poll(() => second.evaluate(() => state.autoHideControlBar)).toBe(true);
+  await liaPage.evaluate(() => storageSet(AUTO_HIDE_CONTROL_BAR_KEY, false));
+  await expect.poll(() => second.evaluate(() => state.autoHideControlBar)).toBe(false);
+});
+
+test('pending context-menu additions drain immediately after an overlapping configuration import', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const previousId = state.activeProfileId;
+    const incoming = structuredClone(state.activeProfile);
+    incoming.id = crypto.randomUUID();
+    incoming.tiles = [];
+    const config = {
+      profiles: [incoming], activeProfileId: incoming.id, profilesEnabled: false,
+      controlBarPosition: state.controlBarPosition, autoHideControlBar: false,
+      profileKeyboardShortcutsEnabled: true
+    };
+    const original = externalizeProfilesAssets;
+    let release, entered;
+    const gate = new Promise(resolve => { release = resolve; });
+    const started = new Promise(resolve => { entered = resolve; });
+    externalizeProfilesAssets = async (...args) => { entered(); await gate; return original(...args); };
+    try {
+      const importing = applyImportedConfig(config);
+      await started;
+      await storageSet(PENDING_ADD_REQUESTS_KEY, [{
+        id: 'import-overlap-request', profileId: previousId,
+        title: 'Queued during import', url: 'https://import-overlap.test/'
+      }]);
+      const draining = processPendingAddRequests();
+      release();
+      await Promise.all([importing, draining]);
+      const stored = await storageGet(profileRecordKey(incoming.id));
+      return {
+        pending: await storageGet(PENDING_ADD_REQUESTS_KEY),
+        ids: stored.tiles.map(tile => tile.pendingAddRequestId),
+        activeId: state.activeProfileId, importedId: incoming.id
+      };
+    } finally { externalizeProfilesAssets = original; }
+  });
+  expect(result.pending).toEqual([]);
+  expect(result.ids).toEqual(['import-overlap-request']);
+  expect(result.activeId).toBe(result.importedId);
+  await expect(liaPage.getByText('Queued during import', { exact: true })).toBeVisible();
+});

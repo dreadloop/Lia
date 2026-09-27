@@ -94,7 +94,7 @@ A current profile record is conceptually:
     "iconSize": 100,
     "labelSize": 14,
     "theme": "auto",
-    "glassMode": "glass",
+    "glassMode": "opaque",
     "labelColorMode": "auto",
     "labelCustomColor": "",
     "labelCustomColorSet": false,

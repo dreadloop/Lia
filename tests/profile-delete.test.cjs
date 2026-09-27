@@ -139,3 +139,21 @@ test("deleting an inactive profile keeps the active view and serializes its inde
   assert.deepEqual(commits, []);
   assert.deepEqual(removedRecords, ["liaProfile:v2:A"]);
 });
+
+test('inactive deletion derives summaries after preceding queued mutations', async () => {
+  let written;
+  const { context, state, removedRecords } = createDeleteHarness({
+    saveProfilesIndex: async options => { written = options.summaries; }
+  });
+  const barrier = deferred();
+  context.barrier = barrier.promise;
+  vm.runInContext('profileSwitchStorageOperation = barrier;', context);
+  const deletion = context.handleDeleteProfile('C');
+  await Promise.resolve();
+  state.profiles = [{ id: 'B', name: 'Renamed' }, { id: 'A' }, { id: 'C' }];
+  barrier.resolve();
+  await deletion;
+  assert.deepEqual(Array.from(written, p => p.id), ['B', 'A']);
+  assert.equal(written[0].name, 'Renamed');
+  assert.deepEqual(removedRecords, ['liaProfile:v2:C']);
+});

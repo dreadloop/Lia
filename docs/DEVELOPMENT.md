@@ -309,7 +309,7 @@ accept version 2 only.
   npm run release:check
   ```
 
-  It runs `test:all`, coverage, release-specific tests, package generation, and
+  It runs `test:all` (including release-specific unit tests), coverage, package generation, and
   inspection of `dist/lia-<manifest-version>.zip`.
 - Run `npm audit` separately while online and record the result.
 - Review any retained Playwright screenshots or traces.

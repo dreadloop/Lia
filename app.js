@@ -964,7 +964,7 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
       && typeof source.bgVal === "string"
       && source.bgVal.length <= MAX_SHORTCUT_URL_LENGTH
       && isHttpUrl(source.bgVal)) {
-    bgVal = source.bgVal;
+    bgVal = new URL(source.bgVal).href;
   } else if (bgType === "upload"
       && (isProfileAssetRef(source.bgVal)
         || trustedUploadedBackgrounds?.has(source.bgVal)
@@ -1007,7 +1007,7 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
     lastBgUrl: typeof source.lastBgUrl === "string"
         && source.lastBgUrl.length <= MAX_SHORTCUT_URL_LENGTH
         && isHttpUrl(source.lastBgUrl)
-      ? source.lastBgUrl
+      ? new URL(source.lastBgUrl).href
       : (bgType === "url" && bgVal ? bgVal : "")
   };
   return result;
@@ -1200,12 +1200,27 @@ function storageValueFingerprint(value) {
 
 async function processExternalStorageChanges(changes) {
   try {
-    await synchronizeExternalStorageChanges(changes);
+    const synchronized = await synchronizeExternalStorageChanges(changes);
+    if (synchronized === false) retainExternalStorageChanges();
   } catch (error) {
+    if (state.notesSaveFailed) retainExternalStorageChanges();
     // A failed profile refresh must not skip an independent durable add queue.
     reportStorageChangeError(error);
   }
   if (changes[PENDING_ADD_REQUESTS_KEY]) await processPendingAddRequests();
+}
+
+function retainExternalStorageChanges() {
+  // Retry a fresh profile read, never replay stale global preference values.
+  state.deferredExternalStorageChanges = { [PROFILES_INDEX_KEY]: { newValue: true } };
+  state.retryExternalStorageChanges = () => {
+    const pending = state.deferredExternalStorageChanges;
+    state.deferredExternalStorageChanges = null;
+    state.retryExternalStorageChanges = null;
+    storageChangeProcessing = storageChangeProcessing
+      .then(() => processExternalStorageChanges(pending))
+      .catch(reportStorageChangeError);
+  };
 }
 
 async function synchronizeExternalStorageChanges(changes) {
@@ -1263,7 +1278,7 @@ async function synchronizeExternalStorageChanges(changes) {
     const externalActiveProfileId = changes[ACTIVE_PROFILE_KEY]?.newValue;
     if (externalActiveProfileId
         && externalActiveProfileId !== state.activeProfileId
-        && !await flushNotesDraft()) return;
+        && !await flushNotesDraft()) return false;
     clearGridDimensionPreview();
     // Read external profile storage into a detached candidate. The committed
     // identity and view must remain coherent while destination assets preload;
@@ -1291,7 +1306,7 @@ async function synchronizeExternalStorageChanges(changes) {
       const synchronizedProfile = candidate.activeProfile;
       // Index-only notifications can also reveal a different stored selection.
       if (synchronizedProfile.id !== committedActiveProfileId
-          && !await flushNotesDraft()) return;
+          && !await flushNotesDraft()) return false;
       if (!viewStillCurrent()) continue;
       const localNotesDraft = state.notesDraft !== state.notesWidget.text
         && synchronizedProfile.id === committedActiveProfileId
@@ -1927,7 +1942,13 @@ function processPendingAddRequests() {
 }
 
 async function drainPendingAddRequests() {
-  return enqueueActiveProfileSave(drainPendingAddRequestsUnlocked);
+  // Unlike a queued edit, the drain captures no profile data. Even after an
+  // import replaces the store, read the durable requests and current routing
+  // inside this same serialized slot; do not wait for another storage event.
+  return enqueueActiveProfileSave(
+    drainPendingAddRequestsUnlocked,
+    drainPendingAddRequestsUnlocked
+  );
 }
 
 async function drainPendingAddRequestsUnlocked() {
@@ -2089,8 +2110,10 @@ async function saveTiles(tiles) {
   });
 }
 
-function enqueueActiveProfileSave(save) {
-  const operation = Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]).then(save);
+function enqueueActiveProfileSave(save, onSuperseded = () => undefined) {
+  const generation = state.profileStoreGeneration;
+  const operation = Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation])
+    .then(() => state.profileStoreGeneration === generation ? save() : onSuperseded());
   activeProfileSaveOperation = operation.catch((err) => { console.warn('Active profile save serialization failed:', err); });
   return operation;
 }
@@ -2641,12 +2664,15 @@ async function flushNotesDraft() {
   if (state.notesDraft === state.notesWidget.text) {
     state.notesSaveFailed = false;
     renderNotesSaveStatus();
+    if (state.retryExternalStorageChanges) state.retryExternalStorageChanges();
     return true;
   }
   const operation = saveNotesDraftWithRetry();
   state.notesSaveOperation = operation;
   try {
-    return await operation;
+    const saved = await operation;
+    if (saved && state.retryExternalStorageChanges) state.retryExternalStorageChanges();
+    return saved;
   } finally {
     if (state.notesSaveOperation === operation) state.notesSaveOperation = null;
   }
@@ -5179,7 +5205,7 @@ function applySettings() {
         url = state.settings.lastBgUrl;
         bgUrlInput.value = url;
       }
-      state.settings.bgVal = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? url : "";
+      state.settings.bgVal = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? new URL(url).href : "";
       setBackgroundStatus(url && !state.settings.bgVal
         ? "Enter a valid HTTP or HTTPS background URL."
         : "");
@@ -5228,7 +5254,7 @@ function applySettings() {
   const updateRemoteBackground = async () => {
     if (state.settings.bgType === "url") {
       const url = bgUrlInput.value.trim();
-      const nextUrl = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? url : "";
+      const nextUrl = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? new URL(url).href : "";
       if (nextUrl !== state.settings.bgVal) state.settings.bgColorHint = "";
       state.settings.bgVal = nextUrl;
       if (nextUrl) state.settings.lastBgUrl = nextUrl;
@@ -7084,7 +7110,10 @@ async function handleImportFile(file) {
       const profile = imported;
       await runDataTransfer(
         "Importing profile…",
-        async () => {
+        () => enqueueProfileIndexMutation(async () => {
+          if (state.profiles.length >= MAX_PROFILES) {
+            throw new Error(`Profile limit reached. Lia supports a maximum of ${MAX_PROFILES} profiles.`);
+          }
           profile.id = crypto.randomUUID();
           profile.name = uniqueProfileName(profile.name);
           profile.tiles = profile.tiles.map((tile) => ({ ...tile, id: crypto.randomUUID() }));
@@ -7097,7 +7126,7 @@ async function handleImportFile(file) {
             scheduleProfileAssetCleanup(profileSummaryFromRecord(profile).assetRefs);
             throw error;
           }
-        },
+        }),
         { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
       );
       renderProfilesMenu();
@@ -7394,7 +7423,10 @@ async function applyImportedConfig(config) {
   // stale switch work cannot commit over the imported view afterward.
   profileSwitchRequestId += 1;
   clearStagedIconView();
-  await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
+  return enqueueActiveProfileSave(() => applyImportedConfigUnlocked(config));
+}
+
+async function applyImportedConfigUnlocked(config) {
   const previousProfileIds = state.profiles.map((profile) => profile.id);
   const previousAssetRefs = state.profiles.flatMap((profile) => profile.assetRefs);
   let nextActiveProfile;
@@ -7419,6 +7451,9 @@ async function applyImportedConfig(config) {
     throw error;
   }
 
+  state.profileStoreGeneration = (state.profileStoreGeneration || 0) + 1;
+  profileSwitchRequestId += 1;
+  clearStagedIconView();
   state.activeProfileId = config.activeProfileId;
   state.activeProfile = nextActiveProfile;
   state.profilesEnabled = config.profilesEnabled;
@@ -8278,7 +8313,7 @@ function profileMetadataStorageBytes(profiles) {
 }
 
 function formatByteLimit(bytes) {
-  return `${Math.round(bytes / (1024 * 1024))} MB`;
+  return `${Math.round(bytes / (1024 * 1024))} MiB`;
 }
 
 function formatUploadedAssetLimit() {
@@ -8563,8 +8598,9 @@ async function reorderProfiles(draggedProfileId, targetProfileId) {
 }
 
 function enqueueProfileIndexMutation(mutation) {
+  const generation = state.profileStoreGeneration;
   const operation = Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation])
-    .then(mutation);
+    .then(() => state.profileStoreGeneration === generation ? mutation() : undefined);
   profileSwitchStorageOperation = operation.catch((error) => {
     console.warn("Profile index serialization failed:", error);
   });
@@ -8629,7 +8665,8 @@ function startInlineRename(row, profile) {
 
 async function switchProfile(profileId, {
   persistProfiles = [],
-  summaries = null
+  summaries = null,
+  insertAfterProfileId = null
 } = {}) {
   if (profileId === state.activeProfileId) return true;
   if (typeof flushNotesDraft === "function" && !await flushNotesDraft()) return false;
@@ -8669,7 +8706,20 @@ async function switchProfile(profileId, {
         releaseIconAtlas(preparedIconAtlas);
         return false;
       }
-      const targetSummaries = summaries || state.profiles;
+      // Derive creation placement after preceding index mutations have committed.
+      let targetSummaries = summaries || state.profiles;
+      if (persistProfiles.length && !summaries) {
+        if (state.profiles.length >= MAX_PROFILES
+            || (insertAfterProfileId && !state.profiles.some(p => p.id === insertAfterProfileId))) {
+          releaseIconAtlas(preparedIconAtlas);
+          return false;
+        }
+        targetSummaries = [...state.profiles];
+        const index = insertAfterProfileId
+          ? targetSummaries.findIndex(p => p.id === insertAfterProfileId) + 1
+          : targetSummaries.length;
+        targetSummaries.splice(index, 0, profileSummaryFromRecord(newProfile));
+      }
 
       // Keep the currently rendered profile untouched while the destination is
       // loaded, persisted, and preloaded off-screen.
@@ -8716,6 +8766,9 @@ async function switchProfile(profileId, {
         releaseIconAtlas(preparedIconAtlas);
         throw error;
       }
+    }, () => {
+      releaseIconAtlas(preparedIconAtlas);
+      return false;
     });
   } finally {
     clearStagedIconView(stageToken);
@@ -8868,13 +8921,7 @@ async function handleAddProfile() {
     notesWidget: createDefaultNotesWidget(DEFAULT_SETTINGS)
   };
 
-  const newSummary = profileSummaryFromRecord(newProfile);
-  const nextProfiles = [...state.profiles, newSummary];
-  assertProfileSummariesWithinStorageLimit(nextProfiles);
-  await switchProfile(newProfile.id, {
-    persistProfiles: [newProfile],
-    summaries: nextProfiles
-  });
+  await switchProfile(newProfile.id, { persistProfiles: [newProfile] });
 }
 
 async function renameProfile(profileId, newName) {
@@ -8954,7 +9001,7 @@ async function handleDeleteProfile(profileId) {
             iconAtlas: preparedIconAtlas,
             retainIf: () => deleteSwitchRequestId === profileSwitchRequestId
           });
-        });
+        }, () => releaseIconAtlas(preparedIconAtlas));
       } catch (error) {
         releaseIconAtlas(preparedIconAtlas);
         throw error;
@@ -8963,14 +9010,13 @@ async function handleDeleteProfile(profileId) {
       clearStagedIconView(stageToken);
     }
   } else {
-    // Serialize the index save with any in-flight switch so its multi-key
-    // write cannot interleave with a switch's snapshot.
-    const persistence = profileSwitchStorageOperation.then(() => (
-      saveProfilesIndex({ includeActiveProfile: true, summaries: nextProfiles })
-    ));
-    profileSwitchStorageOperation = persistence.catch((err) => { console.warn('Profile switch serialization failed:', err); });
-    await persistence;
-    removeDeletedProfileRecord();
+    await enqueueActiveProfileSave(async () => {
+      if (state.profiles.length <= 1 || state.activeProfileId === profileId
+          || !state.profiles.some(profile => profile.id === profileId)) return;
+      const summaries = state.profiles.filter(profile => profile.id !== profileId);
+      await saveProfilesIndex({ includeActiveProfile: true, summaries });
+      removeDeletedProfileRecord();
+    });
     renderProfilesMenu();
   }
 }
@@ -9025,16 +9071,9 @@ async function handleDuplicateProfile(profileId) {
     notesWidget: sanitizeNotesWidget(source.notesWidget, source.settings)
   };
 
-  // Insert the copy right after its source in the list
-  const sourceIdx = state.profiles.findIndex((profile) => profile.id === source.id);
-  const copySummary = profileSummaryFromRecord(copy);
-  const nextProfiles = [...state.profiles];
-  nextProfiles.splice(sourceIdx + 1, 0, copySummary);
-  assertProfileSummariesWithinStorageLimit(nextProfiles);
-
   const copied = await switchProfile(copy.id, {
     persistProfiles: [copy],
-    summaries: nextProfiles
+    insertAfterProfileId: source.id
   });
   if (copied) showProfileCopyNotification();
 }
@@ -10270,23 +10309,15 @@ async function readUploadedImage(file) {
 }
 
 async function persistUploadedIcon(file) {
-  try {
-    const normalizedBlob = await normalizeUploadedIcon(file);
-    if (!normalizedBlob) return "";
-    return await storeProfileAssetBlob(normalizedBlob);
-  } catch (error) {
-    if (error?.name === "ImageDimensionError"
-        || error?.name === "ImageResizeError"
-        || error?.name === "StorageError"
-        || error?.name === "DataLimitError") throw error;
-    return "";
-  }
+  const normalizedBlob = await normalizeUploadedIcon(file);
+  if (!normalizedBlob) return "";
+  return storeProfileAssetBlob(normalizedBlob);
 }
 
 async function normalizeUploadedIcon(file) {
   if (!file) return null;
   if (file.size < 1 || file.size > MAX_ICON_SOURCE_BYTES) {
-    throw namedError("ImageResizeError", "Choose an icon image no larger than 5 MB.");
+    throw namedError("ImageResizeError", "Choose an icon image no larger than 5 MiB.");
   }
   const contentType = file.type.toLowerCase();
   if (!SUPPORTED_ICON_TYPES.has(contentType)) {
@@ -10734,12 +10765,18 @@ function isJpeg(bytes) {
 function isIco(bytes) {
   if (bytes.length < 22) return false;
   const imageCount = bytes[4] | (bytes[5] << 8);
-  return bytes[0] === 0
-    && bytes[1] === 0
-    && bytes[2] === 1
-    && bytes[3] === 0
-    && imageCount > 0
-    && 6 + imageCount * 16 <= bytes.length;
+  const directoryEnd = 6 + imageCount * 16;
+  if (bytes[0] !== 0 || bytes[1] !== 0 || bytes[2] !== 1 || bytes[3] !== 0
+      || !imageCount || directoryEnd > bytes.length) return false;
+  for (let index = 0; index < imageCount; index += 1) {
+    const entry = 6 + index * 16;
+    const size = readUint32LittleEndian(bytes, entry + 8);
+    const offset = readUint32LittleEndian(bytes, entry + 12);
+    if (!size || offset < directoryEnd || offset + size > bytes.length) return false;
+    const payload = bytes.subarray(offset, offset + size);
+    if (payload[0] === 137 && !isStaticPng(payload)) return false;
+  }
+  return true;
 }
 
 function readUint32BigEndian(bytes, offset) {

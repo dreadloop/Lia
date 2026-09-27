@@ -10,9 +10,8 @@
   --glass-shadow-quiet: rgba(39, 48, 61, 0.1);
   --glass-shadow-float: rgba(39, 48, 61, 0.16);
   --glass-shadow-modal: rgba(39, 48, 61, 0.2);
-  /* Glass is the default surface treatment across both themes. The default
-     alphas match the dark glass density so backgrounds read through cleanly;
-     [data-glass="opaque"] restores the denser light-mode fill below. */
+  /* These translucent values apply to Glass. Opaque is the default
+     treatment; [data-glass="opaque"] supplies its denser fills below. */
   --glass-surface: rgba(233, 237, 241, 0.56);
   --glass-surface-strong: rgba(233, 237, 241, 0.62);
   --glass-border: rgba(75, 85, 99, 0.28);
@@ -302,7 +301,7 @@ h2 {
   position: fixed;
   top: 50%;
   right: 12px;
-  z-index: 4;
+  z-index: 21;
   border: 1px solid var(--glass-border);
   border-radius: 16px;
   /* Flyouts have no dimmed backdrop behind them, so use the denser glass layer
@@ -960,7 +959,7 @@ body.hide-labels .tile-title {
 
 .search-provider-menu {
   position: fixed;
-  z-index: 5;
+  z-index: 22;
   min-width: 190px;
   max-width: min(260px, calc(100vw - 24px));
   max-height: min(360px, calc(100vh - 24px));
@@ -2605,11 +2604,6 @@ input[type="color"] {
 
 .profiles-limit-note svg {
   flex: 0 0 auto;
-}
-
-/* Active profile name label in button tooltip area */
-#profilesButton[data-profile-name]::after {
-  content: none;
 }
 
 /* Background Image Layer

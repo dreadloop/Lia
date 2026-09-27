@@ -21,8 +21,8 @@ test("light mode uses the approved low-glare slate palette", () => {
   assert.match(root, /--panel:\s*#edf0f3;/);
   assert.match(root, /--panel-soft:\s*#dfe4ea;/);
   assert.match(root, /--ink:\s*#252b34;/);
-  // Glass is the default surface treatment; the opaque override restores the
-  // denser light fill handled in tests/glass-theme.test.cjs.
+  // These base values support Glass; the default Opaque treatment uses the
+  // denser light fill covered in tests/glass-theme.test.cjs.
   assert.match(root, /--glass-surface:\s*rgba\(233, 237, 241, 0\.56\);/);
   assert.match(root, /--glass-surface-strong:\s*rgba\(233, 237, 241, 0\.62\);/);
   assert.match(root, /--switch-knob:\s*#f7f8fa;/);

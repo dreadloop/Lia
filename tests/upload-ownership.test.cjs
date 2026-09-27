@@ -14,10 +14,10 @@ function backgroundHarness({ store, save, decode } = {}) {
   const writes = [], cleaned = [], revoked = [], alerts = [], statuses = [];
   const input = { files: [{ type: 'image/png', size: 1, arrayBuffer: async () => new Uint8Array([1]).buffer }] };
   let decodedId = 0;
-  const context = loadFunctions(['handleBackgroundUpload'], {
+  const context = loadFunctions(['handleBackgroundUpload', 'formatByteLimit'], {
     state, Blob, Uint8Array, Error, settingsElement: () => input,
     BACKGROUND_UPLOAD_TYPES: new Set(['image/png']), MAX_BACKGROUND_UPLOAD_BYTES: 1024,
-    formatByteLimit: () => '1 KB', staticBackgroundFormatContentType: () => 'image/png',
+    staticBackgroundFormatContentType: () => 'image/png',
     backgroundDimensionsAreSafe: () => true,
     decodeBackgroundBlob: decode || (async () => ({ objectUrl: `blob:${++decodedId}`, colorHint: '#112233' })),
     storeProfileAssetBlob: store || (async () => 'asset:new'),

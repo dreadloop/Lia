@@ -442,3 +442,13 @@ test("utf8ByteLength matches the Blob UTF-8 size used for metadata limits", () =
     new Blob([JSON.stringify([{ id: "p", name: "日本語" }])]).size
   );
 });
+
+test('remote background URLs are canonical before CSS presentation', () => {
+  const { policy } = createHarness();
+  const result = policy.sanitizeSettings({
+    bgType: 'url', bgVal: 'https://EXAMPLE.test/a\nb c.png',
+    lastBgUrl: 'https://EXAMPLE.test/d\te f.png'
+  });
+  assert.equal(result.bgVal, 'https://example.test/ab%20c.png');
+  assert.equal(result.lastBgUrl, 'https://example.test/de%20f.png');
+});

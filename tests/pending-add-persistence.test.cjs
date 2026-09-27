@@ -22,7 +22,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
   const events = [];
   const controls = { failSave: false, failAck: false, storedActiveId: 'a' };
   const harness = loadFunctions([
-    'processExternalStorageChanges', 'synchronizeExternalStorageChanges',
+    'processExternalStorageChanges', 'retainExternalStorageChanges', 'synchronizeExternalStorageChanges',
     'processPendingAddRequests', 'drainPendingAddRequests', 'drainPendingAddRequestsUnlocked',
     'enqueueActiveProfileSave', 'isPendingAddRequest', 'findOpenPositionForProfile',
     'positionKey', 'renderNotesWidget', 'normalizeProfilesIndex'
@@ -198,3 +198,43 @@ test('batch capacity counts previous additions and preserves successful requests
   assert.equal(h.records.get('a').tiles[0].pendingAddRequestId, 'request-1');
   assert.equal(h.queue.length, 0);
 });
+
+for (const failSave of [false, true]) {
+  test(`pending-add drain uses the imported store after replacement (${failSave ? 'failed save remains queued' : 'saved and acknowledged'})`, async () => {
+    const h = createHarness();
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const importing = h.policy.enqueueActiveProfileSave(async () => {
+      await gate;
+      h.records.delete('a');
+      h.controls.storedActiveId = 'b';
+      h.state.activeProfileId = 'b';
+      h.state.activeProfile = h.records.get('b');
+      h.state.profiles = [{ id: 'b' }];
+      h.state.searchWidget = h.state.activeProfile.searchWidget;
+      h.state.notesWidget = h.state.activeProfile.notesWidget;
+      h.state.profileStoreGeneration = 1;
+    });
+    h.controls.failSave = failSave;
+    const draining = h.policy.processPendingAddRequests();
+    assert.equal(h.policy.processPendingAddRequests(), draining, 'concurrent drains share one outcome');
+    assert.deepEqual(h.events, []);
+    release();
+    await importing;
+    if (failSave) {
+      await assert.rejects(draining, /save failed/);
+      assert.equal(h.queue.length, 1);
+      assert.deepEqual(h.events, ['save']);
+      h.controls.failSave = false;
+      await h.policy.processPendingAddRequests();
+    } else {
+      await draining;
+    }
+    assert.equal(h.queue.length, 0);
+    assert.equal(h.records.get('b').tiles.length, 1);
+    assert.equal(h.records.get('b').tiles[0].pendingAddRequestId, 'request-1');
+    await h.policy.processPendingAddRequests();
+    assert.equal(h.records.get('b').tiles.length, 1);
+    assert.deepEqual(h.events, failSave ? ['save', 'save', 'ack'] : ['save', 'ack']);
+  });
+}

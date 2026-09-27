@@ -44,7 +44,7 @@ test('failed configuration replacement retains committed state and schedules cle
   const cleanup = [];
   let attempted;
   const failure = Object.assign(new Error('Synthetic write failure'), { name: 'StorageError' });
-  const { policy } = loadFunctions(['applyImportedConfig', 'saveAllProfileRecords'], {
+  const { policy } = loadFunctions(['applyImportedConfig', 'applyImportedConfigUnlocked', 'enqueueActiveProfileSave', 'saveAllProfileRecords'], {
     editorSessionId: 0,
     state, flushNotesDraft: async () => true, profileSwitchRequestId: 0,
     clearStagedIconView() {}, activeProfileSaveOperation: Promise.resolve(),

@@ -31,7 +31,7 @@ const test = base.extend({
       }
     } finally {
       await context?.close();
-      fs.rmSync(userDataDir, { recursive: true, force: true });
+      fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 3 });
     }
   },
 

@@ -356,3 +356,46 @@ test("a superseded profile view leaves the transient search draft untouched", as
   assert.equal(menuClosed, 0);
   assert.equal(state.activeProfileId, "B");
 });
+
+test('new profile placement preserves index changes made during preload', async () => {
+  let written;
+  const { context, state } = createSwitchHarness({
+    saveProfileRecords: async (_records, options) => { written = options.summaries; }
+  });
+  context.MAX_PROFILES = 5;
+  context.profileSummaryFromRecord = record => ({ id: record.id, name: record.name });
+  context.assertProfileSummariesWithinStorageLimit = () => {};
+  context.preloadActiveBackground = async () => {
+    state.profiles = [{ id: 'C' }, { id: 'A', name: 'Renamed' }, { id: 'B' }];
+  };
+  await context.switchProfile('D', { persistProfiles: [profile('D')], insertAfterProfileId: 'A' });
+  assert.deepEqual(Array.from(written, p => p.id), ['C', 'A', 'D', 'B']);
+  assert.equal(written[1].name, 'Renamed');
+});
+
+test('new profile creation rechecks the limit after preload', async () => {
+  const { context, state, commits } = createSwitchHarness({
+    saveProfileRecords: async () => assert.fail('Must not exceed profile limit')
+  });
+  context.MAX_PROFILES = 3;
+  assert.equal(await context.switchProfile('D', { persistProfiles: [profile('D')] }), false);
+  assert.equal(state.profiles.length, 3);
+  assert.deepEqual(commits, []);
+});
+
+test('a superseded Notes flush cancels the old switch without loading or persisting its destination', async () => {
+  const { context, state, commits } = createSwitchHarness({
+    loadProfileRecord: async () => assert.fail('Superseded destination must not load'),
+    saveProfileRecords: async () => assert.fail('Superseded destination must not persist')
+  });
+  const flush = deferred();
+  context.flushNotesDraft = () => flush.promise;
+  const switching = context.switchProfile('B');
+  const imported = profile('imported');
+  state.activeProfileId = imported.id;
+  state.activeProfile = imported;
+  flush.resolve(false);
+  assert.equal(await switching, false);
+  assert.equal(state.activeProfile, imported);
+  assert.deepEqual(commits, []);
+});

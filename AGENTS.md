@@ -177,6 +177,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `image-policy.js` | Header-level raster dimension parsing and limits |
 | `cache-policy.js` | Pure cache eviction/reference policies |
 | `transfer-policy.js` | Base64 asset byte accounting |
+| `connected-features-policy.js` | Installation-local consent and remote-feature policy |
 | `state-transaction.js` | Persist-then-commit transaction helper |
 | `tests/*.test.cjs` | Node tests for extracted policies and source-level regressions |
 | `tests/e2e/*.spec.cjs` | Playwright tests against a disposable installed extension |

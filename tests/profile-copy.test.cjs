@@ -72,7 +72,6 @@ test("handleDuplicateProfile shows copy toast only when the profile switch succe
   // Verify the function has early returns before the switch.
   assert.match(src, /if \(state\.profiles\.length >= MAX_PROFILES\) return;/);
   assert.match(src, /if \(!source\) return;/);
-  assert.match(src, /assertProfileSummariesWithinStorageLimit\(nextProfiles\)/);
 });
 
 test("newtab.html contains profile copy notification elements with live region", () => {
@@ -131,8 +130,8 @@ test("handleDuplicateProfile deep-copies tiles and toasts after switch (active p
   await context.policy.handleDuplicateProfile("p1");
   assert.equal(toasted, true);
   assert.equal(switchId.startsWith("u"), true);
-  assert.equal(switchOpts.summaries.length, 2);
-  assert.equal(switchOpts.summaries[1].name, "Work Copy");
+  assert.equal(switchOpts.insertAfterProfileId, "p1");
+  assert.equal(switchOpts.persistProfiles[0].name, "Work Copy");
   assert.equal(switchOpts.persistProfiles.length, 1);
 });
 

@@ -215,6 +215,15 @@ in-memory deletion snapshot for five seconds so undo can merge that tile into
 the latest committed grid without reverting later changes. Switching profiles
 ends the pending undo.
 
+Profile creation and duplication derive their index placement inside the save
+queue after preloading. Inactive deletion also derives its remaining summaries
+inside that queue. Configuration replacement holds the same boundary through
+asset preparation, persistence, and live commit; a successful replacement
+invalidates queued mutations from the previous store, including reused IDs.
+Profile imports use the index-mutation queue. A refresh blocked by a failed
+Notes save retains a fresh-storage-read request and resumes after a successful
+Notes retry, without replaying older global preference values.
+
 ## Profile switching
 
 A switch request:
@@ -374,6 +383,10 @@ ID at click time. Storage updates are serialized to prevent lost queue writes.
 The new-tab page drains this queue inside the active-profile save sequence,
 marks inserted shortcuts with the request ID for retry idempotence, saves
 affected profile records, and asks the worker to acknowledge completed IDs.
+The drain captures no profile snapshot before entering the save sequence, so it
+also runs in its serialized slot when an import supersedes its original store
+generation. It rereads the durable queue and current profiles, using the current
+active profile when the requested profile no longer exists.
 Each request builds on the accumulated candidate for its destination, including
 the active profile. Queue and stored-shortcut title limits use Unicode code
 points consistently.

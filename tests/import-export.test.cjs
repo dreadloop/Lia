@@ -175,7 +175,6 @@ test("declining destructive configuration import leaves existing data untouched"
   const context = {
     MAX_IMPORT_FILE_BYTES: 150 * 1024 * 1024,
     LARGE_TRANSFER_INDICATOR_BYTES: 5 * 1024 * 1024,
-    formatByteLimit: () => "150 MB",
     runDataTransfer: async (_message, operation) => operation(),
     validateConfigExport: (payload) => payload,
     validateProfileExport: () => {
@@ -192,6 +191,7 @@ test("declining destructive configuration import leaves existing data untouched"
   };
   vm.runInNewContext([
     'let importKind = "config";',
+    extractFunction("formatByteLimit"),
     extractFunction("handleImportFile"),
     "this.handleImportFile = handleImportFile;"
   ].join("\n"), context);
