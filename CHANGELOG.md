@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Preserve queued shortcut edits and reject conflicting profile writes across tabs before data can be overwritten.
+- Include pending saves and Notes drafts in exports and active-profile copies.
+- Fall back to durable uploaded images and original backgrounds when disposable cache reads or cleanup fail.
+- Bound imported-image validation to four workers and recheck profile references before deferred deletion.
+- Restore configuration replacement with unopened profiles, keep baseline reads explicit, and retry context-menu conflicts without losing queued requests.
+- Preserve queued edits through onboarding setup and stop preparing remaining import images after a decode failure.
+- Canonicalize widget saves and storage comparisons, release hidden-tab save queues, and store imported assets with the guarded profile write.
+- Explain cancelled profile copies and retry deferred record cleanup after index repair.
+
 - Kept committed settings separate from previews and serialized profile view commits with saves.
 - Rebased widget changes and grid resizing on current state, preserving unrelated edits.
 - Fixed stale icon-decode cleanup, duplicate object-URL ownership, deletion atlas handoff, and background cache eviction priority.

@@ -50,6 +50,7 @@ function createHarness(write) {
     state,
     harness: loadFunctions(["persistSearchLayout"], {
       state,
+      prepareWidgetLayoutRecord: (profile, candidate) => ({ ...profile, tiles: candidate.tiles || profile.tiles, searchWidget: candidate.searchWidget || profile.searchWidget }),
       enqueueActiveProfileSave: (operation) => operation(),
       assertActiveProfileWithinStorageLimit: () => {},
       saveProfileRecord: write
@@ -112,6 +113,7 @@ test("chat mode remains visually uncommitted until profile storage succeeds", as
   let renders = 0;
   const context = loadFunctions(["persistSearchLayout", "handleSearchModeChange"], {
     state,
+    prepareWidgetLayoutRecord: (profile, candidate) => ({ ...profile, tiles: candidate.tiles || profile.tiles, searchWidget: candidate.searchWidget || profile.searchWidget }),
     enqueueActiveProfileSave: (operation) => operation(),
     assertActiveProfileWithinStorageLimit: () => {},
     saveProfileRecord: () => pending.promise,
@@ -180,6 +182,7 @@ test("provider changes remain visually uncommitted until profile storage succeed
     "handleSearchProviderChange"
   ], {
     state,
+    prepareWidgetLayoutRecord: (profile, candidate) => ({ ...profile, tiles: candidate.tiles || profile.tiles, searchWidget: candidate.searchWidget || profile.searchWidget }),
     enqueueActiveProfileSave: (operation) => operation(),
     assertActiveProfileWithinStorageLimit: () => {},
     saveProfileRecord: () => pending.promise,
@@ -241,6 +244,7 @@ test("a failed quick-provider write leaves the committed provider untouched", as
     "handleSearchProviderChange"
   ], {
     state,
+    prepareWidgetLayoutRecord: (profile, candidate) => ({ ...profile, tiles: candidate.tiles || profile.tiles, searchWidget: candidate.searchWidget || profile.searchWidget }),
     enqueueActiveProfileSave: (operation) => operation(),
     assertActiveProfileWithinStorageLimit: () => {},
     saveProfileRecord: async () => {

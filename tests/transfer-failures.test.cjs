@@ -6,18 +6,20 @@ const { persistThenCommit } = require('../state-transaction.js');
 for (const name of ['StorageError', 'DataLimitError']) {
   test(`bulk add preserves its draft and committed tiles after ${name}`, async () => {
     const failure = Object.assign(new Error('Synthetic failure'), { name });
-    const tiles = [{ id: 'existing' }];
+    const tiles = [{ id: 'existing', x: 1, y: 0 }];
     const profile = { id: 'original', tiles };
     const state = { activeProfileId: profile.id, activeProfile: profile, tiles };
     const button = { disabled: false };
     const input = { value: 'https://example.test/' };
     let writes = 0;
-    const { policy } = loadFunctions(['handleBulkAdd', 'saveTiles'], {
+    const { policy } = loadFunctions(['handleBulkAdd', 'saveTiles', 'rebaseTileChanges'], {
       state, bulkAddSubmitButton: button, bulkUrlsInput: input,
       occupiedGridPositions: () => new Set(), normalizeUrl: value => value,
       parseUrl: value => new URL(value), isSupportedShortcutUrl: () => true,
-      findAvailablePositionInSet: () => ({ x: 0, y: 0 }), positionKey: () => '0:0',
-      createTileFromUrl: () => ({ id: 'candidate' }),
+      searchCellKeys: () => new Set(), notesCellKeys: () => new Set(),
+      sanitizeSettings: () => ({ columns: 12, rows: 6 }),
+      findAvailablePositionInSet: () => ({ x: 0, y: 0 }), positionKey: (x, y) => `${x}:${y}`,
+      createTileFromUrl: () => ({ id: 'candidate', x: 0, y: 0 }),
       assertActiveProfileWithinStorageLimit: () => { if (name === 'DataLimitError') throw failure; },
       enqueueActiveProfileSave: operation => operation(),
       saveProfileRecord: async () => { writes += 1; throw failure; },
@@ -49,7 +51,9 @@ test('failed configuration replacement retains committed state and schedules cle
     state, flushNotesDraft: async () => true, profileSwitchRequestId: 0,
     clearStagedIconView() {}, activeProfileSaveOperation: Promise.resolve(),
     profileSwitchStorageOperation: Promise.resolve(),
-    externalizeProfilesAssets: async () => assets.set('new-asset', 'new bytes'),
+    externalizeProfilesAssets: async (_profiles, { persistPreparedAssets }) => persistPreparedAssets({ 'asset:new-asset': 'new bytes' }),
+    withProfileStorageLock: operation => operation(),
+    storageGetItems: async () => ({ 'profile:previous': previous }),
     prepareProfileView: profile => ({ tiles: profile.tiles }),
     profileSummaryFromRecord: profile => profile,
     scheduleProfileAssetCleanup: refs => cleanup.push(...refs),
@@ -59,10 +63,12 @@ test('failed configuration replacement retains committed state and schedules cle
     PROFILES_ENABLED_KEY: 'enabled', CONTROL_BAR_POSITION_KEY: 'position',
     AUTO_HIDE_CONTROL_BAR_KEY: 'autoHide', PROFILE_KEYBOARD_SHORTCUTS_KEY: 'keyboard',
     persistThenCommit,
-    storageSetItems: async items => { attempted = items; throw failure; }
+    persistProfileStorage: async items => { attempted = items; throw failure; }
   });
   await assert.rejects(policy.applyImportedConfig({ activeProfileId: incoming.id, profiles: [incoming] }), failure);
   assert.equal(attempted.active, incoming.id);
+  assert.equal(attempted['asset:new-asset'], 'new bytes');
+  assert.equal(assets.has('new-asset'), false);
   assert.deepEqual(state, baseline);
   assert.equal(assets.get(previous.assetRefs[0]), 'old bytes');
   assert.deepEqual(cleanup, ['new-asset']);

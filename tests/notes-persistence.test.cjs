@@ -249,6 +249,7 @@ test('a layout save reads the text committed by an earlier queued autosave', asy
   let queued;
   const writes = [];
   const { policy } = loadFunctions(['persistWidgetLayout'], {
+    prepareWidgetLayoutRecord: (profile, candidate) => ({ ...profile, ...candidate, notesWidget: { ...candidate.notesWidget, text: profile.notesWidget.text } }),
     state: h.state, enqueueActiveProfileSave: (operation) => { queued = operation; },
     assertActiveProfileWithinStorageLimit() {}, saveProfileRecord: async profile => writes.push(profile)
   });

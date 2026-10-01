@@ -130,7 +130,7 @@ test("onboarding exposes the glass effect beneath the theme selector", () => {
     appSource,
     /querySelectorAll\('input\[name="onboardingTheme"\], input\[name="onboardingGlass"\]'\)/
   );
-  assert.match(appSource, /glassMode: onboardingSetupStep\.querySelector\('input\[name="onboardingGlass"\]:checked'\)\?\.value/);
+  assert.match(appSource, /glassMode: choices \? choices\.settings\.glassMode : onboardingSetupStep\.querySelector\('input\[name="onboardingGlass"\]:checked'\)\?\.value/);
   assert.match(appSource, /document\.documentElement\.dataset\.glass = preview\.settings\.glassMode;/);
   assert.match(appSource, /function restoreCommittedOnboardingPresentation\(\) \{\s*applyTheme\(\);\s*applyGlassMode\(\);/);
 });

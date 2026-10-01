@@ -114,6 +114,7 @@ test("handleDuplicateProfile deep-copies tiles and toasts after switch (active p
   const context = {
     state,
     activeProfileSaveOperation: Promise.resolve(),
+    flushNotesDraft: async () => true,
     MAX_PROFILES: 5,
     loadProfileRecord: async () => { throw new Error("should not load active"); },
     copyTitle: (n) => `${n} Copy`,
@@ -148,6 +149,7 @@ test("handleDuplicateProfile does not claim success when its switch is supersede
       notesWidget: {}
     },
     activeProfileSaveOperation: Promise.resolve(),
+    flushNotesDraft: async () => true,
     MAX_PROFILES: 5,
     loadProfileRecord: async () => null,
     copyTitle: (n) => `${n} Copy`,
@@ -190,6 +192,7 @@ test("handleDuplicateProfile does not toast when at profile limit or source miss
     const context = {
       state: baseState,
       activeProfileSaveOperation: Promise.resolve(),
+      flushNotesDraft: async () => true,
       MAX_PROFILES: 5,
       loadProfileRecord: async () => null,
       copyTitle: (n) => `${n} Copy`,
@@ -219,3 +222,20 @@ test("dismissProfileCopyNotification clears live region and supports animated ex
   assert.match(dismissSrc, /classList\.add\("is-leaving"\)/);
   assert.match(dismissSrc, /setTimeout\(\s*finishProfileCopyDismissal,\s*PROFILE_COPY_EXIT_MS\s*\)/);
 });
+
+for (const selectionChanges of [false, true]) {
+  test(`a cancelled Notes flush ${selectionChanges ? 'explains cancellation after the selection changes' : 'explains why profile duplication stopped'}`, async () => {
+    const state = { activeProfileId: 'source' };
+    const messages = [];
+    const { policy } = loadFunctions(['handleDuplicateProfile'], {
+      state,
+      flushNotesDraft: async () => {
+        if (selectionChanges) state.activeProfileId = 'destination';
+        return false;
+      },
+      alert: message => messages.push(message)
+    });
+    await policy.handleDuplicateProfile('source');
+    assert.deepEqual(messages, [selectionChanges ? 'The profile changed before it could be duplicated. Try again.' : 'Save Notes before duplicating this profile.']);
+  });
+}

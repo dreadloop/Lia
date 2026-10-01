@@ -196,6 +196,10 @@ release:
   verify White, Black, and retained Custom colors.
 - Exercise default, solid/pattern, remote, and uploaded backgrounds.
 - Enable profiles; add, rename, reorder, duplicate, rapidly switch, and delete.
+- Edit the same profile in two tabs concurrently; a stale save must report a
+  conflict and refresh without discarding the other tab's change. Retry the edit.
+- Type Notes and immediately export or duplicate the active profile; the result
+  must include the draft. A failed Notes save must prevent the export.
 - Confirm the fifth profile is the maximum and the final profile cannot be
   deleted.
 - Enable Option/Alt + 1–5 profile switching; verify ordered selection, reload
@@ -235,6 +239,9 @@ release:
   overwrite a more recent file selection.
 - Queue several context-menu additions before opening Lia. Verify every
   addition survives reload, including titles containing emoji.
+- Queue a profile refresh or switch, hide the tab before its frame commits,
+  and verify subsequent saves finish; restore the tab and check its complete view.
+  Automated regressions suspend frame callbacks and control visibility explicitly.
 - Export and re-import one profile.
 - Export a full configuration, change data, import it, confirm the overwrite,
   and compare the restored state.

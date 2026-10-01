@@ -37,10 +37,10 @@ test("quick setup persists its profile and global choices before committing live
   const end = appSource.indexOf("async function chooseOnboardingConnection", start);
   const source = appSource.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.match(source, /await storageSetItems\(\{/);
+  assert.match(source, /await persistProfileStorage\(\{/);
   assert.match(source, /\[HOT_PROFILE_RECORD_KEY\]: nextProfile/);
   assert.match(source, /\[PROFILES_ENABLED_KEY\]: profilesEnabled/);
-  assert.ok(source.indexOf("await storageSetItems") < source.indexOf("state.activeProfile = nextProfile"));
+  assert.ok(source.indexOf("await persistProfileStorage") < source.indexOf("state.activeProfile = nextProfile"));
 });
 
 test("onboarding polish keeps the flow reversible, concise, and consistent", () => {

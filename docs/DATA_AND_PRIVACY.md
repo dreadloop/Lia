@@ -59,6 +59,12 @@ Uploaded assets also have durable browser-local records. Remote cache entries
 do not: clearing those caches can cause remote content to be downloaded again,
 but does not remove shortcuts, profiles, or settings.
 
+Uploaded-image cache read failures use the durable copy. Disposable background
+derivative failures use the original image. Profile writes coordinate across
+extension tabs and reject stale snapshots before replacing stored records;
+conflicts refresh the view and require retrying the change. This uses no new
+storage keys or permissions.
+
 ### In-memory data
 
 Decoded images use temporary object URLs. Lia releases them when views,

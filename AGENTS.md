@@ -48,7 +48,9 @@ this guide.
 
 Profile switches follow the same product principle: the destination profile is
 loaded and preloaded off-screen, then its settings, background, and tiles are
-committed together in one animation frame.
+committed together in one animation frame while visible. A hidden document
+commits the complete prepared view in one task so suspended frame callbacks do
+not stall its save queue; becoming hidden releases a pending frame the same way.
 
 ### Search is a rectangular grid occupant
 
@@ -103,6 +105,18 @@ edits. Other settings paths prepare a candidate, persist it, and only then
 update live state and the UI. Preserve serialization around active-profile
 saves and profile switches. Keep matching same-page `chrome.storage.onChanged`
 notifications filtered while still applying changes from other Lia tabs.
+
+Installed-extension profile initialization, writes, and deferred record deletion
+share a Web Lock across tabs. Before writing, compare the observed stored index
+and affected profile records with their committed baselines; reject conflicts
+visibly and refresh rather than replacing another tab's changes. Keep the stored
+index baseline separate from summaries repaired for display. External view
+commits use the same local save queue. Queued shortcut edits rebase their changed
+fields onto current committed tiles and recheck both widget footprints. Exports
+and active-profile duplication flush Notes drafts and wait for queued saves.
+Sanitizers and speculative reads must not mutate write baselines. Configuration
+replacement captures all original records before preparation, including unopened
+profiles and records it will remove, and rechecks them inside the write lock.
 
 ### Onboarding is installation-local
 

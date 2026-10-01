@@ -270,6 +270,16 @@ Exports use Lia JSON format version 2. Uploaded images are embedded once in a
 top-level asset table even if several shortcuts share one. Cached copies of
 remote images are not exported because they can be downloaded again.
 
+Exports wait for pending profile saves and save the current Notes draft first.
+If Notes cannot save, the export stops and the draft stays available to retry.
+Duplicating the active profile also saves its latest Notes draft first.
+
+In the installed extension, changes in another Lia tab can invalidate a pending
+save, even when you are viewing different profiles. Lia reports a conflict and
+refreshes from storage. Retry your change after the refresh; unsaved Notes remain
+available. Configuration imports also stop on a conflict without replacing the
+existing configuration. Select the file again after synchronization to retry.
+
 Keep exports private: they contain your shortcut URLs, profile names,
 preferences, and uploaded images. A full configuration import cannot be undone,
 so export a backup first.

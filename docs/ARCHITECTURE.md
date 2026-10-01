@@ -111,7 +111,7 @@ committed record remains `state.activeProfile.settings`. Failed writes and
 size-limit checks restore only the still-current failed preview. Settings
 sanitation returns a fresh value because these preview inputs are mutable.
 Other paths stay persist-first. Active-profile saves and switches are serialized.
-Expected storage-change events from the same page are matched by their exact
+Expected storage-change events from the same page are matched by their canonical
 serialized values and ignored within a bounded expiry window. External changes from another new tab reload and atomically commit the
 affected profile view. A refresh captures the committed profile, summaries,
 settings, and Notes draft before loading; its animation-frame guard rejects
@@ -121,6 +121,48 @@ Routing and writes use the stored profile index and active
 selection so stale visible summaries cannot redirect an addition or replace the
 index. Requests are acknowledged only after persistence, and the redraw
 preserves unsaved Notes drafts.
+
+Installed-extension initialization and profile writes acquire the
+`lia-profile-store` Web Lock across extension tabs. Writes compare the observed
+stored index and affected canonical records with committed baselines before
+persisting. A conflict aborts the write, reports it, and schedules a refresh so
+the user can retry. Sanitized comparisons retain compatibility with records
+missing optional fields. Stored index baselines remain separate from summaries
+repaired for display. External view commits also enter the local save queue,
+preventing refreshes from replacing state during a write. Visible commits use
+one animation frame; hidden documents commit the complete view in one task,
+including when visibility changes while a frame is pending, so suspended frame
+callbacks cannot hold the save queue. Direct-page previews
+retain their storage fallback without this extension lock.
+
+Sanitizers and speculative reads never advance write baselines. Ordinary writes
+use explicit source records or the committed active record. Configuration imports
+capture every original raw record before asset preparation, including unopened,
+missing, and soon-to-be-removed records, then compare those snapshots under the
+write lock. Prepared imported assets and their profile references are stored in
+the same guarded batch, so rejected replacement writes leave no new durable
+asset batch. Object property order and the index's asset-reference set order do
+not create conflicts; profile and shortcut array order remains significant.
+Committed-record comparison sanitizes both sides with the same profile-index
+context as loading. Same-page notification fingerprints also ignore object key
+order. Widget writes sanitize their fields and reject overlapping or invalid
+positions before storage, preserving the committed Notes text and unsaved draft.
+Conflict errors retain their user-facing messages and carry distinct codes for
+external storage changes, queued layout collisions, and superseded onboarding.
+
+The active-profile selection is deliberately last-write-wins: an explicit switch
+or confirmed configuration import sets its requested selection, even if another
+tab changed only that selection in the meantime. Record and index changes still
+conflict; ordinary profile saves preserve the newer selection and hot mirror.
+A pending external current profile always takes the record-writing switch path,
+which forwards its observed index baseline.
+
+Queued shortcut changes apply only fields changed from the caller's snapshot
+to current committed tiles, then recheck grid bounds and widget occupancy.
+Context-menu drains read canonical records even if refreshing the visible view
+failed and retry one conflicting write with fresh routing before acknowledging
+requests. Deferred record deletion takes the same lock and rechecks a complete
+current index, preserving IDs reused by a later import.
 
 Profile records are independently writable. The profile index contains only
 order and summaries: ID, name, metadata byte size, and referenced uploaded
@@ -235,8 +277,8 @@ A switch request:
 5. preloads destination icons and background off-screen;
 6. joins the active-save queue, re-reads the departing profile, and persists the
    active-profile selection;
-7. commits settings, background, shortcuts, and widgets in one animation frame
-   before releasing the save queue.
+7. commits settings, background, shortcuts, and widgets together in one visible
+   animation frame, or one task while hidden, before releasing the save queue.
 
 Request IDs prevent an older, slower switch from overwriting a newer choice.
 Storage-triggered refreshes also capture one coherent profile, recheck the
@@ -336,6 +378,10 @@ miss fetches, bounds, validates, decodes, and caches the image. Unlike remote
 icons, a cached background is not automatically refreshed. Uploaded backgrounds
 are read through the durable asset layer.
 
+Uploaded-asset cache read or response-body failures fall back to durable storage.
+Background derivative read and cleanup failures fall back to the original;
+cleanup from an older decode cannot remove a replacement metadata entry.
+
 After an original background has participated in the atomic initial render,
 idle work may encode one disposable WebP derivative sized to cover the current
 physical viewport. Later tabs use a sufficient derivative inside the same
@@ -366,7 +412,10 @@ Background uploads retain the initiating profile, settings object, and selection
 token across decoding and asset storage. Superseded results release their object
 URLs and schedule unreferenced-asset cleanup. Cleanup rereads complete stored
 profiles and protects live, staged, and Undo references; incomplete data stops
-deletion. A still-current upload persists its candidate before adopting the
+deletion. Skipped deferred profile-record deletions retain their candidate keys
+in the current page and retry when the stored index changes; each retry rechecks
+which records are referenced. Closing the page discards those pending candidates.
+A still-current upload persists its candidate before adopting the
 prepared image into the view.
 
 Shortcut Save becomes busy before uploaded-icon processing. Editor sessions
@@ -403,6 +452,15 @@ repair, and preserves the original within a bounded backup when possible.
 Configuration export version 2 is a separate, retained compatibility boundary:
 all valid v2 exports remain importable even when newer optional fields are absent.
 Future public storage changes require an explicit compatibility and release plan.
+
+Exports flush Notes drafts and await queued profile writes before capturing
+records. A failed Notes save cancels the export and retains the draft. Duplicating
+the active profile follows the same flush rule. Imported uploaded assets are
+validated by at most four concurrent workers; all validation completes before
+durable writes and profile-reference replacement.
+After a decode failure, workers finish already-started preparation but start no
+remaining assets. Onboarding setup likewise derives its layout in the save queue,
+preserving preceding edits, and reports cancellation if an import supersedes it.
 
 ## Architectural invariants
 

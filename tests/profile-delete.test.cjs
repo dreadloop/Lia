@@ -51,7 +51,7 @@ function createDeleteHarness({
     }),
     stageIconView: (tiles) => ({ tiles }),
     saveProfilesIndex: saveProfilesIndex || (async () => {}),
-    storageRemove: async (key) => {
+    removeUnreferencedProfileRecords: async ([key]) => {
       removedRecords.push(key);
     },
     profileRecordKey: (id) => `liaProfile:v2:${id}`,

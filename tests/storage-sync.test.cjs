@@ -356,6 +356,7 @@ test("an external active-profile refresh keeps committed identity and view coher
   const commits = [];
   let storedActiveProfileId = "b";
   const { policy } = loadFunctions(["processExternalStorageChanges", "synchronizeExternalStorageChanges"], {
+    enqueueActiveProfileSave: operation => operation(),
     state,
     clearGridDimensionPreview: () => {},
     flushNotesDraft: async () => true,
@@ -436,6 +437,7 @@ test("a coherent external refresh passes identity, view, and summaries to one gu
     notesWidget: { enabled: false, text: "" }
   };
   const { policy } = loadFunctions(["processExternalStorageChanges", "synchronizeExternalStorageChanges"], {
+    enqueueActiveProfileSave: operation => operation(),
     state,
     clearGridDimensionPreview: () => {},
     flushNotesDraft: async () => true,
@@ -505,6 +507,7 @@ test("a same-profile external refresh preserves and rebases an unsaved Notes dra
   let preserveNotesDraft = false;
   let flushes = 0;
   const { policy } = loadFunctions(["processExternalStorageChanges", "synchronizeExternalStorageChanges"], {
+    enqueueActiveProfileSave: operation => operation(),
     state,
     clearGridDimensionPreview: () => {},
     flushNotesDraft: async () => { flushes += 1; return true; },
@@ -586,4 +589,14 @@ test("reportStorageChangeError surfaces data-limit and storage errors like the g
   assert.equal(logged.length, 1);
   assert.equal(logged[0][0], "Failed to synchronize Lia storage changes");
   assert.equal(logged[0][1], other);
+});
+
+test('same-page notifications ignore nested object key order but retain array order', () => {
+  const h = createHarness();
+  h.policy.trackExpectedLocalStorageChange('record', { settings: { theme: 'dark', columns: 11 }, tiles: ['a', 'b'] });
+  assert.equal(Object.keys(h.policy.filterExpectedLocalStorageChanges({ record: {
+    newValue: { tiles: ['a', 'b'], settings: { columns: 11, theme: 'dark' } }
+  } })).length, 0);
+  h.policy.trackExpectedLocalStorageChange('record', { tiles: ['a', 'b'] });
+  assert.equal(Object.keys(h.policy.filterExpectedLocalStorageChanges({ record: { newValue: { tiles: ['b', 'a'] } } })).length, 1);
 });

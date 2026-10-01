@@ -43,9 +43,12 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     clearGridDimensionPreview() {}, loadExternalProfileStateCandidate: async () => controls.refreshCandidateId
       ? { activeProfile: records.get(controls.refreshCandidateId) } : null,
     reportStorageChangeError: (error) => errors.push(error),
-    storageGet: async () => queue, storageSet: async () => {},
+    storageGet: async key => key.startsWith('profile:') ? records.get(key.slice('profile:'.length)) : queue,
+    storageSet: async () => {},
     storageGetItems: async () => ({ profilesIndex: [...records.keys()].map(id => ({ id })), activeProfile: controls.storedActiveId }),
     loadProfileRecord: async (id) => records.get(id),
+    sanitizeProfileRecord: raw => raw,
+    profileRecordMatchesCommitted: (left, right) => JSON.stringify(left) === JSON.stringify(right),
     normalizeUrl: (url) => url, parseUrl: (url) => new URL(url), isSupportedShortcutUrl: () => true,
     isTile: () => true, sanitizeSettings: (value) => ({ ...value }),
     ...searchPolicy, ...notesPolicy,
@@ -55,6 +58,10 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
       assert.deepEqual(Array.from(options.summaries, summary => summary.id), [...records.keys()]);
       assert.equal(options.activeProfileId, controls.storedActiveId);
       events.push('save');
+      if (controls.conflicts > 0) {
+        controls.conflicts--;
+        throw Object.assign(new Error('another tab wrote'), { name: 'StorageConflictError' });
+      }
       if (controls.failSave) throw new Error('save failed');
       profiles.forEach((profile) => records.set(profile.id, profile));
     },
@@ -112,6 +119,24 @@ test('an acknowledgement failure cannot duplicate a persisted addition on retry'
   await h.policy.processPendingAddRequests();
   assert.equal(h.records.get('a').tiles.length, 1);
   assert.equal(h.queue.length, 0);
+});
+
+test('a pending-add conflict retries without requiring another storage event', async () => {
+  const h = createHarness();
+  h.controls.conflicts = 1;
+  await h.policy.processPendingAddRequests();
+  assert.equal(h.records.get('a').tiles.length, 1);
+  assert.equal(h.queue.length, 0);
+  assert.deepEqual(h.events, ['save', 'save', 'ack']);
+});
+
+test('repeated pending-add conflicts stay unacknowledged after the bounded retry', async () => {
+  const h = createHarness();
+  h.controls.conflicts = 3;
+  await assert.rejects(h.policy.processPendingAddRequests(), { name: 'StorageConflictError' });
+  assert.equal(h.queue.length, 1);
+  assert.equal(h.records.get('a').tiles.length, 0);
+  assert.deepEqual(h.events, ['save', 'save']);
 });
 
 test('pending additions retain their requested inactive profile after refresh failure', async () => {

@@ -124,7 +124,7 @@ test("saveProfileRecords mirrors a separate destination without rewriting its ca
     profileIndexValue: (summaries) => summaries,
     assertProfileHasNoInlineAssets() {},
     assertProfileSummariesWithinStorageLimit() {},
-    storageSetItems: async (items) => writes.push(items),
+    persistProfileStorage: async (items) => writes.push(items),
     persistThenCommit: async (candidate, persist, commit) => {
       await persist(candidate);
       commit(candidate);
@@ -156,7 +156,9 @@ test("a profile view changes live state only inside one animation frame", async 
     settings: { profile: "A" },
     tiles: [{ id: "A-tile" }]
   };
-  const harness = loadFunctions(["commitProfileView"], {
+  const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
+    document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
+    cancelAnimationFrame() {},
     editorSessionId: 0,
     state,
     requestAnimationFrame: (callback) => {
@@ -217,7 +219,9 @@ test("a superseded profile view cannot commit inside its animation frame", async
     settings: { profile: "B" },
     tiles: [{ id: "B-tile" }]
   };
-  const harness = loadFunctions(["commitProfileView"], {
+  const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
+    document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
+    cancelAnimationFrame() {},
     editorSessionId: 0,
     state,
     requestAnimationFrame: (callback) => {
@@ -271,7 +275,9 @@ test("a successful profile view commit clears the transient search draft atomica
   };
   const searchInput = { value: "keep this draft" };
   let menuClosed = 0;
-  const harness = loadFunctions(["commitProfileView"], {
+  const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
+    document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
+    cancelAnimationFrame() {},
     editorSessionId: 0,
     state,
     searchInput,
@@ -321,7 +327,9 @@ test("a superseded profile view leaves the transient search draft untouched", as
   };
   const searchInput = { value: "keep this draft" };
   let menuClosed = 0;
-  const harness = loadFunctions(["commitProfileView"], {
+  const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
+    document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
+    cancelAnimationFrame() {},
     editorSessionId: 0,
     state,
     searchInput,

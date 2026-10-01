@@ -545,6 +545,7 @@ test("keyboard landmarks stay ordered across additions, undo, and profile switch
   await liaPage.locator("#settingsButton").click();
   await liaPage.locator("#profilesButton").click();
   await liaPage.locator("#addProfileButton").click();
+  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
   await addShortcut(liaPage, "profile-order.test", "Profile order shortcut");
   await expectKeyboardLandmarksInOrder(liaPage);
 
@@ -2620,7 +2621,7 @@ test("Notes presentation cannot restore old text while a successful save is pend
 
 
 for (const phase of ['preload', 'frame']) {
-  test(`an external refresh cannot discard a local commit during ${phase}`, async ({ liaPage }) => {
+  test(`a conflicting local edit can be retried after an external refresh during ${phase}`, async ({ liaPage }) => {
     await liaPage.evaluate(async (phase) => {
       const external = { ...state.activeProfile,
         tiles: state.tiles.map((tile, index) => index === 0 ? { ...tile, title: 'External title' } : tile) };
@@ -2645,17 +2646,24 @@ for (const phase of ['preload', 'frame']) {
     }, phase);
     await liaPage.waitForFunction(() => globalThis.refreshPaused);
     await liaPage.evaluate(async phase => {
-      if (phase === 'preload') {
-        await saveTiles([...state.tiles, { id: 'local-during-refresh', title: 'Local edit',
-          url: 'https://local-edit.test', image: '', ...findOpenPosition() }]);
-        renderTiles();
-      } else {
-        await setTheme('dark');
-      }
+      const edit = async () => {
+        if (phase === 'preload') {
+          await saveTiles([...state.tiles, { id: 'local-during-refresh', title: 'Local edit',
+            url: 'https://local-edit.test', image: '', ...findOpenPosition() }]);
+          renderTiles();
+        } else await setTheme('dark');
+      };
+      const editing = edit().catch(error => { globalThis.conflictName = error.name; });
       releaseRefresh();
+      await editing;
       await pendingRefresh;
+      await storageChangeProcessing;
+      if (globalThis.conflictName) await edit();
       await saveSettings();
     }, phase);
+    const conflictName = await liaPage.evaluate(() => globalThis.conflictName);
+    if (conflictName) expect(conflictName).toBe('StorageConflictError');
+    expect(await liaPage.evaluate(() => state.tiles[0].title)).toBe('External title');
     if (phase === 'preload') await expect(liaPage.locator('.tile')).toHaveCount(7);
     else await expect(liaPage.locator('html')).toHaveAttribute('data-theme', 'dark');
     await liaPage.reload();

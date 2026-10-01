@@ -21,13 +21,16 @@ test('queued mode and Notes color changes preserve preceding layout saves', asyn
     let release;
     const gate = new Promise(resolve => { release = resolve; });
     const blocker = enqueueActiveProfileSave(() => gate);
-    const tiles = state.tiles.map((tile, index) => index ? tile : { ...tile, x: 11, y: 5 });
+    // The default grid has 11 columns, indexed 0 through 10.
+    const tiles = state.tiles.map((tile, index) => index ? tile : { ...tile, x: 10, y: 5 });
     const move = saveTiles(tiles);
     const mode = handleSearchModeChange('chat');
     release();
     await Promise.all([blocker, move, mode]);
     const tile = { x: state.tiles[0].x, y: state.tiles[0].y };
-    const searchMove = persistSearchLayout(profile => ({ searchWidget: { ...profile.searchWidget, x: 0, y: 0 } }));
+    const searchMove = persistSearchLayout(profile => prepareSearchDrop(
+      profile.tiles, profile.searchWidget, notesCellKeys(profile.notesWidget), { x: 0, y: 0 }, gridBounds()
+    ));
     notesColorModeInputs.find(input => input.value === 'custom').checked = true;
     notesCustomColorInput.value = '#abcdef';
     const color = handleNotesConfigSave({ preventDefault() {} });
@@ -35,7 +38,7 @@ test('queued mode and Notes color changes preserve preceding layout saves', asyn
     return { tile, mode: state.searchWidget.mode, searchX: state.searchWidget.x,
       searchY: state.searchWidget.y, color: state.notesWidget.customColor };
   });
-  expect(result).toEqual({ tile: { x: 11, y: 5 }, mode: 'chat', searchX: 0, searchY: 0, color: '#abcdef' });
+  expect(result).toEqual({ tile: { x: 10, y: 5 }, mode: 'chat', searchX: 0, searchY: 0, color: '#abcdef' });
 });
 
 test('a save started during destination preload finishes before the profile view commits', async ({ liaPage }) => {

@@ -283,6 +283,10 @@ const state = {
   profiles: [],
   activeProfileId: null,
   activeProfile: null,
+  profileStorageReady: false,
+  profileStorageInitializing: false,
+  profileIndexBaseline: null,
+  profileRecordCleanupCandidates: new Set(),
   pendingExternalActiveProfile: null,
   iconCache: {},
   activeIconAtlas: null,
@@ -515,7 +519,7 @@ document.body.append(settingsMenu, profilesMenu, widgetsMenu);
 grid.insertBefore(controlBar, shortcutList);
 
 addEventListener("unhandledrejection", (event) => {
-  if (event.reason?.name === "DataLimitError") {
+  if (event.reason?.name === "DataLimitError" || event.reason?.name === "StorageConflictError") {
     event.preventDefault();
     alert(event.reason.message);
     return;
@@ -610,6 +614,9 @@ async function init() {
     expectedLocalStorageChanges.clear();
     chrome.storage.onChanged.addListener((changes, namespace) => {
       if (namespace !== "local") return;
+      if (changes[PROFILES_INDEX_KEY] && state.profileRecordCleanupCandidates.size) {
+        void removeUnreferencedProfileRecords([]).catch(error => console.warn("Unable to retry deferred profile cleanup", error));
+      }
       const externalChanges = filterExpectedLocalStorageChanges(changes);
       if (!Object.keys(externalChanges).length) return;
       storageChangeProcessing = storageChangeProcessing
@@ -933,8 +940,17 @@ async function loadStartupPrerequisites() {
 }
 
 async function prepareInitialProfileState({ includeCacheState = false } = {}) {
-  const cacheState = await loadProfilesState({ includeCacheState });
-  await ensureDefaultProfile();
+  const cacheState = await withProfileStorageLock(async () => {
+    state.profileStorageInitializing = true;
+    try {
+      const loaded = await loadProfilesState({ includeCacheState });
+      await ensureDefaultProfile();
+      state.profileStorageReady = true;
+      return loaded;
+    } finally {
+      state.profileStorageInitializing = false;
+    }
+  });
   const initialView = prepareProfileView(state.activeProfile);
   state.settings = initialView.settings;
   state.tiles = initialView.tiles;
@@ -1195,7 +1211,10 @@ function filterExpectedLocalStorageChanges(changes) {
 
 function storageValueFingerprint(value) {
   if (value === undefined) return "removed";
-  return `value:${JSON.stringify(value)}`;
+  return `value:${JSON.stringify(value, (_key, current) => {
+    if (!current || typeof current !== "object" || Array.isArray(current)) return current;
+    return Object.fromEntries(Object.keys(current).sort().map(key => [key, current[key]]));
+  })}`;
 }
 
 async function processExternalStorageChanges(changes) {
@@ -1316,7 +1335,7 @@ async function synchronizeExternalStorageChanges(changes) {
       const identityChanged = committedActiveProfileId !== synchronizedProfile.id;
       const summariesChanged = !profileSummaryListsMatch(committedProfiles, candidate.profiles);
       const pendingExternalActiveProfile = !identityChanged
-        ? { baseProfile: state.activeProfile, profile: synchronizedProfile }
+        ? { baseProfile: state.activeProfile, profile: synchronizedProfile, indexBaseline: candidate.indexBaseline }
         : null;
       if (pendingExternalActiveProfile) {
         state.pendingExternalActiveProfile = pendingExternalActiveProfile;
@@ -1326,10 +1345,10 @@ async function synchronizeExternalStorageChanges(changes) {
         // the live committed state. No-op external writes cost nothing.
         if (!identityChanged
             && !profileViewNeedsCommit(committedName, committedSettings, committedTiles, committedSearchWidget, synchronizedProfile.name, destination, committedNotesWidget)) {
-          if (summariesChanged) {
-            const committed = await commitExternalProfileSummaries(candidate.profiles, {
-              retainIf: viewStillCurrent
-            });
+          if (summariesChanged || state.profileIndexBaseline !== candidate.indexBaseline) {
+            const committed = await enqueueActiveProfileSave(() => commitExternalProfileSummaries(candidate.profiles, {
+              retainIf: viewStillCurrent, indexBaseline: candidate.indexBaseline
+            }), () => false);
             if (committed === false && state.activeProfileId === committedActiveProfileId) continue;
           }
         } else {
@@ -1350,11 +1369,15 @@ async function synchronizeExternalStorageChanges(changes) {
             const storedActiveProfileId = await storageGet(ACTIVE_PROFILE_KEY);
             let committed = false;
             if (storedActiveProfileId === synchronizedProfile.id) {
-              committed = await commitProfileView(synchronizedProfile, destination, {
+              committed = await enqueueActiveProfileSave(() => commitProfileView(synchronizedProfile, destination, {
                 summaries: candidate.profiles,
+                indexBaseline: candidate.indexBaseline,
                 iconAtlas: preparedIconAtlas,
                 preserveNotesDraft: localNotesDraft !== null,
                 retainIf: viewStillCurrent
+              }), () => {
+                releaseIconAtlas(preparedIconAtlas);
+                return false;
               });
               if (committed && localNotesDraft !== null) await flushNotesDraft();
             } else {
@@ -1385,6 +1408,7 @@ async function synchronizeExternalStorageChanges(changes) {
 async function loadExternalProfileStateCandidate() {
   const base = await storageGetItems([PROFILES_INDEX_KEY, ACTIVE_PROFILE_KEY]);
   const profiles = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
+  const indexBaseline = profileIndexFingerprint(profiles);
   const activeProfileId = base[ACTIVE_PROFILE_KEY];
   if (!profiles.length
       || !profilesIndexIsComplete(base[PROFILES_INDEX_KEY], profiles)
@@ -1403,7 +1427,7 @@ async function loadExternalProfileStateCandidate() {
   const activeSummary = profileSummaryFromRecord(activeProfile);
   const summaryIndex = profiles.findIndex((profile) => profile.id === activeProfileId);
   profiles[summaryIndex] = activeSummary;
-  return { profiles, activeProfileId, activeProfile };
+  return { profiles, activeProfileId, activeProfile, indexBaseline };
 }
 
 function profileSummaryListsMatch(left, right) {
@@ -1411,22 +1435,44 @@ function profileSummaryListsMatch(left, right) {
     && left.every((summary, index) => profileSummariesMatch(summary, right[index]));
 }
 
-function commitExternalProfileSummaries(profiles, { retainIf = () => true } = {}) {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => {
-      if (!retainIf()) {
-        resolve(false);
-        return;
-      }
-      state.profiles = profiles;
-      renderProfilesMenu();
-      resolve(true);
-    });
+function commitExternalProfileSummaries(profiles, { retainIf = () => true, indexBaseline = null } = {}) {
+  return scheduleProfileViewCommit(() => {
+    if (!retainIf()) {
+      return false;
+    }
+    state.profiles = profiles;
+    if (indexBaseline) state.profileIndexBaseline = indexBaseline;
+    renderProfilesMenu();
+    return true;
+  });
+}
+
+function scheduleProfileViewCommit(commit) {
+  return new Promise((resolve, reject) => {
+    let frameId = null;
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      try { resolve(commit()); } catch (error) { reject(error); }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") finish();
+    };
+    // Visible views still commit in one frame. Hidden documents have no paint
+    // to coordinate and may suspend rAF, so commit together in this task.
+    if (document.visibilityState === "hidden") finish();
+    else {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+      frameId = requestAnimationFrame(finish);
+    }
   });
 }
 
 function reportStorageChangeError(error) {
-  if (error?.name === "DataLimitError") {
+  if (error?.name === "DataLimitError" || error?.name === "StorageConflictError") {
     alert(error.message);
     return;
   }
@@ -1453,6 +1499,23 @@ function reportStorageError(error) {
 
 function profileRecordKey(profileId) {
   return `${PROFILE_RECORD_KEY_PREFIX}${profileId}`;
+}
+
+async function removeUnreferencedProfileRecords(recordKeys) {
+  for (const key of recordKeys) state.profileRecordCleanupCandidates.add(key);
+  return withProfileStorageLock(async () => {
+    const rawIndex = await storageGet(PROFILES_INDEX_KEY);
+    const index = normalizeProfilesIndex(rawIndex);
+    if (!index.length || !profilesIndexIsComplete(rawIndex, index)) {
+      console.warn("Deferred profile record cleanup skipped because the profile index is incomplete.");
+      return;
+    }
+    const referenced = new Set(index.map(profile => profileRecordKey(profile.id)));
+    const candidates = [...state.profileRecordCleanupCandidates];
+    const removable = candidates.filter(key => !referenced.has(key));
+    if (removable.length) await storageRemoveItems(removable);
+    for (const key of candidates) state.profileRecordCleanupCandidates.delete(key);
+  });
 }
 
 function profileAssetRef(assetId, byteSize) {
@@ -1563,10 +1626,14 @@ async function readProfileAssetBlob(ref) {
   if (!assetId) throw new Error("Invalid uploaded-image reference.");
   const cache = await getProfileAssetCache();
   if (cache) {
-    const response = await cache.match(profileAssetRequestUrl(assetId));
-    if (response) {
-      const blob = await response.blob();
-      if (profileAssetBlobMatchesRef(blob, ref)) return blob;
+    try {
+      const response = await cache.match(profileAssetRequestUrl(assetId));
+      if (response) {
+        const blob = await response.blob();
+        if (profileAssetBlobMatchesRef(blob, ref)) return blob;
+      }
+    } catch (error) {
+      console.warn("Unable to read an uploaded image cache entry; trying the durable copy", error);
     }
   }
   const dataUrl = await storageGet(profileAssetStorageKey(assetId));
@@ -1693,7 +1760,7 @@ async function prepareProfileAssetFromDataUrl(dataUrl, kind) {
   return { ref, storageKey, dataUrlForStorage, assetId, blob: normalizedBlob };
 }
 
-async function externalizeProfilesAssets(profiles) {
+async function externalizeProfilesAssets(profiles, { persistPreparedAssets = null } = {}) {
   // Phase 1: collect unique data URLs and their assignment targets.
   const uniqueAssets = new Map();
   for (const profile of profiles) {
@@ -1718,16 +1785,29 @@ async function externalizeProfilesAssets(profiles) {
     }
   }
 
-  // Phase 2: process all unique assets in parallel.
+  // Phase 2: bound simultaneous decodes. A valid import can contain thousands
+  // of compressed icons whose decoded pixel buffers are much larger.
   const results = new Map();
   const storageItems = {};
   const pendingCacheOps = [];
+  const assetsToPrepare = [...uniqueAssets.entries()];
+  let nextAssetIndex = 0;
+  let preparationFailed = false;
   const outcomes = await Promise.allSettled(
-    [...uniqueAssets.entries()].map(async ([dataUrl, { kind }]) => {
-      const prepared = await prepareProfileAssetFromDataUrl(dataUrl, kind);
-      results.set(dataUrl, prepared);
-      storageItems[prepared.storageKey] = prepared.dataUrlForStorage;
-      pendingCacheOps.push({ assetId: prepared.assetId, blob: prepared.blob });
+    Array.from({ length: Math.min(MAX_CONCURRENT_ICON_FETCHES, assetsToPrepare.length) }, async () => {
+      while (!preparationFailed && nextAssetIndex < assetsToPrepare.length) {
+        const [dataUrl, { kind }] = assetsToPrepare[nextAssetIndex++];
+        let prepared;
+        try {
+          prepared = await prepareProfileAssetFromDataUrl(dataUrl, kind);
+        } catch (error) {
+          preparationFailed = true;
+          throw error;
+        }
+        results.set(dataUrl, prepared);
+        storageItems[prepared.storageKey] = prepared.dataUrlForStorage;
+        pendingCacheOps.push({ assetId: prepared.assetId, blob: prepared.blob });
+      }
     })
   );
   for (const outcome of outcomes) {
@@ -1748,8 +1828,9 @@ async function externalizeProfilesAssets(profiles) {
   }
 
   const keys = Object.keys(storageItems);
+  if (persistPreparedAssets) await persistPreparedAssets(storageItems);
+  else if (keys.length > 0) await storageSetItems(storageItems);
   if (keys.length > 0) {
-    await storageSetItems(storageItems);
     const cache = await getProfileAssetCache();
     if (cache) {
       await Promise.allSettled(pendingCacheOps.map(({ assetId, blob }) =>
@@ -1952,6 +2033,7 @@ async function drainPendingAddRequests() {
 }
 
 async function drainPendingAddRequestsUnlocked() {
+  let conflictRetries = 0;
   while (true) {
     const rawRequests = await storageGet(PENDING_ADD_REQUESTS_KEY);
     const requests = Array.isArray(rawRequests) ? rawRequests : [];
@@ -1967,6 +2049,7 @@ async function drainPendingAddRequestsUnlocked() {
     let gridWasFull = false;
     const changedProfiles = new Map();
     const loadedProfiles = new Map();
+    const baselineProfiles = new Map();
 
     for (const request of requests) {
       if (!isPendingAddRequest(request)) continue;
@@ -1975,13 +2058,14 @@ async function drainPendingAddRequestsUnlocked() {
       const requestedProfileId = profiles.some((candidate) => candidate.id === request.profileId)
         ? request.profileId
         : activeProfileId;
-      let profile = changedProfiles.get(requestedProfileId)
-        || (requestedProfileId === state.activeProfileId
-          ? state.activeProfile
-          : loadedProfiles.get(requestedProfileId));
+      let profile = changedProfiles.get(requestedProfileId) || loadedProfiles.get(requestedProfileId);
       if (!profile && requestedProfileId) {
-        profile = await loadProfileRecord(requestedProfileId);
-        if (profile) loadedProfiles.set(requestedProfileId, profile);
+        const rawProfile = await storageGet(profileRecordKey(requestedProfileId));
+        profile = rawProfile ? sanitizeProfileRecord(rawProfile, requestedProfileId, profiles) : null;
+        if (profile) {
+          loadedProfiles.set(requestedProfileId, profile);
+          baselineProfiles.set(requestedProfileId, profile);
+        }
       }
       const url = normalizeUrl(request.url);
       const parsedUrl = parseUrl(url);
@@ -1993,12 +2077,8 @@ async function drainPendingAddRequestsUnlocked() {
 
       const tiles = Array.isArray(profile.tiles) ? profile.tiles.filter(isTile) : [];
       const profileSettings = sanitizeSettings(profile.settings);
-      const profileSearchWidget = profile.id === state.activeProfileId
-        ? state.searchWidget
-        : sanitizeSearchWidget(profile.searchWidget, profileSettings);
-      const profileNotesWidget = profile.id === state.activeProfileId
-        ? state.notesWidget
-        : sanitizeNotesWidget(profile.notesWidget, profileSettings);
+      const profileSearchWidget = sanitizeSearchWidget(profile.searchWidget, profileSettings);
+      const profileNotesWidget = sanitizeNotesWidget(profile.notesWidget, profileSettings);
       const position = findOpenPositionForProfile(
         tiles,
         profileSettings,
@@ -2021,9 +2101,20 @@ async function drainPendingAddRequestsUnlocked() {
     }
 
     if (acknowledgedIds.length) {
-      await saveProfileRecords([...changedProfiles.values()], { summaries: profiles, activeProfileId });
+      try {
+        await saveProfileRecords([...changedProfiles.values()], {
+          summaries: profiles, activeProfileId,
+          baselineSummaries: profiles, baselineProfiles: [...baselineProfiles.values()]
+        });
+      } catch (error) {
+        // The durable request is still unacknowledged. Retry once with fresh
+        // routing and canonical records rather than waiting for another event.
+        if (error?.name === "StorageConflictError" && conflictRetries++ < 1) continue;
+        throw error;
+      }
+      conflictRetries = 0;
       const activeProfile = changedProfiles.get(state.activeProfileId);
-      if (activeProfile) {
+      if (activeProfile && profileRecordMatchesCommitted(baselineProfiles.get(activeProfile.id), state.activeProfile, profiles)) {
         state.activeProfile = activeProfile;
         state.tiles = activeProfile.tiles;
         state.searchWidget = sanitizeSearchWidget(
@@ -2039,6 +2130,10 @@ async function drainPendingAddRequestsUnlocked() {
         renderSearchWidget();
         renderNotesWidget({ syncDraft: false, preserveDraft: true });
         renderTiles();
+      } else if (activeProfile) {
+        storageChangeProcessing = storageChangeProcessing
+          .then(() => processExternalStorageChanges({ [PROFILES_INDEX_KEY]: { newValue: true } }))
+          .catch(reportStorageChangeError);
       }
       renderProfilesMenu();
       if (gridWasFull) {
@@ -2098,16 +2193,61 @@ async function saveTiles(tiles) {
   }
 
   const profileId = state.activeProfileId;
+  const baseTiles = state.tiles;
   return enqueueActiveProfileSave(async () => {
     const profile = state.activeProfile;
     if (!profile || profile.id !== profileId) return;
-    assertActiveProfileWithinStorageLimit({ tiles });
-    const nextProfile = { ...profile, tiles };
+    const nextTiles = rebaseTileChanges(baseTiles, tiles, profile.tiles);
+    const occupied = new Set([...searchCellKeys(profile.searchWidget), ...notesCellKeys(profile.notesWidget)]);
+    const bounds = sanitizeSettings(profile.settings);
+    for (const tile of nextTiles) {
+      const key = positionKey(tile.x, tile.y);
+      if (!Number.isInteger(tile.x) || !Number.isInteger(tile.y)
+          || tile.x < 0 || tile.y < 0 || tile.x >= bounds.columns || tile.y >= bounds.rows
+          || occupied.has(key)) {
+        throw namedError("StorageConflictError", "The grid changed while this shortcut edit was waiting. This change was not saved. Try again.", "queued-layout");
+      }
+      occupied.add(key);
+    }
+    assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
+    const nextProfile = { ...profile, tiles: nextTiles };
     await saveProfileRecord(nextProfile);
     state.activeProfile = nextProfile;
-    state.tiles = tiles;
+    state.tiles = nextTiles;
     activateIconView(state.tiles);
   });
+}
+
+function rebaseTileChanges(baseTiles, proposedTiles, currentTiles) {
+  const baseById = new Map(baseTiles.map(tile => [tile.id, tile]));
+  const proposedById = new Map(proposedTiles.map(tile => [tile.id, tile]));
+  const currentById = new Map(currentTiles.map(tile => [tile.id, tile]));
+  const result = [];
+  for (const proposed of proposedTiles) {
+    const base = baseById.get(proposed.id);
+    const current = currentById.get(proposed.id);
+    // A preceding deletion must not be undone by an unrelated queued edit.
+    if (base && !current) continue;
+    const merged = { ...(current || proposed) };
+    if (base) {
+      for (const key of new Set([...Object.keys(base), ...Object.keys(proposed)])) {
+        if (!Object.prototype.hasOwnProperty.call(proposed, key)) delete merged[key];
+        else if (proposed[key] !== base[key]) merged[key] = proposed[key];
+      }
+    }
+    result.push(merged);
+  }
+  // Preserve additions committed since the caller prepared its snapshot.
+  for (const current of currentTiles) {
+    if (!baseById.has(current.id) && !proposedById.has(current.id)) result.push(current);
+  }
+  const retainedBaseIds = baseTiles.filter(tile => proposedById.has(tile.id)).map(tile => tile.id);
+  const proposedBaseIds = proposedTiles.filter(tile => baseById.has(tile.id)).map(tile => tile.id);
+  if (retainedBaseIds.every((id, index) => id === proposedBaseIds[index])) {
+    const currentOrder = new Map(currentTiles.map((tile, index) => [tile.id, index]));
+    result.sort((left, right) => (currentOrder.get(left.id) ?? Infinity) - (currentOrder.get(right.id) ?? Infinity));
+  }
+  return result;
 }
 
 function enqueueActiveProfileSave(save, onSuperseded = () => undefined) {
@@ -2206,7 +2346,9 @@ function renderTile(tile, { forcePosition = false } = {}) {
 
 function renderChangedTiles(tiles) {
   for (const tile of tiles) {
-    const element = renderTile(tile);
+    const committedTile = findTile(tile.id);
+    if (!committedTile) continue;
+    const element = renderTile(committedTile);
     if (element.parentElement !== shortcutList) shortcutList.append(element);
   }
   reconcileTileDomOrder();
@@ -2534,12 +2676,10 @@ async function persistSearchLayout(prepare) {
     if (!profile || profile.id !== profileId) return false;
     const candidate = typeof prepare === "function" ? prepare(profile) : prepare;
     if (!candidate) return false;
-    const { tiles = profile.tiles, searchWidget = profile.searchWidget } = candidate;
-    const nextProfile = {
-      ...profile,
-      tiles,
-      searchWidget
-    };
+    const nextProfile = prepareWidgetLayoutRecord(profile, {
+      tiles: candidate.tiles, searchWidget: candidate.searchWidget
+    });
+    const { tiles, searchWidget } = nextProfile;
     assertActiveProfileWithinStorageLimit({ tiles, searchWidget });
     await saveProfileRecord(nextProfile);
     state.activeProfile = nextProfile;
@@ -2556,10 +2696,8 @@ async function persistWidgetLayout(prepare) {
     if (!profile || profile.id !== profileId) return false;
     const candidate = typeof prepare === "function" ? prepare(profile) : prepare;
     if (!candidate) return false;
-    const { tiles = profile.tiles, searchWidget = profile.searchWidget } = candidate;
-    // Layout and color edits must not restore text captured before an autosave.
-    const notesWidget = { ...(candidate.notesWidget || profile.notesWidget), text: profile.notesWidget.text };
-    const nextProfile = { ...profile, tiles, searchWidget, notesWidget };
+    const nextProfile = prepareWidgetLayoutRecord(profile, candidate);
+    const { tiles, searchWidget, notesWidget } = nextProfile;
     assertActiveProfileWithinStorageLimit({ tiles, searchWidget, notesWidget });
     await saveProfileRecord(nextProfile);
     state.activeProfile = nextProfile;
@@ -2568,6 +2706,42 @@ async function persistWidgetLayout(prepare) {
     state.notesWidget = notesWidget;
     return true;
   });
+}
+
+function prepareWidgetLayoutRecord(profile, candidate) {
+  const bounds = sanitizeSettings(profile.settings);
+  const tiles = candidate.tiles || profile.tiles;
+  const rawSearch = { ...profile.searchWidget, ...candidate.searchWidget };
+  // Layout and color edits must not restore text captured before an autosave.
+  const rawNotes = { ...profile.notesWidget, ...candidate.notesWidget, text: profile.notesWidget.text };
+  const searchWidget = sanitizeSearchWidget(rawSearch, bounds);
+  const notesWidget = sanitizeNotesWidget(rawNotes, bounds);
+  const invalid = () => namedError("StorageConflictError", "The grid changed while this widget edit was waiting. This change was not saved. Try again.", "queued-layout");
+  const occupied = new Set();
+  for (const [raw, widget, width, height] of [
+    [rawSearch, searchWidget, SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT],
+    [rawNotes, notesWidget, NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT]
+  ]) {
+    if (!widget.enabled) continue;
+    if (!Number.isInteger(raw.x) || !Number.isInteger(raw.y)
+        || raw.x !== widget.x || raw.y !== widget.y
+        || widget.x + width > bounds.columns || widget.y + height > bounds.rows) throw invalid();
+    for (let y = widget.y; y < widget.y + height; y++) {
+      for (let x = widget.x; x < widget.x + width; x++) {
+        const key = positionKey(x, y);
+        if (occupied.has(key)) throw invalid();
+        occupied.add(key);
+      }
+    }
+  }
+  for (const tile of tiles) {
+    const key = positionKey(tile.x, tile.y);
+    if (!Number.isInteger(tile.x) || !Number.isInteger(tile.y)
+        || tile.x < 0 || tile.y < 0 || tile.x >= bounds.columns || tile.y >= bounds.rows
+        || occupied.has(key)) throw invalid();
+    occupied.add(key);
+  }
+  return { ...profile, tiles, searchWidget, notesWidget };
 }
 
 async function handleSearchVisibilityChange() {
@@ -2999,23 +3173,24 @@ function openOnboardingSetup() {
   showOnboardingStep("setup");
 }
 
-function prepareOnboardingDraftFromControls() {
+function prepareOnboardingDraftFromControls({ choices = null, profile = state.activeProfile } = {}) {
+  if (!profile) return null;
   const settings = sanitizeSettings({
-    ...state.settings,
-    theme: onboardingSetupStep.querySelector('input[name="onboardingTheme"]:checked')?.value,
-    glassMode: onboardingSetupStep.querySelector('input[name="onboardingGlass"]:checked')?.value
+    ...profile.settings,
+    theme: choices ? choices.settings.theme : onboardingSetupStep.querySelector('input[name="onboardingTheme"]:checked')?.value,
+    glassMode: choices ? choices.settings.glassMode : onboardingSetupStep.querySelector('input[name="onboardingGlass"]:checked')?.value
   });
-  let tiles = state.tiles.map((tile) => ({ ...tile }));
+  let tiles = profile.tiles.map((tile) => ({ ...tile }));
   let searchWidget = sanitizeSearchWidget({
-    ...state.searchWidget,
-    enabled: onboardingSearchToggle.checked
+    ...profile.searchWidget,
+    enabled: choices ? choices.searchWidget.enabled : onboardingSearchToggle.checked
   }, settings);
   let notesWidget = sanitizeNotesWidget({
-    ...state.notesWidget,
-    enabled: onboardingNotesToggle.checked
+    ...profile.notesWidget,
+    enabled: choices ? choices.notesWidget.enabled : onboardingNotesToggle.checked
   }, settings);
 
-  if (searchWidget.enabled && !state.searchWidget.enabled) {
+  if (searchWidget.enabled && !profile.searchWidget.enabled) {
     const placement = findRectanglePlacement(
       tiles,
       searchWidget,
@@ -3028,7 +3203,7 @@ function prepareOnboardingDraftFromControls() {
     tiles = placement.tiles;
     searchWidget = placement.widget;
   }
-  if (notesWidget.enabled && !state.notesWidget.enabled) {
+  if (notesWidget.enabled && !profile.notesWidget.enabled) {
     const placement = findRectanglePlacement(
       tiles,
       notesWidget,
@@ -3046,7 +3221,7 @@ function prepareOnboardingDraftFromControls() {
     tiles,
     searchWidget,
     notesWidget,
-    profilesEnabled: onboardingProfilesToggle.checked
+    profilesEnabled: choices ? choices.profilesEnabled : onboardingProfilesToggle.checked
   };
 }
 
@@ -3127,42 +3302,49 @@ function openOnboardingImport() {
 async function applyOnboardingSetup() {
   const candidate = onboardingDraft || prepareOnboardingDraftFromControls();
   if (!candidate) return;
-  const { settings, tiles, searchWidget, notesWidget, profilesEnabled } = candidate;
-
-  const profile = state.activeProfile;
-  if (!profile) return;
-  const nextProfile = { ...profile, settings, tiles, searchWidget, notesWidget };
-  assertActiveProfileWithinStorageLimit({ settings, tiles, searchWidget, notesWidget });
-  const nextSummaries = profileSummariesWithRecords([nextProfile], state.profiles);
-  assertProfileSummariesWithinStorageLimit(nextSummaries);
+  const profileId = state.activeProfileId;
   const controls = [...onboardingSetupStep.querySelectorAll("button, input")];
   controls.forEach((control) => { control.disabled = true; });
+  const superseded = () => {
+    throw namedError("StorageConflictError", "Lia changed while these choices were waiting. Review the current setup and try again.", "onboarding-superseded");
+  };
   try {
-    await storageSetItems({
-      [profileRecordKey(profile.id)]: nextProfile,
-      [HOT_PROFILE_RECORD_KEY]: nextProfile,
-      [PROFILES_INDEX_KEY]: profileIndexValue(nextSummaries),
-      [PROFILES_ENABLED_KEY]: profilesEnabled
-    });
-    state.activeProfile = nextProfile;
-    state.profiles = nextSummaries;
-    state.settings = { ...settings };
-    state.tiles = tiles;
-    state.searchWidget = searchWidget;
-    state.notesWidget = notesWidget;
-    state.notesDraft = notesWidget.text;
-    state.profilesEnabled = profilesEnabled;
-    applyTheme();
-    applyGlassMode();
-    syncSettingsToUI();
-    updateProfilesVisibility();
-    updateGridLayout();
-    renderTiles();
-    renderSearchWidget();
-    renderNotesWidget({ syncDraft: true });
-    onboardingUsedSetup = true;
-    onboardingConnectedBackStep = "setup";
-    showOnboardingStep("connected");
+    await enqueueActiveProfileSave(async () => {
+      const profile = state.activeProfile;
+      if (!profile || profile.id !== profileId) return superseded();
+      const rebased = prepareOnboardingDraftFromControls({ choices: candidate, profile });
+      if (!rebased) throw new Error("These widgets no longer fit the current grid. Review the setup choices and try again.");
+      const { settings, tiles, searchWidget, notesWidget, profilesEnabled } = rebased;
+      const nextProfile = { ...profile, settings, tiles, searchWidget, notesWidget };
+      assertActiveProfileWithinStorageLimit({ settings, tiles, searchWidget, notesWidget });
+      const nextSummaries = profileSummariesWithRecords([nextProfile], state.profiles);
+      assertProfileSummariesWithinStorageLimit(nextSummaries);
+      await persistProfileStorage({
+        [profileRecordKey(profile.id)]: nextProfile,
+        [HOT_PROFILE_RECORD_KEY]: nextProfile,
+        [PROFILES_INDEX_KEY]: profileIndexValue(nextSummaries),
+        [PROFILES_ENABLED_KEY]: profilesEnabled
+      }, { baselineProfiles: [profile] });
+      state.activeProfile = nextProfile;
+      state.profiles = nextSummaries;
+      state.settings = { ...settings };
+      state.tiles = tiles;
+      state.searchWidget = searchWidget;
+      state.notesWidget = notesWidget;
+      state.notesDraft = notesWidget.text;
+      state.profilesEnabled = profilesEnabled;
+      applyTheme();
+      applyGlassMode();
+      syncSettingsToUI();
+      updateProfilesVisibility();
+      updateGridLayout();
+      renderTiles();
+      renderSearchWidget();
+      renderNotesWidget({ syncDraft: true });
+      onboardingUsedSetup = true;
+      onboardingConnectedBackStep = "setup";
+      showOnboardingStep("connected");
+    }, superseded);
   } catch (error) {
     restoreCommittedOnboardingPresentation();
     onboardingSetupError.textContent = "Lia could not save these choices. Try again.";
@@ -4356,9 +4538,10 @@ function canvasToBlob(canvas, contentType, quality) {
   return new Promise((resolve) => canvas.toBlob(resolve, contentType, quality));
 }
 
-function namedError(name, message) {
+function namedError(name, message, code = null) {
   const error = new Error(message);
   error.name = name;
+  if (code) error.code = code;
   return error;
 }
 
@@ -6193,32 +6376,36 @@ function currentBackgroundDerivativeRequirement() {
 async function readBackgroundDerivative(sourceIdentity, requirement) {
   const entry = state.backgroundDerivatives[sourceIdentity];
   if (!entry || !backgroundDerivativeCovers(entry, requirement)) return null;
-  const responseCache = await getBackgroundResponseCache();
-  const response = await responseCache?.match(entry.cacheKey);
-  if (!response) {
-    delete state.backgroundDerivatives[sourceIdentity];
-    scheduleBackgroundDerivativeSave();
-    return null;
-  }
-  const blob = await response.blob();
-  if (!blob.size
-      || blob.size !== entry.byteSize
-      || blob.type !== entry.contentType
-      || blob.size > MAX_REMOTE_BACKGROUND_BYTES) {
-    await responseCache.delete(entry.cacheKey);
-    delete state.backgroundDerivatives[sourceIdentity];
-    scheduleBackgroundDerivativeSave();
-    return null;
-  }
+  let responseCache, response, blob;
   try {
-    const decoded = await decodeBackgroundBlob(blob);
-    return { ...decoded, derivative: entry, sourceIdentity };
-  } catch {
-    await responseCache.delete(entry.cacheKey);
-    delete state.backgroundDerivatives[sourceIdentity];
-    scheduleBackgroundDerivativeSave();
+    responseCache = await getBackgroundResponseCache();
+    response = await responseCache?.match(entry.cacheKey);
+    if (response) blob = await response.blob();
+  } catch (error) {
+    console.warn("Unable to read a background derivative; trying the original image", error);
     return null;
   }
+  if (blob?.size && blob.size === entry.byteSize
+      && blob.type === entry.contentType && blob.size <= MAX_REMOTE_BACKGROUND_BYTES) {
+    try {
+      const decoded = await decodeBackgroundBlob(blob);
+      return { ...decoded, derivative: entry, sourceIdentity };
+    } catch {
+      // Invalid derivatives are disposable; the original source remains usable.
+    }
+  }
+  if (state.backgroundDerivatives[sourceIdentity] === entry) {
+    delete state.backgroundDerivatives[sourceIdentity];
+    scheduleBackgroundDerivativeSave();
+  }
+  if (response) {
+    try {
+      await responseCache.delete(entry.cacheKey);
+    } catch (error) {
+      console.warn("Unable to remove an invalid background derivative", error);
+    }
+  }
+  return null;
 }
 
 function backgroundDerivativeCacheKey() {
@@ -6937,6 +7124,8 @@ async function exportConfig() {
     await runDataTransfer(
       "Preparing configuration export…",
       async () => {
+        if (!await flushNotesDraft()) throw new Error("Save Notes before exporting the configuration.");
+        await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
         const storedProfiles = await loadAllProfileRecords();
         const profiles = await Promise.all(storedProfiles.map((profile) => (
           materializeProfileAssetsForExport(profile, context)
@@ -6965,13 +7154,15 @@ async function exportConfig() {
 }
 
 async function exportProfile() {
-  const profile = state.activeProfile;
-  if (!profile) return;
+  if (!state.activeProfile) return;
   const context = createExportAssetContext();
   try {
     await runDataTransfer(
       "Preparing profile export…",
       async () => {
+        if (!await flushNotesDraft()) throw new Error("Save Notes before exporting the profile.");
+        await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
+        const profile = state.activeProfile;
         const exportedProfile = await materializeProfileAssetsForExport(profile, context);
         downloadExport({
           format: EXPORT_FORMAT,
@@ -6984,7 +7175,7 @@ async function exportProfile() {
       },
       {
         showImmediately: estimatedExportAssetBytes([
-          profileSummaryFromRecord(profile)
+          profileSummaryFromRecord(state.activeProfile)
         ]) > LARGE_TRANSFER_INDICATOR_BYTES
       }
     );
@@ -7432,16 +7623,29 @@ async function applyImportedConfigUnlocked(config) {
   let nextActiveProfile;
   let nextView;
   try {
-    await externalizeProfilesAssets(config.profiles);
-    nextActiveProfile = config.profiles.find((profile) => profile.id === config.activeProfileId) || null;
-    nextView = prepareProfileView(nextActiveProfile);
-    await saveAllProfileRecords(config.profiles, {
-      activeProfileId: config.activeProfileId,
-      additionalItems: {
-        [PROFILES_ENABLED_KEY]: config.profilesEnabled,
-        [CONTROL_BAR_POSITION_KEY]: config.controlBarPosition,
-        [AUTO_HIDE_CONTROL_BAR_KEY]: config.autoHideControlBar,
-        [PROFILE_KEYBOARD_SHORTCUTS_KEY]: config.profileKeyboardShortcutsEnabled
+    // Capture every original record before preparation, including unopened or
+    // missing inactive records. Readers and sanitizers never advance baselines.
+    const baselineRecords = await withProfileStorageLock(async () => {
+      const stored = await storageGetItems(previousProfileIds.map(profileRecordKey));
+      return new Map(previousProfileIds.map(id => [id, stored[profileRecordKey(id)]]));
+    });
+    await externalizeProfilesAssets(config.profiles, {
+      persistPreparedAssets: async (assetItems) => {
+        nextActiveProfile = config.profiles.find((profile) => profile.id === config.activeProfileId) || null;
+        nextView = prepareProfileView(nextActiveProfile);
+        // Prepared uploads and their references share the guarded write. A
+        // conflict cannot strand an asset batch ahead of profile persistence.
+        await saveAllProfileRecords(config.profiles, {
+          activeProfileId: config.activeProfileId,
+          baselineRecords,
+          additionalItems: {
+            ...assetItems,
+            [PROFILES_ENABLED_KEY]: config.profilesEnabled,
+            [CONTROL_BAR_POSITION_KEY]: config.controlBarPosition,
+            [AUTO_HIDE_CONTROL_BAR_KEY]: config.autoHideControlBar,
+            [PROFILE_KEYBOARD_SHORTCUTS_KEY]: config.profileKeyboardShortcutsEnabled
+          }
+        });
       }
     });
   } catch (error) {
@@ -7470,7 +7674,7 @@ async function applyImportedConfigUnlocked(config) {
     .filter((id) => !state.profiles.some((profile) => profile.id === id))
     .map(profileRecordKey);
   if (staleProfileKeys.length) {
-    storageRemoveItems(staleProfileKeys).catch((error) => {
+    removeUnreferencedProfileRecords(staleProfileKeys).catch((error) => {
       console.error("Failed to remove unreferenced imported profile records", error);
     });
   }
@@ -7631,6 +7835,7 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
   state.autoHideControlBar = sanitizeAutoHideControlBar(base[AUTO_HIDE_CONTROL_BAR_KEY]);
   const rawActiveProfileId = base[ACTIVE_PROFILE_KEY] ?? null;
   const index = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
+  state.profileIndexBaseline = profileIndexFingerprint(index);
 
   if (index.length) {
     if (!profilesIndexIsComplete(base[PROFILES_INDEX_KEY], index)) {
@@ -8077,6 +8282,91 @@ function sanitizeProfileRecord(rawProfile, profileId, summaries = state.profiles
   return profile;
 }
 
+function profileStorageFingerprint(value) {
+  return storageValueFingerprint(value);
+}
+
+function profileIndexFingerprint(index) {
+  return profileStorageFingerprint(normalizeProfilesIndex(index).map(summary => ({
+    ...summary, assetRefs: [...summary.assetRefs].sort()
+  })));
+}
+
+function withProfileStorageLock(operation) {
+  if (!globalThis.chrome?.storage?.local || !globalThis.navigator?.locks) return operation();
+  return navigator.locks.request("lia-profile-store", operation);
+}
+
+function profileRecordMatchesCommitted(raw, profile, summaries = state.profiles) {
+  if (!profile) return false;
+  const sanitized = sanitizeProfileRecord(raw, profile.id, summaries);
+  const baseline = sanitizeProfileRecord(profile, profile.id, summaries);
+  if (!sanitized || !baseline) return false;
+  return profileStorageFingerprint(sanitized) === profileStorageFingerprint(baseline);
+}
+
+async function persistProfileStorage(items, {
+  baselineSummaries = null, baselineIndex = state.profileIndexBaseline, baselineProfiles = [],
+  baselineRecords = new Map(), replaceAll = false
+} = {}) {
+  if (!Array.isArray(items[PROFILES_INDEX_KEY])) {
+    throw new Error("Profile storage writes require a profile index.");
+  }
+  if (state.profileStorageInitializing) {
+    await storageSetItems(items);
+    state.profileIndexBaseline = profileIndexFingerprint(items[PROFILES_INDEX_KEY]);
+    return;
+  }
+  const expectedIndexFingerprint = baselineSummaries
+    ? profileIndexFingerprint(baselineSummaries)
+    : (baselineIndex || profileIndexFingerprint(state.profiles));
+  const expectedIndex = baselineSummaries || state.profiles;
+  const expectedActiveProfile = state.activeProfile;
+  const explicitBaselines = new Map(baselineProfiles.map(profile => [profile.id, profile]));
+  const expectedRecords = new Map(baselineRecords);
+  return withProfileStorageLock(async () => {
+    if (state.profileStorageReady) {
+      const recordKeys = Object.keys(items).filter(key => key.startsWith(PROFILE_RECORD_KEY_PREFIX));
+      recordKeys.push(...[...expectedRecords.keys()].map(profileRecordKey));
+      const hotRecord = items[HOT_PROFILE_RECORD_KEY];
+      if (hotRecord) recordKeys.push(profileRecordKey(hotRecord.id));
+      const stored = await storageGetItems([PROFILES_INDEX_KEY, ACTIVE_PROFILE_KEY, ...new Set(recordKeys)]);
+      let conflict = profileIndexFingerprint(stored[PROFILES_INDEX_KEY])
+        !== expectedIndexFingerprint;
+      for (const key of recordKeys) {
+        const id = key.slice(PROFILE_RECORD_KEY_PREFIX.length);
+        const baseline = explicitBaselines.get(id)
+          || (id === expectedActiveProfile?.id ? expectedActiveProfile : null)
+          || (!Object.prototype.hasOwnProperty.call(items, key) && hotRecord?.id === id ? hotRecord : null);
+        if (expectedIndex.some(summary => summary.id === id)) {
+          const matches = expectedRecords.has(id)
+            ? profileStorageFingerprint(stored[key]) === profileStorageFingerprint(expectedRecords.get(id))
+            : Boolean(baseline && profileRecordMatchesCommitted(stored[key], baseline, expectedIndex));
+          if (!matches) conflict = true;
+        } else if (!replaceAll && stored[key] != null) {
+          conflict = true;
+        }
+      }
+      if (hotRecord && !items[profileRecordKey(hotRecord.id)]
+          && !profileRecordMatchesCommitted(stored[profileRecordKey(hotRecord.id)], hotRecord, expectedIndex)) conflict = true;
+      if (conflict) {
+        // Do not await a refresh here: Notes flushing may need the save queue
+        // currently occupied by this write. Retain drafts and refresh afterward.
+        storageChangeProcessing = storageChangeProcessing
+          .then(() => processExternalStorageChanges({ [PROFILES_INDEX_KEY]: { newValue: true } }))
+          .catch(reportStorageChangeError);
+        throw namedError("StorageConflictError", "Lia changed in another tab. This change was not saved. Try again after the page synchronizes.", "external-storage");
+      }
+      // A tab may still display the previous selection while another tab has
+      // switched. Saving that profile must not replace the new selection's mirror.
+      if (!Object.prototype.hasOwnProperty.call(items, ACTIVE_PROFILE_KEY)
+          && hotRecord?.id !== stored[ACTIVE_PROFILE_KEY]) delete items[HOT_PROFILE_RECORD_KEY];
+    }
+    await storageSetItems(items);
+    state.profileIndexBaseline = profileIndexFingerprint(items[PROFILES_INDEX_KEY]);
+  });
+}
+
 async function loadAllProfileRecords() {
   const summaries = state.profiles;
   const recordKeys = summaries
@@ -8116,7 +8406,10 @@ async function saveProfileRecords(profiles, {
   includeActiveProfile = false,
   activeProfileId = state.activeProfileId,
   summaries = state.profiles,
-  hotProfileRecord = null
+  hotProfileRecord = null,
+  baselineSummaries = null,
+  baselineIndex = state.profileIndexBaseline,
+  baselineProfiles = []
 } = {}) {
   const nextSummaries = profileSummariesWithRecords(profiles, summaries);
   const items = {};
@@ -8139,7 +8432,7 @@ async function saveProfileRecords(profiles, {
   }
   await persistThenCommit(
     { items, summaries: nextSummaries },
-    (candidate) => storageSetItems(candidate.items),
+    (candidate) => persistProfileStorage(candidate.items, { baselineSummaries, baselineIndex, baselineProfiles }),
     (candidate) => {
       state.profiles = candidate.summaries;
     }
@@ -8169,7 +8462,7 @@ async function saveProfilesIndex({
   }
   await persistThenCommit(
     { items, summaries },
-    (candidate) => storageSetItems(candidate.items),
+    (candidate) => persistProfileStorage(candidate.items),
     (candidate) => {
       state.profiles = candidate.summaries;
     }
@@ -8179,6 +8472,7 @@ async function saveProfilesIndex({
 
 async function saveAllProfileRecords(profiles, {
   activeProfileId = state.activeProfileId,
+  baselineRecords = new Map(),
   additionalItems = {}
 } = {}) {
   assertProfilesWithinStorageLimit(profiles);
@@ -8196,7 +8490,7 @@ async function saveAllProfileRecords(profiles, {
   }
   await persistThenCommit(
     { items, summaries },
-    (candidate) => storageSetItems(candidate.items),
+    (candidate) => persistProfileStorage(candidate.items, { replaceAll: true, baselineRecords }),
     (candidate) => {
       state.profiles = candidate.summaries;
     }
@@ -8747,7 +9041,9 @@ async function switchProfile(profileId, {
             includeActiveProfile: true,
             activeProfileId: profileId,
             summaries: targetSummaries,
-            hotProfileRecord: newProfile
+            hotProfileRecord: newProfile,
+            baselineIndex: usePendingCurrent ? pendingCurrent.indexBaseline : state.profileIndexBaseline,
+            baselineProfiles: [currentSource, newProfile].filter(Boolean)
           });
         } else {
           await saveProfilesIndex({
@@ -8792,7 +9088,8 @@ function profileViewNeedsCommit(currentName, currentSettings, currentTiles, curr
         || current.url !== tile.url
         || current.image !== tile.image
         || current.x !== tile.x
-        || current.y !== tile.y) {
+        || current.y !== tile.y
+        || current.pendingAddRequestId !== tile.pendingAddRequestId) {
       return true;
     }
   }
@@ -8860,51 +9157,50 @@ function commitProfileView(profile, view, {
   closeMenu = false,
   iconAtlas = null,
   summaries = null,
+  indexBaseline = null,
   preserveNotesDraft = false,
   retainIf = () => true
 } = {}) {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => {
-      if (!retainIf()) {
-        releaseIconAtlas(iconAtlas);
-        resolve(false);
-        return;
-      }
-      const isProfileSwitch = profile.id !== state.activeProfileId;
-      if (isProfileSwitch) {
-        editorSessionId += 1;
-        if (typeof searchInput !== "undefined" && searchInput) searchInput.value = "";
-        if (typeof closeSearchProviderMenu === "function") closeSearchProviderMenu();
-      }
-      state.activeProfileId = profile.id;
-      state.activeProfile = profile;
-      if (summaries) state.profiles = summaries;
-      state.settings = view.settings;
-      state.tiles = view.tiles;
-      state.searchWidget = view.searchWidget;
-      if (view.notesWidget) {
-        state.notesWidget = view.notesWidget;
-        if (!preserveNotesDraft) state.notesDraft = view.notesWidget.text;
-      }
-      activateIconView(state.tiles);
-      replaceActiveIconAtlas(iconAtlas);
+  return scheduleProfileViewCommit(() => {
+    if (!retainIf()) {
+      releaseIconAtlas(iconAtlas);
+      return false;
+    }
+    const isProfileSwitch = profile.id !== state.activeProfileId;
+    if (isProfileSwitch) {
+      editorSessionId += 1;
+      if (typeof searchInput !== "undefined" && searchInput) searchInput.value = "";
+      if (typeof closeSearchProviderMenu === "function") closeSearchProviderMenu();
+    }
+    state.activeProfileId = profile.id;
+    state.activeProfile = profile;
+    if (summaries) state.profiles = summaries;
+    if (indexBaseline) state.profileIndexBaseline = indexBaseline;
+    state.settings = view.settings;
+    state.tiles = view.tiles;
+    state.searchWidget = view.searchWidget;
+    if (view.notesWidget) {
+      state.notesWidget = view.notesWidget;
+      if (!preserveNotesDraft) state.notesDraft = view.notesWidget.text;
+    }
+    activateIconView(state.tiles);
+    replaceActiveIconAtlas(iconAtlas);
 
-      releaseInactiveProfileAssetObjectUrls(view.settings, view.tiles);
-      releaseInactiveIconObjectUrls();
-      syncSettingsToUI();
-      updateBackgroundSettingsUI();
-      updateGridLayout();
-      renderBackground();
-      renderTiles();
-      renderSearchWidget();
-      if (typeof renderNotesWidget === "function") {
-        renderNotesWidget({ syncDraft: !preserveNotesDraft, preserveDraft: preserveNotesDraft });
-      }
-      renderProfilesMenu();
-      if (closeMenu) closeProfilesMenu();
-      scheduleActiveIconAtlasBuild();
-      resolve(true);
-    });
+    releaseInactiveProfileAssetObjectUrls(view.settings, view.tiles);
+    releaseInactiveIconObjectUrls();
+    syncSettingsToUI();
+    updateBackgroundSettingsUI();
+    updateGridLayout();
+    renderBackground();
+    renderTiles();
+    renderSearchWidget();
+    if (typeof renderNotesWidget === "function") {
+      renderNotesWidget({ syncDraft: !preserveNotesDraft, preserveDraft: preserveNotesDraft });
+    }
+    renderProfilesMenu();
+    if (closeMenu) closeProfilesMenu();
+    scheduleActiveIconAtlasBuild();
+    return true;
   });
 }
 
@@ -8934,7 +9230,7 @@ async function renameProfile(profileId, newName) {
       ...profile,
       name: truncateCodePoints(newName, 32) || profile.name
     };
-    await saveProfileRecord(nextProfile, { summaries: state.profiles });
+    await saveProfileRecord(nextProfile, { summaries: state.profiles, baselineProfiles: [profile] });
     if (profileId === state.activeProfileId) state.activeProfile = nextProfile;
     renderProfilesMenu();
   });
@@ -8952,7 +9248,7 @@ async function handleDeleteProfile(profileId) {
   const nextProfiles = state.profiles.filter((profile) => profile.id !== profileId);
 
   const removeDeletedProfileRecord = () => {
-    storageRemove(profileRecordKey(profileId)).catch((error) => {
+    removeUnreferencedProfileRecords([profileRecordKey(profileId)]).catch((error) => {
       console.error("Failed to remove an unreferenced profile record", error);
     });
   };
@@ -9048,6 +9344,12 @@ async function confirmProfileDeletion() {
 }
 
 async function handleDuplicateProfile(profileId) {
+  if (profileId === state.activeProfileId && !await flushNotesDraft()) {
+    alert(state.activeProfileId === profileId
+      ? "Save Notes before duplicating this profile."
+      : "The profile changed before it could be duplicated. Try again.");
+    return;
+  }
   await activeProfileSaveOperation;
   if (state.profiles.length >= MAX_PROFILES) return;
 
