@@ -523,6 +523,63 @@ test("segmented settings stack without clipping in a narrow flyout", async ({ li
   }
 });
 
+test("control flyouts leave their buttons usable in narrow and zoomed layouts", async ({ liaPage }) => {
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#enableProfilesToggle").locator("..").click();
+  await expect(liaPage.locator("#profilesContainer")).toBeVisible();
+  await liaPage.locator("#settingsButton").click();
+
+  for (const position of ["right", "left", "top", "bottom"]) {
+    await liaPage.setViewportSize({ width: 1280, height: 900 });
+    await liaPage.locator("#settingsButton").click();
+    await liaPage.locator(`input[name="controlBarPosition"][value="${position}"]`).locator("..").click();
+    await expect(liaPage.locator("#controlBar")).toHaveAttribute("data-position", position);
+    await liaPage.locator("#settingsButton").click();
+
+    // A 500px native window at 125% and 150% zoom has these CSS widths.
+    for (const viewport of [{ width: 400, height: 565 }, { width: 333, height: 470 }]) {
+      await liaPage.setViewportSize(viewport);
+      for (const [buttonId, menuId] of [
+        ["settingsButton", "settingsMenu"],
+        ["widgetsButton", "widgetsMenu"],
+        ["profilesButton", "profilesMenu"]
+      ]) {
+        await liaPage.locator(`#${buttonId}`).click();
+        const geometry = await liaPage.evaluate(({ buttonId, menuId }) => {
+          const button = document.getElementById(buttonId);
+          const rect = button.getBoundingClientRect();
+          const menu = document.getElementById(menuId).getBoundingClientRect();
+          const bar = document.getElementById("controlBar").getBoundingClientRect();
+          const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+          return {
+            reachable: hit === button || button.contains(hit),
+            insideViewport: menu.left >= 0 && menu.top >= 0
+              && menu.right <= innerWidth + 0.5 && menu.bottom <= innerHeight + 0.5,
+            separated: menu.right <= bar.left || menu.left >= bar.right
+              || menu.bottom <= bar.top || menu.top >= bar.bottom
+          };
+        }, { buttonId, menuId });
+        expect(geometry).toEqual({ reachable: true, insideViewport: true, separated: true });
+        if (menuId === "settingsMenu") {
+          await liaPage.locator("#importExportButton").scrollIntoViewIfNeeded();
+          await expect(liaPage.locator("#importExportButton")).toBeInViewport();
+        }
+        await liaPage.locator(`#${buttonId}`).click();
+        await expect(liaPage.locator(`#${menuId}`)).toBeHidden();
+      }
+    }
+  }
+
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.setViewportSize({ width: 1280, height: 900 });
+  await expect.poll(() => liaPage.locator("#settingsMenu").evaluate(element =>
+    element.getBoundingClientRect().width
+  )).toBe(420);
+  await liaPage.keyboard.press("Escape");
+  await expect(liaPage.locator("#settingsMenu")).toBeHidden();
+  await expect(liaPage.locator("#settingsButton")).toBeFocused();
+});
+
 test("keyboard landmarks stay ordered across additions, undo, and profile switches", async ({ liaPage }) => {
   await expectKeyboardLandmarksInOrder(liaPage);
   await addShortcut(liaPage, "semantic-order.test", "Semantic order shortcut");

@@ -198,6 +198,10 @@ Open **Settings**:
   the right edge, keyboard profile switching defaults on, and auto-hide defaults
   off.
 
+Control-bar menus fit beside the bar in narrow or zoomed windows. Settings
+options stack when the menu narrows, and long menus scroll. Select the menu's
+control-bar button again or press Escape to close it.
+
 **Glass effect** is stored per profile and controls the translucency of Lia's
 control bar, flyout menus, search bar, and dialogs. **Opaque** (the default)
 uses a denser, near-solid fill for sharper legibility. **Glass** lets the

@@ -6817,9 +6817,23 @@ function closeSettingsMenu({ restoreFocus = false } = {}) {
 
 function positionControlFlyout(menu) {
   const controlBarRect = controlBar.getBoundingClientRect();
-  const menuRect = menu.getBoundingClientRect();
   const gap = 12;
   const viewportPadding = 12;
+  let availableWidth = window.innerWidth - viewportPadding * 2;
+  let availableHeight = window.innerHeight - viewportPadding * 2;
+  if (state.controlBarPosition === "left") {
+    availableWidth = window.innerWidth - controlBarRect.right - gap - viewportPadding;
+  } else if (state.controlBarPosition === "right") {
+    availableWidth = controlBarRect.left - gap - viewportPadding;
+  } else if (state.controlBarPosition === "top") {
+    availableHeight = window.innerHeight - controlBarRect.bottom - gap - viewportPadding;
+  } else if (state.controlBarPosition === "bottom") {
+    availableHeight = controlBarRect.top - gap - viewportPadding;
+  }
+  // Constrain before measuring so viewport clamping never covers the bar.
+  menu.style.setProperty("--flyout-available-width", `${Math.max(1, availableWidth)}px`);
+  menu.style.setProperty("--flyout-available-height", `${Math.max(1, availableHeight)}px`);
+  const menuRect = menu.getBoundingClientRect();
   let left;
   let top;
 

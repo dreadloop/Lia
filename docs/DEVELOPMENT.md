@@ -250,6 +250,10 @@ release:
   content behaves as documented.
 - Inspect the browser console for uncaught errors and check keyboard focus,
   Escape dismissal, labels, and status messages in dialogs.
+- At the browser's minimum window width, use 125% and 150% page zoom. Check
+  Settings, Widgets, and Profiles with each control-bar position. Menus must
+  remain within the viewport, leave their bar buttons clickable, and scroll
+  to their final controls. Resize with a menu open and check its layout again.
 
 Use disposable browser-profile data for destructive import and recovery tests.
 
