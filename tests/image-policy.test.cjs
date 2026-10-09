@@ -65,6 +65,7 @@ const BACKGROUND_LIMITS = {
 function pngDimensions(width, height) {
   const bytes = new Uint8Array(24);
   bytes.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
+  writeUint32BigEndian(bytes, 8, 13);
   bytes.set([73, 72, 68, 82], 12);
   writeUint32BigEndian(bytes, 16, width);
   writeUint32BigEndian(bytes, 20, height);
@@ -130,6 +131,15 @@ function writeUint32LittleEndian(bytes, offset, value) {
   bytes[offset + 2] = (value >>> 16) & 0xff;
   bytes[offset + 3] = (value >>> 24) & 0xff;
 }
+
+test("PNG dimension checks reject an invalid IHDR chunk length", () => {
+  for (const length of [0, 12, 14, 0xffffffff]) {
+    const bytes = pngDimensions(512, 512);
+    writeUint32BigEndian(bytes, 8, length);
+    assert.deepEqual(readRasterDimensions(bytes, "image/png"), []);
+    assert.equal(imageDimensionsWithinLimit(bytes, "image/png", ICON_DECODE_LIMITS), false);
+  }
+});
 
 test("icons at the stored-size ceiling do not need resizing", () => {
   assert.equal(

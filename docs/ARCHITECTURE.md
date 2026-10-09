@@ -101,7 +101,9 @@ the URL map after `pagehide` cleanup.
 `state` in `app.js` contains the active profile view, lightweight profile
 summaries, rendering state, decoded object URLs, cache metadata, and in-flight
 work. `chrome.storage.local` is authoritative; direct-page preview falls back
-to `localStorage`.
+to `localStorage`. The preview ignores malformed JSON per record so remaining
+valid records can recover. Preview write errors retain their original cause,
+including quota errors that must surface without a silent Notes retry.
 
 State-changing paths prepare a candidate and commit authoritative state only
 after the storage write succeeds. Theme and control-bar auto-hide preview their
@@ -128,7 +130,9 @@ stored index and affected canonical records with committed baselines before
 persisting. A conflict aborts the write, reports it, and schedules a refresh so
 the user can retry. Sanitized comparisons retain compatibility with records
 missing optional fields. Stored index baselines remain separate from summaries
-repaired for display. External view commits also enter the local save queue,
+repaired for display. External refresh holds this lock across its index,
+active-selection, and canonical-record reads to capture a coherent snapshot
+without loading inactive profiles. External view commits also enter the local save queue,
 preventing refreshes from replacing state during a write. Visible commits use
 one animation frame; hidden documents commit the complete view in one task,
 including when visibility changes while a frame is pending, so suspended frame
@@ -230,10 +234,16 @@ committed position.
 A drag starts after a small movement threshold. A valid empty destination moves
 the shortcut; an occupied destination swaps shortcuts; an out-of-grid drop
 restores the original position. Persistence completes before the final
-rendered state is accepted. The transient grid and landing-cell preview reuse
+rendered state is accepted. Each drag retains its pointer ID and ignores other
+pointers. Escape, window blur, or a profile view commit cancels active drags and
+restores their committed positions. Cancellation suppresses the pending release
+click until that pointer ends, and ordinary drag-click suppression expires
+after release even when the click lands outside the grid. The transient grid and landing-cell preview reuse
 the same target evaluation as the final shortcut drop. Search dragging calls
 `prepareSearchDrop()` only when its rounded target changes, previews the full
 5×1 footprint, and marks only shortcuts that the prepared drop would relocate.
+Notes uses the same target-change check and outside-grid boundary feedback for
+its 3×3 footprint.
 The grid lattice is CSS-generated, so pointer movement does not create or
 rebuild per-cell DOM nodes.
 
@@ -351,6 +361,9 @@ priority-aware eviction:
 2. icons referenced only by inactive profiles;
 3. active, staged, or auxiliary-preview icons when a hard limit requires it.
 
+Reconciliation retains entries cached after its response-key snapshot and
+rechecks derivative references after awaited deletions so fresh writes survive.
+
 Views with at least sixteen distinct validated cached remote icons may also
 use a disposable lossless PNG atlas. The atlas is keyed by a hash of the
 ordered icon URLs, their validated cache metadata, the icon size, display
@@ -428,6 +441,8 @@ write remains committed even if the dialog closes while storage is responding.
 The service worker registers a single HTTP(S)-restricted page action. A click
 stores a bounded request with its URL, title, unique ID, and the active profile
 ID at click time. Storage updates are serialized to prevent lost queue writes.
+The durable queue retains the 50 newest requests; adding more before Lia drains
+it discards the oldest pending requests.
 
 The new-tab page drains this queue inside the active-profile save sequence,
 marks inserted shortcuts with the request ID for retry idempotence, saves

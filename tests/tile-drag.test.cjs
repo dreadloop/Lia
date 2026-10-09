@@ -236,6 +236,7 @@ test("a persistence failure after dragging restores the original rendered positi
   };
   const harness = loadFunctions(["handlePointerUp"], {
     state,
+    setTimeout: () => 1,
     stopTileDrag: () => {},
     prepareTileDrop: () => ({
       tiles: [{ ...tile, x: 1 }],

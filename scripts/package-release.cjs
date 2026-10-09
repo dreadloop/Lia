@@ -21,6 +21,7 @@ const RUNTIME_FILES = Object.freeze([
   'icon128.png',
   'image-policy.js',
   'label-color-policy.js',
+  'LICENSE',
   'manifest.json',
   'newtab.html',
   'search-policy.js',
@@ -40,6 +41,40 @@ function collectPageReferences(html) {
   return [...html.matchAll(/<(?:script|link)\b[^>]+?(?:src|href)=["']([^"']+)["']/gi)]
     .map((match) => match[1])
     .filter((reference) => !/^(?:[a-z]+:|#)/i.test(reference));
+}
+
+function collectWorkerReferences(source) {
+  const references = [];
+  // Skip comments and string contents so examples are not mistaken for calls.
+  const tokens = /\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`|\bimportScripts\b/g;
+  const trivia = /(?:\s|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/)*/y;
+  const skipTrivia = (offset) => {
+    trivia.lastIndex = offset;
+    trivia.exec(source);
+    return trivia.lastIndex;
+  };
+  let token;
+  while ((token = tokens.exec(source))) {
+    if (token[0] !== 'importScripts') continue;
+    let offset = skipTrivia(tokens.lastIndex);
+    if (source[offset] !== '(') continue;
+    offset = skipTrivia(offset + 1);
+    const argument = /(?:"([^"\\\r\n]*)"|'([^'\\\r\n]*)')/y;
+    while (source[offset] !== ')') {
+      argument.lastIndex = offset;
+      const match = argument.exec(source);
+      if (!match) throw new Error('Worker importScripts dependencies must use literal file names');
+      references.push(match[1] ?? match[2]);
+      offset = skipTrivia(argument.lastIndex);
+      if (source[offset] === ')') break;
+      if (source[offset] !== ',') {
+        throw new Error('Worker importScripts dependencies must use literal file names');
+      }
+      offset = skipTrivia(offset + 1);
+    }
+    tokens.lastIndex = offset + 1;
+  }
+  return references;
 }
 
 function validateReleaseInputs(root = ROOT) {
@@ -67,6 +102,17 @@ function validateReleaseInputs(root = ROOT) {
     ...Object.values(manifest.icons || {}),
     ...collectPageReferences(readFileSync(join(root, manifest.chrome_url_overrides.newtab), 'utf8'))
   ].filter(Boolean));
+
+  const workers = new Set([manifest.background?.service_worker].filter(Boolean));
+  for (const worker of workers) {
+    if (!RUNTIME_FILES.includes(worker)) {
+      throw new Error(`Referenced runtime file is not allowlisted: ${worker}`);
+    }
+    for (const reference of collectWorkerReferences(readFileSync(join(root, worker), 'utf8'))) {
+      references.add(reference);
+      workers.add(reference);
+    }
+  }
   for (const reference of references) {
     if (!RUNTIME_FILES.includes(reference)) {
       throw new Error(`Referenced runtime file is not allowlisted: ${reference}`);
@@ -159,7 +205,7 @@ if (require.main === module) {
       ? verifyArchiveMatchesSource(archivePath)
       : inspectArchive(archivePath);
     console.log(`${verifyOnly ? 'Verified' : 'Created'} ${archivePath}`);
-    console.log(`Runtime files: ${entries.length}`);
+    console.log(`Packaged files: ${entries.length}`);
     console.log('Still required before submission: hosted privacy policy, store screenshots and promo tile, dashboard declarations, and manual packaged-extension smoke test.');
   } catch (error) {
     console.error(`Release packaging failed: ${error.message}`);
@@ -170,6 +216,7 @@ if (require.main === module) {
 module.exports = {
   RUNTIME_FILES,
   collectPageReferences,
+  collectWorkerReferences,
   validateArchiveEntries,
   validateReleaseInputs,
   verifyArchiveMatchesSource

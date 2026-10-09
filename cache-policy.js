@@ -140,7 +140,8 @@
     let bytes = candidates.reduce((total, entry) => total + entry.byteSize, 0);
     const evicted = [];
     for (const candidate of candidates) {
-      if (count <= maxEntries && bytes <= maxBytes) break;
+      if ((!Number.isFinite(maxEntries) || count <= maxEntries)
+          && (!Number.isFinite(maxBytes) || bytes <= maxBytes)) break;
       evicted.push(candidate.key);
       count -= 1;
       bytes -= candidate.byteSize;

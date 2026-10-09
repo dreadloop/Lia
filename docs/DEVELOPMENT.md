@@ -11,8 +11,9 @@ reload the unpacked extension, and open a fresh tab.
 - Node.js 22 or newer with npm.
 - No build command or runtime dependency installation.
 - Playwright's development-only Chromium download for browser automation.
-- The standard `zip` and `unzip` command-line tools for maintainers creating a
-  Chrome Web Store package (included with macOS and common Linux environments).
+- The standard `zip` and `unzip` command-line tools for release-package tests
+  (included in `npm test`) and Chrome Web Store packaging. They are included
+  with macOS and common Linux environments.
 
 ## Run locally
 
@@ -53,6 +54,10 @@ The fast suite uses Node's standard-library test runner and requires no browser:
 ```sh
 npm test
 ```
+
+`npm run test:unit` runs the same suite. Run `npm run test:syntax` for runtime
+and release-script syntax checks, or `npm run test:release` for the packaging
+tests alone.
 
 Run coverage for the directly imported policy modules:
 
@@ -149,6 +154,8 @@ The fast suite covers:
 | `profiles-menu.test.cjs` | Delegated profiles-list events and batched menu DOM inserts |
 | `startup-orchestration.test.cjs` | Concurrent startup reads, ordering, and failure isolation |
 | `search-policy.test.cjs` | Search/chat providers, encoding, sanitation, and rectangular occupancy |
+| `widget-layout-policy.test.cjs` | Notes sanitation, peer widget boundaries, and rectangular relocation |
+| `connected-features-policy.test.cjs` | Installation-local consent and remote-feature gates |
 | `search-focus-shortcut.test.cjs` | Guarded `/` routing to the visible search input |
 | `search-persistence.test.cjs` | Search layout and mode persist-before-commit behavior |
 | `shortcut-delete.test.cjs` | Deletion, undo, and undo-collision persist-before-render behavior |
@@ -162,11 +169,16 @@ test pass by duplicating production policy in the fixture.
 `tests/e2e/lia.spec.cjs` covers a clean initial render, search/chat switching
 and submission routing, shortcut and settings persistence, real drag swapping,
 independent profiles, two-tab synchronization, and invalid-import rollback.
+`audit-regressions.spec.cjs` and `review-regressions.spec.cjs` cover storage,
+profile, widget, and import regressions. They share the disposable-browser setup
+in `fixtures.cjs`. `polish-regressions.spec.cjs` covers drag cancellation,
+widget save guards, cancelled imports, queued renames, and panned provider menus.
 Keep this suite focused on high-value user journeys rather than duplicating
 every fast policy test in a browser.
 
-The GitHub Actions workflow runs both suites on pushes and pull requests and
-retains Playwright screenshots and traces when a browser test fails.
+The GitHub Actions workflow runs both suites on pushes and pull requests.
+It retains Playwright screenshots and traces for 14 days when a
+browser test fails.
 
 Coverage percentages currently describe only directly imported policy modules.
 Functions evaluated from `app.js` and real-browser execution are not included,

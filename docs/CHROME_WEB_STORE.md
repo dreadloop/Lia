@@ -12,11 +12,13 @@ Run the complete automated gate:
 npm run release:check
 ```
 
-This runs the unit, installed-extension, coverage, and release-package checks,
-then creates and verifies `dist/lia-<manifest-version>.zip`. The manifest is at the archive
-root, and the archive contains only the explicit runtime allowlist maintained
-in `scripts/package-release.cjs`. To rebuild without rerunning the test suites,
-use `npm run release:package`; to re-inspect the existing archive, use
+This runs the syntax, unit, installed-extension, coverage, and release-package
+checks, then creates and verifies `dist/lia-<manifest-version>.zip`. The manifest
+is at the archive root, and the archive contains only the explicit file allowlist maintained
+in `scripts/package-release.cjs`, including the MIT license notice. Validation
+checks page references and literal `importScripts` dependencies in the
+background worker and its imported scripts. To rebuild without rerunning the
+test suites, use `npm run release:package`; to re-inspect the existing archive, use
 `npm run release:verify`.
 
 Run `npm audit` separately while online before release. Registry availability
@@ -77,7 +79,7 @@ page is unavailable.
 
 - [x] Version metadata aligned at `1.0.0` in the manifest and npm metadata.
 - [x] MIT license and local support/security guidance included in the source.
-- [x] Runtime-only package generation and archive inspection automated.
+- [x] Allowlisted package generation and archive inspection automated.
 - [x] Manifest icon set includes a padded, transparent 128×128 store icon.
 - [ ] At least one 1280×800 store screenshot created from the real extension.
 - [ ] Required 440×280 promotional tile created without personal data.

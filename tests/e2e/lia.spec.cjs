@@ -94,11 +94,15 @@ test("starter icons wait for connected-feature acceptance", async ({ context, ex
   await page.goto(`chrome-extension://${extensionId}/newtab.html`);
   await page.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(page.locator("#onboardingDialog")).toBeVisible();
-  await expect.poll(() => requestedDomains.length).toBe(0);
+  // An absence assertion needs time to observe deferred icon work after the
+  // startup sentinel. A zero-valued poll would pass before that work could run.
+  await page.waitForTimeout(500);
+  expect(requestedDomains).toHaveLength(0);
 
   await page.locator("#useOnboardingDefaultsButton").click();
   await expect(page.getByRole("heading", { name: "Choose how Lia connects" })).toBeVisible();
-  await expect.poll(() => requestedDomains.length).toBe(0);
+  await page.waitForTimeout(500);
+  expect(requestedDomains).toHaveLength(0);
   await page.locator("#connectedOnboardingButton").click();
   await expect.poll(() => [...new Set(requestedDomains)].sort()).toEqual([
     "github.com", "www.amazon.com", "www.google.com", "www.reddit.com",
@@ -447,10 +451,12 @@ test("shortcut title autofill reads the bounded user-requested page", async ({ l
 
 test("shortcut title autofill never overwrites a user edit", async ({ liaPage }) => {
   const url = "https://slow-title-autofill.test/page";
+  let releaseFetch;
+  const fetchReleased = new Promise(resolve => { releaseFetch = resolve; });
   let releaseResponse;
   const responseReleased = new Promise((resolve) => { releaseResponse = resolve; });
   await liaPage.route(url, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await fetchReleased;
     await route.fulfill({
       status: 200,
       contentType: "text/html; charset=utf-8",
@@ -459,17 +465,26 @@ test("shortcut title autofill never overwrites a user edit", async ({ liaPage })
     releaseResponse();
   });
 
-  await openShortcutEditor(liaPage, url);
-  await liaPage.locator("#tileTitle").fill("My title");
-  await expect(liaPage.locator("#titleAutofillStatus")).toBeHidden();
+  try {
+    await openShortcutEditor(liaPage, url);
+    await liaPage.locator("#tileTitle").fill("My title");
+    await expect(liaPage.locator("#titleAutofillStatus")).toBeHidden();
+  } finally {
+    releaseFetch();
+  }
   await responseReleased;
   await expect(liaPage.locator("#tileTitle")).toHaveValue("My title");
 });
 
 test("closing the shortcut editor cancels title autofill", async ({ liaPage }) => {
   const url = "https://cancel-title-autofill.test/page";
+  let releaseFetch;
+  const fetchReleased = new Promise(resolve => { releaseFetch = resolve; });
+  let requestStarted;
+  const fetchStarted = new Promise(resolve => { requestStarted = resolve; });
   await liaPage.route(url, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    requestStarted();
+    await fetchReleased;
     await route.fulfill({
       status: 200,
       contentType: "text/html; charset=utf-8",
@@ -477,10 +492,15 @@ test("closing the shortcut editor cancels title autofill", async ({ liaPage }) =
     }).catch(() => {});
   });
 
-  await openShortcutEditor(liaPage, url);
-  await liaPage.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(liaPage.locator("#tileDialog")).not.toHaveAttribute("open", "");
-  await expect(liaPage.locator("#titleAutofillStatus")).toBeHidden();
+  try {
+    await openShortcutEditor(liaPage, url);
+    await fetchStarted;
+    await liaPage.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(liaPage.locator("#tileDialog")).not.toHaveAttribute("open", "");
+    await expect(liaPage.locator("#titleAutofillStatus")).toBeHidden();
+  } finally {
+    releaseFetch();
+  }
 });
 
 test("segmented settings stack without clipping in a narrow flyout", async ({ liaPage }) => {

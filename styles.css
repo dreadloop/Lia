@@ -844,7 +844,7 @@ body.hide-labels .tile-title {
   border: 0;
   background: transparent;
   box-shadow: none;
-  color: #fff;
+  color: var(--tile-edit-color, var(--ink));
   cursor: pointer;
   font-family: inherit;
   font-size: calc(var(--icon) * 18 / 64);

@@ -1,36 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const vm = require("node:vm");
 
-const appSource = fs.readFileSync(path.join(__dirname, "../app.js"), "utf8");
-
-function extractFunction(name) {
-  const start = appSource.indexOf(`function ${name}(`);
-  assert.notEqual(start, -1, `Expected app.js to define ${name}`);
-  const parametersStart = appSource.indexOf("(", start);
-  let parameterDepth = 0;
-  let bodyStart = -1;
-  for (let index = parametersStart; index < appSource.length; index += 1) {
-    if (appSource[index] === "(") parameterDepth += 1;
-    if (appSource[index] === ")") {
-      parameterDepth -= 1;
-      if (parameterDepth === 0) {
-        bodyStart = appSource.indexOf("{", index + 1);
-        break;
-      }
-    }
-  }
-  assert.notEqual(bodyStart, -1, `Could not find the body of ${name}`);
-  let depth = 0;
-  for (let index = bodyStart; index < appSource.length; index += 1) {
-    if (appSource[index] === "{") depth += 1;
-    if (appSource[index] === "}") depth -= 1;
-    if (depth === 0) return appSource.slice(start, index + 1);
-  }
-  throw new Error(`Could not extract ${name}`);
-}
+const { extractFunction, loadFunctions } = require("./app-source-helper.cjs");
 
 function indexElements(elements) {
   const index = new Map();
@@ -297,15 +269,69 @@ test("closing an editor drops queued preview work and aborts its active request"
   assert.equal(active.controller.signal.aborted, true);
 });
 
-test("the icon timeout remains active while the response body is consumed", () => {
-  const refreshSource = extractFunction("refreshIconCache");
-  const bodyRead = refreshSource.indexOf("await readLimitedImageBlob(");
-  const timeoutClear = refreshSource.indexOf("clearTimeout(timeoutId)");
+for (const timesOut of [true, false]) {
+  test(`icon body reads ${timesOut ? "abort at the fetch deadline and retain the cached icon" : "clear the fetch deadline after completion"}`, async () => {
+    const url = "https://example.test/icon.png";
+    const previous = { objectUrl: "blob:previous", static: true };
+    const state = {
+      iconCache: { [url]: previous }, activeIconRequests: new Map(),
+      failedIconUrls: new Map(), transientIconObjectUrls: new Map(), remoteIconElements: new Map()
+    };
+    const timers = new Map();
+    let signal, finishRead, reads = 0, released = false, decoded = false;
+    let notifyReadStarted;
+    const readStarted = new Promise(resolve => { notifyReadStarted = resolve; });
+    const { policy } = loadFunctions(["refreshIconCache", "readLimitedImageBlob"], {
+      state, AbortController, Blob, Response, Uint8Array,
+      connectedFeaturesEnabled: () => true,
+      ICON_FETCH_TIMEOUT_MS: 1000, MAX_ICON_SOURCE_BYTES: 100, MAX_STORED_ICON_BYTES: 100,
+      SUPPORTED_ICON_TYPES: new Set(["image/png"]), ICON_CACHE_BYTE_SIZE_HEADER: "size",
+      setTimeout: (callback, delay) => { timers.set(1, { callback, delay }); return 1; },
+      clearTimeout: id => timers.delete(id),
+      fetch: async (_url, options) => {
+        signal = options.signal;
+        return { ok: true, headers: { get: name => name === "content-type" ? "image/png" : null },
+          body: { getReader: () => ({
+            read: () => {
+              if (reads++) return Promise.resolve({ done: true });
+              return new Promise((resolve, reject) => {
+                finishRead = () => resolve({ done: false, value: Uint8Array.of(1, 2, 3) });
+                signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+                notifyReadStarted();
+              });
+            },
+            releaseLock: () => { released = true; }
+          }) }
+        };
+      },
+      isSupportedStaticIconBytes: () => true,
+      normalizeIconBlob: async blob => blob,
+      decodeIconBlob: async () => { decoded = true; return "blob:replacement"; },
+      iconRequestIsCurrent: () => true,
+      getIconResponseCache: async () => ({ put: async () => {} }),
+      URL: { revokeObjectURL() {} },
+      revokeObjectUrlsAfterPaint() {}, scheduleFailedIconUrlsSave() {},
+      scheduleIconCacheSave() {}, scheduleIconCacheMaintenance() {}
+    });
+    const request = { url };
+    const refreshing = policy.refreshIconCache(request);
+    await readStarted;
+    assert.equal(timers.get(1)?.delay, 1000, "the timeout must survive the response headers");
+    assert.equal(signal.aborted, false);
+    if (timesOut) timers.get(1).callback();
+    else finishRead();
 
-  assert.notEqual(bodyRead, -1);
-  assert.notEqual(timeoutClear, -1);
-  assert.ok(timeoutClear > bodyRead);
-});
+    assert.equal(await refreshing, timesOut ? "failed" : "refreshed");
+    assert.equal(signal.aborted, timesOut);
+    assert.equal(decoded, !timesOut);
+    assert.equal(released, true);
+    assert.equal(timers.size, 0);
+    assert.equal(state.activeIconRequests.size, 0);
+    assert.equal(state.failedIconUrls.has(url), timesOut);
+    if (timesOut) assert.equal(state.iconCache[url], previous);
+    else assert.equal(state.iconCache[url].objectUrl, "blob:replacement");
+  });
+}
 
 test("superseded profile preloads cannot retain late decoded icons", () => {
   const preloadSource = extractFunction("preloadActiveIcons");

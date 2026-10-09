@@ -5,7 +5,7 @@ permalink: /privacy/
 
 # Lia Privacy Policy
 
-Last updated: August 14, 2026
+Last updated: September 19, 2026
 
 Lia is a browser new-tab extension. It has no accounts, analytics, advertising,
 tracking, or Lia-operated collection server. Profiles, shortcuts, preferences,

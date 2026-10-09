@@ -57,12 +57,14 @@ afterward when needed.
 Right-click an HTTP(S) page and choose **Add page to Lia**. The browser service
 worker queues the shortcut for the profile active at click time. Lia processes
 the queue in an open or subsequent new tab. If that profile no longer exists,
-the current profile is used.
+the current profile is used. The queue holds the 50 newest pending additions;
+opening Lia drains it before older additions are displaced by new ones.
 
 ## Organize the grid
 
 - Drag a shortcut to an empty cell to move it.
 - Drag it onto another shortcut to swap their positions.
+- Press **Escape** to cancel a shortcut or widget drag.
 - While dragging, Lia reveals the grid and outlines the current landing cell.
   Blocked cells and movement beyond the grid use an invalid-target treatment.
 - Drag empty board space to pan when the configured grid is larger than the
@@ -79,6 +81,8 @@ grid footprint without moving the live items. Shortcuts that will be
 repositioned are highlighted, and an inline warning also reports when the
 search bar will move. Releasing a valid slider change saves and applies the
 preview; an invalid size returns to the current value.
+Reordering shortcuts, widgets, and profiles currently requires a pointer.
+Keyboard access remains available for opening shortcuts and their settings.
 
 ## Search the web or chat with AI
 

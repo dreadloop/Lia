@@ -1,39 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const vm = require("node:vm");
 
-const appSource = fs.readFileSync(path.join(__dirname, "../app.js"), "utf8");
-
-function extractFunction(name) {
-  const markers = [`function ${name}(`, `async function ${name}(`];
-  const start = markers.reduce((found, marker) => {
-    const index = appSource.indexOf(marker);
-    return index === -1 || (found !== -1 && found < index) ? found : index;
-  }, -1);
-  assert.notEqual(start, -1, `Expected app.js to define ${name}`);
-  const parametersStart = appSource.indexOf("(", start);
-  let parameterDepth = 0;
-  let bodyStart = -1;
-  for (let index = parametersStart; index < appSource.length; index += 1) {
-    if (appSource[index] === "(") parameterDepth += 1;
-    if (appSource[index] === ")") {
-      parameterDepth -= 1;
-      if (parameterDepth === 0) {
-        bodyStart = appSource.indexOf("{", index + 1);
-        break;
-      }
-    }
-  }
-  let depth = 0;
-  for (let index = bodyStart; index < appSource.length; index += 1) {
-    if (appSource[index] === "{") depth += 1;
-    if (appSource[index] === "}") depth -= 1;
-    if (depth === 0) return appSource.slice(start, index + 1);
-  }
-  throw new Error(`Could not extract ${name}`);
-}
+const { extractFunction } = require("./app-source-helper.cjs");
 
 test("manual refresh bypasses failed-URL backoff but keeps the shared queue", async () => {
   const imageUrl = "https://icons.example/icon.png";

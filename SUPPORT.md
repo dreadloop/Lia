@@ -4,7 +4,8 @@ Start with the [user guide](docs/USER_GUIDE.md), especially its troubleshooting
 section. It covers installation, profiles, backups, connected features, image
 failures, and browser-storage errors.
 
-If the problem remains, open an issue in Lia's public repository and include:
+If the problem remains, use Lia's repository issue tracker once it is available
+and include:
 
 - the browser name and version;
 - the steps that reproduce the problem;

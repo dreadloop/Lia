@@ -1,35 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 
-const appSource = fs.readFileSync(path.join(__dirname, "../app.js"), "utf8");
-
-function extractFunction(name) {
-  const start = appSource.indexOf(`function ${name}(`);
-  assert.notEqual(start, -1, `Expected app.js to define ${name}`);
-  const parametersStart = appSource.indexOf("(", start);
-  let parameterDepth = 0;
-  let bodyStart = -1;
-  for (let index = parametersStart; index < appSource.length; index += 1) {
-    if (appSource[index] === "(") parameterDepth += 1;
-    if (appSource[index] === ")") {
-      parameterDepth -= 1;
-      if (parameterDepth === 0) {
-        bodyStart = appSource.indexOf("{", index + 1);
-        break;
-      }
-    }
-  }
-  assert.notEqual(bodyStart, -1, `Could not find the body of ${name}`);
-  let depth = 0;
-  for (let index = bodyStart; index < appSource.length; index += 1) {
-    if (appSource[index] === "{") depth += 1;
-    if (appSource[index] === "}") depth -= 1;
-    if (depth === 0) return appSource.slice(start, index + 1);
-  }
-  throw new Error(`Could not extract ${name}`);
-}
+const { extractFunction } = require("./app-source-helper.cjs");
 
 test("remote icons use the shared source and stored ceilings", () => {
   const source = extractFunction("refreshIconCache");

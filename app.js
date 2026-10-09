@@ -149,7 +149,6 @@ const {
   customProviderUrlError,
   normalizeSearchLayout,
   prepareSearchDrop,
-  profileLayoutHasSpace,
   sanitizeSearchWidget,
   searchCellKeys,
   searchPositionFits,
@@ -273,6 +272,7 @@ const state = {
   suppressNextSearchConfigClick: false,
   suppressNextNotesConfigClick: false,
   suppressNextClick: false,
+  cancelledDragCleanup: null,
   profilesEnabled: false,
   controlBarPosition: DEFAULT_CONTROL_BAR_POSITION,
   autoHideControlBar: false,
@@ -286,8 +286,12 @@ const state = {
   profileStorageReady: false,
   profileStorageInitializing: false,
   profileIndexBaseline: null,
+  profileStoreGeneration: 0,
   profileRecordCleanupCandidates: new Set(),
   pendingExternalActiveProfile: null,
+  deferredExternalStorageChanges: null,
+  retryExternalStorageChanges: null,
+  compactLayoutQuery: null,
   iconCache: {},
   activeIconAtlas: null,
   iconAtlasBuilds: new Map(),
@@ -604,6 +608,9 @@ async function init() {
   notesInput.addEventListener("blur", () => { void flushNotesDraft().catch(reportStorageChangeError); });
   notesConfigButton.addEventListener("pointerdown", handleNotesPointerDown);
   notesConfigButton.addEventListener("click", handleNotesConfigClick);
+  document.addEventListener("keydown", handleGridDragEscape);
+  addEventListener("blur", cancelGridDrags);
+  boardWrap.addEventListener("scroll", positionSearchProviderMenu, { passive: true });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void flushNotesDraft().catch(reportStorageChangeError);
   });
@@ -639,15 +646,7 @@ async function init() {
 function bindSecondaryListeners() {
   addButton.addEventListener("click", openUrlPrompt);
   form.addEventListener("submit", handleSave);
-  let dialogMouseDownTarget = null;
-  dialog.addEventListener("mousedown", (e) => {
-    dialogMouseDownTarget = e.target;
-  });
-  dialog.addEventListener("click", (e) => {
-    if (e.target === dialog && dialogMouseDownTarget === dialog) {
-      closeEditor();
-    }
-  });
+  bindDialogBackdropDismiss(dialog, closeEditor);
   document.addEventListener("click", handleDocumentClick);
   document.addEventListener("keydown", handleControlFlyoutEscape);
   setupControlBarAutoHide();
@@ -792,17 +791,15 @@ function bindSecondaryListeners() {
   document.querySelectorAll("[data-close-search-config]").forEach((button) => {
     button.addEventListener("click", closeSearchConfigDialog);
   });
-  searchConfigDialog.addEventListener("click", (event) => {
-    if (event.target === searchConfigDialog) closeSearchConfigDialog();
-  });
+  bindDialogBackdropDismiss(searchConfigDialog, closeSearchConfigDialog);
+  searchConfigDialog.addEventListener("cancel", preventConfigDialogCloseWhileSaving);
   notesColorModeInputs.forEach((input) => input.addEventListener("change", updateNotesConfigFields));
   notesConfigForm.addEventListener("submit", handleNotesConfigSave);
   document.querySelectorAll("[data-close-notes-config]").forEach((button) => {
     button.addEventListener("click", closeNotesConfigDialog);
   });
-  notesConfigDialog.addEventListener("click", (event) => {
-    if (event.target === notesConfigDialog) closeNotesConfigDialog();
-  });
+  bindDialogBackdropDismiss(notesConfigDialog, closeNotesConfigDialog);
+  notesConfigDialog.addEventListener("cancel", preventConfigDialogCloseWhileSaving);
   if (globalThis.ResizeObserver) {
     const resizeObserver = new ResizeObserver(() => {
       handleResize();
@@ -868,9 +865,7 @@ function bindSecondaryListeners() {
   document.querySelectorAll("[data-close-profile-delete]").forEach((button) => {
     button.addEventListener("click", closeProfileDeleteDialog);
   });
-  profileDeleteDialog.addEventListener("click", (event) => {
-    if (event.target === profileDeleteDialog) closeProfileDeleteDialog();
-  });
+  bindDialogBackdropDismiss(profileDeleteDialog, closeProfileDeleteDialog);
 
   // Apply profiles UI initial state
   updateProfilesVisibility();
@@ -881,8 +876,9 @@ function bindSecondaryListeners() {
   let panState = null;
   boardWrap.addEventListener("pointerdown", (e) => {
     if (e.target.closest(".tile, .search-widget, .notes-widget, .control-bar")) return;
-    if (e.button !== 0) return;
+    if (e.button !== 0 || panState) return;
     panState = {
+      pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       scrollLeft: boardWrap.scrollLeft,
@@ -891,15 +887,15 @@ function bindSecondaryListeners() {
     boardWrap.setPointerCapture(e.pointerId);
   });
   boardWrap.addEventListener("pointermove", (e) => {
-    if (!panState) return;
+    if (!panState || e.pointerId !== panState.pointerId) return;
     const dx = e.clientX - panState.startX;
     const dy = e.clientY - panState.startY;
     boardWrap.scrollLeft = panState.scrollLeft - dx;
     boardWrap.scrollTop = panState.scrollTop - dy;
   }, { passive: true });
   const stopPan = (e) => {
-    if (!panState) return;
-    boardWrap.releasePointerCapture(e.pointerId);
+    if (!panState || e.pointerId !== panState.pointerId) return;
+    if (boardWrap.hasPointerCapture(e.pointerId)) boardWrap.releasePointerCapture(e.pointerId);
     panState = null;
   };
   boardWrap.addEventListener("pointerup", stopPan);
@@ -1086,7 +1082,13 @@ function storageGetItems(keys) {
       const result = {};
       for (const key of keys) {
         const value = localStorage.getItem(key);
-        if (value !== null) result[key] = JSON.parse(value);
+        if (value === null) continue;
+        try {
+          result[key] = JSON.parse(value);
+        } catch {
+          // A malformed preview record must not hide other recoverable data.
+          console.warn("Ignoring a malformed local preview storage record");
+        }
       }
       resolve(result);
       return;
@@ -1110,8 +1112,16 @@ function storageSet(key, value) {
 function storageSetItems(items) {
   return new Promise((resolve, reject) => {
     if (!globalThis.chrome?.storage?.local) {
-      for (const [key, value] of Object.entries(items)) {
-        localStorage.setItem(key, JSON.stringify(value));
+      // Serialize before writing so an invalid value cannot partially replace
+      // a batch. Browser quota errors retain their identity for Notes retries.
+      const serialized = Object.entries(items).map(([key, value]) => [key, JSON.stringify(value)]);
+      try {
+        for (const [key, value] of serialized) localStorage.setItem(key, value);
+      } catch (cause) {
+        const error = new Error("Failed to write to local preview storage", { cause });
+        error.name = "StorageError";
+        reject(error);
+        return;
       }
       resolve();
       return;
@@ -1170,7 +1180,7 @@ function trackExpectedLocalStorageChange(key, newValue) {
   const queue = (expectedLocalStorageChanges.get(key) || [])
     .filter((expectation) => expectation.expiresAt > now);
   const expectation = {
-    fingerprint: storageValueFingerprint(newValue),
+    fingerprint: storageChangeFingerprint(newValue),
     expiresAt: now + LOCAL_STORAGE_CHANGE_TTL_MS
   };
   queue.push(expectation);
@@ -1196,8 +1206,9 @@ function filterExpectedLocalStorageChanges(changes) {
   for (const [key, change] of Object.entries(changes)) {
     const queue = (expectedLocalStorageChanges.get(key) || [])
       .filter((expectation) => expectation.expiresAt > now);
-    const fingerprint = storageValueFingerprint(change.newValue);
-    const expectedIndex = queue.findIndex((expectation) => expectation.fingerprint === fingerprint);
+    const fingerprint = storageChangeFingerprint(change.newValue);
+    const expectedIndex = fingerprint === null ? -1
+      : queue.findIndex((expectation) => expectation.fingerprint === fingerprint);
     if (expectedIndex === -1) {
       externalChanges[key] = change;
     } else {
@@ -1207,6 +1218,16 @@ function filterExpectedLocalStorageChanges(changes) {
     else expectedLocalStorageChanges.delete(key);
   }
   return externalChanges;
+}
+
+function storageChangeFingerprint(value) {
+  try {
+    return storageValueFingerprint(value);
+  } catch {
+    // Unknown values must reach the external-data sanitizer, never match an
+    // equally unrepresentable expected write or stop the notification batch.
+    return null;
+  }
 }
 
 function storageValueFingerprint(value) {
@@ -1406,28 +1427,32 @@ async function synchronizeExternalStorageChanges(changes) {
 }
 
 async function loadExternalProfileStateCandidate() {
-  const base = await storageGetItems([PROFILES_INDEX_KEY, ACTIVE_PROFILE_KEY]);
-  const profiles = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
-  const indexBaseline = profileIndexFingerprint(profiles);
-  const activeProfileId = base[ACTIVE_PROFILE_KEY];
-  if (!profiles.length
-      || !profilesIndexIsComplete(base[PROFILES_INDEX_KEY], profiles)
-      || !profiles.some((profile) => profile.id === activeProfileId)) {
-    console.warn("Ignoring incomplete external profile storage until a coherent snapshot is available");
-    return null;
-  }
-  const rawProfile = await storageGet(profileRecordKey(activeProfileId));
-  const activeProfile = rawProfile
-    ? sanitizeProfileRecord(rawProfile, activeProfileId, profiles)
-    : null;
-  if (!activeProfile) {
-    console.warn("Ignoring external profile storage with a missing active record");
-    return null;
-  }
-  const activeSummary = profileSummaryFromRecord(activeProfile);
-  const summaryIndex = profiles.findIndex((profile) => profile.id === activeProfileId);
-  profiles[summaryIndex] = activeSummary;
-  return { profiles, activeProfileId, activeProfile, indexBaseline };
+  // Canonical record keys depend on the selected ID. Hold the same lock as
+  // writers across both reads instead of loading every inactive profile.
+  return withProfileStorageLock(async () => {
+    const base = await storageGetItems([PROFILES_INDEX_KEY, ACTIVE_PROFILE_KEY]);
+    const profiles = normalizeProfilesIndex(base[PROFILES_INDEX_KEY]);
+    const indexBaseline = profileIndexFingerprint(profiles);
+    const activeProfileId = base[ACTIVE_PROFILE_KEY];
+    if (!profiles.length
+        || !profilesIndexIsComplete(base[PROFILES_INDEX_KEY], profiles)
+        || !profiles.some((profile) => profile.id === activeProfileId)) {
+      console.warn("Ignoring incomplete external profile storage until a coherent snapshot is available");
+      return null;
+    }
+    const rawProfile = await storageGet(profileRecordKey(activeProfileId));
+    const activeProfile = rawProfile
+      ? sanitizeProfileRecord(rawProfile, activeProfileId, profiles)
+      : null;
+    if (!activeProfile) {
+      console.warn("Ignoring external profile storage with a missing active record");
+      return null;
+    }
+    const activeSummary = profileSummaryFromRecord(activeProfile);
+    const summaryIndex = profiles.findIndex((profile) => profile.id === activeProfileId);
+    profiles[summaryIndex] = activeSummary;
+    return { profiles, activeProfileId, activeProfile, indexBaseline };
+  });
 }
 
 function profileSummaryListsMatch(left, right) {
@@ -2320,6 +2345,7 @@ function renderTile(tile, { forcePosition = false } = {}) {
   if (!previous || previous.title !== tile.title) {
     link.title = tile.title;
     tileChild(element, ".tile-title").textContent = tile.title;
+    tileChild(element, ".tile-edit").setAttribute("aria-label", `Shortcut details for ${tile.title}`);
   }
   if (!previous || previous.image !== tile.image) {
     const icon = tileChild(element, ".icon-art");
@@ -2885,8 +2911,11 @@ async function saveNotesDraftWithRetry() {
         // Finish newer typing too before allowing a waiting transition.
       } catch (error) {
         if (state.activeProfileId !== profileId) return false;
-        const transient = error?.name === "StorageError"
-          && !/quota|exceed|limit|no space|disk.*full/i.test(error.message || "");
+        const storageCause = error?.cause || error;
+        const quotaFailure = storageCause?.name === "QuotaExceededError"
+          || storageCause?.code === 22;
+        const transient = error?.name === "StorageError" && !quotaFailure
+          && !/quota|exceed|limit|no space|disk.*full/i.test(`${error.message || ""} ${storageCause?.message || ""}`);
         if (retried || !transient) {
           state.notesSaveFailed = true;
           throw error;
@@ -3017,9 +3046,11 @@ async function handleNotesConfigSave(event) {
 }
 
 function handleNotesPointerDown(event) {
-  if (event.button !== 0 || !state.notesWidget.enabled) return;
+  if (event.button !== 0 || !state.notesWidget.enabled
+      || state.dragging || state.searchDragging || state.notesDragging) return;
   const { cell, gap } = gridMetrics();
   state.notesDragging = {
+    pointerId: event.pointerId,
     pointerX: event.clientX,
     pointerY: event.clientY,
     pixelX: state.notesWidget.x * (cell + gap),
@@ -3033,7 +3064,7 @@ function handleNotesPointerDown(event) {
 
 function handleNotesPointerMove(event) {
   const drag = state.notesDragging;
-  if (!drag) return;
+  if (!drag || event.pointerId !== drag.pointerId) return;
   const dx = event.clientX - drag.pointerX;
   const dy = event.clientY - drag.pointerY;
   if (Math.abs(dx) + Math.abs(dy) > 6) {
@@ -3045,14 +3076,23 @@ function handleNotesPointerMove(event) {
   notesWidgetElement.style.setProperty("--notes-y", `${drag.pixelY + dy}px`);
   const { cell, gap } = gridMetrics();
   const target = { x: Math.round((drag.pixelX + dx) / (cell + gap)), y: Math.round((drag.pixelY + dy) / (cell + gap)) };
-  const drop = prepareNotesDrop(state.tiles, state.notesWidget, searchCellKeys(state.searchWidget), target, gridBounds());
-  showDropPreview({ target, width: NOTES_WIDGET_WIDTH, height: NOTES_WIDGET_HEIGHT, valid: Boolean(drop) || (target.x === state.notesWidget.x && target.y === state.notesWidget.y) });
+  const targetKey = `${target.x}:${target.y}`;
+  if (drag.previewTargetKey === targetKey) return;
+  drag.previewTargetKey = targetKey;
+  const bounds = gridBounds();
+  const fits = target.x >= 0 && target.y >= 0
+    && target.x + NOTES_WIDGET_WIDTH <= bounds.columns
+    && target.y + NOTES_WIDGET_HEIGHT <= bounds.rows;
+  const drop = fits
+    ? prepareNotesDrop(state.tiles, state.notesWidget, searchCellKeys(state.searchWidget), target, bounds)
+    : null;
+  showDropPreview({ target: fits ? target : null, width: NOTES_WIDGET_WIDTH, height: NOTES_WIDGET_HEIGHT, valid: Boolean(drop) || (target.x === state.notesWidget.x && target.y === state.notesWidget.y) });
   updateRelocationPreviews(drop?.changedTiles || []);
 }
 
 async function handleNotesPointerUp(event) {
   const drag = state.notesDragging;
-  if (!drag) return;
+  if (!drag || event.pointerId !== drag.pointerId) return;
   stopNotesDrag();
   if (!drag.moved) return;
   event.preventDefault();
@@ -3075,7 +3115,11 @@ async function handleNotesPointerUp(event) {
   }
 }
 
-function handleNotesPointerCancel() { stopNotesDrag(); renderNotesWidget(); }
+function handleNotesPointerCancel(event) {
+  if (!state.notesDragging || (event && event.pointerId !== state.notesDragging.pointerId)) return;
+  stopNotesDrag();
+  renderNotesWidget();
+}
 function stopNotesDrag() {
   document.removeEventListener("pointermove", handleNotesPointerMove);
   document.removeEventListener("pointerup", handleNotesPointerUp);
@@ -3650,9 +3694,11 @@ async function handleSearchConfigSave(event) {
 }
 
 function handleSearchPointerDown(event) {
-  if (event.button !== 0 || !state.searchWidget.enabled) return;
+  if (event.button !== 0 || !state.searchWidget.enabled
+      || state.dragging || state.searchDragging || state.notesDragging) return;
   const { cell, gap } = gridMetrics();
   state.searchDragging = {
+    pointerId: event.pointerId,
     pointerX: event.clientX,
     pointerY: event.clientY,
     pixelX: state.searchWidget.x * (cell + gap),
@@ -3666,7 +3712,7 @@ function handleSearchPointerDown(event) {
 
 function handleSearchPointerMove(event) {
   const drag = state.searchDragging;
-  if (!drag) return;
+  if (!drag || event.pointerId !== drag.pointerId) return;
   const dx = event.clientX - drag.pointerX;
   const dy = event.clientY - drag.pointerY;
   if (Math.abs(dx) + Math.abs(dy) > 6) {
@@ -3681,7 +3727,7 @@ function handleSearchPointerMove(event) {
 
 async function handleSearchPointerUp(event) {
   const drag = state.searchDragging;
-  if (!drag) return;
+  if (!drag || event.pointerId !== drag.pointerId) return;
   stopSearchDrag();
   if (!drag.moved) return;
 
@@ -3714,8 +3760,8 @@ async function handleSearchPointerUp(event) {
   }
 }
 
-function handleSearchPointerCancel() {
-  if (!state.searchDragging) return;
+function handleSearchPointerCancel(event) {
+  if (!state.searchDragging || (event && event.pointerId !== state.searchDragging.pointerId)) return;
   stopSearchDrag();
   renderSearchWidget();
 }
@@ -4009,6 +4055,7 @@ async function refreshIconCache(request) {
   request.controller = controller;
   state.activeIconRequests.set(imageUrl, request);
   let replacementObjectUrl = "";
+  let accessingPersistentCache = false;
   try {
     const timeoutId = setTimeout(() => controller.abort(), ICON_FETCH_TIMEOUT_MS);
     let downloadedBlob;
@@ -4056,6 +4103,7 @@ async function refreshIconCache(request) {
       return "cancelled";
     }
 
+    accessingPersistentCache = true;
     const responseCache = await getIconResponseCache();
     if (!responseCache) throw new Error("persistent icon caching is unavailable");
     await responseCache.put(imageUrl, new Response(blob, {
@@ -4104,9 +4152,10 @@ async function refreshIconCache(request) {
     replacementObjectUrl = "";
     scheduleIconCacheMaintenance();
     return "refreshed";
-  } catch {
+  } catch (error) {
     if (replacementObjectUrl) URL.revokeObjectURL(replacementObjectUrl);
     if (!iconRequestIsCurrent(request)) return "cancelled";
+    if (accessingPersistentCache) console.warn("Unable to cache a refreshed icon", error);
     state.failedIconUrls.set(imageUrl, Date.now());
     scheduleFailedIconUrlsSave();
     // A previously cached icon remains useful when a refresh temporarily fails.
@@ -4642,6 +4691,7 @@ function scheduleIconCacheMaintenance() {
 async function reconcileIconCache() {
   const responseCache = await getIconResponseCache();
   if (!responseCache) return new Set();
+  const reconciliationStartedAt = Date.now();
   const allRequests = await responseCache.keys();
   const atlasRequests = allRequests.filter(isIconAtlasRequest);
   const requests = allRequests.filter((request) => !isIconAtlasRequest(request));
@@ -4654,7 +4704,7 @@ async function reconcileIconCache() {
   // below keeps a fresh default because the DOM may change between awaits.
   const visibleUrls = visibleRemoteIconUrls();
   for (const url of Object.keys(state.iconCache)) {
-    if (cachedUrls.has(url)) continue;
+    if (cachedUrls.has(url) || state.iconCache[url].cachedAt >= reconciliationStartedAt) continue;
     preserveOrRevokeEvictedIconObjectUrl(url, state.iconCache[url], visibleUrls);
     delete state.iconCache[url];
     changed = true;
@@ -5174,6 +5224,7 @@ function handleGridAuxClick(event) {
 }
 
 function handlePointerDown(event) {
+  if (state.dragging || state.searchDragging || state.notesDragging) return;
   const tileElement = event.target.closest(".tile");
   if (!tileElement || event.button !== 0 || event.target.closest(".tile-edit")) return;
 
@@ -5191,14 +5242,14 @@ function handlePointerDown(event) {
     searchCells: new Set([...searchCellKeys(state.searchWidget), ...notesCellKeys(state.notesWidget)])
   };
 
-  state.dragging = { tile, tileElement, start };
+  state.dragging = { tile, tileElement, start, pointerId: event.pointerId };
   document.addEventListener("pointermove", handlePointerMove, { passive: true });
   document.addEventListener("pointerup", handlePointerUp);
   document.addEventListener("pointercancel", handlePointerCancel);
 }
 
 function handlePointerMove(event) {
-  if (!state.dragging) return;
+  if (!state.dragging || event.pointerId !== state.dragging.pointerId) return;
 
   const { tileElement, start } = state.dragging;
   const dx = event.clientX - start.pointerX;
@@ -5727,8 +5778,8 @@ async function preloadActiveBackground(settings = state.settings) {
           }
           state.preloadedBackground = {
             assetRef: settings.bgVal,
-            colorHint: settings.bgColorHint,
-            ...derivative
+            ...derivative,
+            colorHint: settings.bgColorHint || derivative.colorHint
           };
           state.backgroundPreloadError = "";
           return;
@@ -5781,8 +5832,8 @@ async function preloadActiveBackground(settings = state.settings) {
       }
       state.preloadedBackground = {
         cacheKey,
-        colorHint: settings.bgColorHint,
-        ...derivative
+        ...derivative,
+        colorHint: settings.bgColorHint || derivative.colorHint
       };
       return;
     }
@@ -6271,7 +6322,7 @@ async function reconcileBackgroundCache() {
         && state.backgroundCache[url].cachedAt < reconciliationStartedAt) {
       delete state.backgroundCache[url];
       const sourceIdentity = `url:${url}`;
-      if (state.backgroundDerivatives[sourceIdentity]) {
+      if (state.backgroundDerivatives[sourceIdentity]?.cachedAt < reconciliationStartedAt) {
         delete state.backgroundDerivatives[sourceIdentity];
       }
       changed = true;
@@ -6282,11 +6333,11 @@ async function reconcileBackgroundCache() {
     delete state.backgroundDerivatives[sourceIdentity];
     changed = true;
   }
-  const knownDerivativeKeys = new Set(
-    Object.values(state.backgroundDerivatives).map((entry) => entry.cacheKey)
-  );
   for (const request of cachedRequests) {
-    if (!state.backgroundCache[request.url] && !knownDerivativeKeys.has(request.url)) {
+    // A preceding deletion can yield while a fresh derivative is adopted.
+    const knownDerivative = Object.values(state.backgroundDerivatives)
+      .some((entry) => entry.cacheKey === request.url);
+    if (!state.backgroundCache[request.url] && !knownDerivative) {
       await responseCache.delete(request);
     }
   }
@@ -6961,7 +7012,7 @@ function syncControlBarPositionToUI() {
 function applyControlBarPosition() {
   controlBar.dataset.position = state.controlBarPosition;
   syncControlBarPositionToUI();
-  if (!settingsMenu.hidden || !profilesMenu.hidden) {
+  if (!settingsMenu.hidden || !profilesMenu.hidden || !widgetsMenu.hidden) {
     positionOpenControlFlyouts();
   }
 }
@@ -7263,11 +7314,9 @@ async function runDataTransfer(message, operation, { showImmediately = false } =
   const timer = showImmediately
     ? 0
     : setTimeout(show, DATA_TRANSFER_INDICATOR_DELAY_MS);
-  if (showImmediately) {
-    show();
-    await new Promise((resolve) => requestAnimationFrame(() => resolve()));
-  }
+  if (showImmediately) show();
   try {
+    if (showImmediately) await scheduleProfileViewCommit(() => {});
     return await operation();
   } finally {
     if (timer) clearTimeout(timer);
@@ -7302,11 +7351,12 @@ async function handleImportFile(file) {
         "Importing this configuration will overwrite all existing Lia profiles, shortcuts, settings, and uploaded images. This cannot be undone. Continue?"
       );
       if (!shouldOverwrite) return;
-      await runDataTransfer(
+      const committed = await runDataTransfer(
         "Importing configuration…",
         () => applyImportedConfig(imported),
         { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
       );
+      if (!committed) return;
       if (!importReturnToOnboarding) alert("Configuration imported successfully.");
     } else {
       if (state.profiles.length >= MAX_PROFILES) {
@@ -7622,7 +7672,7 @@ function validateProfileExport(payload) {
 
 async function applyImportedConfig(config) {
   editorSessionId += 1;
-  if (!await flushNotesDraft()) return;
+  if (!await flushNotesDraft()) return false;
   // A configuration import replaces the complete profile store. Invalidate
   // any destination that is still preloading before the replacement write so
   // stale switch work cannot commit over the imported view afterward.
@@ -7672,6 +7722,7 @@ async function applyImportedConfigUnlocked(config) {
   state.profileStoreGeneration = (state.profileStoreGeneration || 0) + 1;
   profileSwitchRequestId += 1;
   clearStagedIconView();
+  if (state.dragging || state.searchDragging || state.notesDragging) cancelGridDrags();
   state.activeProfileId = config.activeProfileId;
   state.activeProfile = nextActiveProfile;
   state.profilesEnabled = config.profilesEnabled;
@@ -7706,6 +7757,7 @@ async function applyImportedConfigUnlocked(config) {
   renderSearchWidget();
   renderNotesWidget({ syncDraft: true });
   renderProfilesMenu();
+  return true;
 }
 
 function uniqueProfileName(name) {
@@ -8983,7 +9035,7 @@ async function switchProfile(profileId, {
   dismissProfileCopyNotification({ immediate: true });
   const switchRequestId = ++profileSwitchRequestId;
   clearStagedIconView();
-  await activeProfileSaveOperation;
+  await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
   if (switchRequestId !== profileSwitchRequestId) return false;
   // Load only the destination record. Newly created/duplicated profiles are
   // passed in directly so they do not need a storage round-trip.
@@ -9180,6 +9232,9 @@ function commitProfileView(profile, view, {
       releaseIconAtlas(iconAtlas);
       return false;
     }
+    // A drag's coordinates and tile snapshot belong to the departing view.
+    // Restore it before reconciliation, including refreshes of the same profile.
+    if (state.dragging || state.searchDragging || state.notesDragging) cancelGridDrags();
     const isProfileSwitch = profile.id !== state.activeProfileId;
     if (isProfileSwitch) {
       editorSessionId += 1;
@@ -9219,7 +9274,7 @@ function commitProfileView(profile, view, {
 }
 
 async function handleAddProfile() {
-  await activeProfileSaveOperation;
+  await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
   if (state.profiles.length >= MAX_PROFILES) return;
 
   const newProfile = {
@@ -9252,7 +9307,7 @@ async function renameProfile(profileId, newName) {
 
 async function handleDeleteProfile(profileId) {
   dismissShortcutUndoNotification({ immediate: true });
-  await activeProfileSaveOperation;
+  await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
   if (state.profiles.length <= 1) return; // Cannot delete last profile
 
   const idx = state.profiles.findIndex((p) => p.id === profileId);
@@ -9364,7 +9419,7 @@ async function handleDuplicateProfile(profileId) {
       : "The profile changed before it could be duplicated. Try again.");
     return;
   }
-  await activeProfileSaveOperation;
+  await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
   if (state.profiles.length >= MAX_PROFILES) return;
 
   const source = profileId === state.activeProfileId
@@ -9423,7 +9478,8 @@ function profileIdForKeyboardShortcut(event, profiles) {
 }
 
 function handleProfileKeyboardShortcut(event) {
-  if (!state.profileKeyboardShortcutsEnabled || document.querySelector("dialog[open]")) return;
+  if (!state.profileKeyboardShortcutsEnabled || document.querySelector("dialog[open]")
+      || state.dragging || state.searchDragging || state.notesDragging) return;
   const profileId = profileIdForKeyboardShortcut(event, state.profiles);
   if (!profileId) return;
 
@@ -9507,7 +9563,7 @@ function handleDocumentClick(event) {
 
 async function handlePointerUp(event) {
   const drag = state.dragging;
-  if (!drag) return;
+  if (!drag || event.pointerId !== drag.pointerId) return;
 
   stopTileDrag();
   const { tile, start } = drag;
@@ -9517,6 +9573,7 @@ async function handlePointerUp(event) {
   if (drag.start.moved) {
     event.preventDefault();
     state.suppressNextClick = true;
+    setTimeout(() => { state.suppressNextClick = false; }, 0);
     const drop = prepareTileDrop(tile, start, dx, dy);
     if (!drop) return;
     try {
@@ -9529,14 +9586,79 @@ async function handlePointerUp(event) {
   }
 }
 
-function handlePointerCancel() {
+function handlePointerCancel(event) {
   const drag = state.dragging;
-  if (!drag) return;
+  if (!drag || (event && event.pointerId !== drag.pointerId)) return;
 
   stopTileDrag();
   if (drag.start.moved) {
     renderTile(drag.tile, { forcePosition: true });
   }
+}
+
+function cancelGridDrags() {
+  const drag = state.dragging || state.searchDragging || state.notesDragging;
+  if (drag?.pointerId !== undefined) suppressCancelledDragClick(drag.pointerId);
+  handlePointerCancel();
+  handleSearchPointerCancel();
+  handleNotesPointerCancel();
+}
+
+function suppressCancelledDragClick(pointerId) {
+  state.cancelledDragCleanup?.();
+  let suppressClick = false;
+  let timer = 0;
+  const cleanup = () => {
+    document.removeEventListener("pointerup", finish, true);
+    document.removeEventListener("pointercancel", finish, true);
+    document.removeEventListener("pointerdown", restart, true);
+    document.removeEventListener("click", suppress, true);
+    if (timer) clearTimeout(timer);
+    if (state.cancelledDragCleanup === cleanup) state.cancelledDragCleanup = null;
+  };
+  const finish = (event) => {
+    if (event.pointerId !== pointerId) return;
+    if (event.type === "pointercancel") return cleanup();
+    // Escape or a view commit can happen while the pointer is still held.
+    // Expire only after its release click, even if release is outside the grid.
+    suppressClick = true;
+    timer = setTimeout(cleanup, 0);
+  };
+  const restart = (event) => {
+    // A release outside the document may never reach us. A fresh press by the
+    // same pointer starts an intentional interaction and clears this guard.
+    if (event.pointerId === pointerId) cleanup();
+  };
+  const suppress = (event) => {
+    if (!suppressClick || (event.pointerId !== undefined && event.pointerId !== pointerId)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    cleanup();
+  };
+  state.cancelledDragCleanup = cleanup;
+  document.addEventListener("pointerup", finish, true);
+  document.addEventListener("pointercancel", finish, true);
+  document.addEventListener("pointerdown", restart, true);
+  document.addEventListener("click", suppress, true);
+}
+
+function handleGridDragEscape(event) {
+  if (event.key !== "Escape" || !(state.dragging || state.searchDragging || state.notesDragging)) return;
+  event.preventDefault();
+  cancelGridDrags();
+}
+
+function bindDialogBackdropDismiss(modal, close) {
+  let downTarget = null;
+  modal.addEventListener("mousedown", (event) => { downTarget = event.target; });
+  modal.addEventListener("click", (event) => {
+    if (event.target === modal && downTarget === modal) close();
+    downTarget = null;
+  });
+}
+
+function preventConfigDialogCloseWhileSaving(event) {
+  if (event.currentTarget.querySelector("form")?.dataset.saving === "true") event.preventDefault();
 }
 
 function stopTileDrag() {
@@ -9773,9 +9895,7 @@ document.querySelectorAll("[data-close-url-prompt]").forEach((btn) =>
   btn.addEventListener("click", closeUrlPrompt)
 );
 
-urlPromptDialog?.addEventListener("click", (e) => {
-  if (e.target === urlPromptDialog) closeUrlPrompt();
-});
+if (urlPromptDialog) bindDialogBackdropDismiss(urlPromptDialog, closeUrlPrompt);
 
 function updateImageSourceUI() {
   const selectedSource = document.querySelector('input[name="imageSource"]:checked').value;
@@ -10828,6 +10948,9 @@ function applyLabelColor({ backgroundColorHint = "" } = {}) {
     prefersDark: effectiveThemeIsDark()
   });
   document.documentElement.style.setProperty("--tile-label-color", color);
+  document.documentElement.style.setProperty("--tile-edit-color", resolveLabelColor({
+    ...settings, labelColorMode: "auto"
+  }, { prefersDark: effectiveThemeIsDark() }));
 }
 
 function isTile(tile) {

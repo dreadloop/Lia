@@ -9,6 +9,7 @@ function createHarness() {
     "trackExpectedLocalStorageChange",
     "discardExpectedLocalStorageChanges",
     "filterExpectedLocalStorageChanges",
+    "storageChangeFingerprint",
     "storageValueFingerprint"
   ], {
     expectedLocalStorageChanges: new Map(),

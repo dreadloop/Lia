@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { extractFunction } = require("./app-source-helper.cjs");
+const { extractFunction, loadFunctions } = require("./app-source-helper.cjs");
 
 const stylesSource = fs.readFileSync(path.join(__dirname, "../styles.css"), "utf8");
 
@@ -60,11 +60,23 @@ test("notes drag at its origin remains valid even though prepareNotesDrop return
   // prepareNotesDrop returns null for no-op moves (target equals current widget position)
   // to prevent redundant persists. The live drag preview must still show the origin
   // as valid (blue) rather than invalid (red), mirroring search widget parity.
-  const source = extractFunction("handleNotesPointerMove");
-  assert.match(
-    source,
-    /showDropPreview\(\{\s*target,\s*width:\s*NOTES_WIDGET_WIDTH[\s\S]*valid:\s*Boolean\(drop\)\s*\|\|\s*\(target\.x === state\.notesWidget\.x && target\.y === state\.notesWidget\.y\)/
-  );
+  const previews = [];
+  const state = { notesDragging: { pointerId: 1, pointerX: 0, pointerY: 0, pixelX: 0, pixelY: 0 },
+    notesWidget: { x: 0, y: 0 }, tiles: [], searchWidget: {} };
+  const { policy } = loadFunctions(["handleNotesPointerMove"], {
+    state, NOTES_WIDGET_WIDTH: 3, NOTES_WIDGET_HEIGHT: 3,
+    notesWidgetElement: { classList: { add() {} }, style: { setProperty() {} } },
+    gridMetrics: () => ({ cell: 92, gap: 8 }), gridBounds: () => ({ columns: 11, rows: 7 }),
+    searchCellKeys: () => new Set(), prepareNotesDrop: () => null,
+    showDropPreview: preview => previews.push(preview), updateRelocationPreviews() {}
+  });
+  policy.handleNotesPointerMove({ pointerId: 1, clientX: 10, clientY: 0 });
+  assert.deepEqual(JSON.parse(JSON.stringify(previews)), [{ target: { x: 0, y: 0 }, width: 3, height: 3, valid: true }]);
+  policy.handleNotesPointerMove({ pointerId: 1, clientX: 20, clientY: 0 });
+  assert.equal(previews.length, 1, "Moving within one target cell must reuse its preview");
+  policy.handleNotesPointerMove({ pointerId: 1, clientX: -100, clientY: 0 });
+  assert.equal(previews[1].target, null, "An out-of-grid drop must use the grid boundary feedback");
+  assert.equal(previews[1].valid, false);
 });
 
 test("search and notes drag previews share the same origin-valid parity", () => {

@@ -8,6 +8,7 @@ const test = require('node:test');
 const {
   RUNTIME_FILES,
   collectPageReferences,
+  collectWorkerReferences,
   validateArchiveEntries,
   validateReleaseInputs,
   verifyArchiveMatchesSource
@@ -34,6 +35,41 @@ test('release metadata and every packaged runtime reference are valid', () => {
     'connected-features-policy.js',
     'app.js'
   ]);
+});
+
+test('worker references include literal imports and ignore comments and strings', () => {
+  assert.deepEqual(collectWorkerReferences(`
+    // importScripts("comment.js");
+    /* importScripts("another-comment.js"); */
+    const example = 'importScripts("example.js")';
+    importScripts /* static dependencies */ (
+      "url-policy.js", // first dependency
+      'image-policy.js',
+    );
+    importScripts();
+  `), ['url-policy.js', 'image-policy.js']);
+  assert.throws(() => collectWorkerReferences('importScripts(scriptName);'), /literal file names/);
+  assert.throws(() => collectWorkerReferences('importScripts("url-" + "policy.js");'), /literal file names/);
+});
+
+test('release validation rejects unlisted worker dependencies, including transitive imports', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'lia-worker-test-'));
+  try {
+    for (const file of [...RUNTIME_FILES, 'package.json', 'package-lock.json']) {
+      writeFileSync(join(directory, file), readFileSync(join(ROOT, file)));
+    }
+    writeFileSync(join(directory, 'background.js'), 'importScripts("missing-policy.js");');
+    assert.throws(() => validateReleaseInputs(directory), /not allowlisted: missing-policy\.js/);
+    writeFileSync(join(directory, 'background.js'), 'importScripts("https://example.com/remote.js");');
+    assert.throws(() => validateReleaseInputs(directory), /not allowlisted: https:/);
+    writeFileSync(join(directory, 'background.js'), 'importScripts("url-policy.js");');
+    writeFileSync(join(directory, 'url-policy.js'), 'importScripts("missing-nested.js");');
+    assert.throws(() => validateReleaseInputs(directory), /not allowlisted: missing-nested\.js/);
+    writeFileSync(join(directory, 'url-policy.js'), 'importScripts("background.js");');
+    assert.equal(validateReleaseInputs(directory).manifest.version, '1.0.0');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('archive inspection accepts only the exact runtime allowlist', () => {
@@ -78,6 +114,9 @@ test('release verification rejects an archive after its source changes', () => {
     const archive = join(directory, 'lia.zip');
     const zipped = spawnSync('zip', ['-X', '-q', archive, ...RUNTIME_FILES], { cwd: source });
     assert.equal(zipped.status, 0);
+    const archivedLicense = spawnSync('unzip', ['-p', archive, 'LICENSE'], { encoding: 'utf8' });
+    assert.equal(archivedLicense.status, 0);
+    assert.equal(archivedLicense.stdout, readFileSync(join(ROOT, 'LICENSE'), 'utf8'));
     assert.deepEqual(verifyArchiveMatchesSource(archive, source), RUNTIME_FILES);
     writeFileSync(join(source, 'app.js'), `${readFileSync(join(source, 'app.js'), 'utf8')}\n// changed\n`);
     assert.throws(() => verifyArchiveMatchesSource(archive, source), /app\.js/);

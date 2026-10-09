@@ -68,6 +68,18 @@ test("atlas eviction removes old disposable entries before protected ones", () =
   }), ["old", "stale"]);
 });
 
+test("atlas eviction applies each supplied limit independently", () => {
+  const entries = [
+    { key: "old", createdAt: 1, byteSize: 6 },
+    { key: "new", createdAt: 2, byteSize: 6 }
+  ];
+  assert.deepEqual(selectIconAtlasEvictions(entries), []);
+  assert.deepEqual(selectIconAtlasEvictions(entries, { maxEntries: 1 }), ["old"]);
+  assert.deepEqual(selectIconAtlasEvictions(entries, { maxBytes: 6 }), ["old"]);
+  assert.deepEqual(selectIconAtlasEvictions(entries, { maxEntries: NaN, maxBytes: Infinity }), []);
+  assert.deepEqual(selectIconAtlasEvictions(entries, { maxEntries: 0 }), ["old", "new"]);
+});
+
 test("uploaded assets are deleted only when explicitly nominated and unreferenced", () => {
   assert.deepEqual(
     selectUnreferencedAssetRefs(["removed", "shared", "removed"], new Set(["shared", "other"])),

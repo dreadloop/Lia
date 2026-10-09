@@ -114,6 +114,7 @@ test("handleDuplicateProfile deep-copies tiles and toasts after switch (active p
   const context = {
     state,
     activeProfileSaveOperation: Promise.resolve(),
+    profileSwitchStorageOperation: Promise.resolve(),
     flushNotesDraft: async () => true,
     MAX_PROFILES: 5,
     loadProfileRecord: async () => { throw new Error("should not load active"); },
@@ -149,6 +150,7 @@ test("handleDuplicateProfile does not claim success when its switch is supersede
       notesWidget: {}
     },
     activeProfileSaveOperation: Promise.resolve(),
+    profileSwitchStorageOperation: Promise.resolve(),
     flushNotesDraft: async () => true,
     MAX_PROFILES: 5,
     loadProfileRecord: async () => null,
@@ -192,6 +194,7 @@ test("handleDuplicateProfile does not toast when at profile limit or source miss
     const context = {
       state: baseState,
       activeProfileSaveOperation: Promise.resolve(),
+      profileSwitchStorageOperation: Promise.resolve(),
       flushNotesDraft: async () => true,
       MAX_PROFILES: 5,
       loadProfileRecord: async () => null,

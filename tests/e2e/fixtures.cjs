@@ -30,15 +30,22 @@ const test = base.extend({
         throw new Error(`Uncaught page error: ${pageErrors.map((error) => error.message).join("; ")}`);
       }
     } finally {
-      await context?.close();
-      fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 3 });
+      try {
+        await context?.close();
+      } finally {
+        fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      }
     }
   },
 
   extensionId: async ({ context }, use) => {
     let [serviceWorker] = context.serviceWorkers();
     if (!serviceWorker) {
-      serviceWorker = await context.waitForEvent("serviceworker");
+      try {
+        serviceWorker = await context.waitForEvent("serviceworker", { timeout: 10_000 });
+      } catch (error) {
+        throw new Error("Lia's extension service worker did not start within 10 seconds. Check the manifest and background script startup.", { cause: error });
+      }
     }
     await use(new URL(serviceWorker.url()).host);
   },

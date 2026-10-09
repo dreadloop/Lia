@@ -339,6 +339,8 @@ test('a second transient failure surfaces the error and manual Retry starts a fr
 for (const error of [
   Object.assign(new Error('profile too large'), { name: 'DataLimitError' }),
   storageFailure('QUOTA_BYTES quota exceeded'),
+  Object.assign(storageFailure(), { cause: new DOMException('Speicher voll', 'QuotaExceededError') }),
+  Object.assign(storageFailure(), { cause: { name: 'Error', code: 22, message: 'Speicher voll' } }),
   new TypeError('unexpected application error')
 ]) {
   test(`Notes does not retry ${error.name}: ${error.message}`, async () => {

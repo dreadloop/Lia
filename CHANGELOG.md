@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Cancel active drags when the view changes or Escape is pressed, preserve pointer ownership, and prevent release clicks from opening shortcuts or widget settings.
+- Keep cancelled configuration imports open without reporting success, and protect widget settings while they save.
+- Wait for queued profile renames before loading or copying records; keep provider and Widgets menus aligned while panning or changing control-bar position.
+- Recover malformed preview storage records, retain fresh cache entries during cleanup, and read external profile snapshots under the shared storage lock.
+- Validate PNG header lengths and optional atlas limits, check background-script dependencies during packaging, and include the MIT license in the ZIP.
+- Add behavioral timeout and interaction regressions and retain CI failure artifacts for 14 days.
+- Keep flyout menus above the control bar in zoomed and short windows.
+- Keep shortcut edit controls readable on light backgrounds and name the shortcut in their accessible labels.
+
 - Preserve queued shortcut edits and reject conflicting profile writes across tabs before data can be overwritten.
 - Include pending saves and Notes drafts in exports and active-profile copies.
 - Fall back to durable uploaded images and original backgrounds when disposable cache reads or cleanup fail.

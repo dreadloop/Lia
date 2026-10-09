@@ -97,6 +97,7 @@
     const signature = [137, 80, 78, 71, 13, 10, 26, 10];
     if (bytes.length < 24
         || !signature.every((byte, index) => bytes[index] === byte)
+        || readUint32BigEndian(bytes, 8) !== 13
         || asciiBytes(bytes, 12, 4) !== "IHDR") return null;
     return {
       width: readUint32BigEndian(bytes, 16),

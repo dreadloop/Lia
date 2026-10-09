@@ -360,33 +360,40 @@ test('widget layout saves canonicalize fields and reject overlaps before storage
 for (const kind of ['summaries', 'view']) {
   for (const initiallyHidden of [true, false]) {
     test(`${kind} commits release the save queue with suspended frames (${initiallyHidden ? 'already hidden' : 'becomes hidden'})`, async ({ liaPage }) => {
-      const result = await liaPage.evaluate(async ({ kind, initiallyHidden }) => {
-        const originalRAF = requestAnimationFrame, originalCancel = cancelAnimationFrame;
-        let hidden = initiallyHidden, callback;
-        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => hidden ? 'hidden' : 'visible' });
-        globalThis.requestAnimationFrame = fn => { callback = fn; return 99999; };
-        globalThis.cancelAnimationFrame = () => {};
-        const before = state.tiles[0].title;
-        const commit = enqueueActiveProfileSave(() => kind === 'summaries'
-          ? commitExternalProfileSummaries(state.profiles)
-          : commitProfileView(state.activeProfile, prepareProfileView(state.activeProfile)));
-        await Promise.resolve(); await Promise.resolve();
-        hidden = true;
-        document.dispatchEvent(new Event('visibilitychange'));
-        const save = saveTiles(state.tiles.map((tile, index) => index ? tile : { ...tile, title: 'After hidden commit' }));
-        try {
-          return await Promise.race([
-            Promise.all([commit, save]).then(() => ({ settled: true, title: state.tiles[0].title })),
-            new Promise(resolve => setTimeout(() => resolve({ settled: false, title: before }), 150))
-          ]);
-        } finally {
-          globalThis.requestAnimationFrame = originalRAF; globalThis.cancelAnimationFrame = originalCancel;
+      try {
+        await liaPage.evaluate(async ({ kind, initiallyHidden }) => {
+          const fixture = globalThis.hiddenCommitFixture = {
+            originalRAF: requestAnimationFrame, originalCancel: cancelAnimationFrame,
+            hidden: initiallyHidden, callback: null, result: null
+          };
+          Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => fixture.hidden ? 'hidden' : 'visible' });
+          globalThis.requestAnimationFrame = fn => { fixture.callback = fn; return 99999; };
+          globalThis.cancelAnimationFrame = () => {};
+          const commit = enqueueActiveProfileSave(() => kind === 'summaries'
+            ? commitExternalProfileSummaries(state.profiles)
+            : commitProfileView(state.activeProfile, prepareProfileView(state.activeProfile)));
+          await Promise.resolve(); await Promise.resolve();
+          fixture.hidden = true;
+          document.dispatchEvent(new Event('visibilitychange'));
+          const save = saveTiles(state.tiles.map((tile, index) => index ? tile : { ...tile, title: 'After hidden commit' }));
+          fixture.completion = Promise.all([commit, save]).then(() => {
+            fixture.result = { settled: true, title: state.tiles[0].title };
+          });
+        }, { kind, initiallyHidden });
+        await expect.poll(() => liaPage.evaluate(() => hiddenCommitFixture.result))
+          .toEqual({ settled: true, title: 'After hidden commit' });
+      } finally {
+        await liaPage.evaluate(async () => {
+          const fixture = globalThis.hiddenCommitFixture;
+          if (!fixture) return;
+          globalThis.requestAnimationFrame = fixture.originalRAF;
+          globalThis.cancelAnimationFrame = fixture.originalCancel;
           delete document.visibilityState;
-          if (callback) callback();
-          await Promise.all([commit, save]);
-        }
-      }, { kind, initiallyHidden });
-      expect(result).toEqual({ settled: true, title: 'After hidden commit' });
+          fixture.callback?.();
+          await fixture.completion;
+          delete globalThis.hiddenCommitFixture;
+        });
+      }
     });
   }
 }

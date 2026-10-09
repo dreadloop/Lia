@@ -1,51 +1,51 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 
-const appSource = fs.readFileSync(path.join(__dirname, "../app.js"), "utf8");
+const { extractFunction, loadFunctions } = require("./app-source-helper.cjs");
 
-function extractFunction(name) {
-  const start = appSource.indexOf(`function ${name}(`);
-  assert.notEqual(start, -1, `Expected app.js to define ${name}`);
-  const parametersStart = appSource.indexOf("(", start);
-  let parameterDepth = 0;
-  let bodyStart = -1;
-  for (let index = parametersStart; index < appSource.length; index += 1) {
-    if (appSource[index] === "(") parameterDepth += 1;
-    if (appSource[index] === ")") {
-      parameterDepth -= 1;
-      if (parameterDepth === 0) {
-        bodyStart = appSource.indexOf("{", index + 1);
-        break;
-      }
-    }
-  }
-  assert.notEqual(bodyStart, -1, `Could not find the body of ${name}`);
-  let depth = 0;
-  for (let index = bodyStart; index < appSource.length; index += 1) {
-    if (appSource[index] === "{") depth += 1;
-    if (appSource[index] === "}") depth -= 1;
-    if (depth === 0) return appSource.slice(start, index + 1);
-  }
-  throw new Error(`Could not extract ${name}`);
-}
-
-test("tile child refs are cached in a WeakMap keyed by the tile node", () => {
-  assert.match(appSource, /const tileChildRefs = new WeakMap\(\);/);
-  const helper = extractFunction("tileChild");
-
-  assert.match(helper, /tileChildRefs\.get\(element\)/);
-  assert.match(helper, /tileChildRefs\.set\(element/);
+test("tile child refs are reused for each node and remain distinct across nodes", () => {
+  const tileChildRefs = new WeakMap();
+  const { policy } = loadFunctions(["tileChild"], { tileChildRefs });
+  let lookups = 0;
+  const element = { querySelector: () => { lookups++; return {}; } };
+  const other = { querySelector: () => { lookups++; return {}; } };
+  const first = policy.tileChild(element, ".tile-link");
+  assert.equal(policy.tileChild(element, ".tile-link"), first);
+  assert.notEqual(policy.tileChild(other, ".tile-link"), first);
+  assert.equal(lookups, 2);
 });
 
-test("renderTile resolves child elements through the WeakMap cache", () => {
-  const source = extractFunction("renderTile");
-
-  assert.match(source, /tileChild\(element, "\.tile-link"\)/);
-  assert.match(source, /tileChild\(element, "\.tile-title"\)/);
-  assert.match(source, /tileChild\(element, "\.icon-art"\)/);
-  assert.doesNotMatch(source, /querySelector\(/);
+test("renderTile reuses child nodes and the decoded icon when only title or position changes", () => {
+  const children = new Map();
+  const lookups = new Map();
+  const positions = [];
+  let iconApplications = 0;
+  const shortcutList = {};
+  const element = {
+    parentElement: shortcutList,
+    querySelector: selector => {
+      lookups.set(selector, (lookups.get(selector) || 0) + 1);
+      if (!children.has(selector)) children.set(selector, { setAttribute() {} });
+      return children.get(selector);
+    }
+  };
+  const renderedTileStates = new Map();
+  const { policy } = loadFunctions(["renderTile", "tileChild"], {
+    tileElements: new Map([["tile", element]]), renderedTileStates, shortcutList,
+    tileChildRefs: new WeakMap(), normalizeUrl: value => value,
+    gridMetrics: () => ({ cell: 100, gap: 8 }),
+    positionTilePixels: (_element, x, y) => positions.push([x, y]),
+    applyIconToElement: () => { iconApplications++; }
+  });
+  const tile = { id: "tile", url: "https://example.test", title: "First title", image: "blob:icon", x: 0, y: 0 };
+  assert.equal(policy.renderTile(tile), element);
+  assert.equal(policy.renderTile({ ...tile, title: "New title" }), element);
+  assert.equal(policy.renderTile({ ...tile, title: "New title", x: 2, y: 1 }), element);
+  assert.equal(children.get(".tile-title").textContent, "New title");
+  assert.equal(children.get(".tile-link").href, tile.url);
+  for (const selector of [".tile-link", ".tile-title", ".icon-art"]) assert.equal(lookups.get(selector), 1);
+  assert.equal(iconApplications, 1);
+  assert.deepEqual(positions, [[0, 0], [216, 108]]);
 });
 
 test("updateGridLayout reuses a single compact-layout media query", () => {
@@ -76,17 +76,20 @@ test("label-control disabled styling stays synchronized across settings refreshe
 });
 
 test("updateTilePosition only touches pixel position and never inspects tile content", () => {
-  const source = extractFunction("updateTilePosition");
-
-  assert.match(source, /gridMetrics\(\)/);
-  assert.match(source, /renderedTileStates\.get\(tile\.id\)/);
-  assert.match(source, /positionTilePixels\(/);
-  assert.match(source, /previous\.pixelX = pixelX/);
-  assert.match(source, /previous\.pixelY = pixelY/);
-  // Should not mutate the state map entry — only its cached pixel fields.
-  assert.doesNotMatch(source, /renderedTileStates\.set\(/);
-  // Must not inspect or change title, url, or image content.
-  assert.doesNotMatch(source, /\.title/);
-  assert.doesNotMatch(source, /\.url/);
-  assert.doesNotMatch(source, /applyIconToElement|applyFallbackIcon|clearRemoteIconUrl/);
+  const previous = { title: "Keep title", image: "blob:icon", pixelX: 0, pixelY: 0 };
+  const renderedTileStates = new Map([["tile", previous]]);
+  const positions = [];
+  const { policy } = loadFunctions(["updateTilePosition"], {
+    renderedTileStates, gridMetrics: () => ({ cell: 100, gap: 8 }),
+    positionTilePixels: (_element, x, y) => positions.push([x, y])
+  });
+  const tile = { id: "tile", x: 2, y: 3 };
+  for (const name of ["title", "url", "image"]) {
+    Object.defineProperty(tile, name, { get() { throw new Error(`Unexpected ${name} read`); } });
+  }
+  policy.updateTilePosition(tile, {});
+  policy.updateTilePosition(tile, {});
+  assert.equal(renderedTileStates.get("tile"), previous);
+  assert.deepEqual(previous, { title: "Keep title", image: "blob:icon", pixelX: 216, pixelY: 324 });
+  assert.deepEqual(positions, [[216, 324]]);
 });
