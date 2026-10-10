@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Use JPEG copies for JPEG backgrounds, retain transparency in PNG/WebP copies, and defer disposable image preparation until two visible frame callbacks and idle time after the complete view commits. Preserve existing copies through failed or obsolete replacements.
+- Reduce JPEG copy quality only when needed to fit the cache byte limit, with bounded encoding attempts and unchanged originals.
+- Measure startup with in-page timestamps, textured JPEG fixtures, durable uploads, and explicit warm or missing-cache scenarios.
+
 - Cancel active drags when the view changes or Escape is pressed, preserve pointer ownership, and prevent release clicks from opening shortcuts or widget settings.
 - Keep cancelled configuration imports open without reporting success, and protect widget settings while they save.
 - Wait for queued profile renames before loading or copying records; keep provider and Widgets menus aligned while panning or changing control-bar position.

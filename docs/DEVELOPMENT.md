@@ -85,20 +85,65 @@ Run the non-gating installed-extension startup benchmark separately:
 npm run test:perf
 ```
 
-The benchmark creates one disposable Chromium profile, synthesizes default,
-dense-grid, 8-, 16-, 35-, and 77-icon cache loads, oversized icons, Full HD
-backgrounds, and 4K backgrounds. It prints median and p95 usable time, atlas
-activation, long tasks, and resource-size context. It also reports browser first paint and attributed
-startup stages for document/script startup, profile and cache prerequisites,
-the atomic icon/background preload barrier, DOM rendering, and the frame after
-the atomic view commit. Background scenarios prepare the same disposable
-display-sized derivative that Lia creates after first use, so they measure
-steady-state new-tab startup rather than the one-time derivative encode. It
-never reads or modifies a personal browser profile
-and removes its temporary profile afterward. Timing varies by machine, so use
-paired before/after runs on the same machine instead of treating the current
-numbers as CI thresholds. Set `LIA_PERF_RUNS` or `LIA_PERF_WARMUPS` to adjust
-the default seven measured runs and one warmup per scenario.
+The benchmark creates one disposable Chromium profile and synthesizes default
+and dense grids, cached and uploaded icons, oversized icons, Full HD and 4K
+PNG backgrounds, and two fixed-seed textured 4K JPEG backgrounds. Synthetic
+uploaded icons use Lia's durable storage API and its read-through cache. Setup
+marks onboarding complete and declines connected features. External HTTP(S)
+requests are blocked. Each scenario's setup page closes before its sample loop
+so another Lia renderer cannot compete with the measured page or generate its
+missing caches. The temporary profile is removed afterward.
+
+An in-page performance observer records the atomic view commit and the following
+animation-frame opportunity. These timestamps exclude Playwright polling delay.
+A frame callback does not prove a paint occurred. The report lists browser
+first-paint and first-contentful-paint entries separately; they may be absent in
+headless extension pages. It also reports startup stages, atlas use and eligibility
+under the production density limits, the background copy selected at readiness,
+resource sizes, and long tasks during a bounded poststartup window. Setting the
+window to zero can leave paint and long-task entries incomplete. Missing
+required startup marks fail the benchmark rather than silently producing invalid
+stage timings.
+
+Background scenarios normally prepare Lia's display-sized cached copy and measure
+subsequent tab loads. Missing-copy mode deletes generated copies before every
+sample while retaining the original image, so all samples measure that first-use
+path. Ordinary application startup still decides when to generate the new copy.
+The JPEG fixtures retain their source MIME type when preparing cached copies.
+
+Timing varies by machine. Use paired before/after runs with identical options
+instead of treating these numbers as CI thresholds. The default is seven
+measured runs and one warmup. The report sets p95 to null below 20 measured
+samples because a short run cannot describe tail latency reliably.
+
+| Environment variable | Purpose and default |
+| --- | --- |
+| `LIA_PERF_RUNS`, `LIA_PERF_WARMUPS` | Measured samples (7) and warmups (1). |
+| `LIA_PERF_SCENARIOS` | Comma-separated scenario IDs; default is every scenario. Unknown IDs fail. |
+| `LIA_PERF_MISSING_DERIVATIVE=1` | Remove generated background copies before every navigation. |
+| `LIA_PERF_COLD_ATLAS=1` | Remove generated icon atlases before every navigation. |
+| `LIA_EXPECT_ATLAS=0` | Disable the warm-atlas expectation for experiments that omit atlas generation. |
+| `LIA_PERF_HEADFUL=1` | Use visible Chromium. Default is headless. |
+| `LIA_PERF_NEWTAB=1` | Navigate through `chrome://newtab` and its extension override. Default uses the extension URL. |
+| `LIA_PERF_DPR` | Device scale factor, between 1 and 4; default is 1. Use 2 for Retina measurements. |
+| `LIA_PERF_CPU_SLOWDOWN` | Chromium CPU slowdown, between 1 and 20; default is 1. |
+| `LIA_PERF_WIDTH`, `LIA_PERF_HEIGHT` | Viewport dimensions; default is 1280 by 720. |
+| `LIA_PERF_POST_STARTUP_MS` | Observation window after the next-frame opportunity; default is 500 ms. Zero skips the additional wait. |
+| `LIA_PERF_OUTPUT` | Optional local JSON output path; default is standard output. |
+| `LIA_EXTENSION_PATH` | Optional alternate extension checkout for paired comparisons. |
+
+For example, compare both textured JPEGs at Retina resolution through actual
+new-tab navigation, first with a prepared copy and then without one:
+
+```sh
+env LIA_PERF_SCENARIOS=four-k-textured-jpeg,four-k-textured-jpeg-ridges \
+  LIA_PERF_DPR=2 LIA_PERF_HEADFUL=1 LIA_PERF_NEWTAB=1 \
+  LIA_PERF_RUNS=25 npm run test:perf
+
+env LIA_PERF_SCENARIOS=four-k-textured-jpeg,four-k-textured-jpeg-ridges \
+  LIA_PERF_DPR=2 LIA_PERF_HEADFUL=1 LIA_PERF_NEWTAB=1 \
+  LIA_PERF_RUNS=25 LIA_PERF_MISSING_DERIVATIVE=1 npm run test:perf
+```
 
 For atlas-sensitive changes, verify both a cold cache (ordinary individual
 icons followed by idle atlas generation) and a warm reload. Confirm that the
@@ -133,7 +178,8 @@ The fast suite covers:
 | `icon-pipeline.test.cjs` | Shared ceilings and cache-maintenance protections |
 | `manual-icon-refresh.test.cjs` | Refresh bypassing failed-URL backoff, queue dedupe, and cancel pruning |
 | `background-startup.test.cjs` | Startup canvas colors, image hints, and theme-neutral defaults |
-| `background-derivative.test.cjs` | Derivative reconciliation races and shared-cache eviction |
+| `background-derivative.test.cjs` | Source-aware formats, paint scheduling, cancellation, reconciliation, and cache eviction |
+| `startup-benchmark.test.cjs` | Missing-mark diagnostics, observer failures, CPU-session cleanup, and generated-cache resets |
 | `glass-theme.test.cjs` | Glass/Opaque surfaces across light, auto-dark, and explicit-dark palettes |
 | `dark-theme.test.cjs` | Dark graphite palette, elevation tokens, and explicit-dark equivalence |
 | `light-theme.test.cjs` | Light slate palette and theme-surface consumption |
@@ -165,6 +211,11 @@ Some tests execute pure modules. Others assert against production source to
 protect orchestration that is not yet separated from the DOM. When refactoring,
 prefer behavioral tests over matching incidental formatting, and never make a
 test pass by duplicating production policy in the fixture.
+
+`tests/e2e/background-regressions.spec.cjs` checks real JPEG, PNG, and WebP
+uploads, transparency, durable originals, legacy cache replacement and retry,
+rejected-file cleanup, cached remote provenance, oversized JPEG copies, and
+profile switches during encoding.
 
 `tests/e2e/lia.spec.cjs` covers a clean initial render, search/chat switching
 and submission routing, shortcut and settings persistence, real drag swapping,

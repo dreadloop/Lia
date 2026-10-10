@@ -395,18 +395,37 @@ Uploaded-asset cache read or response-body failures fall back to durable storage
 Background derivative read and cleanup failures fall back to the original;
 cleanup from an older decode cannot remove a replacement metadata entry.
 
-After an original background has participated in the atomic initial render,
-idle work may encode one disposable WebP derivative sized to cover the current
-physical viewport. Later tabs use a sufficient derivative inside the same
-preload barrier, so the complete interface still appears in one frame while
-avoiding an oversized image decode. The original remains the durable source of
-truth. Window or display changes debounce a larger derivative when necessary;
-if a smaller derivative is currently visible, Lia decodes the replacement
-before swapping it, and otherwise leaves the original untouched until a future
-tab. Derivatives never upscale sources, share the remote-background byte
-ceiling, and fall back atomically when missing or invalid. Eviction prefers
-unreferenced sources, then inactive-profile references, then active or staged
-sources; within each tier, derivatives are removed before originals.
+After the complete view commits, background preparation waits for two visible
+animation-frame callbacks before requesting idle time. Hidden pages wait until visible;
+profile switches still commit promptly when hidden. Preparation runs one
+canvas job at a time and discards obsolete work. A disposable derivative
+covers the current physical viewport. Validated JPEG originals produce JPEG
+copies at quality 0.97; PNG and WebP originals produce WebP copies that retain
+alpha. Only when a JPEG copy exceeds the 10 MiB byte ceiling, Lia reduces its
+encoding quality with at most four attempts and a floor of 0.25. Such copies
+may lose more detail on large, high-DPI displays; the original stays unchanged.
+A copy that still cannot fit is skipped with a console warning. This failure is
+not persisted, so a later tab or resize can try again. Later tabs use
+a sufficient derivative inside the same preload barrier, so the complete
+interface still appears in one frame while avoiding an oversized image decode.
+The original remains the durable source of truth.
+Existing WebP copies remain usable. After the deferred frame and idle callbacks,
+Lia checks the locally stored original, validates previously unknown MIME
+provenance, and replaces a JPEG original's WebP copy without shrinking its
+resolution. A format-only replacement updates the cache for later tabs and
+leaves the current displayed image in place.
+Failed replacements retain the prior copy. Original MIME provenance is optional
+cache metadata; invalid provenance is removed without discarding usable copies.
+Older records require no migration. Window or display changes debounce a
+larger derivative when necessary. If a smaller derivative is currently
+visible, Lia decodes the replacement before swapping it, and otherwise leaves
+the original untouched until a future tab. Derivatives never upscale sources,
+share the remote-background byte ceiling, and fall back atomically when
+missing or invalid. Eviction prefers unreferenced sources, then inactive-
+profile references, then active or staged sources; within each tier,
+derivatives are removed before originals. Staged keys protect in-flight writes
+from maintenance in the same tab. Another tab can evict these disposable bytes;
+a missing copy falls back to the original.
 
 Request IDs and abort controllers prevent an outdated background request from
 applying. Only the current decoded background object URL remains retained.

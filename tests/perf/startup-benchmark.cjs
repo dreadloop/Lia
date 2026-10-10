@@ -18,13 +18,28 @@ const BACKGROUND_DERIVATIVE_METADATA_KEY = "liaBackgroundDerivativeMetadata:v1";
 const ICON_CACHE_NAME = "lia-icons-v2";
 const BACKGROUND_CACHE_NAME = "lia-backgrounds-v2";
 const PROFILE_ASSET_CACHE_NAME = "lia-profile-assets-v1";
-const PROFILE_ASSET_CACHE_URL_PREFIX = "https://lia-profile-assets.invalid/v1/";
-const PROFILE_ASSET_REF_PREFIX = "lia-asset:v1:";
+const ICON_ATLAS_URL_PREFIX = "https://lia-icon-atlases.invalid/";
+const BACKGROUND_DERIVATIVE_URL_PREFIX = "https://lia-background-derivatives.invalid/";
+const REQUIRED_STARTUP_MARKS = [
+  "lia:script-start", "lia:init-start", "lia:prerequisites-start", "lia:prerequisites-end",
+  "lia:asset-preload-start", "lia:asset-preload-end", "lia:render-start", "lia:render-end",
+  "lia:atomic-view-committed", "lia:first-frame", "lia:secondary-listeners-bound"
+];
 const expectAtlas = process.env.LIA_EXPECT_ATLAS !== "0";
 const coldAtlas = process.env.LIA_PERF_COLD_ATLAS === "1";
+const missingDerivative = process.env.LIA_PERF_MISSING_DERIVATIVE === "1";
+const headless = process.env.LIA_PERF_HEADFUL !== "1";
+const newTabNavigation = process.env.LIA_PERF_NEWTAB === "1";
+const deviceScaleFactor = boundedNumber(process.env.LIA_PERF_DPR, 1, 1, 4);
+const cpuSlowdown = boundedNumber(process.env.LIA_PERF_CPU_SLOWDOWN, 1, 1, 20);
+const postStartupMs = positiveInteger(process.env.LIA_PERF_POST_STARTUP_MS, 500, { allowZero: true });
+const viewport = {
+  width: positiveInteger(process.env.LIA_PERF_WIDTH, 1280),
+  height: positiveInteger(process.env.LIA_PERF_HEIGHT, 720)
+};
 
 const allScenarios = [
-  { id: "default", label: "Default profile", tileCount: 2 },
+  { id: "default", label: "Default profile" },
   { id: "dense-fallback", label: "77 fallback-icon shortcuts", tileCount: 77 },
   { id: "cached-icons-8", label: "8 cached 128px icons", tileCount: 8, iconSize: 128 },
   { id: "cached-icons-16", label: "16 cached 128px icons", tileCount: 16, iconSize: 128 },
@@ -60,6 +75,18 @@ const allScenarios = [
     label: "Cached 3840x2160 background",
     tileCount: 2,
     background: { width: 3840, height: 2160 }
+  },
+  {
+    id: "four-k-textured-jpeg",
+    label: "Cached textured 3840x2160 JPEG (grain)",
+    tileCount: 2,
+    background: { width: 3840, height: 2160, texture: "grain", contentType: "image/jpeg" }
+  },
+  {
+    id: "four-k-textured-jpeg-ridges",
+    label: "Cached textured 3840x2160 JPEG (ridges)",
+    tileCount: 2,
+    background: { width: 3840, height: 2160, texture: "ridges", contentType: "image/jpeg" }
   }
 ];
 const selectedScenarioIds = new Set(
@@ -75,6 +102,15 @@ function positiveInteger(value, fallback, { allowZero = false } = {}) {
   const minimum = allowZero ? 0 : 1;
   if (!Number.isInteger(number) || number < minimum) {
     throw new Error(`Expected an integer of at least ${minimum}, received ${value}.`);
+  }
+  return number;
+}
+
+function boundedNumber(value, fallback, minimum, maximum) {
+  if (value == null || value === "") return fallback;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < minimum || number > maximum) {
+    throw new Error(`Expected a number between ${minimum} and ${maximum}, received ${value}.`);
   }
   return number;
 }
@@ -167,13 +203,10 @@ async function configureScenario(page, baseline, scenario) {
       context.fillStyle = `hsl(${(index * 97 + 20) % 360} 60% 40%)`;
       context.fillRect(0, 0, iconSize, iconSize);
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-      const assetId = `perf-upload-${scenario.id}-${index}`;
-      const assetUrl = `${keys.profileAssetCacheUrlPrefix}${encodeURIComponent(assetId)}`;
-      await profileAssetCache.put(assetUrl, new Response(blob, {
-        headers: { "content-type": "image/png" }
-      }));
+      // Match real uploads: durable browser storage plus the disposable read-through cache.
+      const assetRef = await storeProfileAssetBlob(blob);
       const tileIndex = (scenario.remoteIconCount ?? 0) + index;
-      profile.tiles[tileIndex].image = `${keys.profileAssetRefPrefix}${assetId}:${blob.size}`;
+      profile.tiles[tileIndex].image = assetRef;
       cachedSourceBytes += blob.size;
       decodedPixelBytes += iconSize * iconSize * 4;
     }
@@ -190,16 +223,41 @@ async function configureScenario(page, baseline, scenario) {
       gradient.addColorStop(1, "#d7b47a");
       context.fillStyle = gradient;
       context.fillRect(0, 0, width, height);
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-      const url = `https://lia-perf.invalid/backgrounds/${width}x${height}.png`;
+      if (scenario.background.texture) {
+        // Fixed-seed pixel detail avoids the unrealistically cheap decode of a gradient.
+        // These fixtures are synthetic; no personal wallpapers enter the benchmark.
+        const pixels = context.getImageData(0, 0, width, height);
+        let seed = 0x1a2b3c4d;
+        for (let y = 0; y < height; y += 1) {
+          for (let x = 0; x < width; x += 1) {
+            seed ^= seed << 13;
+            seed ^= seed >>> 17;
+            seed ^= seed << 5;
+            const noise = ((seed >>> 0) / 0xffffffff - 0.5) * 48;
+            const detail = scenario.background.texture === "ridges"
+              ? Math.sin(x * 0.13 + Math.sin(y * 0.04) * 5) * 24 + noise * 0.4
+              : noise;
+            const offset = (y * width + x) * 4;
+            for (let channel = 0; channel < 3; channel += 1) {
+              pixels.data[offset + channel] += detail;
+            }
+          }
+        }
+        context.putImageData(pixels, 0, 0);
+      }
+      const contentType = scenario.background.contentType || "image/png";
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, contentType, 0.92));
+      if (!blob || blob.type !== contentType) throw new Error("Background fixture encoding failed");
+      const extension = contentType === "image/jpeg" ? "jpg" : "png";
+      const url = `https://lia-perf.invalid/backgrounds/${scenario.id}.${extension}`;
       backgroundSourceIdentity = `url:${url}`;
       await backgroundCache.put(url, new Response(blob, {
-        headers: { "content-type": "image/png" }
+        headers: { "content-type": blob.type }
       }));
       backgroundMetadata[url] = {
         cachedAt: Date.now(),
         byteSize: blob.size,
-        contentType: "image/png"
+        contentType: blob.type
       };
       profile.settings = {
         ...profile.settings,
@@ -222,7 +280,9 @@ async function configureScenario(page, baseline, scenario) {
       [keys.activeProfileKey]: profile.id,
       [keys.iconMetadataKey]: iconMetadata,
       [keys.backgroundMetadataKey]: backgroundMetadata,
-      [keys.backgroundDerivativeMetadataKey]: {}
+      [keys.backgroundDerivativeMetadataKey]: {},
+      "liaOnboardingStatus:v1": "completed",
+      "liaConnectedFeaturesConsent:v1": "declined"
     });
     return { cachedSourceBytes, decodedPixelBytes, backgroundSourceIdentity };
   }, {
@@ -238,68 +298,153 @@ async function configureScenario(page, baseline, scenario) {
       backgroundDerivativeMetadataKey: BACKGROUND_DERIVATIVE_METADATA_KEY,
       iconCacheName: ICON_CACHE_NAME,
       backgroundCacheName: BACKGROUND_CACHE_NAME,
-      profileAssetCacheName: PROFILE_ASSET_CACHE_NAME,
-      profileAssetCacheUrlPrefix: PROFILE_ASSET_CACHE_URL_PREFIX,
-      profileAssetRefPrefix: PROFILE_ASSET_REF_PREFIX
+      profileAssetCacheName: PROFILE_ASSET_CACHE_NAME
     }
   });
 }
 
-async function measureNavigation(context, extensionUrl) {
+function validateStartupMeasurement(measurement, pageErrors, completionError) {
+  const missingMarks = REQUIRED_STARTUP_MARKS.filter((name) => (
+    !Number.isFinite(measurement.startupMarks?.[name])
+  ));
+  const errors = [measurement.observationError, ...pageErrors].filter(Boolean);
+  if (missingMarks.length) {
+    const detail = errors.length ? `; page errors: ${errors.join("; ")}` : "";
+    throw new Error(`Missing startup marks: ${missingMarks.join(", ")}${detail}`, {
+      cause: completionError
+    });
+  }
+  if (errors.length) throw new Error(errors.join("; "), { cause: completionError });
+  if (completionError) {
+    throw new Error("Startup observation did not complete after the atomic view commit", {
+      cause: completionError
+    });
+  }
+  if (measurement.onboardingVisible) throw new Error("Benchmark accidentally measured onboarding");
+}
+
+async function measureNavigation(context, extensionUrl, { cpuThrottle = cpuSlowdown } = {}) {
   const page = await context.newPage();
   const pageErrors = [];
+  let session;
+  let navigationError;
   page.on("pageerror", (error) => pageErrors.push(error.message));
-  await page.addInitScript(() => {
-    globalThis.__liaPerfLongTasks = [];
-    if (globalThis.PerformanceObserver?.supportedEntryTypes?.includes("longtask")) {
-      const observer = new PerformanceObserver((list) => {
+  try {
+    if (cpuThrottle !== 1) {
+      session = await context.newCDPSession(page);
+      await session.send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle });
+    }
+    await page.addInitScript(({ postStartupMs }) => {
+      const measurement = { longTasks: [], startupMarks: {}, readyMs: null, nextFrameMs: null };
+      globalThis.__liaPerfMeasurement = measurement;
+      const marks = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
-          globalThis.__liaPerfLongTasks.push({
-            startTime: entry.startTime,
-            duration: entry.duration
+          if (!entry.name.startsWith("lia:")) continue;
+          measurement.startupMarks[entry.name] = entry.startTime;
+          if (entry.name !== "lia:atomic-view-committed" || measurement.readyMs !== null) continue;
+          measurement.readyMs = entry.startTime;
+          // A frame callback is an opportunity to paint, not evidence that a paint occurred.
+          requestAnimationFrame(() => {
+            try {
+              measurement.nextFrameMs = performance.now();
+              measurement.tileCount = document.querySelectorAll(".tile").length;
+              measurement.iconAtlasActive = Boolean(state.activeIconAtlas?.objectUrl);
+              measurement.backgroundDerivative = structuredClone(state.displayedBackgroundDerivative);
+              measurement.backgroundRequirement = currentBackgroundDerivativeRequirement();
+              measurement.onboardingVisible = Boolean(document.querySelector("#onboardingDialog")?.open);
+            } catch (error) {
+              measurement.observationError = error.message;
+              document.documentElement.dataset.liaPerfComplete = "true";
+              return;
+            }
+            setTimeout(() => {
+              measurement.observationEndMs = performance.now();
+              measurement.complete = true;
+              document.documentElement.dataset.liaPerfComplete = "true";
+            }, postStartupMs);
           });
         }
       });
-      observer.observe({ type: "longtask", buffered: true });
+      marks.observe({ type: "mark", buffered: true });
+      if (PerformanceObserver.supportedEntryTypes.includes("longtask")) {
+        const longTasks = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            measurement.longTasks.push({ startTime: entry.startTime, duration: entry.duration });
+          }
+        });
+        longTasks.observe({ type: "longtask", buffered: true });
+      }
+    }, { postStartupMs });
+    await page.goto(newTabNavigation ? "chrome://newtab" : extensionUrl, { waitUntil: "domcontentloaded" });
+    let completionError;
+    try {
+      await page.locator('html[data-lia-perf-complete="true"]').waitFor({ state: "attached" });
+    } catch (error) {
+      completionError = error;
     }
-  });
-  try {
-    await page.goto(extensionUrl, { waitUntil: "domcontentloaded" });
-    await page.locator("#controlBar:not(.is-loading)").waitFor();
-    const measurement = await page.evaluate(async () => {
-      await new Promise((resolve) => requestAnimationFrame(() => resolve()));
-      return {
-        usableMs: performance.now(),
-        tileCount: document.querySelectorAll(".tile").length,
-        iconAtlasActive: Boolean(state.activeIconAtlas?.objectUrl),
-        backgroundDerivative: state.displayedBackgroundDerivative,
-        backgroundRequirement: currentBackgroundDerivativeRequirement(),
-        longTasks: globalThis.__liaPerfLongTasks || [],
-        paints: performance.getEntriesByType("paint").map((entry) => ({
-          name: entry.name,
-          startTime: entry.startTime
-        })),
-        startupMarks: Object.fromEntries(
-          performance.getEntriesByType("mark")
-            .filter((entry) => entry.name.startsWith("lia:"))
-            .map((entry) => [entry.name, entry.startTime])
-        )
-      };
-    });
-    if (pageErrors.length) throw new Error(pageErrors.join("; "));
+    const measurement = await page.evaluate(() => ({
+      ...globalThis.__liaPerfMeasurement,
+      paints: performance.getEntriesByType("paint").map((entry) => ({
+        name: entry.name, startTime: entry.startTime
+      }))
+    }));
+    validateStartupMeasurement(measurement, pageErrors, completionError);
     return measurement;
+  } catch (error) {
+    navigationError = error;
+    throw error;
   } finally {
-    await page.close();
+    // Keep throttling attached throughout measurement; detaching earlier can reset it.
+    try {
+      await session?.detach();
+    } catch (error) {
+      // A closed target may already have detached. Preserve the navigation failure.
+      if (!navigationError) throw error;
+    } finally {
+      await page.close();
+    }
   }
 }
 
+async function resetGeneratedCaches(serviceWorker) {
+  await serviceWorker.evaluate(async ({ coldAtlas, missingDerivative, keys }) => {
+    if (coldAtlas) {
+      const cache = await caches.open(keys.iconCacheName);
+      await Promise.all((await cache.keys())
+        .filter((request) => request.url.startsWith(keys.iconAtlasUrlPrefix))
+        .map((request) => cache.delete(request)));
+    }
+    if (missingDerivative) {
+      const cache = await caches.open(keys.backgroundCacheName);
+      await Promise.all((await cache.keys())
+        .filter((request) => request.url.startsWith(keys.backgroundDerivativeUrlPrefix))
+        .map((request) => cache.delete(request)));
+      await chrome.storage.local.set({ [keys.backgroundDerivativeMetadataKey]: {} });
+    }
+  }, {
+    coldAtlas,
+    missingDerivative,
+    keys: {
+      iconCacheName: ICON_CACHE_NAME,
+      backgroundCacheName: BACKGROUND_CACHE_NAME,
+      iconAtlasUrlPrefix: ICON_ATLAS_URL_PREFIX,
+      backgroundDerivativeUrlPrefix: BACKGROUND_DERIVATIVE_URL_PREFIX,
+      backgroundDerivativeMetadataKey: BACKGROUND_DERIVATIVE_METADATA_KEY
+    }
+  });
+}
+
 async function main() {
+  const unknownScenarios = [...selectedScenarioIds].filter((id) => !allScenarios.some((scenario) => scenario.id === id));
+  if (unknownScenarios.length) throw new Error(`Unknown scenarios: ${unknownScenarios.join(", ")}`);
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "lia-perf-"));
   let context;
   try {
     context = await chromium.launchPersistentContext(userDataDir, {
       channel: "chromium",
-      headless: true,
+      headless,
+      viewport,
+      deviceScaleFactor,
       args: [
         `--disable-extensions-except=${extensionPath}`,
         `--load-extension=${extensionPath}`
@@ -309,7 +454,7 @@ async function main() {
     let [serviceWorker] = context.serviceWorkers();
     if (!serviceWorker) serviceWorker = await context.waitForEvent("serviceworker");
     const extensionUrl = `chrome-extension://${new URL(serviceWorker.url()).host}/newtab.html`;
-    const setupPage = context.pages()[0] || await context.newPage();
+    let setupPage = context.pages()[0] || await context.newPage();
     await setupPage.goto(extensionUrl);
     await setupPage.locator("#controlBar:not(.is-loading)").waitFor();
     const baseline = await setupPage.evaluate(async (keys) => {
@@ -328,35 +473,65 @@ async function main() {
       hotProfileKey: HOT_PROFILE_KEY
     });
 
+    await setupPage.close();
     const results = [];
-    for (const scenario of scenarios) {
+    for (const selectedScenario of scenarios) {
+      const scenario = selectedScenario.id === "default"
+        ? { ...selectedScenario, tileCount: baseline.profile.tiles.length }
+        : selectedScenario;
+      setupPage = await context.newPage();
+      await setupPage.goto(extensionUrl);
+      await setupPage.locator("#controlBar:not(.is-loading)").waitFor();
       const resources = await configureScenario(setupPage, baseline, scenario);
       await setupPage.reload();
       await setupPage.locator("#controlBar:not(.is-loading)").waitFor();
-      if (resources.backgroundSourceIdentity) {
-        resources.generatedDerivative = await setupPage.evaluate(async ({
+      resources.iconAtlasPlan = await setupPage.evaluate(() => {
+        const plan = iconAtlasPlan();
+        return {
+          eligible: plan.eligible,
+          reason: plan.reason || null,
+          cellSize: plan.cellSize || null,
+          width: plan.width || null,
+          height: plan.height || null
+        };
+      });
+      if (resources.backgroundSourceIdentity && !missingDerivative) {
+        const preparation = await setupPage.evaluate(async ({
           metadataKey,
           sourceIdentity
         }) => {
           const sourceUrl = sourceIdentity.slice("url:".length);
           const response = await (await getBackgroundResponseCache()).match(sourceUrl);
-          const decoded = await decodeBackgroundBlob(await response.blob());
+          const blob = await response.blob();
+          const decoded = await decodeBackgroundBlob(blob);
           try {
+            const source = {
+              width: decoded.image.naturalWidth || decoded.image.width,
+              height: decoded.image.naturalHeight || decoded.image.height
+            };
+            const requirement = currentBackgroundDerivativeRequirement();
+            const dimensions = backgroundDerivativeDimensions(source, requirement);
+            const derivativeExpected = Boolean(dimensions
+              && (dimensions.width !== source.width || dimensions.height !== source.height));
             await createBackgroundDerivative(
               decoded.image,
               sourceIdentity,
-              currentBackgroundDerivativeRequirement()
+              requirement,
+              { sourceContentType: blob.type }
             );
             await chrome.storage.local.set({
               [metadataKey]: state.backgroundDerivatives
             });
             const entry = state.backgroundDerivatives[sourceIdentity];
-            return entry ? {
-              width: entry.width,
-              height: entry.height,
-              byteSize: entry.byteSize,
-              contentType: entry.contentType
-            } : null;
+            return {
+              derivativeExpected,
+              generatedDerivative: entry ? {
+                width: entry.width,
+                height: entry.height,
+                byteSize: entry.byteSize,
+                contentType: entry.contentType
+              } : null
+            };
           } finally {
             URL.revokeObjectURL(decoded.objectUrl);
           }
@@ -364,42 +539,56 @@ async function main() {
           metadataKey: BACKGROUND_DERIVATIVE_METADATA_KEY,
           sourceIdentity: resources.backgroundSourceIdentity
         });
-        if (!resources.generatedDerivative) {
+        resources.generatedDerivative = preparation.generatedDerivative;
+        if (preparation.derivativeExpected && !resources.generatedDerivative) {
           throw new Error(`Failed to prepare ${scenario.label} derivative`);
         }
       }
-      if (expectAtlas && scenario.iconSize && (scenario.remoteIconCount ?? scenario.tileCount) >= 16) {
+      if (expectAtlas && !coldAtlas && resources.iconAtlasPlan.eligible) {
         for (let attempt = 0; attempt < 100; attempt += 1) {
-          const generated = await setupPage.evaluate(async () => (
-            (await (await caches.open("lia-icons-v2")).keys())
-              .some((request) => request.url.startsWith("https://lia-icon-atlases.invalid/"))
-          ));
+          const generated = await setupPage.evaluate(async (keys) => (
+            (await (await caches.open(keys.iconCacheName)).keys())
+              .some((request) => request.url.startsWith(keys.iconAtlasUrlPrefix))
+          ), { iconCacheName: ICON_CACHE_NAME, iconAtlasUrlPrefix: ICON_ATLAS_URL_PREFIX });
           if (generated) break;
           await setupPage.waitForTimeout(100);
         }
       }
+      // Only the measured page stays open. A setup renderer otherwise changes focus,
+      // GPU and cache contention, and can generate derivatives during a cold sample.
+      await setupPage.close();
       const samples = [];
       for (let run = 0; run < warmupRuns + measuredRuns; run += 1) {
-        if (coldAtlas) {
-          await setupPage.evaluate(async () => {
-            const cache = await caches.open("lia-icons-v2");
-            const atlasRequests = (await cache.keys()).filter((request) => (
-              request.url.startsWith("https://lia-icon-atlases.invalid/")
-            ));
-            await Promise.all(atlasRequests.map((request) => cache.delete(request)));
-          });
-        }
+        if (coldAtlas || missingDerivative) await resetGeneratedCaches(serviceWorker);
         const measurement = await measureNavigation(context, extensionUrl);
+        const shouldHaveAtlas = expectAtlas && !coldAtlas && resources.iconAtlasPlan.eligible;
+        if (shouldHaveAtlas && !measurement.iconAtlasActive) {
+          throw new Error(`${scenario.label} did not use the prepared atlas`);
+        }
+        if (resources.generatedDerivative && !missingDerivative && !measurement.backgroundDerivative) {
+          throw new Error(`${scenario.label} did not use its prepared background copy`);
+        }
+        if (missingDerivative && measurement.backgroundDerivative) {
+          throw new Error(`${scenario.label} unexpectedly used a generated background copy`);
+        }
+        if (coldAtlas && measurement.iconAtlasActive) {
+          throw new Error(`${scenario.label} unexpectedly used a generated atlas`);
+        }
+        if (measurement.tileCount !== scenario.tileCount) {
+          throw new Error(`${scenario.label} rendered ${measurement.tileCount} shortcuts, expected ${scenario.tileCount}`);
+        }
         if (run >= warmupRuns) samples.push(measurement);
       }
-      const usableValues = samples.map((sample) => sample.usableMs);
+      const readyValues = samples.map((sample) => sample.readyMs);
+      const usableValues = samples.map((sample) => sample.nextFrameMs);
       const longTasks = samples.flatMap((sample) => sample.longTasks);
       const startupStage = (start, end) => samples.map((sample) => (
         sample.startupMarks[end] - sample.startupMarks[start]
       ));
       const summarize = (values) => ({
         medianMs: rounded(percentile(values, 50)),
-        p95Ms: rounded(percentile(values, 95))
+        p95Ms: values.length >= 20 ? rounded(percentile(values, 95)) : null,
+        samples: values.length
       });
       const firstPaintValues = samples
         .map((sample) => sample.paints.find((entry) => entry.name === "first-paint")?.startTime)
@@ -408,17 +597,34 @@ async function main() {
         id: scenario.id,
         label: scenario.label,
         runs: samples.length,
+        ready: summarize(readyValues),
+        nextFrameOpportunity: summarize(usableValues),
+        // Retained for existing report consumers; these fields mean next-frame opportunity.
         medianUsableMs: rounded(percentile(usableValues, 50)),
-        p95UsableMs: rounded(percentile(usableValues, 95)),
+        p95UsableMs: samples.length >= 20 ? rounded(percentile(usableValues, 95)) : null,
         minUsableMs: rounded(Math.min(...usableValues)),
         maxUsableMs: rounded(Math.max(...usableValues)),
         tileCount: samples[0].tileCount,
         iconAtlasActive: samples[0].iconAtlasActive,
+        iconAtlasPlan: resources.iconAtlasPlan,
         displayedBackgroundDerivative: samples[0].backgroundDerivative,
         backgroundRequirement: samples[0].backgroundRequirement,
         longTaskCount: longTasks.length,
         maxLongTaskMs: rounded(Math.max(0, ...longTasks.map((task) => task.duration))),
         firstPaint: firstPaintValues.length ? summarize(firstPaintValues) : null,
+        firstContentfulPaint: (() => {
+          const values = samples.map((sample) => sample.paints
+            .find((entry) => entry.name === "first-contentful-paint")?.startTime)
+            .filter(Number.isFinite);
+          return values.length ? summarize(values) : null;
+        })(),
+        postStartup: {
+          requestedObservationMs: postStartupMs,
+          longTaskCount: samples.reduce((count, sample) => count + sample.longTasks
+            .filter((task) => task.startTime >= sample.nextFrameMs).length, 0),
+          maxLongTaskMs: rounded(Math.max(0, ...samples.flatMap((sample) => sample.longTasks
+            .filter((task) => task.startTime >= sample.nextFrameMs).map((task) => task.duration))))
+        },
         stages: {
           navigationToScript: summarize(samples.map((sample) => (
             sample.startupMarks["lia:script-start"]
@@ -428,7 +634,7 @@ async function main() {
           assetPreload: summarize(startupStage("lia:asset-preload-start", "lia:asset-preload-end")),
           render: summarize(startupStage("lia:render-start", "lia:render-end")),
           commitToUsableMeasurement: summarize(samples.map((sample) => (
-            sample.usableMs - sample.startupMarks["lia:atomic-view-committed"]
+            sample.nextFrameMs - sample.startupMarks["lia:atomic-view-committed"]
           )))
         },
         cachedSourceBytes: resources.cachedSourceBytes,
@@ -447,10 +653,23 @@ async function main() {
         node: process.version,
         chromium: await context.browser().version(),
         measuredRuns,
-        warmupRuns
+        warmupRuns,
+        headless,
+        navigation: newTabNavigation ? "chrome://newtab" : "extension URL",
+        viewport,
+        deviceScaleFactor,
+        cpuSlowdown,
+        missingDerivative,
+        coldAtlas,
+        postStartupMs
       },
       notes: [
-        "Times are relative to navigation start and end one animation frame after Lia becomes usable.",
+        "Readiness is Lia's atomic view commit; the next-frame opportunity comes from an in-page observer, without Playwright polling in its timestamp.",
+        "A frame callback is not a paint. Browser first-paint and first-contentful-paint are separate entries and may be unavailable in headless extension pages.",
+        "With postStartupMs=0, paint and long-task entries can be incomplete because there is no additional observation window.",
+        "p95 is null with fewer than 20 samples; min/max describe short runs without claiming a stable tail percentile.",
+        "Setup pages are closed during measurement; onboarding is completed and connected features are declined.",
+        "Missing-derivative mode clears only generated background copies before every navigation and preserves source images.",
         "Results are observational and intentionally have no pass/fail timing threshold.",
         "Estimated decoded pixel bytes use width x height x 4 and exclude browser overhead."
       ],
@@ -463,12 +682,19 @@ async function main() {
       process.stdout.write(serializedReport);
     }
   } finally {
-    await context?.close();
-    fs.rmSync(userDataDir, { recursive: true, force: true });
+    try {
+      await context?.close();
+    } finally {
+      fs.rmSync(userDataDir, { recursive: true, force: true });
+    }
   }
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { measureNavigation, resetGeneratedCaches, REQUIRED_STARTUP_MARKS };

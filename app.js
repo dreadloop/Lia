@@ -327,6 +327,9 @@ const state = {
   backgroundDerivativeSaveTimer: 0,
   backgroundDerivativeResizeTimer: 0,
   backgroundDerivativeGeneration: 0,
+  backgroundDerivativeTask: null,
+  backgroundDerivativeOperation: Promise.resolve(),
+  backgroundDerivativeStagedKeys: new Set(),
   backgroundResolutionQuery: null,
   displayedBackgroundDerivative: null,
   backgroundFetchController: null,
@@ -2020,6 +2023,7 @@ addEventListener("pagehide", (event) => {
   clearTimeout(state.iconAtlasBuildTimer);
   clearTimeout(state.backgroundDerivativeResizeTimer);
   state.backgroundDerivativeGeneration += 1;
+  state.backgroundDerivativeTask?.cancel();
   dismissShortcutUndoNotification({ immediate: true });
   stopAllIconWork();
   releaseProfileAssetObjectUrls();
@@ -5564,7 +5568,6 @@ async function handleBackgroundUpload() {
       };
       adopted = true;
       state.backgroundPreloadError = "";
-      scheduleBackgroundDerivativeFromDecoded(decoded, backgroundSourceIdentity("upload", assetRef));
       setBackgroundStatus("");
       renderBackground();
       if (isProfileAssetRef(previousAsset) && previousAsset !== assetRef) {
@@ -5655,6 +5658,11 @@ function renderBackground() {
   state.backgroundFetchController?.abort();
   state.backgroundFetchController = null;
   const bgKey = `${bgType}:${bgVal}`;
+  if (state.backgroundDerivativeTask
+      && state.backgroundDerivativeTask.sourceIdentity !== backgroundSourceIdentity(bgType, bgVal)) {
+    state.backgroundDerivativeGeneration += 1;
+    state.backgroundDerivativeTask.cancel();
+  }
 
   // If the image config is unchanged from what is already displayed and a
   // decoded object URL is in hand, reuse it instead of re-decoding. Cross-tab
@@ -5706,6 +5714,7 @@ function renderBackground() {
           applyBackgroundImage(state.backgroundObjectUrl);
           rememberDisplayedBackground(bgType, bgVal);
           queueBackgroundColorHintPersistence(colorHint, "upload", bgVal);
+          scheduleBackgroundDerivativeFromDecoded(preloaded, preloaded.sourceIdentity);
         } else if (isProfileAssetRef(bgVal)) {
           setBackgroundStatus("Loading uploaded background…", "loading");
           void loadAndApplyUploadedBackground(bgVal, backgroundRequestId);
@@ -5798,7 +5807,6 @@ async function preloadActiveBackground(settings = state.settings) {
           sourceIdentity,
           ...decoded
         };
-        scheduleBackgroundDerivativeFromDecoded(decoded, sourceIdentity);
       } else {
         const image = await decodeBackgroundSource(settings.bgVal);
         if (preloadRequestId !== state.backgroundPreloadRequestId) return;
@@ -5858,7 +5866,6 @@ async function preloadActiveBackground(settings = state.settings) {
       sourceIdentity,
       ...decoded
     };
-    scheduleBackgroundDerivativeFromDecoded(decoded, sourceIdentity);
   } catch {
     if (preloadRequestId !== state.backgroundPreloadRequestId) return;
     delete state.backgroundCache[cacheKey];
@@ -6138,6 +6145,7 @@ async function decodeBackgroundBlob(blob, { deriveColorHint = false } = {}) {
     return {
       objectUrl,
       image,
+      sourceContentType: blob.type,
       colorHint: deriveColorHint ? deriveBackgroundColorHint(image) : ""
     };
   } catch {
@@ -6201,12 +6209,10 @@ function applyDecodedBackground(decodedBackground, imageUrl, requestId) {
   rememberDisplayedBackground("url", imageUrl);
   applyLabelColor({ backgroundColorHint: decodedBackground.colorHint });
   queueBackgroundColorHintPersistence(decodedBackground.colorHint, "url", imageUrl);
-  if (!decodedBackground.derivative) {
-    scheduleBackgroundDerivativeFromDecoded(
-      decodedBackground,
-      backgroundSourceIdentity("url", imageUrl)
-    );
-  }
+  scheduleBackgroundDerivativeFromDecoded(
+    decodedBackground,
+    backgroundSourceIdentity("url", imageUrl)
+  );
 }
 
 function releaseBackgroundObjectUrl() {
@@ -6235,7 +6241,15 @@ function loadBackgroundDerivatives(raw) {
   state.backgroundDerivatives = {};
   let changed = false;
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-    for (const [sourceIdentity, entry] of Object.entries(raw)) {
+    for (const [sourceIdentity, storedEntry] of Object.entries(raw)) {
+      let entry = storedEntry;
+      if (entry && typeof entry === "object" && "sourceContentType" in entry
+          && !BACKGROUND_UPLOAD_TYPES.has(entry.sourceContentType)) {
+        // Invalid optional provenance does not invalidate otherwise usable bytes.
+        const { sourceContentType, ...withoutProvenance } = entry;
+        entry = withoutProvenance;
+        changed = true;
+      }
       if (isValidBackgroundDerivativeEntry(sourceIdentity, entry)) {
         state.backgroundDerivatives[sourceIdentity] = entry;
       } else {
@@ -6265,7 +6279,8 @@ function isValidBackgroundDerivativeEntry(sourceIdentity, entry) {
     && Number.isFinite(entry.byteSize)
     && entry.byteSize > 0
     && entry.byteSize <= MAX_REMOTE_BACKGROUND_BYTES
-    && BACKGROUND_UPLOAD_TYPES.has(entry.contentType);
+    && BACKGROUND_UPLOAD_TYPES.has(entry.contentType)
+    && (!("sourceContentType" in entry) || BACKGROUND_UPLOAD_TYPES.has(entry.sourceContentType));
 }
 
 async function loadBackgroundCache(raw) {
@@ -6337,7 +6352,8 @@ async function reconcileBackgroundCache() {
     // A preceding deletion can yield while a fresh derivative is adopted.
     const knownDerivative = Object.values(state.backgroundDerivatives)
       .some((entry) => entry.cacheKey === request.url);
-    if (!state.backgroundCache[request.url] && !knownDerivative) {
+    if (!state.backgroundCache[request.url] && !knownDerivative
+        && !state.backgroundDerivativeStagedKeys?.has(request.url)) {
       await responseCache.delete(request);
     }
   }
@@ -6440,7 +6456,7 @@ async function readBackgroundDerivative(sourceIdentity, requirement) {
       && blob.type === entry.contentType && blob.size <= MAX_REMOTE_BACKGROUND_BYTES) {
     try {
       const decoded = await decodeBackgroundBlob(blob);
-      return { ...decoded, derivative: entry, sourceIdentity };
+      return { ...decoded, sourceContentType: entry.sourceContentType || "", derivative: entry, sourceIdentity };
     } catch {
       // Invalid derivatives are disposable; the original source remains usable.
     }
@@ -6463,7 +6479,17 @@ function backgroundDerivativeCacheKey() {
   return `${BACKGROUND_DERIVATIVE_URL_PREFIX}${crypto.randomUUID()}`;
 }
 
-async function createBackgroundDerivative(image, sourceIdentity, requirement) {
+async function createBackgroundDerivative(image, sourceIdentity, requirement, {
+  sourceContentType = "",
+  replaceEntry = null,
+  retainIf = () => true
+} = {}) {
+  const previous = state.backgroundDerivatives[sourceIdentity];
+  const canAdopt = () => retainIf()
+    && state.backgroundDerivatives[sourceIdentity] === previous
+    && (replaceEntry ? previous === replaceEntry
+      : !backgroundDerivativeCovers(previous, requirement));
+  if (!canAdopt()) return null;
   const source = {
     width: image.naturalWidth || image.width,
     height: image.naturalHeight || image.height
@@ -6471,6 +6497,8 @@ async function createBackgroundDerivative(image, sourceIdentity, requirement) {
   const dimensions = backgroundDerivativeDimensions(source, requirement);
   if (!dimensions
       || (dimensions.width === source.width && dimensions.height === source.height)) return null;
+  // Only validated JPEG originals are opaque. PNG/WebP must retain alpha.
+  const contentType = sourceContentType === "image/jpeg" ? "image/jpeg" : "image/webp";
   const canvas = document.createElement("canvas");
   canvas.width = dimensions.width;
   canvas.height = dimensions.height;
@@ -6479,38 +6507,155 @@ async function createBackgroundDerivative(image, sourceIdentity, requirement) {
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = "high";
   context.drawImage(image, 0, 0, dimensions.width, dimensions.height);
-  const blob = await canvasToBlob(canvas, "image/webp", 0.92);
-  if (!blob?.size || blob.size > MAX_REMOTE_BACKGROUND_BYTES) return null;
-  if (backgroundDerivativeCovers(state.backgroundDerivatives[sourceIdentity], requirement)) {
-    return null;
+  // JPEG needs a higher quality setting to retain the texture of the WebP
+  // copies it replaces; the smaller dimensions still reduce decode cost.
+  let quality = contentType === "image/jpeg" ? 0.97 : 0.92;
+  let blob;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    blob = await canvasToBlob(canvas, contentType, quality);
+    if (!canAdopt() || !blob?.size || blob.type !== contentType) return null;
+    if (blob.size <= MAX_REMOTE_BACKGROUND_BYTES) break;
+    if (contentType !== "image/jpeg" || quality === 0.25 || attempt === 3) {
+      console.warn("Unable to fit a background derivative within the cache byte limit");
+      return null;
+    }
+    // High-resolution JPEG copies can exceed the budget even when their original
+    // fits. Bound extra encoding work and keep the durable original unchanged.
+    // Quality and encoded size are nonlinear; reserve the last attempt for the floor.
+    quality = attempt === 2 ? 0.25 : Math.max(0.25, Math.min(
+      quality - 0.05, quality * Math.sqrt(MAX_REMOTE_BACKGROUND_BYTES / blob.size) * 0.95
+    ));
   }
   const responseCache = await getBackgroundResponseCache();
-  if (!responseCache) return null;
+  if (!responseCache || !canAdopt()) return null;
   const cacheKey = backgroundDerivativeCacheKey();
-  await responseCache.put(cacheKey, new Response(blob, {
-    headers: { "content-type": blob.type }
-  }));
-  const previous = state.backgroundDerivatives[sourceIdentity];
+  // This tab's maintenance must not delete a candidate during its cache write.
+  // Other tabs can still evict disposable bytes; reads recover from the original.
+  const stagedKeys = state.backgroundDerivativeStagedKeys ||= new Set();
+  stagedKeys.add(cacheKey);
+  try {
+    await responseCache.put(cacheKey, new Response(blob, {
+      headers: { "content-type": blob.type }
+    }));
+    if (!canAdopt()) {
+      await responseCache.delete(cacheKey);
+      stagedKeys.delete(cacheKey);
+      return null;
+    }
+  } catch (error) {
+    // A rejected or obsolete write never removes the last usable copy.
+    try { await responseCache.delete(cacheKey); } catch {}
+    stagedKeys.delete(cacheKey);
+    throw error;
+  }
   const entry = {
     cacheKey,
     width: dimensions.width,
     height: dimensions.height,
     cachedAt: Date.now(),
     byteSize: blob.size,
-    contentType: blob.type
+    contentType: blob.type,
+    ...(BACKGROUND_UPLOAD_TYPES.has(sourceContentType) ? { sourceContentType } : {})
   };
   state.backgroundDerivatives[sourceIdentity] = entry;
+  stagedKeys.delete(cacheKey);
+  // Publish adoption even if asynchronous cleanup fails or takes longer than the save timer.
+  scheduleBackgroundDerivativeSave();
   if (previous?.cacheKey && previous.cacheKey !== cacheKey) {
-    await responseCache.delete(previous.cacheKey);
+    try { await responseCache.delete(previous.cacheKey); }
+    catch (error) { console.warn("Unable to remove an old background derivative", error); }
   }
-  const evictedUrls = await enforceBackgroundCacheLimit(sourceIdentity);
-  await deleteBackgroundResponses(evictedUrls);
+  try {
+    const evictedUrls = await enforceBackgroundCacheLimit(sourceIdentity);
+    await deleteBackgroundResponses(evictedUrls);
+  } catch (error) {
+    console.warn("Unable to maintain the background cache", error);
+  }
   scheduleBackgroundCacheSave();
+  // Eviction can change derivative metadata after the earlier save has already run.
   scheduleBackgroundDerivativeSave();
   return state.backgroundDerivatives[sourceIdentity] === entry ? { blob, entry } : null;
 }
 
+function backgroundDerivativeNeedsFormatUpgrade(entry) {
+  return entry?.contentType === "image/webp"
+    && (!BACKGROUND_UPLOAD_TYPES.has(entry.sourceContentType)
+      || entry.sourceContentType === "image/jpeg");
+}
+
+function scheduleBackgroundDerivativeTask(sourceIdentity, requirement, operation) {
+  state.backgroundDerivativeTask?.cancel();
+  const generation = ++state.backgroundDerivativeGeneration;
+  let frameId = null, idleId = null, timerId = null;
+  let disposed = false, queued = false, started = false;
+  let paintEpoch = 0;
+  const retainIf = () => !disposed
+    && generation === state.backgroundDerivativeGeneration
+    && sourceIdentity === backgroundSourceIdentity(state.settings.bgType, state.settings.bgVal);
+  const clearPending = () => {
+    if (frameId !== null) cancelAnimationFrame(frameId);
+    if (idleId !== null) globalThis.cancelIdleCallback?.(idleId);
+    if (timerId !== null) clearTimeout(timerId);
+    frameId = idleId = timerId = null;
+  };
+  const cancel = () => {
+    disposed = true;
+    clearPending();
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    if (state.backgroundDerivativeTask === task) state.backgroundDerivativeTask = null;
+  };
+  const enqueue = () => {
+    idleId = timerId = null;
+    if (!retainIf()) return cancel();
+    if (document.visibilityState === "hidden") return;
+    queued = true;
+    const readyEpoch = paintEpoch;
+    // Serialize large canvas jobs, including replacements of legacy copies.
+    state.backgroundDerivativeOperation = (state.backgroundDerivativeOperation || Promise.resolve())
+      .then(async () => {
+        queued = false;
+        if (!retainIf()) return cancel();
+        if (document.visibilityState === "hidden" || readyEpoch !== paintEpoch) return scheduleFrames();
+        started = true;
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        await operation(retainIf);
+      })
+      .catch(error => console.warn("Unable to cache a display-sized background", error))
+      .finally(() => { if (started || !retainIf()) cancel(); });
+  };
+  const scheduleFrames = () => {
+    clearPending();
+    if (!retainIf()) return cancel();
+    if (queued || started || document.visibilityState === "hidden") return;
+    // The first callback may precede the committed view's paint. Cross a second
+    // visible frame before requesting disposable canvas work.
+    frameId = requestAnimationFrame(() => {
+      frameId = requestAnimationFrame(() => {
+        frameId = null;
+        if (!retainIf()) return cancel();
+        if (document.visibilityState === "hidden") return;
+        if (globalThis.requestIdleCallback) idleId = requestIdleCallback(enqueue, { timeout: 2_000 });
+        else timerId = setTimeout(enqueue, 0);
+      });
+    });
+  };
+  const onVisibilityChange = () => {
+    if (document.visibilityState === "hidden") {
+      paintEpoch += 1;
+      clearPending();
+    } else scheduleFrames();
+  };
+  const task = { sourceIdentity, requirement, cancel };
+  state.backgroundDerivativeTask = task;
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  scheduleFrames();
+}
+
 function scheduleBackgroundDerivativeFromDecoded(decoded, sourceIdentity) {
+  if (decoded.derivative) {
+    if (backgroundDerivativeNeedsFormatUpgrade(decoded.derivative)) scheduleActiveBackgroundDerivativeUpgrade();
+    return;
+  }
   const requirement = currentBackgroundDerivativeRequirement();
   const existing = state.backgroundDerivatives[sourceIdentity];
   const sourceDimensions = {
@@ -6518,70 +6663,85 @@ function scheduleBackgroundDerivativeFromDecoded(decoded, sourceIdentity) {
     height: decoded.image?.naturalHeight || decoded.image?.height
   };
   const desired = backgroundDerivativeDimensions(sourceDimensions, requirement);
-  if (!sourceIdentity
-      || !requirement
-      || !desired
+  if (!sourceIdentity || !requirement || !desired
       || backgroundDerivativeCovers(existing, requirement)
       || (desired.width === sourceDimensions.width && desired.height === sourceDimensions.height)) return;
-  const generation = ++state.backgroundDerivativeGeneration;
-  const run = () => {
-    if (generation !== state.backgroundDerivativeGeneration) return;
-    void createBackgroundDerivative(decoded.image, sourceIdentity, requirement).catch((error) => {
-      console.warn("Unable to cache a display-sized background", error);
-    });
-  };
-  if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 2_000 });
-  else setTimeout(run, 0);
+  scheduleBackgroundDerivativeTask(sourceIdentity, requirement, retainIf => (
+    createBackgroundDerivative(decoded.image, sourceIdentity, requirement, {
+      sourceContentType: decoded.sourceContentType, retainIf
+    })
+  ));
 }
 
 function scheduleActiveBackgroundDerivativeUpgrade() {
   clearTimeout(state.backgroundDerivativeResizeTimer);
   state.backgroundDerivativeResizeTimer = setTimeout(() => {
-    void upgradeActiveBackgroundDerivative().catch((error) => {
-      console.warn("Unable to upgrade the active background derivative", error);
-    });
+    upgradeActiveBackgroundDerivative();
   }, BACKGROUND_DERIVATIVE_RESIZE_DEBOUNCE_MS);
 }
 
-async function upgradeActiveBackgroundDerivative() {
+function upgradeActiveBackgroundDerivative() {
   const { bgType, bgVal } = state.settings;
   const sourceIdentity = backgroundSourceIdentity(bgType, bgVal);
   const requirement = currentBackgroundDerivativeRequirement();
   if (!sourceIdentity || !requirement) return;
   const existing = state.backgroundDerivatives[sourceIdentity];
-  if (backgroundDerivativeCovers(existing, requirement)) return;
-  const requestId = state.backgroundValidationRequestId;
-  const generation = ++state.backgroundDerivativeGeneration;
+  const covered = backgroundDerivativeCovers(existing, requirement);
+  if (covered && !backgroundDerivativeNeedsFormatUpgrade(existing)) return;
+  // A format-only replacement must not shrink a larger useful cached copy.
+  const target = covered ? {
+    width: Math.max(requirement.width, existing.width),
+    height: Math.max(requirement.height, existing.height)
+  } : requirement;
+  const pending = state.backgroundDerivativeTask;
+  // Every queued creation uses the validated original's MIME type, including resizes.
+  if (pending?.sourceIdentity === sourceIdentity
+      && pending.requirement.width >= target.width
+      && pending.requirement.height >= target.height) return;
+  scheduleBackgroundDerivativeTask(sourceIdentity, target, retainIf => (
+    regenerateBackgroundDerivative(bgType, bgVal, sourceIdentity, target, existing, covered, retainIf)
+  ));
+}
+
+async function regenerateBackgroundDerivative(bgType, bgVal, sourceIdentity, requirement, existing, covered, retainIf) {
   let blob;
-  if (bgType === "upload") {
-    blob = await readProfileAssetBlob(bgVal);
-  } else {
+  if (bgType === "upload") blob = await readProfileAssetBlob(bgVal);
+  else {
     const responseCache = await getBackgroundResponseCache();
     const response = await responseCache?.match(backgroundCacheKey(bgVal));
     blob = await response?.blob();
   }
-  if (!blob || generation !== state.backgroundDerivativeGeneration) return;
+  if (!blob || !retainIf() || state.backgroundDerivatives[sourceIdentity] !== existing) return;
+  if (!BACKGROUND_UPLOAD_TYPES.has(blob.type) || !blob.size
+      || blob.size > MAX_REMOTE_BACKGROUND_BYTES) return;
+  // Legacy provenance is learned from validated bytes. Known originals retain
+  // the existing resize fast path instead of repeating header inspection.
+  if (existing?.sourceContentType !== blob.type) await validateStoredBackgroundBlob(blob);
+  if (!retainIf() || state.backgroundDerivatives[sourceIdentity] !== existing) return;
+  if (covered && blob.type !== "image/jpeg") {
+    // Remember legacy PNG/WebP provenance once, without decoding another copy.
+    state.backgroundDerivatives[sourceIdentity] = { ...existing, sourceContentType: blob.type };
+    scheduleBackgroundDerivativeSave();
+    return;
+  }
+  const requestId = state.backgroundValidationRequestId;
   const decodedSource = await decodeBackgroundBlob(blob);
   try {
-    const created = await createBackgroundDerivative(decodedSource.image, sourceIdentity, requirement);
-    if (!created
-        || generation !== state.backgroundDerivativeGeneration
-        || requestId !== state.backgroundValidationRequestId
-        || state.settings.bgType !== bgType
-        || state.settings.bgVal !== bgVal
-        || !state.displayedBackgroundDerivative) return;
+    if (!retainIf()) return;
+    const created = await createBackgroundDerivative(decodedSource.image, sourceIdentity, requirement, {
+      sourceContentType: blob.type, replaceEntry: covered ? existing : null, retainIf
+    });
+    if (!created || !retainIf() || requestId !== state.backgroundValidationRequestId
+        || !state.displayedBackgroundDerivative || covered) return;
     const decodedDerivative = await decodeBackgroundBlob(created.blob);
-    if (generation !== state.backgroundDerivativeGeneration
-        || requestId !== state.backgroundValidationRequestId) {
+    if (!retainIf() || requestId !== state.backgroundValidationRequestId) {
       URL.revokeObjectURL(decodedDerivative.objectUrl);
       return;
     }
     releaseBackgroundObjectUrl();
     state.backgroundObjectUrl = decodedDerivative.objectUrl;
     state.displayedBackgroundDerivative = {
-      sourceIdentity,
-      width: created.entry.width,
-      height: created.entry.height
+      sourceIdentity, width: created.entry.width, height: created.entry.height
     };
     applyBackgroundImage(decodedDerivative.objectUrl);
   } finally {
