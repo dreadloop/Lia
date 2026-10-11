@@ -263,9 +263,11 @@ records and version-2 exports without chatbot or custom-provider fields gain
 safe defaults during sanitation.
 
 Shortcut deletion also persists before the tile is removed. Lia keeps one
-in-memory deletion snapshot for five seconds so undo can merge that tile into
-the latest committed grid without reverting later changes. Switching profiles
-ends the pending undo.
+in-memory deletion snapshot while Undo is available, normally for five seconds
+with the timer paused during hover or focus. Uploaded icons retain a validated
+copy of their bytes, bounded by the accepted 750,000-byte icon limit. Undo merges
+the tile into the latest committed grid and writes its original under the same
+asset ID in the same storage batch. Switching profiles ends the pending Undo.
 
 Profile creation and duplication derive their index placement inside the save
 queue after preloading. Inactive deletion also derives its remaining summaries
@@ -332,10 +334,13 @@ backgrounds are validated but not resized. Binary data is stored under an
 opaque asset reference in browser-local storage, with an optional Cache Storage
 read-through copy and object URL for display.
 
-Cleanup receives explicit candidate references and deletes only candidates no
-longer referenced by any profile. A
-shortcut awaiting undo temporarily protects its uploaded icon from cleanup;
-the reference becomes eligible again when the notification expires.
+Cleanup holds the profile writers' cross-tab storage lock while checking stored
+references and deleting explicit candidates. It also protects the current
+page's live, staged, and Undo references. Another tab's pending Undo is not
+visible to these reads, so that tab retains its own icon bytes and restores the
+original atomically with the shortcut if cleanup reclaimed it. A failed restore
+keeps the snapshot available for retry. Dismissing a queued Undo cancels it
+before the storage write; a write already issued can complete.
 
 ## Remote-icon pipeline
 

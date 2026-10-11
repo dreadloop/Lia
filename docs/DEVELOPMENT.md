@@ -205,6 +205,7 @@ The fast suite covers:
 | `search-focus-shortcut.test.cjs` | Guarded `/` routing to the visible search input |
 | `search-persistence.test.cjs` | Search layout and mode persist-before-commit behavior |
 | `shortcut-delete.test.cjs` | Deletion, undo, and undo-collision persist-before-render behavior |
+| `shortcut-undo-assets.test.cjs` | Bounded icon snapshots, deletion cancellation, and atomic original restoration |
 | `tile-drag.test.cjs` | Move, swap, invalid-drop, and failed-persistence rollback |
 
 Some tests execute pure modules. Others assert against production source to
@@ -216,6 +217,10 @@ test pass by duplicating production policy in the fixture.
 uploads, transparency, durable originals, legacy cache replacement and retry,
 rejected-file cleanup, cached remote provenance, oversized JPEG copies, and
 profile switches during encoding.
+
+`tests/e2e/shortcut-undo-regressions.spec.cjs` checks shared uploaded icons across
+two tabs, durable Undo restoration after cache removal, failed-write retry,
+final dismissal cleanup, both storage-lock orderings, and queued cancellation.
 
 `tests/e2e/lia.spec.cjs` covers a clean initial render, search/chat switching
 and submission routing, shortcut and settings persistence, real drag swapping,
@@ -248,6 +253,9 @@ release:
   together on the first grid render.
 - Add a bare hostname and confirm it becomes HTTPS.
 - Add, edit, duplicate, delete, undo a deletion, move, and swap shortcuts.
+- Duplicate a shortcut with an uploaded icon and open the profile in two tabs.
+  Delete one copy in each tab, keep the second Undo focused, and dismiss the
+  first Undo. Restore the second shortcut and reload; its icon must survive.
 - Refresh default and Custom URL icons from the editor preview. Confirm the
   hover and keyboard-focus affordance, success checkmark, retained icon and
   blocked glyph on failure, immediate retry, and no control for uploads.

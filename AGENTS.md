@@ -157,6 +157,10 @@ must remain explicitly confirmed.
 Uploaded icons and backgrounds are referenced by opaque asset IDs and must have
 a durable browser-local record. Cache Storage may hold a read-through copy, but
 must never be the only intended durable location.
+Uploaded-asset cleanup uses the profile writers' cross-tab storage lock. Shortcut
+Undo retains bounded, validated icon bytes and restores the existing asset ID
+with the shortcut in the same storage batch, because another tab cannot see a
+page's pending Undo. Cancellation before that write must leave both untouched.
 
 Remote icon and background bytes are caches. Keep them bounded and recoverable.
 Remote icons use stale-while-revalidate behavior: retain the last valid icon

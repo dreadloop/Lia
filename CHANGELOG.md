@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Retain uploaded icon bytes while shortcut Undo is available, restore originals atomically with shortcuts, and serialize cleanup with cross-tab profile writes.
 - Pin CI actions to verified revisions, avoid retained checkout credentials, and reject ZIP comments and extra metadata in release archives.
 - Clarify source-backup and publication workflows, include Notes in privacy documentation, and remove premature release and provider-behavior claims.
 

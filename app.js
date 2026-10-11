@@ -733,7 +733,9 @@ function bindSecondaryListeners() {
   bulkAddForm.addEventListener("submit", (event) => {
     void handleBulkAdd(event).catch(reportStorageChangeError);
   });
-  deleteButton.addEventListener("click", handleDelete);
+  deleteButton.addEventListener("click", () => {
+    void handleDelete().catch(reportStorageChangeError);
+  });
   duplicateButton.addEventListener("click", handleDuplicate);
   shortcutUndoButton.addEventListener("click", handleUndoShortcutDeletion);
   shortcutUndoDismissButton.addEventListener("click", () => dismissShortcutUndoNotification());
@@ -1500,7 +1502,8 @@ function scheduleProfileViewCommit(commit) {
 }
 
 function reportStorageChangeError(error) {
-  if (error?.name === "DataLimitError" || error?.name === "StorageConflictError") {
+  if (error?.name === "DataLimitError" || error?.name === "StorageConflictError"
+      || error?.name === "AssetReadError") {
     alert(error.message);
     return;
   }
@@ -1979,43 +1982,45 @@ async function referencedProfileAssetRefs() {
 }
 
 async function cleanupProfileAssets(candidateRefs) {
-  const referencedRefs = await referencedProfileAssetRefs();
-  const removableRefs = selectUnreferencedAssetRefs(candidateRefs, referencedRefs);
-  if (!removableRefs.length) return;
-  // Re-read immediately before deletion so a concurrent Lia tab that restored
-  // a reference during this idle task cannot lose its underlying upload.
-  const confirmedRefs = selectUnreferencedAssetRefs(
-    removableRefs,
-    await referencedProfileAssetRefs()
-  );
-  if (!confirmedRefs.length) return;
-  const cache = await getProfileAssetCache();
-  if (cache) {
-    await Promise.allSettled(confirmedRefs.map((ref) => (
-      cache.delete(profileAssetRequestUrl(profileAssetId(ref)))
-    )));
-  }
-  await storageRemoveItems(confirmedRefs.map((ref) => profileAssetStorageKey(profileAssetId(ref))));
+  return withProfileStorageLock(async () => {
+    // Use the writers' lock through deletion, so a restored committed
+    // reference cannot appear between this check and removing its original.
+    const referencedRefs = await referencedProfileAssetRefs();
+    const confirmedRefs = selectUnreferencedAssetRefs(candidateRefs, referencedRefs);
+    if (!confirmedRefs.length) return;
+    const cache = await getProfileAssetCache();
+    if (cache) {
+      await Promise.allSettled(confirmedRefs.map((ref) => (
+        cache.delete(profileAssetRequestUrl(profileAssetId(ref)))
+      )));
+    }
+    // Current-page owners can change while the cache operation is pending.
+    const removableRefs = selectUnreferencedAssetRefs(
+      confirmedRefs, await referencedProfileAssetRefs()
+    );
+    if (!removableRefs.length) return;
+    await storageRemoveItems(removableRefs.map((ref) => profileAssetStorageKey(profileAssetId(ref))));
 
-  const derivativeKeys = [];
-  for (const ref of confirmedRefs) {
-    const sourceIdentity = `asset:${ref}`;
-    const derivative = state.backgroundDerivatives[sourceIdentity];
-    if (!derivative) continue;
-    derivativeKeys.push(derivative.cacheKey);
-    delete state.backgroundDerivatives[sourceIdentity];
-  }
-  if (derivativeKeys.length) {
-    await deleteBackgroundResponses(derivativeKeys);
-    scheduleBackgroundDerivativeSave();
-  }
+    const derivativeKeys = [];
+    for (const ref of removableRefs) {
+      const sourceIdentity = `asset:${ref}`;
+      const derivative = state.backgroundDerivatives[sourceIdentity];
+      if (!derivative) continue;
+      derivativeKeys.push(derivative.cacheKey);
+      delete state.backgroundDerivatives[sourceIdentity];
+    }
+    if (derivativeKeys.length) {
+      await deleteBackgroundResponses(derivativeKeys);
+      scheduleBackgroundDerivativeSave();
+    }
 
-  for (const ref of confirmedRefs) {
-    const objectUrl = state.profileAssetObjectUrls.get(ref);
-    if (!objectUrl) continue;
-    URL.revokeObjectURL(objectUrl);
-    state.profileAssetObjectUrls.delete(ref);
-  }
+    for (const ref of removableRefs) {
+      const objectUrl = state.profileAssetObjectUrls.get(ref);
+      if (!objectUrl) continue;
+      URL.revokeObjectURL(objectUrl);
+      state.profileAssetObjectUrls.delete(ref);
+    }
+  });
 }
 
 addEventListener("pagehide", (event) => {
@@ -2216,7 +2221,7 @@ async function acknowledgePendingAddRequests(ids) {
   }
 }
 
-async function saveTiles(tiles) {
+async function saveTiles(tiles, { restoredAsset = null, retainIf = () => true } = {}) {
   if (!Array.isArray(tiles)) {
     throw new TypeError("A proposed shortcut list is required.");
   }
@@ -2225,7 +2230,7 @@ async function saveTiles(tiles) {
   const baseTiles = state.tiles;
   return enqueueActiveProfileSave(async () => {
     const profile = state.activeProfile;
-    if (!profile || profile.id !== profileId) return;
+    if (!profile || profile.id !== profileId || !retainIf()) return false;
     const nextTiles = rebaseTileChanges(baseTiles, tiles, profile.tiles);
     const occupied = new Set([...searchCellKeys(profile.searchWidget), ...notesCellKeys(profile.notesWidget)]);
     const bounds = sanitizeSettings(profile.settings);
@@ -2240,7 +2245,12 @@ async function saveTiles(tiles) {
     }
     assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
     const nextProfile = { ...profile, tiles: nextTiles };
-    await saveProfileRecord(nextProfile);
+    try {
+      await saveProfileRecord(nextProfile, { restoredAsset, retainIf });
+    } catch (error) {
+      if (error?.name === "AbortError") return false;
+      throw error;
+    }
     state.activeProfile = nextProfile;
     state.tiles = nextTiles;
     activateIconView(state.tiles);
@@ -8533,11 +8543,12 @@ function profileRecordMatchesCommitted(raw, profile, summaries = state.profiles)
 
 async function persistProfileStorage(items, {
   baselineSummaries = null, baselineIndex = state.profileIndexBaseline, baselineProfiles = [],
-  baselineRecords = new Map(), replaceAll = false
+  baselineRecords = new Map(), replaceAll = false, retainIf = () => true
 } = {}) {
   if (!Array.isArray(items[PROFILES_INDEX_KEY])) {
     throw new Error("Profile storage writes require a profile index.");
   }
+  if (!retainIf()) throw namedError("AbortError", "The prepared change was canceled.");
   if (state.profileStorageInitializing) {
     await storageSetItems(items);
     state.profileIndexBaseline = profileIndexFingerprint(items[PROFILES_INDEX_KEY]);
@@ -8551,6 +8562,7 @@ async function persistProfileStorage(items, {
   const explicitBaselines = new Map(baselineProfiles.map(profile => [profile.id, profile]));
   const expectedRecords = new Map(baselineRecords);
   return withProfileStorageLock(async () => {
+    if (!retainIf()) throw namedError("AbortError", "The prepared change was canceled.");
     if (state.profileStorageReady) {
       const recordKeys = Object.keys(items).filter(key => key.startsWith(PROFILE_RECORD_KEY_PREFIX));
       recordKeys.push(...[...expectedRecords.keys()].map(profileRecordKey));
@@ -8588,6 +8600,7 @@ async function persistProfileStorage(items, {
       if (!Object.prototype.hasOwnProperty.call(items, ACTIVE_PROFILE_KEY)
           && hotRecord?.id !== stored[ACTIVE_PROFILE_KEY]) delete items[HOT_PROFILE_RECORD_KEY];
     }
+    if (!retainIf()) throw namedError("AbortError", "The prepared change was canceled.");
     await storageSetItems(items);
     state.profileIndexBaseline = profileIndexFingerprint(items[PROFILES_INDEX_KEY]);
   });
@@ -8635,10 +8648,25 @@ async function saveProfileRecords(profiles, {
   hotProfileRecord = null,
   baselineSummaries = null,
   baselineIndex = state.profileIndexBaseline,
-  baselineProfiles = []
+  baselineProfiles = [],
+  restoredAsset = null,
+  retainIf = () => true
 } = {}) {
   const nextSummaries = profileSummariesWithRecords(profiles, summaries);
   const items = {};
+  if (restoredAsset && profiles.some(profile => (
+    profile.tiles.some(tile => tile.image === restoredAsset.ref)
+  ))) {
+    if (!isProfileAssetRef(restoredAsset.ref)
+        || profileAssetByteSize(restoredAsset.ref) > MAX_STORED_ASSET_ICON_READ_BYTES
+        || !isSafeTileImageDataUrl(restoredAsset.dataUrl)
+        || !profileAssetBlobMatchesRef(dataUrlToBlob(restoredAsset.dataUrl), restoredAsset.ref)) {
+      throw new Error("The retained uploaded icon is invalid.");
+    }
+    // Restore the existing ID with its profile in one write. Another tab may
+    // have reclaimed the original while this page still offered Undo.
+    items[profileAssetStorageKey(profileAssetId(restoredAsset.ref))] = restoredAsset.dataUrl;
+  }
   for (const profile of profiles) {
     assertProfileHasNoInlineAssets(profile);
     items[profileRecordKey(profile.id)] = profile;
@@ -8658,7 +8686,7 @@ async function saveProfileRecords(profiles, {
   }
   await persistThenCommit(
     { items, summaries: nextSummaries },
-    (candidate) => persistProfileStorage(candidate.items, { baselineSummaries, baselineIndex, baselineProfiles }),
+    (candidate) => persistProfileStorage(candidate.items, { baselineSummaries, baselineIndex, baselineProfiles, retainIf }),
     (candidate) => {
       state.profiles = candidate.summaries;
     }
@@ -10305,27 +10333,55 @@ async function handleDelete() {
   if (deletedIndex === -1) return;
   const deleted = state.tiles[deletedIndex];
   const profileId = state.activeProfileId;
-  const nextTiles = state.tiles.filter((tile) => tile.id !== id);
   setTileEditorSaving(true);
   try {
-    await saveTiles(nextTiles);
+    const assetSnapshot = isProfileAssetRef(deleted.image)
+      ? await captureShortcutUndoAsset(deleted.image) : null;
+    const retainIf = () => state.activeProfileId === profileId
+      && state.tiles.find(tile => tile.id === id) === deleted;
+    if (!retainIf()) return;
+    const nextTiles = state.tiles.filter((tile) => tile.id !== id);
+    const saved = await saveTiles(nextTiles, { retainIf });
+    if (saved === false || state.activeProfileId !== profileId
+        || state.tiles.some(tile => tile.id === id)) return;
     updateGridLayout();
     removeRenderedTile(id);
     closeEditor();
-    showShortcutUndoNotification(deleted, deletedIndex, profileId);
+    showShortcutUndoNotification(deleted, deletedIndex, profileId, assetSnapshot);
     if (isProfileAssetRef(deleted.image)) scheduleProfileAssetCleanup(deleted.image);
   } finally {
     setTileEditorSaving(false);
   }
 }
 
-function showShortcutUndoNotification(tile, index, profileId) {
+async function captureShortcutUndoAsset(ref) {
+  try {
+    if (!isProfileAssetRef(ref)
+        || profileAssetByteSize(ref) > MAX_STORED_ASSET_ICON_READ_BYTES) {
+      throw new Error("The uploaded icon exceeds the retained-icon limit.");
+    }
+    const blob = await readProfileAssetBlob(ref);
+    if (blob.size > MAX_STORED_ASSET_ICON_READ_BYTES
+        || !profileAssetBlobMatchesRef(blob, ref)) {
+      throw new Error("The uploaded icon has invalid bytes.");
+    }
+    const dataUrl = await blobToDataUrl(blob);
+    if (!isSafeTileImageDataUrl(dataUrl)) throw new Error("The uploaded icon is unsupported.");
+    return { ref, dataUrl };
+  } catch (error) {
+    if (error?.name === "StorageError") throw error;
+    throw namedError("AssetReadError", "Lia could not read this uploaded icon. The shortcut was not deleted. Change the icon or reload Lia, then try again.");
+  }
+}
+
+function showShortcutUndoNotification(tile, index, profileId, assetSnapshot = null) {
   dismissProfileCopyNotification({ immediate: true });
   dismissShortcutUndoNotification({ immediate: true });
   pendingShortcutDeletion = {
     tile: { ...tile },
     index,
-    profileId
+    profileId,
+    assetSnapshot
   };
   shortcutUndoMessage.textContent = `Deleted “${tile.title}”`;
   shortcutUndoStatus.textContent = `Deleted ${tile.title}. Undo is available for five seconds.`;
@@ -10520,16 +10576,22 @@ async function handleUndoShortcutDeletion() {
   shortcutUndoButton.disabled = true;
   pauseShortcutUndoTimer();
   try {
-    await saveTiles(nextTiles);
+    const saved = await saveTiles(nextTiles, {
+      restoredAsset: pending.assetSnapshot,
+      retainIf: () => pendingShortcutDeletion === pending
+        && state.activeProfileId === pending.profileId
+    });
+    if (saved === false || state.activeProfileId !== pending.profileId) return;
     if (!findTile(restoredTile.id)) {
-      dismissShortcutUndoNotification();
+      if (pendingShortcutDeletion === pending) dismissShortcutUndoNotification();
       return;
     }
-    dismissShortcutUndoNotification({ cleanup: false });
+    if (pendingShortcutDeletion === pending) dismissShortcutUndoNotification({ cleanup: false });
     updateGridLayout();
     renderTiles();
     tileElements.get(restoredTile.id)?.querySelector(".tile-link")?.focus();
   } catch (error) {
+    if (error?.name === "AbortError") return;
     if (pendingShortcutDeletion === pending) {
       shortcutUndoMessage.textContent = `Couldn’t restore “${pending.tile.title}”`;
       shortcutUndoStatus.textContent = `Couldn’t restore ${pending.tile.title}. Try again.`;

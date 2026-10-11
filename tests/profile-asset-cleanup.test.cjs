@@ -22,13 +22,14 @@ function harness() {
     normalizeProfilesIndex: value => value, profilesIndexIsComplete: () => controls.complete,
     profileRecordKey: id => `profile:${id}`, isProfileAssetRef: value => typeof value === 'string' && value.startsWith('asset:'),
     selectUnreferencedAssetRefs,
+    withProfileStorageLock: operation => operation(),
     getProfileAssetCache: async () => ({ delete: async key => cachedDeletes.push(key) }),
     profileAssetRequestUrl: id => id, profileAssetId: ref => ref,
     profileAssetStorageKey: id => id, storageRemoveItems: async keys => removed.push(...keys),
     deleteBackgroundResponses: async () => {}, scheduleBackgroundDerivativeSave() {},
     URL: { revokeObjectURL() {} }
   });
-  return { ...context, state, records, removed, cachedDeletes, controls };
+  return Object.assign(context, { state, records, removed, cachedDeletes, controls });
 }
 
 test('cleanup preserves stored, shared, preview, staged, and Undo references', async () => {
@@ -69,3 +70,28 @@ for (const damage of ['index', 'record']) {
     assert.deepEqual(h.cachedDeletes, []);
   });
 }
+
+test('a current-page owner adopted during cache deletion protects the durable original', async () => {
+  const h = harness();
+  h.getProfileAssetCache = async () => ({ delete: async () => {
+    h.state.stagedProfileAssetRefs.add('asset:adopted');
+  } });
+  await h.policy.cleanupProfileAssets(['asset:adopted']);
+  assert.deepEqual(h.removed, []);
+});
+
+test('uploaded cleanup keeps the writer lock until durable deletion completes', async () => {
+  const h = harness();
+  let locked = false;
+  h.withProfileStorageLock = async operation => {
+    locked = true;
+    try { return await operation(); } finally { locked = false; }
+  };
+  const read = h.storageGet;
+  h.storageGet = async (...args) => { assert.equal(locked, true); return read(...args); };
+  h.getProfileAssetCache = async () => ({ delete: async () => assert.equal(locked, true) });
+  h.storageRemoveItems = async keys => { assert.equal(locked, true); h.removed.push(...keys); };
+  await h.policy.cleanupProfileAssets(['asset:orphan']);
+  assert.deepEqual(h.removed, ['asset:orphan']);
+  assert.equal(locked, false);
+});

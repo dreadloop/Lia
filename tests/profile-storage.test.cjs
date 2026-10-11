@@ -143,3 +143,30 @@ test('confirmed replacement restores its selection after a selection-only extern
   assert.equal(h.stored.active, 'a');
   assert.equal(h.writes.length, 1);
 });
+
+for (const phase of ['before queue', 'lock wait', 'baseline read', 'initialization']) {
+  test(`cancellation during ${phase} prevents persistence and baseline advancement`, async () => {
+    const h = createHarness();
+    const baseline = h.state.profileIndexBaseline;
+    let retained = phase !== 'before queue';
+    if (phase === 'initialization') {
+      h.state.profileStorageInitializing = true;
+      retained = false;
+    }
+    if (phase === 'lock wait') h.withProfileStorageLock = operation => {
+      retained = false;
+      // A canceled operation must not proceed to conflict checks either.
+      h.stored.index = [];
+      return operation();
+    };
+    if (phase === 'baseline read') {
+      const read = h.storageGetItems;
+      h.storageGetItems = async keys => { const result = await read(keys); retained = false; return result; };
+    }
+    await assert.rejects(h.policy.persistProfileStorage({ index: h.index, 'profile:a': h.active }, {
+      retainIf: () => retained
+    }), { name: 'AbortError' });
+    assert.equal(h.writes.length, 0);
+    assert.equal(h.state.profileIndexBaseline, baseline);
+  });
+}
