@@ -377,14 +377,20 @@ accept version 2 only.
 
 ## Release checklist
 
+This checklist is for distributing an extension archive. For a source backup,
+use [GitHub preparation](#github-preparation). Store-only steps are identified
+below.
+
 - Run the complete local gate:
 
   ```sh
   npm run release:check
   ```
 
-  It runs `test:all` (including release-specific unit tests), coverage, package generation, and
-  inspection of `dist/lia-<manifest-version>.zip`.
+  It runs `test:all` (including release-specific unit tests), coverage, package
+  generation, and inspection of `dist/lia-<manifest-version>.zip`. Archive
+  verification checks the exact runtime file list and source bytes, and rejects
+  ZIP comments and extra metadata fields.
 - Run `npm audit` separately while online and record the result.
 - Review any retained Playwright screenshots or traces.
 - Complete the manual smoke test in Chrome or Edge.
@@ -403,5 +409,37 @@ accept version 2 only.
 - Extract the exact ZIP into a temporary directory, load that directory as an
   unpacked extension, and repeat the focused startup, shortcut, profile,
   Search/Notes, persistence, context-menu, and console smoke checks.
-- Confirm the hosted privacy policy while signed out and complete the live
-  store dashboard, screenshot, and promotional-asset checklist before upload.
+- For a store submission, confirm the hosted privacy policy while signed out
+  and complete the live store dashboard, screenshot, and promotional-asset
+  checklist before upload.
+
+## GitHub preparation
+
+A private source repository is a backup and a second source of truth. It does
+not back up browser-local profiles, Notes, or uploaded images. Keep Lia
+configuration exports separately and privately when those need a backup.
+
+Before the first push, or changing repository visibility:
+
+- Inspect the exact refs and all reachable history that will be transferred,
+  including old file contents, commit messages, author and committer identities,
+  and tag metadata. A clean current diff cannot establish that history is safe.
+- Inspect current tracked files and anything newly added for secrets, private
+  data, identifying paths, and generated or embedded metadata. Use synthetic
+  examples and fixtures. Keep exports, personal images, local audit reports,
+  browser profiles, dependencies, test output, and release ZIPs out of Git.
+- Verify that the destination and commit identity use the intended public or
+  pseudonymous identity. An existing login is not evidence that its identity is
+  appropriate for this repository.
+- Run `npm run test:all`, review the intended diff, and inspect the source-file
+  inventory. Include runtime files, tests, development scripts, the lockfile,
+  license, maintained documentation, and the CI workflow.
+- Inspect the remote configuration, push only the intended branch or tags, and
+  confirm the uploaded commit and GitHub Actions result. Clone into a fresh
+  temporary directory and verify that the documented installation and test
+  commands work from that clone.
+
+Before making the repository public, review the outgoing history and files
+again, configure private vulnerability reporting, and verify the README,
+support guidance, and license. A public release tag, store listing, promotional
+assets, and extra support infrastructure are optional separate decisions.

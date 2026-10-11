@@ -304,8 +304,8 @@ when the request finishes.
 
 Before staging, a cross-tab refresh diffs the prepared view against the live
 committed `settings`/`tiles`/`searchWidget`/`notesWidget`. When the destination is
-identical to what is already rendered, the refresh short-circuits — no icon
-preload, no background preload, no commit. When the destination differs, only
+identical to what is already rendered, the refresh skips icon preload,
+background preload, and the view commit. When the destination differs, only
 the tiles whose image ref is new or changed are preloaded (by tile id), and
 the background preload is skipped whenever `bgType` and `bgVal` are
 unchanged. Position-only or title-only cross-tab changes therefore skip icon
@@ -380,8 +380,8 @@ existing icon-cache byte ceiling.
 Editor preview fetches are debounced so each keystroke does not start a
 remote download. The preview element updates synchronously (fallback
 display, `remoteIconUrl` marker, refresh state) and the actual
-`applyIconToElement` call — which queues a fetch or refreshes a stale
-cached entry — runs only after the URL has been stable for a short
+`applyIconToElement` call queues a fetch or refreshes a stale cached entry only
+after the URL has been stable for a short
 interval. The dialog `close` path cancels any pending preview timer.
 
 ## Background pipeline
@@ -443,8 +443,9 @@ backdrop reads through, and the existing texture overlay (`body::before` at
 Background uploads retain the initiating profile, settings object, and selection
 token across decoding and asset storage. Superseded results release their object
 URLs and schedule unreferenced-asset cleanup. Cleanup rereads complete stored
-profiles and protects live, staged, and Undo references; incomplete data stops
-deletion. Skipped deferred profile-record deletions retain their candidate keys
+profiles and protects the current page's live, staged, and Undo references;
+incomplete data stops deletion. Skipped deferred profile-record deletions retain
+their candidate keys
 in the current page and retry when the stored index changes; each retry rechecks
 which records are referenced. Closing the page discards those pending candidates.
 A still-current upload persists its candidate before adopting the

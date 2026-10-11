@@ -1,15 +1,16 @@
 ---
-title: Lia Privacy Policy
+title: Lia privacy policy
 permalink: /privacy/
 ---
 
-# Lia Privacy Policy
+# Lia privacy policy
 
-Last updated: September 19, 2026
+Last updated: October 10, 2026
 
 Lia is a browser new-tab extension. It has no accounts, analytics, advertising,
-tracking, or Lia-operated collection server. Profiles, shortcuts, preferences,
-and uploaded icons and backgrounds are stored locally in the browser profile.
+tracking, or Lia-operated collection server. Profiles, shortcuts, Notes text,
+preferences, and uploaded icons and backgrounds are stored locally in the
+browser profile.
 
 ## Connected features
 
@@ -34,13 +35,14 @@ Lia retains its data in browser-local extension storage and Cache Storage until
 the user changes or deletes it, clears the extension's data, or uninstalls the
 extension. Remote-image caches are bounded and disposable. Configuration
 exports are created only on request and may contain the user's saved
-configuration and embedded uploaded assets. Imports are read and validated locally after explicit file selection.
-Replacing the existing configuration requires a separate confirmation. The connected-features choice is not
-exported or imported.
+configuration, Notes text, and embedded uploaded assets. Imports are read and
+validated locally after explicit file selection. Replacing the existing
+configuration requires a separate confirmation. The connected-features choice
+is not exported or imported.
 
 ## Data use and Limited Use
 
-Lia uses data only to provide and improve its single purpose: a customizable
+Lia uses data only to provide its single purpose: a customizable
 new-tab page. Lia's use and transfer of information complies with the Chrome
 Web Store User Data Policy, including its Limited Use requirements. Lia does
 not sell user data, use it for advertising, creditworthiness, or lending, or
@@ -52,6 +54,6 @@ does not operate a service that receives it.
 Questions and privacy requests can be opened through the public repository's
 support channel once it is published. Security-sensitive reports should use
 the repository's private reporting channel described in the
-[security policy](../SECURITY.md). Do not
-include private browsing data, configuration exports, uploaded assets, or
+[security policy](../SECURITY.md). Do not include private browsing data,
+configuration exports, uploaded assets, or
 undisclosed vulnerabilities in a public issue.

@@ -91,9 +91,10 @@ query and submit it to search with DuckDuckGo. The search bar can instead use
 Google, Brave Search, Bing, Startpage, Kagi, or Yandex.
 
 Pressing Tab from the browser enters Lia at the search input, then moves through
-the search controls, a visible Notes widget, the control bar, and the shortcuts from left to right and
-top to bottom. Each shortcut's details button follows its link. When the search
-bar is hidden, keyboard navigation begins at Notes when visible, otherwise at the control bar.
+the search controls, a visible Notes widget, the control bar, and the shortcuts
+from left to right and top to bottom. Each shortcut's details button follows its
+link. When the search bar is hidden, keyboard navigation begins at Notes when
+visible, otherwise at the control bar.
 
 Press **/** from the idle page to focus the visible search input without
 entering the slash. Lia leaves the shortcut inactive while typing, dragging,
@@ -120,10 +121,9 @@ Do not include API keys or other secrets because the template is stored in the
 profile and included in exports. Lia validates its format locally and does not
 visit it during setup.
 
-ChatGPT and Perplexity accept prompts while signed out. Claude and Grok require
-you to be signed in to their websites. Claude currently prefills its composer
-rather than submitting automatically; review the prompt and select its send
-button to continue.
+The selected provider may require sign-in or place the prompt in a composer
+for you to review and send. Account requirements and URL behavior can change
+independently of Lia.
 
 Select the active magnifying-glass or AI button again to open its quick
 provider menu. Choosing an item changes that profile's regular provider; it
@@ -155,6 +155,15 @@ definition.
 
 Submitting a search or prompt replaces the current new-tab page.
 
+Lia does not request suggestions or save search queries. A query is sent only
+when it is submitted, at which point the selected search or chatbot provider
+receives it.
+
+Gemini, DeepSeek, and Kimi are not built-in options. A service can be used as a
+custom chatbot only when it supports a standalone HTTPS prompt-passthrough URL.
+Lia does not use provider APIs, API keys, automatic account access, or
+provider-specific automation.
+
 ## Notes
 
 Open **Widgets** from the control bar and enable **Notes** to add a 3×3 plain-text
@@ -175,15 +184,6 @@ relocate only shortcuts covered by that widget into cells it vacated, and Lia
 rejects a move or grid size that cannot preserve all visible widgets and
 shortcuts. Notes text stays in local profile storage and is never part of
 connected features.
-
-Lia does not request suggestions or save search queries. A query is sent only
-when it is submitted, at which point the selected search or chatbot provider
-receives it.
-
-Gemini, DeepSeek, and Kimi are not built-in options. A service can be used as a
-custom chatbot only when it supports a standalone HTTPS prompt-passthrough URL.
-Lia does not use provider APIs, API keys, automatic account access, or
-provider-specific automation.
 
 ## Customize appearance
 

@@ -1,4 +1,8 @@
-# Chrome Web Store Submission
+# Chrome Web Store submission
+
+This is optional guidance for a future store release. A GitHub source backup
+does not require a store listing, promotional assets, or a hosted privacy
+policy. See [GitHub preparation](DEVELOPMENT.md#github-preparation) first.
 
 Use this document to complete the Privacy practices dashboard and store
 listing. Recheck the final package and current dashboard wording before every
@@ -14,12 +18,13 @@ npm run release:check
 
 This runs the syntax, unit, installed-extension, coverage, and release-package
 checks, then creates and verifies `dist/lia-<manifest-version>.zip`. The manifest
-is at the archive root, and the archive contains only the explicit file allowlist maintained
-in `scripts/package-release.cjs`, including the MIT license notice. Validation
-checks page references and literal `importScripts` dependencies in the
-background worker and its imported scripts. To rebuild without rerunning the
-test suites, use `npm run release:package`; to re-inspect the existing archive, use
-`npm run release:verify`.
+is at the archive root, and the archive contains only the explicit file allowlist
+maintained in `scripts/package-release.cjs`, including the MIT license notice.
+Verification checks source-byte parity and rejects ZIP comments and extra
+metadata fields. Validation checks page references and literal `importScripts`
+dependencies in the background worker and its imported scripts. To rebuild
+without rerunning the test suites, use `npm run release:package`; to re-inspect
+the existing archive, use `npm run release:verify`.
 
 Run `npm audit` separately while online before release. Registry availability
 must not determine whether the deterministic local gate succeeds.
@@ -27,8 +32,8 @@ must not determine whether the deterministic local gate succeeds.
 ## Single purpose
 
 **Single-purpose description:** Lia replaces the browser's new-tab page with a
-customizable, locally stored grid of shortcuts, optional search and chat
-launchers, backgrounds, and profiles.
+customizable, locally stored grid of shortcuts with optional Notes, search and
+chat launchers, backgrounds, and profiles.
 
 ## Permission justifications
 
@@ -51,12 +56,14 @@ submitted query or prompt to the selected provider. Lia has no collection
 server, analytics, advertising, or tracking. Users can choose local-only mode
 and change the choice later.
 
-Dashboard classification should disclose **website content** because Lia can
-process user-entered shortcut URLs, labels, provider templates, and uploaded
-images. Disclose **user activity** if the live dashboard places submitted
-search or chat text in that category. Lia does not collect personally
-identifiable, health, financial, authentication, personal-communication,
-location, or browsing-history data. Reconcile labels against the live dashboard.
+Review the live dashboard's data categories against the packaged behavior.
+Lia processes user-entered URLs, labels, provider templates, Notes text, and
+uploaded images locally; connected features also send the data described
+above to the requested services. User-entered text can contain personal or
+sensitive information even though Lia has no collection server. Do not assume
+that local storage or the absence of analytics exempts that processing from
+disclosure. Resolve the dashboard's current definitions before submission;
+see the [official user-data FAQ](https://developer.chrome.com/docs/webstore/user_data).
 
 **Limited Use certification:** Check the certification. Copy: “Lia's use and
 transfer of information complies with the Chrome Web Store User Data Policy,
@@ -95,6 +102,6 @@ page is unavailable.
 - [ ] Listing disclosure added.
 - [ ] Promotional assets contain no personal data.
 
-Creating store screenshots, promotional artwork, the hosted privacy endpoint,
-repository release/tag, dashboard record, upload, and submission are deliberately
-outside this local preparation change.
+Store screenshots, promotional artwork, the hosted privacy endpoint, dashboard
+record, upload, and submission are separate from local packaging and GitHub
+backup.

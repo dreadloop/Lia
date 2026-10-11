@@ -7,7 +7,8 @@ optional profiles.
 Lia is plain HTML, CSS, and JavaScript packaged as a Manifest V3 extension. It
 has no build step, runtime dependencies, analytics, or tracking code.
 
-The current source version is **1.0.0**.
+The current source version is **1.0.0**. This repository is maintained as a
+personal project; a version in the source does not imply a published release.
 
 ## What Lia does
 
@@ -21,6 +22,7 @@ The current source version is **1.0.0**.
 - Provides a profile-specific 5×1 bar that switches between seven built-in
   search engines, four built-in chatbots, one custom HTTPS search engine, and
   one custom HTTPS chatbot.
+- Provides an optional local 3×3 Notes widget with automatic saving.
 - Uses the default background, a solid color and pattern, an image URL, or an
   uploaded image.
 - Maintains up to five independent profiles that can be renamed, reordered,
@@ -100,9 +102,13 @@ npm run release:check
 ```
 
 The versioned archive is written to `dist/` from an explicit runtime-file
-allowlist. It does not include source documentation, tests, dependencies, Git
-metadata, or personal data. See the [development guide](docs/DEVELOPMENT.md#release-checklist)
-for the checks that still require a real browser or store account.
+allowlist. It excludes source documentation, tests, development dependencies,
+and Git metadata. Review its contents for private data before sharing it.
+See the [development guide](docs/DEVELOPMENT.md#release-checklist) for the
+checks that still require a real browser or store account.
+
+A GitHub source backup does not require a store submission or release ZIP.
+See [GitHub preparation](docs/DEVELOPMENT.md#github-preparation) for that workflow.
 
 ## Documentation
 

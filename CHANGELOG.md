@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pin CI actions to verified revisions, avoid retained checkout credentials, and reject ZIP comments and extra metadata in release archives.
+- Clarify source-backup and publication workflows, include Notes in privacy documentation, and remove premature release and provider-behavior claims.
+
 - Use JPEG copies for JPEG backgrounds, retain transparency in PNG/WebP copies, and defer disposable image preparation until two visible frame callbacks and idle time after the complete view commits. Preserve existing copies through failed or obsolete replacements.
 - Reduce JPEG copy quality only when needed to fit the cache byte limit, with bounded encoding attempts and unchanged originals.
 - Measure startup with in-page timestamps, textured JPEG fixtures, durable uploads, and explicit warm or missing-cache scenarios.
@@ -44,9 +47,9 @@
 - Restored the Glass/Opaque surface treatment across all Lia surfaces, including flyout menus, dialogs, notices, and toasts.
 - Made Opaque the default surface treatment for fresh installs and new profiles, listed it before Glass, and added the choice to onboarding quick setup.
 
-## 1.0.0 - 2026-08-14
+## Initial 1.0.0 baseline
 
-Lia's first public release provides a local-first Chromium new-tab page with:
+The initial source baseline provides a local-first Chromium new-tab page with:
 
 - draggable shortcuts, configurable grids, and durable uploaded images;
 - up to five independent profiles with import and export;
@@ -58,3 +61,6 @@ Lia's first public release provides a local-first Chromium new-tab page with:
 
 Lia supports Chromium 111 and newer. Configuration exports use format version
 2; that transfer format is independent from Lia's application version.
+
+This baseline is not a publication record. Date a release when it is published
+and move the relevant Unreleased changes into that release section.

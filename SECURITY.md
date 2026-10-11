@@ -1,16 +1,17 @@
-# Security Policy
+# Security policy
 
 ## Supported version
 
-Security fixes are provided for the latest published Lia release.
+Security fixes target the current source version. If versioned releases are
+published, fixes will target the latest release.
 
 ## Reporting a vulnerability
 
-Use the public repository's private security-reporting feature when it becomes
-available. Do not open a public issue for an undisclosed vulnerability.
+If the public repository has private security reporting enabled, use its
+**Security → Report a vulnerability** control. A private reporting channel
+must be configured before inviting public vulnerability reports. Until then,
+do not post an undisclosed vulnerability in a public issue.
 
 Include a concise description, affected version, reproduction steps, and
 impact. Do not include real browsing data, Lia configuration exports, uploaded
-assets, credentials, or other people's information. A public contact address
-will be added only when one is actively monitored; Lia does not publish a
-placeholder address.
+assets, credentials, or other people's information.

@@ -147,8 +147,49 @@ function run(command, args, options = {}) {
 
 function inspectArchive(archivePath) {
   run('unzip', ['-tqq', archivePath]);
+  validateArchiveMetadata(readFileSync(archivePath));
   const entries = run('unzip', ['-Z1', archivePath]).split(/\r?\n/);
   return validateArchiveEntries(entries);
+}
+
+function validateArchiveMetadata(archive) {
+  // Extra fields can carry local user/group IDs and timestamps even when
+  // filenames and file contents are safe. Check local headers too: inspecting
+  // only the central directory would miss metadata attached to those headers.
+  let end = -1;
+  for (let offset = archive.length - 22; offset >= Math.max(0, archive.length - 65_557); offset--) {
+    if (archive.readUInt32LE(offset) === 0x06054b50 &&
+        offset + 22 + archive.readUInt16LE(offset + 20) === archive.length) {
+      end = offset;
+      break;
+    }
+  }
+  if (end < 0) throw new Error('Archive has no valid end record');
+  if (archive.readUInt16LE(end + 20) !== 0) throw new Error('Archive contains a comment');
+  const count = archive.readUInt16LE(end + 10);
+  const directorySize = archive.readUInt32LE(end + 12);
+  let offset = archive.readUInt32LE(end + 16);
+  if (offset + directorySize !== end) throw new Error('Archive has an unsupported directory layout');
+  for (let index = 0; index < count; index++) {
+    if (offset + 46 > end || archive.readUInt32LE(offset) !== 0x02014b50) {
+      throw new Error('Archive has an invalid directory entry');
+    }
+    const nameLength = archive.readUInt16LE(offset + 28);
+    const extraLength = archive.readUInt16LE(offset + 30);
+    const commentLength = archive.readUInt16LE(offset + 32);
+    if (extraLength !== 0 || commentLength !== 0) {
+      throw new Error('Archive entry contains extra metadata or a comment');
+    }
+    const localOffset = archive.readUInt32LE(offset + 42);
+    if (localOffset + 30 > offset || archive.readUInt32LE(localOffset) !== 0x04034b50) {
+      throw new Error('Archive has an invalid local header');
+    }
+    if (archive.readUInt16LE(localOffset + 28) !== 0) {
+      throw new Error('Archive local header contains extra metadata');
+    }
+    offset += 46 + nameLength;
+  }
+  if (offset !== end) throw new Error('Archive directory contains unexpected data');
 }
 
 function sha256(value) {
@@ -206,7 +247,6 @@ if (require.main === module) {
       : inspectArchive(archivePath);
     console.log(`${verifyOnly ? 'Verified' : 'Created'} ${archivePath}`);
     console.log(`Packaged files: ${entries.length}`);
-    console.log('Still required before submission: hosted privacy policy, store screenshots and promo tile, dashboard declarations, and manual packaged-extension smoke test.');
   } catch (error) {
     console.error(`Release packaging failed: ${error.message}`);
     process.exitCode = 1;
@@ -217,6 +257,7 @@ module.exports = {
   RUNTIME_FILES,
   collectPageReferences,
   collectWorkerReferences,
+  validateArchiveMetadata,
   validateArchiveEntries,
   validateReleaseInputs,
   verifyArchiveMatchesSource

@@ -9,6 +9,7 @@ const {
   RUNTIME_FILES,
   collectPageReferences,
   collectWorkerReferences,
+  validateArchiveMetadata,
   validateArchiveEntries,
   validateReleaseInputs,
   verifyArchiveMatchesSource
@@ -86,6 +87,57 @@ test('archive inspection accepts only the exact runtime allowlist', () => {
     () => validateArchiveEntries([...RUNTIME_FILES.slice(1), '../manifest.json']),
     /invalid or nested path/
   );
+});
+
+function metadataFixture() {
+  // A single empty entry is enough to test both ZIP metadata locations without
+  // depending on an external archiver's default extra fields.
+  const local = Buffer.alloc(31);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(1, 26);
+  local[30] = 97;
+  const directory = Buffer.alloc(47);
+  directory.writeUInt32LE(0x02014b50, 0);
+  directory.writeUInt16LE(1, 28);
+  directory[46] = 97;
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(local.length, 16);
+  return Buffer.concat([local, directory, end]);
+}
+
+test('archive metadata rejects comments and both locations for extra fields', () => {
+  const valid = metadataFixture();
+  assert.doesNotThrow(() => validateArchiveMetadata(valid));
+
+  const archiveComment = Buffer.concat([valid, Buffer.from('private metadata')]);
+  archiveComment.writeUInt16LE(16, valid.length - 2);
+  assert.throws(() => validateArchiveMetadata(archiveComment), /contains a comment/);
+
+  const entryComment = Buffer.from(valid);
+  entryComment.writeUInt16LE(1, 31 + 32);
+  assert.throws(() => validateArchiveMetadata(entryComment), /extra metadata or a comment/);
+
+  const centralExtra = Buffer.from(valid);
+  centralExtra.writeUInt16LE(1, 31 + 30);
+  assert.throws(() => validateArchiveMetadata(centralExtra), /extra metadata or a comment/);
+
+  const localExtra = Buffer.from(valid);
+  localExtra.writeUInt16LE(1, 28);
+  assert.throws(() => validateArchiveMetadata(localExtra), /local header contains extra metadata/);
+});
+
+test('archive metadata rejects incomplete and inconsistent directory layouts', () => {
+  assert.throws(() => validateArchiveMetadata(Buffer.alloc(10)), /no valid end record/);
+  const unexpectedData = metadataFixture();
+  unexpectedData.writeUInt16LE(0, unexpectedData.length - 12);
+  assert.throws(() => validateArchiveMetadata(unexpectedData), /unexpected data/);
+  const invalidLocalHeader = metadataFixture();
+  invalidLocalHeader.writeUInt32LE(0, 0);
+  assert.throws(() => validateArchiveMetadata(invalidLocalHeader), /invalid local header/);
 });
 
 test('release validation rejects version drift', () => {

@@ -211,16 +211,17 @@ Submitted text is subject to the selected provider's own data practices.
 Before any remote title, favicon, remote-image, search, or chat request, Lia
 requires this installation-local choice to be `accepted`. Missing, malformed,
 and `declined` values operate locally. Previously validated cached images may
-still display without making a request. See the public [privacy policy](PRIVACY.md)
+still display without making a request. See the [privacy policy](PRIVACY.md)
 for the complete disclosure and Limited Use statement.
 
 Built-in chatbot support uses fixed HTTPS passthrough URLs. A profile may also
 store one custom HTTPS search template and one custom HTTPS chatbot template.
 The templates and their display names are included in profile and configuration
 exports. Lia does not use provider APIs, API keys, background availability
-checks, automatic template checks, or automated account access. Claude and Grok
-require the user to be signed in on their sites; Claude may place the prompt in
-its composer for the user to review and send.
+checks, automatic template checks, or automated account access. Providers may
+require sign-in or leave the prompt in a composer for the user to review and
+send. Account requirements and URL behavior are controlled by those providers
+and can change independently of Lia.
 
 ## Manifest permissions
 

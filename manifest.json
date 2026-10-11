@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lia",
-  "description": "A beautiful new tab page with draggable shortcuts, custom backgrounds, profiles, and more.",
+  "description": "A customizable new-tab page with shortcuts, local notes, search, backgrounds, and profiles.",
   "version": "1.0.0",
   "minimum_chrome_version": "111",
   "icons": {
