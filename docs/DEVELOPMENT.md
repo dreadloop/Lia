@@ -47,6 +47,14 @@ local-only mode blocks every remote path, and revocation cancels active and
 queued work. Repeat acceptance and revocation across two Lia tabs and inspect
 the network panel for stale requests or commits.
 
+## Icon source
+
+`assets/lia-icon.svg` is the editable source for Lia's Flow mark. After changing
+it, run `npm run icons:generate` with the development-only Playwright Chromium
+installed. The command regenerates the checked-in `icon16.png`, `icon32.png`,
+`icon48.png`, and `icon128.png` used by the manifest and onboarding welcome
+screen. The SVG and generator are not included in the release package.
+
 ## Automated tests
 
 The fast suite uses Node's standard-library test runner and requires no browser:
