@@ -16,7 +16,7 @@ description everywhere.
 | [Security policy](../SECURITY.md) | Private vulnerability-reporting guidance |
 | [License](../LICENSE) | MIT license and copyright notice |
 | [Agent guide](../AGENTS.md) | Constraints and change checklist for coding agents |
-| [Changelog](../CHANGELOG.md) | Source baseline and unreleased changes |
+| [Changelog](../CHANGELOG.md) | Release history and unreleased changes |
 | [Roadmap](../ROADMAP.md) | Unshipped ideas only |
 
 ## Documentation authority

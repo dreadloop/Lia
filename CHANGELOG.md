@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.0.0 (2026-10-11)
+
+First private GitHub release. The extension ZIP includes the runtime files and
+MIT license; installation and updates use the browser's **Load unpacked** flow.
+
 - Retain uploaded icon bytes while shortcut Undo is available, restore originals atomically with shortcuts, and serialize cleanup with cross-tab profile writes.
 - Pin CI actions to verified revisions, avoid retained checkout credentials, and reject ZIP comments and extra metadata in release archives.
 - Clarify source-backup and publication workflows, include Notes in privacy documentation, and remove premature release and provider-behavior claims.
@@ -48,9 +53,9 @@
 - Restored the Glass/Opaque surface treatment across all Lia surfaces, including flyout menus, dialogs, notices, and toasts.
 - Made Opaque the default surface treatment for fresh installs and new profiles, listed it before Glass, and added the choice to onboarding quick setup.
 
-## Initial 1.0.0 baseline
+### Initial capabilities
 
-The initial source baseline provides a local-first Chromium new-tab page with:
+Lia provides a local-first Chromium new-tab page with:
 
 - draggable shortcuts, configurable grids, and durable uploaded images;
 - up to five independent profiles with import and export;
@@ -62,6 +67,3 @@ The initial source baseline provides a local-first Chromium new-tab page with:
 
 Lia supports Chromium 111 and newer. Configuration exports use format version
 2; that transfer format is independent from Lia's application version.
-
-This baseline is not a publication record. Date a release when it is published
-and move the relevant Unreleased changes into that release section.

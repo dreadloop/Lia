@@ -431,6 +431,30 @@ below.
   and complete the live store dashboard, screenshot, and promotional-asset
   checklist before upload.
 
+## Private GitHub downloads
+
+A private release pairs a version tag with the runtime ZIP and `SHA256SUMS`.
+GitHub's automatic source archives include development files; use the attached
+`lia-<version>.zip` for installation. Downloads require repository access.
+
+- Commit the release documentation and changelog, then run the release gate and
+  build from that exact commit. Review the outgoing history, tag identity,
+  release notes, archive contents, and metadata for privacy.
+- Push the reviewed commit, verify GitHub CI, and create an annotated version tag
+  pointing to that commit. Keep the repository private.
+- Create a draft with the verified ZIP and `SHA256SUMS`. Include the minimum
+  Chromium version, extraction and **Load unpacked** steps, manual update
+  instructions, and a configuration-backup reminder.
+- Download the draft assets into a new directory. Verify their checksums, exact
+  bytes, archive contents, and an extracted-extension smoke test before
+  publishing the authorized release.
+
+On macOS, verify a downloaded ZIP alongside its checksum file with:
+
+```sh
+shasum -a 256 -c SHA256SUMS
+```
+
 ## GitHub preparation
 
 A private source repository is a backup and a second source of truth. It does
