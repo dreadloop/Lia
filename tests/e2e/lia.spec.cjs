@@ -276,6 +276,12 @@ test("first-run consent supports local-only use and later affirmative enablement
 });
 
 async function revealControls(page) {
+  const controlBar = page.locator("#controlBar");
+  // Closing a dialog clears is-revealed even when the bar stays visible.
+  if (!await controlBar.evaluate((bar) => bar.classList.contains("is-auto-hiding"))) {
+    await expect(controlBar).toBeVisible();
+    return;
+  }
   const viewport = page.viewportSize() || { width: 1280, height: 720 };
   const position = await page.locator("#controlBar").getAttribute("data-position") || "right";
   const points = {
@@ -285,7 +291,7 @@ async function revealControls(page) {
     left: [1, Math.round(viewport.height / 2)]
   };
   await page.mouse.move(...points[position]);
-  await expect(page.locator("#controlBar")).toHaveClass(/is-revealed/);
+  await expect(controlBar).toHaveClass(/is-revealed/);
 }
 
 async function addShortcut(page, url, title) {
