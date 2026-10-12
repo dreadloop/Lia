@@ -35,10 +35,12 @@ Shortcut destinations are intentionally limited to valid HTTP and HTTPS URLs.
 
 ## Install locally
 
-Lia supports Chrome and Edge based on Chromium 111 or newer.
+Lia targets desktop Chromium-based browsers, including Chrome, Edge, and Brave,
+with Chromium 111 or newer.
 
-1. Download or clone this repository.
-2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
+1. Download and extract this repository, or clone it.
+2. Open your browser's extensions page: `chrome://extensions` in Chrome or
+   Chromium, `edge://extensions` in Edge, or `brave://extensions` in Brave.
 3. Enable **Developer mode**.
 4. Select **Load unpacked** and choose this repository's root directory.
 5. Open a new tab.
@@ -95,7 +97,7 @@ network access, imports, exports, and enforced limits.
 
 ## Prepare a release package
 
-Maintainers can run the complete local release gate and create the store ZIP:
+Maintainers can run the complete local release gate and create the extension ZIP:
 
 ```sh
 npm run release:check

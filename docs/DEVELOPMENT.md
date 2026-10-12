@@ -5,7 +5,8 @@ reload the unpacked extension, and open a fresh tab.
 
 ## Requirements
 
-- Chrome or Edge based on Chromium 111 or newer. Lia's core styling uses
+- A desktop Chromium-based browser, such as Chrome, Edge, or Brave, based on
+  Chromium 111 or newer. Lia's core styling uses
   `color-mix()`, which establishes this compatibility floor; the JavaScript
   features used by Lia are available in that version or earlier.
 - Node.js 22 or newer with npm.
@@ -409,7 +410,8 @@ below.
   ZIP comments and extra metadata fields.
 - Run `npm audit` separately while online and record the result.
 - Review any retained Playwright screenshots or traces.
-- Complete the manual smoke test in Chrome or Edge.
+- Complete the manual smoke test in a supported Chromium-based browser, such
+  as Chrome, Edge, or Brave. Record which browser and version you checked.
 - Test upgrade behavior using a browser profile with existing Lia data.
 - Verify `manifest.json` version, permissions, icons, and file paths.
 - Verify a clean install and an unpacked-extension reload.

@@ -219,8 +219,9 @@ with the globals consumed by `app.js`.
    `node --test tests/icon-pipeline.test.cjs`) together with
    `npm run test:syntax`. Run the full `npm run test:all` before
    treating the change as done.
-6. Load the unpacked extension in Chrome or Edge and perform the relevant manual checks from
-   `docs/DEVELOPMENT.md`.
+6. Load the unpacked extension in a supported Chromium-based browser, such as
+   Chrome, Edge, or Brave, and perform the relevant manual checks from
+   `docs/DEVELOPMENT.md`. Record which browser and version you checked.
 7. Update user, architecture, data, agent, or roadmap documentation when its
    claims changed.
 
