@@ -56,11 +56,14 @@ not stall its save queue; becoming hidden releases a pending frame the same way.
 
 The profile search bar is a separate, fixed 5×1 widget, not a shortcut with a
 special URL. It defaults on in web-search mode, while its mode, search engine,
-chatbot service, and last position remain stored when hidden. Submissions always
-replace the current new-tab page. Built-in providers use allowlisted HTTPS
-prompt-passthrough URLs. Each profile may also retain one custom search
-template and one custom chatbot template; both must be bounded HTTPS URLs
-containing exactly one `%s` query placeholder and no embedded credentials.
+chatbot service, and last position remain stored when hidden. Ordinary
+submissions replace the current new-tab page; Cmd+Enter on macOS and Ctrl+Enter on
+Windows/Linux open a background tab while retaining Lia and its draft.
+Both paths share destination validation, connected-features checks, and
+cancellation on a failed in-flight provider or mode save. Built-in providers
+use allowlisted HTTPS prompt-passthrough URLs. Each profile may also retain one
+custom search template and one custom chatbot template; both must be bounded
+HTTPS URLs containing exactly one `%s` query placeholder and no embedded credentials.
 Provider support does not use APIs, API keys, automatic template checks, or
 background availability checks.
 

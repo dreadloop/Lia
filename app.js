@@ -594,6 +594,7 @@ async function init() {
   grid.addEventListener("click", handleGridClick);
   grid.addEventListener("auxclick", handleGridAuxClick);
   searchForm.addEventListener("submit", handleSearchSubmit);
+  searchInput.addEventListener("keydown", handleSearchSubmitKeydown);
   searchModeButton.addEventListener("click", (event) => {
     handleSearchModeClick(event, "search");
   });
@@ -3143,7 +3144,25 @@ function stopNotesDrag() {
   state.notesDragging = null;
 }
 
-async function handleSearchSubmit(event) {
+function isSearchNewTabShortcut(event, platform = globalThis.navigator?.userAgentData?.platform
+    || globalThis.navigator?.platform || "") {
+  const isMac = /mac/i.test(platform);
+  return event.key === "Enter"
+    && (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
+    && !event.altKey
+    && !event.shiftKey
+    && !event.getModifierState?.("AltGraph");
+}
+
+async function handleSearchSubmitKeydown(event) {
+  if (event.defaultPrevented || !isSearchNewTabShortcut(event)) return;
+  // The modified key must not also trigger the form's current-tab submission.
+  event.preventDefault();
+  if (event.isComposing || event.keyCode === 229 || event.repeat) return;
+  await handleSearchSubmit(event, { openInNewTab: true });
+}
+
+async function handleSearchSubmit(event, { openInNewTab = false } = {}) {
   event.preventDefault();
   if (typeof connectedFeaturesEnabled === "function" && !connectedFeaturesEnabled()) {
     showConnectedFeaturesDialog();
@@ -3160,7 +3179,15 @@ async function handleSearchSubmit(event) {
   const destination = searchWidgetUrl(state.searchWidget, searchInput.value);
   if (!destination) return;
   if (typeof connectedFeaturesEnabled === "function" && !connectedFeaturesEnabled()) return;
-  window.location.assign(destination);
+  if (openInNewTab) {
+    try {
+      await chrome.tabs.create({ url: destination, active: false });
+    } catch {
+      alert("Lia could not open a new tab. Try again or press Enter to open here.");
+    }
+  } else {
+    window.location.assign(destination);
+  }
 }
 
 async function startOnboarding() {

@@ -208,6 +208,15 @@ its previous rectangle. Moves, search/chat mode changes, and quick-provider
 changes are prepared as candidate profile updates and committed only after
 storage succeeds.
 
+Search submission waits for an in-flight mode or provider save and cancels if
+that save fails. Ordinary form submission replaces the current Lia tab.
+Cmd+Enter on macOS and Ctrl+Enter on Windows/Linux instead create a background
+tab through `chrome.tabs.create`, with the same destination validation and
+connected-features checks. The input handles the modifier before implicit form
+submission, ignores the shortcut during composition or held-key repeats, and
+retains the draft after background submission or tab-creation failure. No additional
+permission or stored preference is required.
+
 `widget-layout-policy.js` supplies the shared rectangular primitives used by the
 fixed 5×1 Search and 3×3 Notes occupants. The widgets are hard peers: neither
 may overlap or relocate the other. Notes is a profile-scoped, local-only record;

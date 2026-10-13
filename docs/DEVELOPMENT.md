@@ -213,6 +213,7 @@ The fast suite covers:
 | `connected-features-policy.test.cjs` | Installation-local consent and remote-feature gates |
 | `search-focus-shortcut.test.cjs` | Guarded `/` routing to the visible search input |
 | `search-persistence.test.cjs` | Search layout and mode persist-before-commit behavior |
+| `search-submit.test.cjs` | Platform modifiers, background submission, pending saves, consent, and tab-creation failures |
 | `shortcut-delete.test.cjs` | Deletion, undo, and undo-collision persist-before-render behavior |
 | `shortcut-undo-assets.test.cjs` | Bounded icon snapshots, deletion cancellation, and atomic original restoration |
 | `tile-drag.test.cjs` | Move, swap, invalid-drop, and failed-persistence rollback |
@@ -230,6 +231,11 @@ profile switches during encoding.
 `tests/e2e/shortcut-undo-regressions.spec.cjs` checks shared uploaded icons across
 two tabs, durable Undo restoration after cache removal, failed-write retry,
 final dismissal cleanup, both storage-lock orderings, and queued cancellation.
+
+`tests/e2e/search-submit.spec.cjs` checks Cmd/Ctrl+Enter in both modes, background
+tab destinations and activity, focus and draft retention, ignored composition
+and repeat events, and tab-creation failure recovery. Windows/Linux platform
+values are simulated; these checks do not replace native OS or IME testing.
 
 `tests/e2e/lia.spec.cjs` covers a clean initial render, search/chat switching
 and submission routing, shortcut and settings persistence, real drag swapping,
@@ -289,6 +295,10 @@ release:
 - Open each active mode's quick-provider menu by selecting its icon again;
   verify keyboard navigation and dismissal, draft retention, configured custom
   entries, persisted selection, and submissions replacing the current tab.
+- In both search and chatbot modes, press Cmd+Enter on macOS or Ctrl+Enter on
+  Windows/Linux. Verify exactly one background tab opens, Lia keeps focus and
+  the draft, and ordinary Enter still replaces Lia. Check held-key repeats,
+  composition Enter, failed provider saves, and failed tab creation.
 - Press `/` from the idle page and verify it focuses visible search without
   entering a character. Verify it remains ordinary text while typing and does
   nothing with a menu/dialog open, during either drag type, or while search is
