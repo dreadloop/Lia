@@ -31,7 +31,7 @@ test("startup failures and persisted page lifecycle have visible guarded handlin
 test("profile controls expose current state and semantic icon choices", () => {
   const source = read("app.js");
   assert.match(source, /setAttribute\("aria-current", "true"\)/);
-  assert.match(read("newtab.html"), /<fieldset class="image-source-selection">/);
+  assert.match(read("newtab.html"), /<fieldset class="field-group">\s*<legend>Icon<\/legend>/);
 });
 
 test("syntax gate covers packaged JavaScript and release scripts", () => {

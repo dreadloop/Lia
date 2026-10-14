@@ -93,7 +93,10 @@ test("styles.css shares transient notification shell between undo and copy", () 
   assert.match(css, /\.shortcut-undo-notification\.is-leaving,\s*\.profile-copy-notification\.is-leaving/);
   assert.match(css, /\.shortcut-undo-notification\[hidden\],\s*\.profile-copy-notification\[hidden\]/);
   assert.match(css, /\.shortcut-undo-message,\s*\.profile-copy-message/);
-  assert.match(css, /\.icon-button\.shortcut-undo-dismiss,\s*\.icon-button\.profile-copy-dismiss/);
+  // Both dismiss controls are the shared ghost icon button with no overrides.
+  const html = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
+  assert.match(html, /class="icon-button ghost" id="shortcutUndoDismissButton"/);
+  assert.match(html, /class="icon-button ghost" id="profileCopyDismissButton"/);
 });
 
 test("handleDuplicateProfile deep-copies tiles and toasts after switch (active profile path)", async () => {

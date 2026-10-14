@@ -15,7 +15,7 @@ choice is installation-local and is always made separately.
 Connected features allow requested website titles, remote images, search, and
 chat. Choosing local-only use keeps those network features off without
 disabling local shortcuts, uploaded assets, profiles, or Notes. The choice can
-be changed later under **Settings → System Settings**.
+be changed later under **Settings → System settings**.
 
 The final setup screen points out Lia's shortcut, widget, organization, and
 appearance controls. Lia also starts with Google, YouTube, Wikipedia, GitHub,
@@ -33,12 +33,13 @@ or URL field cancels that suggestion so Lia does not overwrite your edit.
 
 Choose one icon source:
 
-- **Default Favicon** requests the site's icon through Google's favicon
-  service.
-- **Custom URL** downloads an HTTP(S) image and keeps a validated local cache.
-- **Custom Upload** stores a processed copy as durable local extension data.
+- **Favicon** requests the site's icon through Google's favicon service.
+- **Image URL** downloads an HTTP(S) image and keeps a validated local cache.
+- **Upload** stores a processed copy as durable local extension data.
 
-For a default favicon or Custom URL, hover over or focus the icon preview and
+The editor shows the URL or file field only for the source you select.
+
+For a favicon or Image URL icon, hover over or focus the icon preview and
 select the refresh symbol to request it again. Lia keeps the current icon if the
 refresh fails; uploaded icons do not show the refresh control.
 
@@ -46,8 +47,8 @@ Select **Save** to commit the shortcut.
 
 ### Add many URLs
 
-In the first add dialog, select the bulk-add button, enter one URL per line,
-and submit. Valid URLs fill the first available grid cells. Lia reports entries
+In the first add dialog, select the bulk-add button (the list icon beside
+**Cancel**), enter one URL per line, and submit. Valid URLs fill the first available grid cells. Lia reports entries
 it skipped because they were invalid or the grid was full. Bulk add uses
 hostname-derived titles and default favicons; edit individual shortcuts
 afterward when needed.
@@ -107,7 +108,7 @@ Perplexity. Switching modes preserves the text in the input and does not contact
 either provider.
 
 Each profile can also retain one custom search engine and one custom chatbot.
-Choose **Custom search engine...** or **Custom chatbot...** in the search-bar
+Choose **Custom search engine…** or **Custom chatbot…** in the search-bar
 settings, then enter an HTTPS URL containing `%s` where the encoded query or
 prompt should appear. For example:
 
@@ -145,7 +146,7 @@ The search bar occupies five contiguous cells. Shortcuts cannot be placed
 inside it, and a visible search bar requires at least five grid columns. Lia
 rejects a grid size that cannot hold both the bar and every shortcut.
 
-Use **Widgets → Search Bar** to hide or restore it. Hiding the bar frees its
+Use **Widgets → Search bar** to hide or restore it. Hiding the bar frees its
 five cells but retains its mode, both
 providers, and last position. If shortcuts later occupy
 that position, Lia moves them to available cells when the bar is restored.
@@ -191,13 +192,13 @@ connected features.
 
 Open **Settings**:
 
-- Under **Profile Settings**, choose the **Theme** (Auto follows the browser or
+- Under **Profile settings**, choose the **Theme** (Auto follows the browser or
   operating system appearance) and **Glass effect** in that order, then pick
   the background type, set icon size, toggle shortcut labels, set label size,
   and choose the label color; the same section also covers grid dimensions.
-  Search visibility is controlled separately under **Widgets → Search Bar**.
+  Search visibility is controlled separately under **Widgets → Search bar**.
   Theme and appearance carry per profile; auto-hide is off by default.
-- Under **System Settings**, enable profiles, control Option/Alt + 1–5
+- Under **System settings**, enable profiles, control Option/Alt + 1–5
   profile switching, toggle control-bar **auto-hide**, place the control bar
   along the top, right, bottom, or left edge, and open the import/export data
   tools. These preferences apply across profiles; the control bar defaults to
@@ -212,7 +213,7 @@ control-bar button again or press Escape to close it.
 control bar, flyout menus, search bar, and dialogs. **Opaque** (the default)
 uses a denser, near-solid fill for sharper legibility. **Glass** lets the
 background show through with a frosted blur in both light and dark themes;
-onboarding Quick Start offers the same choice beneath its theme picker.
+onboarding's quick start offers the same choice beneath its theme picker.
 Because the setting travels with each profile, one profile can stay Glass while
 another is Opaque.
 
@@ -268,13 +269,15 @@ system or browser shortcuts take precedence if a key combination is reserved.
 
 Open **Settings → Import / export data**.
 
-- **Export config** downloads every profile and indicates which profile is
-  active.
-- **Export profile** downloads only the active profile.
-- **Import config** validates the file, then asks before replacing all existing
-  Lia profiles, shortcuts, settings, and uploaded images.
-- **Import profile** adds a copy with new internal IDs and a unique name. It
-  does not replace the existing configuration.
+The dialog has two rows, each with **Import** and **Export**:
+
+- **Everything → Export** downloads every profile and indicates which profile
+  is active.
+- **Everything → Import** validates the file, then asks before replacing all
+  existing Lia profiles, shortcuts, settings, and uploaded images.
+- **One profile → Export** downloads only the active profile.
+- **One profile → Import** adds a copy with new internal IDs and a unique name.
+  It does not replace the existing configuration.
 
 Exports use Lia JSON format version 2. Uploaded images are embedded once in a
 top-level asset table even if several shortcuts share one. Cached copies of

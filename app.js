@@ -179,6 +179,7 @@ const {
 const {
   DEFAULT_LABEL_COLOR_MODE,
   DEFAULT_LABEL_CUSTOM_COLOR,
+  LIGHT_LABEL_COLOR,
   higherContrastLabelColor,
   sanitizeLabelColorMode,
   sanitizeLabelCustomColor,
@@ -201,7 +202,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   bgVal: "",
   bgColorHint: "",
   bgTexture: "none",
-  iconSize: 100,
+  iconSize: 70,
   labelSize: 14,
   theme: DEFAULT_THEME,
   glassMode: DEFAULT_GLASS_MODE,
@@ -2450,7 +2451,7 @@ function populateSearchProviderOptions() {
   }
   const customEngineOption = document.createElement("option");
   customEngineOption.value = CUSTOM_PROVIDER_ID;
-  customEngineOption.textContent = "Custom search engine...";
+  customEngineOption.textContent = "Custom search engine…";
   engineFragment.append(customEngineOption);
   searchEngineSelect.replaceChildren(engineFragment);
 
@@ -2463,7 +2464,7 @@ function populateSearchProviderOptions() {
   }
   const customChatbotOption = document.createElement("option");
   customChatbotOption.value = CUSTOM_PROVIDER_ID;
-  customChatbotOption.textContent = "Custom chatbot...";
+  customChatbotOption.textContent = "Custom chatbot…";
   chatbotFragment.append(customChatbotOption);
   chatbotSelect.replaceChildren(chatbotFragment);
 }
@@ -2632,7 +2633,7 @@ function renderSearchProviderMenu(mode) {
     const check = document.createElement("span");
     check.className = "search-provider-option-check";
     check.setAttribute("aria-hidden", "true");
-    check.textContent = "✓";
+    check.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
     const name = document.createElement("span");
     name.className = "search-provider-option-name";
     name.textContent = provider.name;
@@ -3320,10 +3321,7 @@ function applyOnboardingPreviewPresentation() {
     preview.settings.theme,
     preferredColorScheme?.matches === true
   ) === "dark";
-  document.documentElement.style.setProperty(
-    "--tile-label-color",
-    resolveLabelColor(preview.settings, { prefersDark })
-  );
+  applyTileLabelColor(resolveLabelColor(preview.settings, { prefersDark }));
 
   searchWidgetElement.hidden = !preview.searchWidget.enabled;
   if (preview.searchWidget.enabled) {
@@ -7364,8 +7362,8 @@ function openImportDialog(kind) {
   importFileInput.value = "";
   importDialogTitle.textContent = kind === "config" ? "Import configuration" : "Import profile";
   importDropzoneMessage.textContent = kind === "config"
-    ? "Drop a configuration file here or click to select a file..."
-    : "Drop a profile file here or click to select a file...";
+    ? "Drop a configuration file here or click to select a file…"
+    : "Drop a profile file here or click to select a file…";
   importDialog.showModal();
 }
 
@@ -9094,7 +9092,7 @@ function renderProfilesMenu() {
     renameBtn.dataset.profileAction = "rename";
     renameBtn.title = "Rename";
     renameBtn.setAttribute("aria-label", `Rename ${profile.name}`);
-    renameBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>`;
+    renameBtn.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>`;
 
     actions.append(renameBtn);
 
@@ -9106,7 +9104,7 @@ function renderProfilesMenu() {
       dupBtn.dataset.profileAction = "duplicate";
       dupBtn.title = "Duplicate";
       dupBtn.setAttribute("aria-label", `Duplicate ${profile.name}`);
-      dupBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+      dupBtn.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
       actions.append(dupBtn);
     }
 
@@ -9118,7 +9116,7 @@ function renderProfilesMenu() {
       deleteBtn.dataset.profileAction = "delete";
       deleteBtn.title = "Delete";
       deleteBtn.setAttribute("aria-label", `Delete ${profile.name}`);
-      deleteBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>`;
+      deleteBtn.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>`;
       actions.append(deleteBtn);
 
       const dragHandle = document.createElement("button");
@@ -9127,7 +9125,7 @@ function renderProfilesMenu() {
       dragHandle.draggable = true;
       dragHandle.setAttribute("aria-label", `Drag ${profile.name} to reorder profiles`);
       dragHandle.title = "Drag to reorder";
-      dragHandle.innerHTML = `<svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 3h.01M11 3h.01M5 8h.01M11 8h.01M5 13h.01M11 13h.01"/></svg>`;
+      dragHandle.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/></svg>`;
       actions.append(dragHandle);
     }
 
@@ -9149,7 +9147,7 @@ function renderProfilesMenu() {
     if (!limitNote) {
       limitNote = document.createElement("p");
       limitNote.className = "profiles-limit-note";
-      limitNote.innerHTML = `<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg><span>${MAX_PROFILES}/${MAX_PROFILES} profiles</span>`;
+      limitNote.innerHTML = `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg><span>${MAX_PROFILES}/${MAX_PROFILES} profiles</span>`;
       profilesMenu.insertBefore(limitNote, addProfileButton);
     }
   } else if (limitNote) {
@@ -9204,14 +9202,14 @@ function startInlineRename(row, profile) {
   saveBtn.type = "button";
   saveBtn.title = "Save";
   saveBtn.setAttribute("aria-label", "Save name");
-  saveBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+  saveBtn.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
 
   const cancelBtn = document.createElement("button");
   cancelBtn.className = "profile-icon-btn";
   cancelBtn.type = "button";
   cancelBtn.title = "Cancel";
   cancelBtn.setAttribute("aria-label", "Cancel rename");
-  cancelBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+  cancelBtn.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
 
   const commitRename = async () => {
     const newName = input.value.trim();
@@ -10114,29 +10112,15 @@ if (urlPromptDialog) bindDialogBackdropDismiss(urlPromptDialog, closeUrlPrompt);
 
 function updateImageSourceUI() {
   const selectedSource = document.querySelector('input[name="imageSource"]:checked').value;
-  
-  const urlContainer = document.getElementById("imageInputUrlContainer");
-  const uploadContainer = document.getElementById("imageInputUploadContainer");
-  
-  const urlInput = document.getElementById("tileImage");
-  const uploadInput = document.getElementById("tileFile");
-  
-  if (selectedSource === "none") {
-    urlContainer.classList.add("disabled");
-    uploadContainer.classList.add("disabled");
-    urlInput.disabled = true;
-    uploadInput.disabled = true;
-  } else if (selectedSource === "url") {
-    urlContainer.classList.remove("disabled");
-    uploadContainer.classList.add("disabled");
-    urlInput.disabled = false;
-    uploadInput.disabled = true;
-  } else if (selectedSource === "upload") {
-    urlContainer.classList.add("disabled");
-    uploadContainer.classList.remove("disabled");
-    urlInput.disabled = true;
-    uploadInput.disabled = false;
-  }
+  const usesUrl = selectedSource === "url";
+  const usesUpload = selectedSource === "upload";
+
+  // Only the selected source shows its field; the other stays disabled so it
+  // cannot take part in validation or submission.
+  document.getElementById("imageInputUrlContainer").hidden = !usesUrl;
+  document.getElementById("imageInputUploadContainer").hidden = !usesUpload;
+  document.getElementById("tileImage").disabled = !usesUrl;
+  document.getElementById("tileFile").disabled = !usesUpload;
 }
 
 function setEditorIconRefreshState(refreshState, statusMessage = "") {
@@ -11189,6 +11173,14 @@ function preloadedBackgroundColorHint() {
   return "";
 }
 
+// The label shadow has to contrast with the label rather than the page, so
+// the stylesheet picks it from whether the applied label color is light or dark.
+function applyTileLabelColor(color) {
+  const root = document.documentElement;
+  root.style.setProperty("--tile-label-color", color);
+  root.dataset.labelTone = higherContrastLabelColor(color) === LIGHT_LABEL_COLOR ? "dark" : "light";
+}
+
 function applyLabelColor({ backgroundColorHint = "" } = {}) {
   const settings = backgroundColorHint && !state.settings.bgColorHint
     ? { ...state.settings, bgColorHint: backgroundColorHint }
@@ -11196,7 +11188,7 @@ function applyLabelColor({ backgroundColorHint = "" } = {}) {
   const color = resolveLabelColor(settings, {
     prefersDark: effectiveThemeIsDark()
   });
-  document.documentElement.style.setProperty("--tile-label-color", color);
+  applyTileLabelColor(color);
   document.documentElement.style.setProperty("--tile-edit-color", resolveLabelColor({
     ...settings, labelColorMode: "auto"
   }, { prefersDark: effectiveThemeIsDark() }));

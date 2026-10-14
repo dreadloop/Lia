@@ -50,7 +50,7 @@ test("onboarding polish keeps the flow reversible, concise, and consistent", () 
   assert.match(htmlSource, /Search the web or prompt a chatbot/);
   assert.match(htmlSource, /Keep a local notepad for this profile/);
   assert.match(htmlSource, /Create separate profiles for different scenarios/);
-  assert.match(htmlSource, />Quick Start</);
+  assert.match(htmlSource, />Quick start</);
   assert.match(htmlSource, /Choose a starting point\. You can change everything later\./);
   assert.match(htmlSource, /class="onboarding-heading onboarding-heading--welcome"/);
   assert.match(htmlSource, /class="onboarding-ready-heading"[\s\S]*onboardingReadyTitle[\s\S]*onboarding-mark--ready/);

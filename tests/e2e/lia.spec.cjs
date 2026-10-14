@@ -359,8 +359,8 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.locator("#controlBar")).toHaveAttribute("data-position", "right");
   await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "opaque");
   await liaPage.locator("#settingsButton").click();
-  await expect(liaPage.getByRole("heading", { name: "Profile Settings" })).toBeVisible();
-  await expect(liaPage.getByRole("heading", { name: "System Settings" })).toBeVisible();
+  await expect(liaPage.getByRole("heading", { name: "Profile settings" })).toBeVisible();
+  await expect(liaPage.getByRole("heading", { name: "System settings" })).toBeVisible();
   await expect(liaPage.getByRole("heading", { name: "Appearance" })).toBeVisible();
   await expect(liaPage.getByRole("heading", { name: "Layout" })).toBeVisible();
   await expect(liaPage.locator("#labelColorModeSelect")).toHaveValue("auto");
@@ -700,7 +700,7 @@ test("slash safely focuses only the visible search input from the idle page", as
   await liaPage.locator("#settingsButton").click();
   await liaPage.locator("#widgetsButton").click();
   await liaPage.locator(".settings-row")
-    .filter({ hasText: "Search Bar" })
+    .filter({ hasText: "Search bar" })
     .locator("label.switch")
     .click();
   await expect(liaPage.locator("#searchWidget")).toBeHidden();
@@ -712,7 +712,7 @@ test("slash safely focuses only the visible search input from the idle page", as
 test("hidden search starts at the auto-hiding control bar and supports an empty grid", async ({ liaPage }) => {
   await liaPage.locator("#widgetsButton").click();
   await liaPage.locator(".settings-row")
-    .filter({ hasText: "Search Bar" })
+    .filter({ hasText: "Search bar" })
     .locator("label.switch")
     .click();
   await liaPage.locator("#widgetsButton").click();
@@ -916,7 +916,7 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
   await liaPage.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
   await liaPage.locator("#widgetsButton").click();
   await liaPage.locator(".settings-row")
-    .filter({ hasText: "Search Bar" })
+    .filter({ hasText: "Search bar" })
     .locator("label.switch")
     .click();
   await expect(liaPage.locator("#searchWidget")).toBeHidden();
@@ -928,7 +928,7 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
 
   await liaPage.locator("#widgetsButton").click();
   await liaPage.locator(".settings-row")
-    .filter({ hasText: "Search Bar" })
+    .filter({ hasText: "Search bar" })
     .locator("label.switch")
     .click();
   await expect(liaPage.locator("#searchWidget")).toBeVisible();
@@ -1206,7 +1206,7 @@ test("remote icon previews show result glyphs and retain the current icon on fai
     };
   });
   expect(overlayGeometry.overlay).toEqual(overlayGeometry.preview);
-  await liaPage.getByRole("radio", { name: "Custom URL" }).click();
+  await liaPage.getByRole("radio", { name: "Image URL" }).click();
   await liaPage.locator("#tileImage").fill(iconUrl);
   await expect.poll(() => requestCount).toBe(1);
   await expect(preview).toHaveAttribute("data-refresh-state", "idle");
@@ -1231,7 +1231,7 @@ test("remote icon previews show result glyphs and retain the current icon on fai
   await expect(preview).toHaveAttribute("data-refresh-state", "successful");
   await expect(preview).toHaveAttribute("data-refresh-state", "idle", { timeout: 3_000 });
 
-  await liaPage.getByRole("radio", { name: "Custom Upload" }).click();
+  await liaPage.getByRole("radio", { name: "Upload" }).click();
   await expect(preview).toBeDisabled();
   await expect(preview).toHaveAttribute("data-refresh-state", "unavailable");
 });
@@ -1257,7 +1257,7 @@ test("editor preview debounces keystrokes and fetches only the stabilized URL", 
 
   await liaPage.locator(".tile").filter({ hasText: "Wikipedia" }).locator(".tile-edit").click();
   const preview = liaPage.locator("#dialogIconPreview");
-  await liaPage.getByRole("radio", { name: "Custom URL" }).click();
+  await liaPage.getByRole("radio", { name: "Image URL" }).click();
 
   const tileImage = liaPage.locator("#tileImage");
   await tileImage.fill(partialUrl);
@@ -2610,7 +2610,7 @@ test('padded JPEG uploads survive reload and a failed configuration write', asyn
   const upload = { name: 'padded.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg) };
   await openShortcutEditor(liaPage, 'https://padded-jpeg.test/');
   await liaPage.locator('#tileTitle').fill('Padded JPEG');
-  await liaPage.getByRole('radio', { name: 'Custom Upload' }).click();
+  await liaPage.getByRole('radio', { name: 'Upload' }).click();
   await liaPage.locator('#tileFile').setInputFiles(upload);
   await liaPage.locator('#saveTileButton').click();
   await expect(liaPage.locator('#tileDialog')).not.toHaveAttribute('open', '');
@@ -2765,7 +2765,7 @@ for (const cancel of [false, true]) {
   test(`uploaded shortcut ${cancel ? 'cancels safely' : 'ignores repeated submissions and uses current placement'}`, async ({ liaPage }) => {
     await openShortcutEditor(liaPage, 'https://upload-race.test');
     await liaPage.locator('#tileTitle').fill('Uploaded race');
-    await liaPage.getByRole('radio', { name: 'Custom Upload' }).click();
+    await liaPage.getByRole('radio', { name: 'Upload' }).click();
     await liaPage.locator('#tileFile').setInputFiles(syntheticPngUpload());
     await liaPage.evaluate(() => {
       const original = persistUploadedIcon;

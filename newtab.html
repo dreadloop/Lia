@@ -13,7 +13,7 @@
     <main class="page-shell">
       <nav class="control-bar is-loading" id="controlBar" aria-label="New tab controls">
           <button class="add-shortcut-button" id="addTileButton" type="button" aria-label="Add shortcut" title="Add shortcut">
-            <span aria-hidden="true">+</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           </button>
           <div class="profiles-container is-loading" id="profilesContainer">
             <button class="profile-switcher" id="profilesButton" type="button" aria-label="Profiles" title="Switch profile" aria-expanded="false" aria-controls="profilesMenu">
@@ -25,7 +25,7 @@
             <div class="profiles-menu" id="profilesMenu" hidden>
               <div class="profiles-list" id="profilesList"></div>
               <hr class="settings-divider">
-              <button class="settings-action" id="addProfileButton" type="button">+ Add Profile</button>
+              <button class="settings-action" id="addProfileButton" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add profile</button>
             </div>
           </div>
           <div class="widgets">
@@ -40,7 +40,7 @@
             <div class="widgets-menu" id="widgetsMenu" hidden>
               <h2 class="settings-scope-title">Widgets</h2>
               <div class="settings-row">
-                <span id="showSearchWidgetLabel">Search Bar</span>
+                <span id="showSearchWidgetLabel">Search bar</span>
                 <label class="switch">
                   <input id="showSearchWidgetToggle" type="checkbox" aria-labelledby="showSearchWidgetLabel">
                   <span class="slider"></span>
@@ -57,11 +57,11 @@
           </div>
           <div class="settings">
             <button class="icon-button" id="settingsButton" type="button" aria-label="Settings" title="Settings" aria-expanded="false" aria-controls="settingsMenu">
-              <span aria-hidden="true">&#9776;</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
             </button>
             <div class="settings-menu" id="settingsMenu" hidden>
               <section class="settings-scope" aria-labelledby="profileSettingsTitle">
-                <h2 class="settings-scope-title" id="profileSettingsTitle">Profile Settings</h2>
+                <h2 class="settings-scope-title" id="profileSettingsTitle">Profile settings</h2>
 
               <div class="settings-section" aria-labelledby="appearanceSettingsTitle">
                 <h3 class="settings-section-title" id="appearanceSettingsTitle">Appearance</h3>
@@ -69,7 +69,7 @@
                   <legend class="visually-hidden">Theme</legend>
                   <div class="settings-segmented">
                     <span class="settings-segmented-label" aria-hidden="true">Theme</span>
-                    <div class="theme-options">
+                    <div class="segmented theme-options">
                       <label>
                         <input type="radio" name="theme" value="auto" checked>
                         <span>Auto</span>
@@ -90,7 +90,7 @@
                   <legend class="visually-hidden">Glass effect</legend>
                   <div class="settings-segmented">
                     <span class="settings-segmented-label" aria-hidden="true">Glass effect</span>
-                    <div class="glass-mode-options">
+                    <div class="segmented glass-mode-options">
                       <label>
                         <input type="radio" name="glassMode" value="opaque" checked>
                         <span>Opaque</span>
@@ -108,16 +108,16 @@
                     <span id="bgTypeLabel">Background type</span>
                     <select id="bgTypeSelect" class="settings-select" aria-labelledby="bgTypeLabel">
                       <option value="default">Default</option>
-                      <option value="solid">Solid Color</option>
+                      <option value="solid">Solid color</option>
                       <option value="url">Image URL</option>
-                      <option value="upload">Upload Image</option>
+                      <option value="upload">Upload image</option>
                     </select>
                   </div>
                   <div class="settings-background-config" id="bgConfig">
                     <div class="settings-background-options" id="bgSolidOptions" hidden>
                       <div class="settings-row">
                         <span id="bgColorLabel">Color</span>
-                        <input id="bgColorInput" type="color" class="settings-color" aria-labelledby="bgColorLabel">
+                        <input id="bgColorInput" type="color" aria-labelledby="bgColorLabel">
                       </div>
                       <div class="settings-row">
                         <span id="bgTextureLabel">Pattern</span>
@@ -125,8 +125,8 @@
                           <option value="none">None</option>
                           <option value="grid">Grid</option>
                           <option value="dots">Dots</option>
-                          <option value="hstripes">Horizontal Stripes</option>
-                          <option value="vstripes">Vertical Stripes</option>
+                          <option value="hstripes">Horizontal stripes</option>
+                          <option value="vstripes">Vertical stripes</option>
                           <option value="plaid">Plaid</option>
                         </select>
                       </div>
@@ -139,14 +139,14 @@
                     </div>
                     <div class="settings-background-options" id="bgUploadOptions" hidden>
                       <label class="settings-config-field">
-                        <span>Upload File</span>
+                        <span>Image file</span>
                         <input id="bgUploadInput" type="file" accept="image/png,image/jpeg,image/webp" class="settings-file-input">
                       </label>
                     </div>
                     <p class="settings-background-status" id="bgStatus" role="status" aria-live="polite" hidden></p>
                   </div>
                 </div>
-                <div class="settings-row settings-row--slider">
+                <div class="settings-row">
                   <span id="iconSizeLabel">Icon size</span>
                   <div class="settings-slider-group">
                     <input id="iconSizeSlider" class="settings-range" type="range" min="50" max="200" step="5" aria-labelledby="iconSizeLabel">
@@ -160,7 +160,7 @@
                     <span class="slider"></span>
                   </label>
                 </div>
-                <div class="settings-row settings-row--slider">
+                <div class="settings-row">
                   <span id="labelSizeLabel" class="settings-row-label">Label size</span>
                   <div class="settings-slider-group">
                     <input id="labelSizeSlider" class="settings-range" type="range" min="10" max="20" step="1" aria-labelledby="labelSizeLabel">
@@ -180,7 +180,7 @@
                   <div class="settings-label-color-options" id="labelCustomColorOptions" hidden>
                     <div class="settings-row">
                       <span id="labelCustomColorLabel">Custom color</span>
-                      <input id="labelCustomColorInput" type="color" class="settings-color" aria-labelledby="labelCustomColorLabel">
+                      <input id="labelCustomColorInput" type="color" aria-labelledby="labelCustomColorLabel">
                     </div>
                   </div>
                 </div>
@@ -188,14 +188,14 @@
 
               <div class="settings-section" aria-labelledby="layoutSettingsTitle">
                 <h3 class="settings-section-title" id="layoutSettingsTitle">Layout</h3>
-                <div class="settings-row settings-row--slider">
+                <div class="settings-row">
                   <span id="columnsLabel">Columns</span>
                   <div class="settings-slider-group">
                     <input id="columnsInput" class="settings-range" type="range" min="1" max="25" step="1" aria-labelledby="columnsLabel">
                     <span id="columnsValue" class="settings-slider-value">12</span>
                   </div>
                 </div>
-                <div class="settings-row settings-row--slider">
+                <div class="settings-row">
                   <span id="rowsLabel">Rows</span>
                   <div class="settings-slider-group">
                     <input id="rowsInput" class="settings-range" type="range" min="1" max="25" step="1" aria-labelledby="rowsLabel">
@@ -208,7 +208,7 @@
               </section>
 
               <section class="settings-scope" aria-labelledby="systemSettingsTitle">
-                <h2 class="settings-scope-title" id="systemSettingsTitle">System Settings</h2>
+                <h2 class="settings-scope-title" id="systemSettingsTitle">System settings</h2>
                 <div class="settings-section">
                   <div class="settings-row">
                     <span id="enableProfilesLabel">Enable profiles</span>
@@ -245,7 +245,7 @@
                     <legend class="visually-hidden">Control bar position</legend>
                     <div class="settings-segmented">
                       <span class="settings-segmented-label" aria-hidden="true">Control bar position</span>
-                      <div class="control-bar-position-options">
+                      <div class="segmented control-bar-position-options">
                         <label>
                           <input type="radio" name="controlBarPosition" value="top">
                           <span>Top</span>
@@ -265,7 +265,7 @@
                       </div>
                     </div>
                   </fieldset>
-                  <button class="settings-action" id="importExportButton" type="button">Import / export data...</button>
+                  <button class="settings-action" id="importExportButton" type="button">Import / export data…</button>
                 </div>
               </section>
             </div>
@@ -302,7 +302,7 @@
               </div>
               <button class="search-widget-config" id="searchConfigButton" type="button"
                       aria-label="Search settings; drag to move" title="Search settings; drag to move">
-                <span aria-hidden="true">&#8942;</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
               </button>
             </form>
           </article>
@@ -311,7 +311,7 @@
             <textarea class="notes-widget-input" id="notesInput" spellcheck="true" placeholder="Write a note…"></textarea>
             <button class="notes-widget-config" id="notesConfigButton" type="button"
                     aria-label="Notes settings; drag to move" title="Notes settings; drag to move">
-              <span aria-hidden="true">&#8942;</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
             </button>
             <div class="notes-save-status" id="notesSaveStatus" hidden>
               <span role="status">Not saved</span>
@@ -330,9 +330,9 @@
     <dialog class="url-prompt-dialog" id="urlPromptDialog" aria-labelledby="urlPromptTitle">
       <form id="urlPromptForm" method="dialog">
         <div class="dialog-head">
-          <h2 id="urlPromptTitle">Add Shortcut</h2>
+          <h2 id="urlPromptTitle">Add shortcut</h2>
           <button class="icon-button ghost" data-close-url-prompt type="button" aria-label="Close" title="Close">
-            <span aria-hidden="true">&times;</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
           </button>
         </div>
         <label>
@@ -341,16 +341,15 @@
                  placeholder="example.com" required>
         </label>
         <menu class="dialog-actions">
-          <div class="action-pair">
-            <button class="text-button" data-close-url-prompt type="button">Cancel</button>
-            <button class="text-button primary" type="submit">Next &rarr;</button>
-          </div>
-          <button class="bulk-add-button" id="bulkAddButton" type="button" aria-label="Bulk add shortcuts" title="Bulk add shortcuts">
+          <button class="text-button bulk-add-button" id="bulkAddButton" type="button" aria-label="Bulk add shortcuts" title="Bulk add shortcuts">
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M18 3v6M15 6h6"/>
-              <path d="m13 10-5 7h4l-1 4 5-7h-4z"/>
+              <path d="M4 6h11M4 12h11M4 18h7M18 15v6M15 18h6"/>
             </svg>
           </button>
+          <div class="action-pair">
+            <button class="text-button" data-close-url-prompt type="button">Cancel</button>
+            <button class="text-button primary" type="submit">Next</button>
+          </div>
         </menu>
       </form>
     </dialog>
@@ -358,9 +357,9 @@
     <dialog class="tile-dialog" id="tileDialog" aria-labelledby="dialogTitle">
       <form method="dialog" id="tileForm">
         <div class="dialog-head">
-          <h2 id="dialogTitle">Shortcut Details</h2>
+          <h2 id="dialogTitle">Shortcut details</h2>
           <button class="icon-button ghost" data-close-dialog type="button" aria-label="Close" title="Close">
-            <span aria-hidden="true">&times;</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
           </button>
         </div>
 
@@ -409,41 +408,41 @@
           <input id="tileUrl" name="url" autocomplete="url" maxlength="2048" placeholder="https://example.com" required>
         </label>
 
-        <fieldset class="image-source-selection">
-          <legend class="selection-title">Icon image option</legend>
-          <div class="radio-group">
-            <label class="radio-label">
+        <fieldset class="field-group">
+          <legend>Icon</legend>
+          <div class="segmented">
+            <label>
               <input type="radio" name="imageSource" id="sourceNone" value="none" checked>
-              <span>Default Favicon</span>
+              <span>Favicon</span>
             </label>
-            <label class="radio-label">
+            <label>
               <input type="radio" name="imageSource" id="sourceUrl" value="url">
-              <span>Custom URL</span>
+              <span>Image URL</span>
             </label>
-            <label class="radio-label">
+            <label>
               <input type="radio" name="imageSource" id="sourceUpload" value="upload">
-              <span>Custom Upload</span>
+              <span>Upload</span>
             </label>
           </div>
         </fieldset>
 
-        <div id="imageInputUrlContainer" class="image-input-container">
+        <div id="imageInputUrlContainer" hidden>
           <label>
-            <span>Icon image URL</span>
+            <span>Image URL</span>
             <input id="tileImage" name="image" autocomplete="off" maxlength="2048" placeholder="https://example.com/icon.png">
           </label>
         </div>
 
-        <div id="imageInputUploadContainer" class="image-input-container">
+        <div id="imageInputUploadContainer" hidden>
           <label>
-            <span>Upload icon</span>
+            <span>Image file</span>
             <input id="tileFile" name="file" type="file" accept="image/png,image/jpeg,image/webp,image/x-icon,image/vnd.microsoft.icon">
           </label>
         </div>
 
         <menu class="dialog-actions">
           <div class="action-pair">
-            <button class="text-button danger" id="deleteTileButton" type="button">Delete</button>
+            <button class="text-button ghost danger" id="deleteTileButton" type="button">Delete</button>
             <button class="text-button" id="duplicateTileButton" type="button">Duplicate</button>
           </div>
           <div class="action-pair">
@@ -457,9 +456,9 @@
     <dialog class="bulk-dialog" id="bulkAddDialog" aria-labelledby="bulkAddTitle">
       <form method="dialog" id="bulkAddForm">
         <div class="dialog-head">
-          <h2 id="bulkAddTitle">Bulk Add URLs</h2>
+          <h2 id="bulkAddTitle">Bulk add shortcuts</h2>
           <button class="icon-button ghost" data-close-bulk-dialog type="button" aria-label="Close" title="Close">
-            <span aria-hidden="true">&times;</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
           </button>
         </div>
 
@@ -483,8 +482,10 @@
         <h2 id="profileDeleteTitle">Delete profile?</h2>
         <p>This permanently deletes <strong id="profileDeleteName"></strong> and all of its shortcuts and settings.</p>
         <menu class="dialog-actions">
-          <button class="text-button" data-close-profile-delete type="button">Cancel</button>
-          <button class="text-button danger" id="confirmProfileDeleteButton" type="button">Delete profile</button>
+          <div class="action-pair">
+            <button class="text-button" data-close-profile-delete type="button">Cancel</button>
+            <button class="text-button danger" id="confirmProfileDeleteButton" type="button">Delete profile</button>
+          </div>
         </menu>
       </form>
     </dialog>
@@ -493,14 +494,28 @@
       <div class="dialog-head">
         <h2 id="dataDialogTitle">Import / export data</h2>
         <button class="icon-button ghost" data-close-data-dialog type="button" aria-label="Close" title="Close">
-          <span aria-hidden="true">&times;</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
       </div>
-      <div class="data-actions">
-        <button class="text-button" id="exportConfigButton" type="button">Export config</button>
-        <button class="text-button" id="exportProfileButton" type="button">Export profile</button>
-        <button class="text-button" id="importConfigButton" type="button">Import config</button>
-        <button class="text-button" id="importProfileButton" type="button">Import profile</button>
+      <div class="data-row">
+        <div class="data-row-text">
+          <strong>Everything</strong>
+          <small>All profiles and settings. Importing replaces what you have.</small>
+        </div>
+        <div class="action-pair">
+          <button class="text-button" id="importConfigButton" type="button" aria-label="Import everything">Import</button>
+          <button class="text-button" id="exportConfigButton" type="button" aria-label="Export everything">Export</button>
+        </div>
+      </div>
+      <div class="data-row">
+        <div class="data-row-text">
+          <strong>One profile</strong>
+          <small>Exports the current profile. Importing adds a new one.</small>
+        </div>
+        <div class="action-pair">
+          <button class="text-button" id="importProfileButton" type="button" aria-label="Import a profile">Import</button>
+          <button class="text-button" id="exportProfileButton" type="button" aria-label="Export the current profile">Export</button>
+        </div>
       </div>
     </dialog>
 
@@ -508,12 +523,12 @@
       <div class="dialog-head">
         <h2 id="importDialogTitle">Import configuration</h2>
         <button class="icon-button ghost" data-close-import-dialog type="button" aria-label="Close" title="Close">
-          <span aria-hidden="true">&times;</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
       </div>
       <input id="importFileInput" type="file" accept="application/json,.json" hidden>
       <button class="import-dropzone" id="importDropzone" type="button">
-        <span id="importDropzoneMessage">Drop a configuration file here or click to select a file...</span>
+        <span id="importDropzoneMessage">Drop a configuration file here or click to select a file…</span>
         <small>JSON files only, up to 150 MiB</small>
       </button>
     </dialog>
@@ -531,7 +546,7 @@
           <h2 id="searchConfigTitle">Search bar settings</h2>
           <button class="icon-button ghost" data-close-search-config type="button"
                   aria-label="Close" title="Close">
-            <span aria-hidden="true">&times;</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
           </button>
         </div>
 
@@ -607,21 +622,25 @@
         <div class="dialog-head">
           <h2 id="notesConfigTitle">Notes settings</h2>
           <button class="icon-button ghost" data-close-notes-config type="button" aria-label="Close" title="Close">
-            <span aria-hidden="true">&times;</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
           </button>
         </div>
-        <fieldset class="notes-color-mode">
+        <fieldset class="field-group">
           <legend>Background</legend>
-          <label><input type="radio" name="notesColorMode" value="default" checked> Default</label>
-          <label><input type="radio" name="notesColorMode" value="custom"> Custom</label>
+          <div class="segmented">
+            <label><input type="radio" name="notesColorMode" value="default" checked><span>Default</span></label>
+            <label><input type="radio" name="notesColorMode" value="custom"><span>Custom</span></label>
+          </div>
         </fieldset>
         <label class="notes-custom-color" id="notesCustomColorField" hidden>
           <span>Custom color</span>
           <input id="notesCustomColorInput" type="color" value="#f2e4b8">
         </label>
         <menu class="dialog-actions">
-          <button class="text-button" data-close-notes-config type="button">Cancel</button>
-          <button class="text-button primary" id="saveNotesConfigButton" type="submit">Save</button>
+          <div class="action-pair">
+            <button class="text-button" data-close-notes-config type="button">Cancel</button>
+            <button class="text-button primary" id="saveNotesConfigButton" type="submit">Save</button>
+          </div>
         </menu>
       </form>
     </dialog>
@@ -642,19 +661,21 @@
       <form class="onboarding-step" id="onboardingSetupStep" hidden>
         <div class="onboarding-progress" aria-label="Setup progress"><span>1 of 2</span><span class="onboarding-progress-track"><span></span></span></div>
         <div class="onboarding-heading">
-          <p class="onboarding-eyebrow">Quick Start</p>
+          <p class="onboarding-eyebrow">Quick start</p>
           <h2 id="onboardingSetupTitle">Make it yours</h2>
           <p>Choose a starting point. You can change everything later.</p>
         </div>
 
         <fieldset class="onboarding-choice-group">
-          <legend>Appearance</legend>
-          <div class="onboarding-segmented" role="radiogroup" aria-label="Theme">
+          <legend class="visually-hidden">Appearance</legend>
+          <span class="onboarding-choice-label" aria-hidden="true">Theme</span>
+          <div class="segmented onboarding-segmented" role="radiogroup" aria-label="Theme">
             <label><input type="radio" name="onboardingTheme" value="auto" checked><span>Auto</span></label>
             <label><input type="radio" name="onboardingTheme" value="light"><span>Light</span></label>
             <label><input type="radio" name="onboardingTheme" value="dark"><span>Dark</span></label>
           </div>
-          <div class="onboarding-segmented onboarding-segmented--pair" role="radiogroup" aria-label="Glass effect">
+          <span class="onboarding-choice-label" aria-hidden="true">Glass effect</span>
+          <div class="segmented onboarding-segmented" role="radiogroup" aria-label="Glass effect">
             <label><input type="radio" name="onboardingGlass" value="opaque" checked><span>Opaque</span></label>
             <label><input type="radio" name="onboardingGlass" value="glass"><span>Glass</span></label>
           </div>
@@ -712,13 +733,13 @@
             <h2 id="onboardingReadyTitle">Lia is ready</h2>
             <p id="onboardingReadyMessage">Add your favorite sites now, or build your page over time.</p>
           </div>
-          <div class="onboarding-mark onboarding-mark--ready" aria-hidden="true">&#10003;</div>
+          <div class="onboarding-mark onboarding-mark--ready" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
         </div>
         <div class="onboarding-hints" aria-label="Getting started">
-          <div><span class="onboarding-control-symbol" aria-hidden="true">+</span><span><strong>Add shortcuts</strong><small>Add one site or many at once.</small></span></div>
-          <div><span class="onboarding-control-symbol" aria-hidden="true">&#8596;</span><span><strong>Organize your page</strong><small>Drag shortcuts and widgets to arrange your page.</small></span></div>
+          <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span><span><strong>Add shortcuts</strong><small>Add one site or many at once.</small></span></div>
+          <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></span><span><strong>Organize your page</strong><small>Drag shortcuts and widgets to arrange your page.</small></span></div>
           <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span><span><strong>Choose widgets</strong><small>Show or hide Search and Notes.</small></span></div>
-          <div><span class="onboarding-control-symbol" aria-hidden="true">&#9776;</span><span><strong>Make it yours</strong><small>Customize your background, layout, colors, icon and label sizes, and manage Lia.</small></span></div>
+          <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><span><strong>Make it yours</strong><small>Customize your background, layout, colors, icon and label sizes, and manage Lia.</small></span></div>
         </div>
         <menu class="dialog-actions onboarding-footer">
           <button class="text-button" id="backReadyOnboardingButton" type="button">Back</button>
@@ -754,16 +775,16 @@
       <span class="shortcut-undo-message" id="shortcutUndoMessage"></span>
       <div class="shortcut-undo-actions">
         <button class="text-button shortcut-undo-button" id="shortcutUndoButton" type="button">Undo</button>
-        <button class="icon-button ghost shortcut-undo-dismiss" id="shortcutUndoDismissButton" type="button" aria-label="Dismiss notification" title="Dismiss">
-          <span aria-hidden="true">&times;</span>
+        <button class="icon-button ghost" id="shortcutUndoDismissButton" type="button" aria-label="Dismiss notification" title="Dismiss">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
       </div>
     </div>
     <span class="visually-hidden" id="shortcutUndoStatus" role="status" aria-live="polite" aria-atomic="true"></span>
     <div class="profile-copy-notification" id="profileCopyNotification" hidden>
       <span class="profile-copy-message" id="profileCopyMessage"></span>
-      <button class="icon-button ghost profile-copy-dismiss" id="profileCopyDismissButton" type="button" aria-label="Dismiss notification" title="Dismiss">
-        <span aria-hidden="true">&times;</span>
+      <button class="icon-button ghost" id="profileCopyDismissButton" type="button" aria-label="Dismiss notification" title="Dismiss">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
     <span class="visually-hidden" id="profileCopyStatus" role="status" aria-live="polite" aria-atomic="true"></span>
@@ -775,7 +796,7 @@
           <span class="tile-title"></span>
         </a>
         <button class="tile-edit" type="button" aria-label="Shortcut details" title="Shortcut details">
-          <span aria-hidden="true">&#8942;</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
         </button>
       </article>
     </template>

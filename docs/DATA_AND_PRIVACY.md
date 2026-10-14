@@ -97,7 +97,7 @@ A current profile record is conceptually:
     "bgVal": "",
     "bgColorHint": "",
     "bgTexture": "none",
-    "iconSize": 100,
+    "iconSize": 70,
     "labelSize": 14,
     "theme": "auto",
     "glassMode": "opaque",

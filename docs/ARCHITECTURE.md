@@ -489,6 +489,40 @@ Each request builds on the accumulated candidate for its destination, including
 the active profile. Queue and stored-shortcut title limits use Unicode code
 points consistently.
 
+## Visual conventions
+
+`styles.css` keeps a small set of shared values. `tests/visual-system.test.cjs`
+fails when a rule leaves them.
+
+- **Type.** `body` declares the system font at 14px. Chrome's stylesheet for
+  extension pages sets `body` to `system-ui` at 75%, so a family or size
+  declared only on `:root` never applies. Text uses 12, 13, 14, 16, 18, and
+  26px and weights 400, 500, and 600. Shortcut labels are the exception; their
+  size comes from the profile's label-size setting.
+- **Corners.** Rules use `--radius-sm` (6px), `--radius` (8px), `--radius-md`
+  (10px), and `--radius-lg` (16px), plus full pills and circles.
+- **Icons.** Controls use inline SVGs drawn on a 24px grid with a 2px round
+  stroke. Text characters are not used as icons because their shape and
+  baseline change with the operating system's fonts.
+- **Choice groups.** Every radio group is a `.segmented` track. The radio stays
+  in the accessibility tree and keyboard order; its `span` sibling draws the
+  segment and the focus ring.
+- **Buttons.** Hover changes the fill and border. Buttons do not move.
+  `.text-button.danger` is the filled confirmation for a destructive action;
+  adding `.ghost` makes the quiet variant used where delete sits beside
+  routine actions.
+- **Settings flyout.** Controls share one column set by
+  `--settings-control-width`. Options that depend on the choice above them stay
+  indented beneath it.
+- **Label shadow.** `applyTileLabelColor()` writes the label color and sets
+  `data-label-tone` on the root element to `light` or `dark`. The stylesheet
+  then gives labels a soft shadow in the opposite tone. The tone follows the
+  label color, including White, Black, and Custom, not the page background.
+- **Theme-specific data URLs.** A data URL cannot read custom properties, so
+  the select chevron (`--select-chevron`) repeats the `--muted` color in each
+  palette. The dark value appears in both dark blocks, which
+  `tests/dark-theme.test.cjs` keeps identical.
+
 ## Recovery and compatibility
 
 Storage reads sanitize every persisted value. The first public internal-storage

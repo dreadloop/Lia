@@ -271,7 +271,7 @@ release:
 - Duplicate a shortcut with an uploaded icon and open the profile in two tabs.
   Delete one copy in each tab, keep the second Undo focused, and dismiss the
   first Undo. Restore the second shortcut and reload; its icon must survive.
-- Refresh default and Custom URL icons from the editor preview. Confirm the
+- Refresh favicon and Image URL icons from the editor preview. Confirm the
   hover and keyboard-focus affordance, success checkmark, retained icon and
   blocked glyph on failure, immediate retry, and no control for uploads.
 - Try an unsupported scheme and a drop outside the grid; both are rejected

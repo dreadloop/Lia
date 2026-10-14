@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Use the system font with one type scale (six sizes, three weights) and shared corner-radius tokens. The declared Inter family never loaded, and unsized text fell to the browser's 12px extension default.
+- Replace text-character glyphs with one SVG icon set, including a sliders icon for Settings and a clearer bulk-add icon.
+- Use one segmented control for every choice group, align Settings controls to one column with sliders on the label's line, and restyle selects, color wells, and file pickers to match.
+- Default new profiles to a 70px icon size so the default 11×7 grid fits a 1440×900 window. Existing profiles keep their saved size.
+- Give shortcut labels a medium weight and a soft shadow in the opposite tone so they stay legible over images and patterns.
+- Show only the selected icon source's field in the shortcut editor, and rename the sources to Favicon, Image URL, and Upload.
+- Group import and export by scope (everything or one profile), right-align dialog actions, and fill the destructive confirmation button.
+- Use sentence case and a real ellipsis throughout the interface.
+
 ## 1.0.0 (2026-10-11)
 
 First private GitHub release. The extension ZIP includes the runtime files and
