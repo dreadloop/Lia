@@ -31,15 +31,17 @@ test('onboarding rebases choices on preceding queued shortcut edits', async ({ l
     const started = new Promise(resolve => { entered = resolve; });
     const blocker = enqueueActiveProfileSave(() => new Promise(resolve => { release = resolve; entered(); }));
     await started;
-    onboardingDraft = { ...prepareOnboardingDraftFromControls(), settings: { ...state.settings, theme: 'dark' } };
+    onboardingDraft = { ...prepareOnboardingDraftFromControls(), settings: { ...state.settings, theme: 'dark' },
+      searchWidget: { ...state.searchWidget, engine: 'google' } };
     const edit = saveTiles(state.tiles.map((tile, index) => index ? tile : { ...tile, title: 'Queued edit' }));
     const setup = applyOnboardingSetup().then(() => 'saved', error => error.name);
     release();
     await Promise.all([blocker, edit]);
     const outcome = await setup;
-    return { outcome, title: state.tiles[0].title, theme: state.settings.theme };
+    return { outcome, title: state.tiles[0].title, theme: state.settings.theme,
+      engine: state.searchWidget.engine, storedEngine: (await storageGet(profileRecordKey(state.activeProfileId))).searchWidget.engine };
   });
-  expect(result).toEqual({ outcome: 'saved', title: 'Queued edit', theme: 'dark' });
+  expect(result).toEqual({ outcome: 'saved', title: 'Queued edit', theme: 'dark', engine: 'google', storedEngine: 'google' });
 });
 
 test('onboarding reports cancellation when a queued import replaces its store generation', async ({ liaPage }) => {

@@ -30,6 +30,13 @@ Existing installations therefore do not receive an upgrade-time interruption.
 An `in-progress` flow resumes after reload, while configuration imports never
 carry either onboarding status or connected-feature consent.
 
+Quick setup keeps the search engine in its profile draft alongside widget
+visibility. Its selector uses the built-in engine catalog and retains an
+existing custom engine when resuming setup. Hiding Search retains the selection.
+Continue persists the engine with the other setup choices before committing
+live state; choosing a provider does not contact it or grant connected-feature
+consent.
+
 ## Runtime files
 
 | File | Role |

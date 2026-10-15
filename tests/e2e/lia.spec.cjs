@@ -10,8 +10,23 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   await expect(page.getByRole("heading", { name: "Welcome to Lia" })).toBeVisible();
   await page.locator("#startOnboardingButton").click();
   await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Search engine", exact: true })).toBeVisible();
+  const engine = page.locator("#onboardingSearchEngineSelect");
+  await expect(engine).toHaveValue("duckduckgo");
+  await expect(engine.locator("option")).toHaveText([
+    "DuckDuckGo", "Google", "Brave Search", "Bing", "Startpage", "Kagi", "Yandex"
+  ]);
+  await page.locator("#onboardingSearchToggle").focus();
+  await page.keyboard.press("Tab");
+  await expect(engine).toBeFocused();
+  await engine.selectOption("google");
   await page.locator(".onboarding-segmented label").filter({ hasText: "Dark" }).click();
   await page.locator(".onboarding-segmented label").filter({ hasText: "Glass" }).click();
+  await page.locator(".onboarding-option").filter({ hasText: "Search bar" }).click();
+  await expect(engine).toBeHidden();
+  await page.locator(".onboarding-option").filter({ hasText: "Search bar" }).click();
+  await expect(engine).toBeVisible();
+  await expect(engine).toHaveValue("google");
   await page.locator(".onboarding-option").filter({ hasText: "Search bar" }).click();
   await page.locator(".onboarding-option").filter({ hasText: "Notes" }).click();
   await page.locator(".onboarding-option").filter({ hasText: "Profiles" }).click();
@@ -24,6 +39,7 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   expect(uncommitted.settings.theme).toBe("auto");
   expect(uncommitted.settings.glassMode).toBe("opaque");
   expect(uncommitted.searchWidget.enabled).toBe(true);
+  expect(uncommitted.searchWidget.engine).toBe("duckduckgo");
   expect(uncommitted.notesWidget.enabled).toBe(false);
   await page.locator("#backOnboardingButton").click();
   await expect(page.getByRole("heading", { name: "Welcome to Lia" })).toBeVisible();
@@ -31,6 +47,8 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   await expect(page.locator('input[name="onboardingTheme"][value="dark"]')).toBeChecked();
   await expect(page.locator('input[name="onboardingGlass"][value="glass"]')).toBeChecked();
   await expect(page.locator("#onboardingSearchToggle")).not.toBeChecked();
+  await expect(engine).toBeHidden();
+  await expect(engine).toHaveValue("google");
   await expect(page.locator("#onboardingNotesToggle")).toBeChecked();
   await expect(page.locator("#onboardingProfilesToggle")).toBeChecked();
   await page.locator("#onboardingSetupStep").getByRole("button", { name: "Continue" }).click();
@@ -49,11 +67,13 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   expect(savedSetup.profile.settings.theme).toBe("dark");
   expect(savedSetup.profile.settings.glassMode).toBe("glass");
   expect(savedSetup.profile.searchWidget.enabled).toBe(false);
+  expect(savedSetup.profile.searchWidget.engine).toBe("google");
   expect(savedSetup.profile.notesWidget.enabled).toBe(true);
   expect(savedSetup.profilesEnabled).toBe(true);
 
   await page.locator("#backConnectedOnboardingButton").click();
   await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
+  await expect(engine).toHaveValue("google");
   await page.locator("#onboardingSetupStep").getByRole("button", { name: "Continue" }).click();
   await page.locator("#localOnboardingButton").click();
   await expect(page.getByRole("heading", { name: "Lia is ready" })).toBeVisible();
@@ -77,6 +97,7 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("html")).toHaveAttribute("data-glass", "glass");
   await expect(page.locator("#connectedFeaturesDialog")).toBeHidden();
+  expect((await readActiveProfile(page)).searchWidget.engine).toBe("google");
 });
 
 test("starter icons wait for connected-feature acceptance", async ({ context, extensionId }) => {

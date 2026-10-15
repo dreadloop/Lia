@@ -264,6 +264,10 @@ release:
 
 - Fresh install creates one **Default** profile with Google, YouTube, Wikipedia,
   GitHub, Reddit, and Amazon shortcuts in that order.
+- In quick setup, choose a search engine, toggle Search off and on, and go Back
+  and forward. Confirm the choice survives, saves on Continue, and remains after
+  reload. Check both themes and keyboard access. Local-only setup must retain
+  the engine without enabling searches; importing must keep the saved provider.
 - Existing data loads with shortcuts, labels, icons, and background appearing
   together on the first grid render.
 - Add a bare hostname and confirm it becomes HTTPS.

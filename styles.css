@@ -1493,6 +1493,33 @@ body.hide-labels .tile-title {
   cursor: pointer;
 }
 
+.onboarding-search-options {
+  background: var(--glass-surface);
+}
+
+.onboarding-search-options .onboarding-option {
+  background: transparent;
+}
+
+.onboarding-engine-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 1.3fr);
+  align-items: center;
+  gap: 12px;
+  padding: 0 13px 12px 25px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.onboarding-engine-field[hidden] {
+  display: none;
+}
+
+.onboarding-engine-field select {
+  min-width: 0;
+}
+
 .onboarding-option > span:first-child,
 .onboarding-hints div > span:last-child {
   display: grid;

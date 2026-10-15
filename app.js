@@ -437,6 +437,8 @@ const backOnboardingButton = document.querySelector("#backOnboardingButton");
 const backConnectedOnboardingButton = document.querySelector("#backConnectedOnboardingButton");
 const backReadyOnboardingButton = document.querySelector("#backReadyOnboardingButton");
 const onboardingSearchToggle = document.querySelector("#onboardingSearchToggle");
+const onboardingSearchEngineField = document.querySelector("#onboardingSearchEngineField");
+const onboardingSearchEngineSelect = document.querySelector("#onboardingSearchEngineSelect");
 const onboardingNotesToggle = document.querySelector("#onboardingNotesToggle");
 const onboardingProfilesToggle = document.querySelector("#onboardingProfilesToggle");
 const onboardingSetupError = document.querySelector("#onboardingSetupError");
@@ -677,6 +679,7 @@ function bindSecondaryListeners() {
     input.addEventListener("change", handleOnboardingPreviewChange);
   });
   onboardingSearchToggle.addEventListener("change", handleOnboardingPreviewChange);
+  onboardingSearchEngineSelect.addEventListener("change", handleOnboardingPreviewChange);
   onboardingNotesToggle.addEventListener("change", handleOnboardingPreviewChange);
   onboardingProfilesToggle.addEventListener("change", handleOnboardingPreviewChange);
   onboardingSetupStep.addEventListener("submit", (event) => {
@@ -3248,6 +3251,22 @@ function syncOnboardingDraftControls() {
   );
   if (glassInput) glassInput.checked = true;
   onboardingSearchToggle.checked = onboardingDraft.searchWidget.enabled;
+  const engineFragment = document.createDocumentFragment();
+  for (const engine of SEARCH_ENGINES) {
+    const option = document.createElement("option");
+    option.value = engine.id;
+    option.textContent = engine.name;
+    engineFragment.append(option);
+  }
+  if (onboardingDraft.searchWidget.engine === CUSTOM_PROVIDER_ID) {
+    const option = document.createElement("option");
+    option.value = CUSTOM_PROVIDER_ID;
+    option.textContent = searchProvider(onboardingDraft.searchWidget).name;
+    engineFragment.append(option);
+  }
+  onboardingSearchEngineSelect.replaceChildren(engineFragment);
+  onboardingSearchEngineSelect.value = onboardingDraft.searchWidget.engine;
+  onboardingSearchEngineField.hidden = !onboardingDraft.searchWidget.enabled;
   onboardingNotesToggle.checked = onboardingDraft.notesWidget.enabled;
   onboardingProfilesToggle.checked = onboardingDraft.profilesEnabled;
 }
@@ -3269,6 +3288,7 @@ function prepareOnboardingDraftFromControls({ choices = null, profile = state.ac
   let tiles = profile.tiles.map((tile) => ({ ...tile }));
   let searchWidget = sanitizeSearchWidget({
     ...profile.searchWidget,
+    engine: choices ? choices.searchWidget.engine : onboardingSearchEngineSelect.value || profile.searchWidget.engine,
     enabled: choices ? choices.searchWidget.enabled : onboardingSearchToggle.checked
   }, settings);
   let notesWidget = sanitizeNotesWidget({
@@ -3370,6 +3390,7 @@ function handleOnboardingPreviewChange() {
     return;
   }
   onboardingDraft = candidate;
+  onboardingSearchEngineField.hidden = !candidate.searchWidget.enabled;
   onboardingSetupError.hidden = true;
   applyOnboardingPreviewPresentation();
 }
@@ -3386,7 +3407,7 @@ async function applyOnboardingSetup() {
   const candidate = onboardingDraft || prepareOnboardingDraftFromControls();
   if (!candidate) return;
   const profileId = state.activeProfileId;
-  const controls = [...onboardingSetupStep.querySelectorAll("button, input")];
+  const controls = [...onboardingSetupStep.querySelectorAll("button, input, select")];
   controls.forEach((control) => { control.disabled = true; });
   const superseded = () => {
     throw namedError("StorageConflictError", "Lia changed while these choices were waiting. Review the current setup and try again.", "onboarding-superseded");

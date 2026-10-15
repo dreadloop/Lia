@@ -7,10 +7,15 @@ installed.
 ## Get started
 
 On a fresh installation, Lia offers a short setup flow. You can keep the
-defaults, choose an appearance and which foundational features to show, or
+defaults, choose an appearance, search engine, and which widgets to show, or
 restore a full Lia configuration backup. A restored backup supplies profiles,
 shortcuts, appearance, widgets, and uploaded images; the connected-features
 choice is installation-local and is always made separately.
+
+Quick setup offers a search engine beneath the enabled Search bar toggle.
+DuckDuckGo is preselected. Hiding the search bar retains your choice, and
+importing a setup preserves its saved engine. This choice applies to the
+starting Lia profile; it does not change your browser's search settings.
 
 Connected features allow requested website titles, remote images, search, and
 chat. Choosing local-only use keeps those network features off without
@@ -88,8 +93,9 @@ Keyboard access remains available for opening shortcuts and their settings.
 ## Search the web or chat with AI
 
 Every new profile starts with a 5×1 search bar centered in its grid. Enter a
-query and submit it to search with DuckDuckGo. The search bar can instead use
-Google, Brave Search, Bing, Startpage, Kagi, or Yandex.
+query and submit it to search with your selected engine (DuckDuckGo by default).
+The search bar can also use Google, Brave Search, Bing, Startpage, Kagi, or
+Yandex.
 
 Pressing Tab from the browser enters Lia at the search input, then moves through
 the search controls, a visible Notes widget, the control bar, and the shortcuts

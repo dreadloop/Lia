@@ -682,10 +682,16 @@
         </fieldset>
 
         <div class="onboarding-options">
-          <label class="onboarding-option">
-            <span><strong>Search bar</strong><small>Search the web or prompt a chatbot</small></span>
-            <span class="switch"><input id="onboardingSearchToggle" type="checkbox" checked><span class="slider"></span></span>
-          </label>
+          <div class="onboarding-search-options">
+            <label class="onboarding-option">
+              <span><strong>Search bar</strong><small>Search the web or prompt a chatbot</small></span>
+              <span class="switch"><input id="onboardingSearchToggle" type="checkbox" checked><span class="slider"></span></span>
+            </label>
+            <label class="onboarding-engine-field" id="onboardingSearchEngineField" for="onboardingSearchEngineSelect">
+              <span>Search engine</span>
+              <select id="onboardingSearchEngineSelect"></select>
+            </label>
+          </div>
           <label class="onboarding-option">
             <span><strong>Notes</strong><small>Keep a local notepad for this profile</small></span>
             <span class="switch"><input id="onboardingNotesToggle" type="checkbox"><span class="slider"></span></span>
