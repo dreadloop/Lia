@@ -3225,8 +3225,14 @@ function showOnboardingStep(step) {
   if (step === "connected") {
     document.querySelector("#onboardingConnectedProgress").hidden = !onboardingUsedSetup;
   }
-  if (!onboardingDialog.open) onboardingDialog.showModal();
+  const dialogWasOpen = onboardingDialog.open;
+  if (!dialogWasOpen) onboardingDialog.showModal();
   requestAnimationFrame(() => {
+    if (!dialogWasOpen) {
+      // First opens leave focus alone so a fresh install shows no focus highlight.
+      if (onboardingDialog.contains(document.activeElement)) document.activeElement.blur();
+      return;
+    }
     next.querySelector("button:not([disabled]), input:not([disabled])")?.focus({ preventScroll: true });
   });
 }
