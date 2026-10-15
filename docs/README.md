@@ -17,13 +17,12 @@ description everywhere.
 | [License](../LICENSE) | MIT license and copyright notice |
 | [Agent guide](../AGENTS.md) | Constraints and change checklist for coding agents |
 | [Changelog](../CHANGELOG.md) | Release history and unreleased changes |
-| [Roadmap](../ROADMAP.md) | Unshipped ideas only |
 
 ## Documentation authority
 
 The implementation and browser manifest are the source of truth for current
 behavior. Tests capture selected invariants; documentation explains intent and
-operation; the roadmap is never evidence that a feature exists.
+operation. Product ideas are not evidence that a feature exists.
 
 When behavior changes, update the smallest relevant set:
 
@@ -32,7 +31,6 @@ When behavior changes, update the smallest relevant set:
 - Storage key, format, limit, permission, or network request:
   `DATA_AND_PRIVACY.md`.
 - Development command, validation, or release process: `DEVELOPMENT.md`.
-- Product idea ships or is abandoned: `ROADMAP.md`.
 
 Avoid copying exhaustive limit tables or architecture prose into multiple
 documents. Link to the authoritative page instead.

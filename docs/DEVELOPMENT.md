@@ -432,7 +432,7 @@ below.
 - Export a configuration and validate profile/config round trips.
 - Review console output, focus behavior, error messages, offline cache behavior,
   and storage failures.
-- Update README, user, architecture, data/privacy, agent, and roadmap documents
+- Update README, user, architecture, data/privacy, and agent documents
   only where behavior changed.
 - Update `CHANGELOG.md`: fold the relevant `Unreleased` entries into the new
   version section.

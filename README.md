@@ -130,7 +130,6 @@ See [GitHub preparation](docs/DEVELOPMENT.md#github-preparation) for that workfl
 | Contributors | [Development guide](docs/DEVELOPMENT.md) |
 | Maintainers | [Architecture](docs/ARCHITECTURE.md) and [data model](docs/DATA_AND_PRIVACY.md) |
 | Coding agents | [AGENTS.md](AGENTS.md) |
-| Product planning | [ROADMAP.md](ROADMAP.md) |
 
 The [documentation index](docs/README.md) explains which source is authoritative
 when documentation and code disagree.

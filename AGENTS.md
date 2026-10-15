@@ -7,7 +7,7 @@ before changing Lia. Human-oriented setup and workflows live in
 
 ## Establish the source of truth
 
-Do not infer current behavior from the roadmap or old prose. Before changing a
+Do not infer current behavior from product ideas or old prose. Before changing a
 feature, trace its implementation and relevant tests.
 
 Use this precedence when sources disagree:
@@ -16,7 +16,6 @@ Use this precedence when sources disagree:
 2. Automated tests and explicit invariants in this file.
 3. `manifest.json` for extension capabilities and permissions.
 4. Documentation under `docs/` and the README.
-5. `ROADMAP.md`, which describes ideas rather than shipped behavior.
 
 If code and documentation disagree, determine whether the code is intentional.
 Fix the stale side in the same change. Never silently rewrite an invariant.
@@ -225,7 +224,7 @@ with the globals consumed by `app.js`.
 6. Load the unpacked extension in a supported Chromium-based browser, such as
    Chrome, Edge, or Brave, and perform the relevant manual checks from
    `docs/DEVELOPMENT.md`. Record which browser and version you checked.
-7. Update user, architecture, data, agent, or roadmap documentation when its
+7. Update user, architecture, data, or agent documentation when its
    claims changed.
 
 In managed environments, run installed-extension browser tests with
