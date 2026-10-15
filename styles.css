@@ -1175,12 +1175,9 @@ body.hide-labels .tile-title {
   opacity: 1;
 }
 
-/* The pill carries the focus ring for its borderless input, matching other
-   text fields. Focus on the mode and settings buttons keeps their own rings. */
-.search-widget-form:has(.search-widget-input:focus) {
-  border-color: color-mix(in srgb, var(--accent) 60%, var(--glass-border));
+.search-widget-form:focus-within {
+  border-color: color-mix(in srgb, var(--ink) 24%, var(--glass-border));
   box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent),
     inset 0 1px 0 var(--glass-highlight);
 }
 
