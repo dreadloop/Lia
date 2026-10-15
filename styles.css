@@ -1139,7 +1139,7 @@ body.hide-labels .tile-title {
   border: 0;
   background: transparent;
   box-shadow: none;
-  padding: 7px 10px;
+  padding: 7px 2px 7px 10px;
   color: var(--ink);
   font-size: 16px;
   font-weight: 400;
