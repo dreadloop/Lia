@@ -949,9 +949,10 @@ body.hide-labels .tile-title {
 
 .tile-edit {
   position: absolute;
-  /* Keep the control beside the favicon rather than covering it. */
+  /* Sit mostly beside the favicon with a slight corner overlap so the
+     control reads as attached to its tile. */
   top: 4px;
-  left: calc((var(--cell) + var(--icon)) / 2);
+  left: calc((var(--cell) + var(--icon)) / 2 - 5px);
   display: grid;
   place-items: center;
   width: calc(var(--icon) * 24 / 64);
