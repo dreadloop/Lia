@@ -1,6 +1,11 @@
 :root {
   color-scheme: light dark;
   --bg: #dce2e9;
+  --default-bg-base: #e6e8ed;
+  --default-bg-cloud-1: #b1a5df;
+  --default-bg-cloud-2: #eeb8a6;
+  --default-bg-cloud-3: #a6c8df;
+  --default-bg-cloud-4: #c2cfe6;
   --ink: #252b34;
   --muted: #626c78;
   --panel: #edf0f3;
@@ -71,6 +76,11 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #101010;
+    --default-bg-base: #141820;
+    --default-bg-cloud-1: #3c355e;
+    --default-bg-cloud-2: #55383e;
+    --default-bg-cloud-3: #254c56;
+    --default-bg-cloud-4: #283455;
     --ink: #ededed;
     --muted: #b0b0b0;
     --panel: #252525;
@@ -108,6 +118,11 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #101010;
+  --default-bg-base: #141820;
+  --default-bg-cloud-1: #3c355e;
+  --default-bg-cloud-2: #55383e;
+  --default-bg-cloud-3: #254c56;
+  --default-bg-cloud-4: #283455;
   --ink: #ededed;
   --muted: #b0b0b0;
   --panel: #252525;
@@ -2649,7 +2664,7 @@ input.settings-file-input {
 }
 
 /* Background Image Layer
-   The remote or uploaded background image lives on a dedicated fixed
+   The default gradient or remote/uploaded image lives on a dedicated fixed
    layer below the texture overlay (z-index: -2 here vs -1 for the
    texture) and below all body content. This keeps the cover image
    composited independently of grid panning. Solid colors stay on
@@ -2664,6 +2679,26 @@ input.settings-file-input {
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
+}
+
+/* The default artwork joins the atomic view commit through renderBackground.
+   Overscan keeps the blurred patches from exposing edges while the grid pans. */
+body.bg-default .background-image-layer {
+  overflow: hidden;
+  background-color: var(--default-bg-base);
+}
+
+body.bg-default .background-image-layer::before {
+  content: "";
+  position: absolute;
+  inset: -18%;
+  transform: scale(1.06);
+  filter: blur(36px);
+  background-image:
+    radial-gradient(ellipse at 12% 18%, var(--default-bg-cloud-1) 0%, transparent 45%),
+    radial-gradient(ellipse at 85% 75%, var(--default-bg-cloud-2) 0%, transparent 42%),
+    radial-gradient(ellipse at 82% 6%, var(--default-bg-cloud-3) 0%, transparent 43%),
+    radial-gradient(ellipse at 8% 100%, var(--default-bg-cloud-4) 0%, transparent 45%);
 }
 
 /* Background Texture Overlays */

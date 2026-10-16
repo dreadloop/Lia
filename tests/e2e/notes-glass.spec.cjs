@@ -298,6 +298,7 @@ test("Yellow follows effective theme and onboarding previews without replacing d
   await enableNotes(liaPage);
   await selectBackground(liaPage, "Yellow");
   await liaPage.locator("#saveNotesConfigButton").click();
+  await expect(liaPage.locator("#notesConfigDialog")).toBeHidden();
   const preview = await liaPage.evaluate(() => {
     state.notesDraft = "Keep this unsaved yellow draft";
     state.notesDraftRevision++;

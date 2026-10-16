@@ -460,11 +460,19 @@ a missing copy falls back to the original.
 Request IDs and abort controllers prevent an outdated background request from
 applying. Only the current decoded background object URL remains retained.
 
+The default background uses local CSS gradients with broad blurred color patches,
+with a light lavender/blue/peach palette and a dark indigo/teal/rose palette.
+The `bg-default` body class activates it only when `renderBackground` commits the
+complete view. The preload barrier retains its neutral startup backdrop. Theme
+changes update the gradient through CSS, including Auto changes from the OS.
+No background bytes are fetched, decoded, cached, or stored for this artwork.
+
 The cover image paints on a dedicated `position: fixed; inset: 0; z-index: -2;
 pointer-events: none` layer (`#backgroundImageLayer`) rather than as a
 `background-attachment: fixed` image on `body`. This matches the visual
 (background stays put while the grid pans) while keeping the image on a
-compositor-friendly layer. Solid colors stay on `body` so the atomic-startup
+compositor-friendly layer. The default gradient uses this same layer, with
+overscan to hide blur edges. Solid colors stay on `body` so the atomic-startup
 backdrop reads through, and the existing texture overlay (`body::before` at
 `z-index: -1`) continues to paint above the image.
 

@@ -228,6 +228,10 @@ uploads, transparency, durable originals, legacy cache replacement and retry,
 rejected-file cleanup, cached remote provenance, oversized JPEG copies, and
 profile switches during encoding.
 
+`tests/e2e/default-background.spec.cjs` checks the default gradients across
+Auto/Light/Dark, contrasting labels, pattern overlays, solid/upload transitions,
+the neutral startup canvas, and atomic profile switches.
+
 `tests/e2e/shortcut-undo-regressions.spec.cjs` checks shared uploaded icons across
 two tabs, durable Undo restoration after cache removal, failed-write retry,
 final dismissal cleanup, both storage-lock orderings, and queued cancellation.
@@ -284,7 +288,10 @@ release:
 - Change every appearance and layout control, reload, and confirm persistence.
   For labels, verify Automatic against light and dark solid backgrounds, then
   verify White, Black, and retained Custom colors.
-- Exercise default, solid/pattern, remote, and uploaded backgrounds.
+- Exercise default, solid/pattern, remote, and uploaded backgrounds. Check the
+  default's blurred color patches in Light, Dark, and Auto, including OS scheme
+  changes, texture overlays, grid panning, and switching back from an image.
+  Confirm the loading canvas stays neutral until the complete view appears.
 - Enable profiles; add, rename, reorder, duplicate, rapidly switch, and delete.
 - Edit the same profile in two tabs concurrently; a stale save must report a
   conflict and refresh without discarding the other tab's change. Retry the edit.

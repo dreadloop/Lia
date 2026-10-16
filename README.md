@@ -25,8 +25,8 @@ access.
   search engines, four built-in chatbots, one custom HTTPS search engine, and
   one custom HTTPS chatbot.
 - Provides an optional local 3×3 Notes widget with automatic saving.
-- Uses the default background, a solid color and pattern, an image URL, or an
-  uploaded image.
+- Uses a theme-matched soft gradient, a solid color and pattern, an image URL,
+  or an uploaded image.
 - Maintains up to five independent profiles that can be renamed, reordered,
   duplicated, exported, imported, and optionally selected with Option/Alt +
   1–5.

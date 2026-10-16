@@ -1,0 +1,132 @@
+const { test, expect } = require("./fixtures.cjs");
+
+async function artwork(page) {
+  return page.locator("#backgroundImageLayer").evaluate(element => ({
+    base: getComputedStyle(element).backgroundColor,
+    clouds: getComputedStyle(element, "::before").backgroundImage,
+    content: getComputedStyle(element, "::before").content
+  }));
+}
+
+async function chooseTheme(page, theme) {
+  await page.locator(`.theme-options label:has(input[value="${theme}"])`).click();
+  await expect.poll(() => page.evaluate(() => state.activeProfile.settings.theme)).toBe(theme);
+}
+
+test("default artwork follows Auto and explicit themes with contrasting labels", async ({ liaPage }) => {
+  await liaPage.emulateMedia({ colorScheme: "light" });
+  const light = await artwork(liaPage);
+  expect(light.base).toBe("rgb(230, 232, 237)");
+  expect(light.clouds.match(/radial-gradient/g)).toHaveLength(4);
+  await expect(liaPage.locator(".tile-title").first()).toHaveCSS("color", "rgb(37, 43, 52)");
+
+  await liaPage.emulateMedia({ colorScheme: "dark" });
+  const dark = await artwork(liaPage);
+  expect(dark.base).toBe("rgb(20, 24, 32)");
+  expect(dark.clouds).not.toBe(light.clouds);
+  await expect(liaPage.locator(".tile-title").first()).toHaveCSS("color", "rgb(242, 242, 242)");
+
+  await liaPage.locator("#settingsButton").click();
+  await chooseTheme(liaPage, "light");
+  expect(await artwork(liaPage)).toEqual(light);
+  await chooseTheme(liaPage, "dark");
+  await liaPage.emulateMedia({ colorScheme: "light" });
+  expect(await artwork(liaPage)).toEqual(dark);
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  expect(await artwork(liaPage)).toEqual(dark);
+});
+
+test("default artwork clears for solid and uploaded backgrounds and retains pattern overlays", async ({ liaPage }) => {
+  const original = await artwork(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#bgTypeSelect").selectOption("solid");
+  await liaPage.locator("#bgTextureSelect").selectOption("dots");
+  await liaPage.locator("#bgTypeSelect").selectOption("default");
+  await expect(liaPage.locator("body")).toHaveClass(/bg-texture-dots/);
+  expect(await artwork(liaPage)).toEqual(original);
+  expect(await liaPage.locator("body").evaluate(element => getComputedStyle(element, "::before").zIndex)).toBe("-1");
+
+  await liaPage.locator("#bgTypeSelect").selectOption("solid");
+  await liaPage.locator("#bgColorInput").fill("#123456");
+  await expect(liaPage.locator("body")).not.toHaveClass(/bg-default/);
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(18, 52, 86)");
+  expect((await artwork(liaPage)).content).toBe("none");
+  expect((await artwork(liaPage)).base).toBe("rgba(0, 0, 0, 0)");
+
+  await liaPage.locator("#bgTypeSelect").selectOption("upload");
+  await liaPage.locator("#bgUploadInput").setInputFiles({
+    name: "synthetic.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64")
+  });
+  await expect.poll(() => liaPage.locator("#backgroundImageLayer").evaluate(element => element.style.backgroundImage)).toContain("blob:");
+  expect((await artwork(liaPage)).content).toBe("none");
+  await expect(liaPage.locator("body")).not.toHaveClass(/bg-texture-dots/);
+
+  await liaPage.locator("#bgTypeSelect").selectOption("default");
+  await expect(liaPage.locator("body")).toHaveClass(/bg-default/);
+  await expect(liaPage.locator("body")).toHaveClass(/bg-texture-dots/);
+  expect(await artwork(liaPage)).toEqual(original);
+  await expect(liaPage.locator("#backgroundImageLayer")).toHaveCSS("background-image", "none");
+});
+
+test("default artwork joins the first complete grid render after the neutral loading canvas", async ({ liaPage }) => {
+  await liaPage.addInitScript(() => {
+    globalThis.backgroundStartupObservations = [];
+    new MutationObserver(() => {
+      const body = document.body;
+      const controls = document.querySelector("#controlBar");
+      if (!body || !controls) return;
+      const ready = body.classList.contains("bg-default");
+      if (backgroundStartupObservations.some(entry => entry.ready === ready)) return;
+      backgroundStartupObservations.push({
+        ready,
+        tiles: document.querySelectorAll(".tile").length,
+        content: getComputedStyle(document.querySelector("#backgroundImageLayer"), "::before").content
+      });
+    }).observe(document, { childList: true, attributes: true, subtree: true });
+  });
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  expect(await liaPage.evaluate(() => backgroundStartupObservations)).toEqual([
+    { ready: false, tiles: 0, content: "none" },
+    { ready: true, tiles: 6, content: '""' }
+  ]);
+});
+
+test("switching profiles keeps the source background until the destination gradient commits", async ({ liaPage }) => {
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#bgTypeSelect").selectOption("solid");
+  await liaPage.locator("#bgColorInput").fill("#123456");
+  await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgVal)).toBe("#123456");
+  const ids = await liaPage.evaluate(async () => {
+    const source = state.activeProfileId;
+    await handleAddProfile();
+    await setTheme("dark");
+    const destination = state.activeProfileId;
+    await switchProfile(source);
+    const originalPreload = preloadActiveIcons;
+    const gate = new Promise(resolve => { globalThis.releaseBackgroundPreload = resolve; });
+    preloadActiveIcons = async (...args) => {
+      globalThis.backgroundPreloadStarted = true;
+      await gate;
+      return originalPreload(...args);
+    };
+    globalThis.backgroundSwitch = switchProfile(destination).finally(() => {
+      preloadActiveIcons = originalPreload;
+    });
+    return { source, destination };
+  });
+  await liaPage.waitForFunction(() => globalThis.backgroundPreloadStarted);
+  await expect(liaPage.locator("body")).not.toHaveClass(/bg-default/);
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(18, 52, 86)");
+  expect((await artwork(liaPage)).content).toBe("none");
+  await liaPage.evaluate(async () => { releaseBackgroundPreload(); await backgroundSwitch; });
+  await expect(liaPage.locator("body")).toHaveClass(/bg-default/);
+  expect((await artwork(liaPage)).base).toBe("rgb(20, 24, 32)");
+  expect(await liaPage.evaluate(() => state.activeProfileId)).toBe(ids.destination);
+  await liaPage.evaluate(id => switchProfile(id), ids.source);
+  await expect(liaPage.locator("body")).not.toHaveClass(/bg-default/);
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(18, 52, 86)");
+});

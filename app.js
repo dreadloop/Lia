@@ -5719,6 +5719,7 @@ function applyStartupBackgroundColor(settings) {
 
 function renderBackground() {
   const { bgType, bgVal, bgTexture } = state.settings;
+  document.body.classList.toggle("bg-default", bgType === "default");
   applyLabelColor({ backgroundColorHint: preloadedBackgroundColorHint() });
   const backgroundRequestId = ++state.backgroundValidationRequestId;
   state.backgroundFetchController?.abort();
