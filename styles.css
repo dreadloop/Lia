@@ -8,17 +8,21 @@
   --line: rgba(49, 58, 70, 0.2);
   --line-ultra-soft: rgba(49, 58, 70, 0.07);
   --glass-shadow-quiet: rgba(39, 48, 61, 0.1);
-  --glass-shadow-float: rgba(39, 48, 61, 0.16);
-  --glass-shadow-modal: rgba(39, 48, 61, 0.2);
+  --glass-shadow-modal: rgba(39, 48, 61, 0.18);
   /* These translucent values apply to Glass. Opaque is the default
      treatment; [data-glass="opaque"] supplies its denser fills below. */
-  --glass-surface: rgba(233, 237, 241, 0.56);
-  --glass-surface-strong: rgba(233, 237, 241, 0.62);
-  --glass-border: rgba(75, 85, 99, 0.28);
-  --glass-highlight: rgba(255, 255, 255, 0.72);
+  --glass-surface: rgba(233, 237, 241, 0.8);
+  --glass-surface-strong: rgba(233, 237, 241, 0.84);
+  --glass-border: rgba(39, 48, 61, 0.11);
+  --glass-highlight: rgba(255, 255, 255, 0.34);
   --modal-backdrop: rgba(28, 35, 45, 0.48);
   --switch-knob: #f7f8fa;
-  --glass-blur: blur(28px);
+  --glass-blur: blur(12px) saturate(1.14);
+  --glass-shadow-surface: 0 12px 28px -18px rgba(0, 0, 0, 0.4);
+  --glass-shadow-menu: 0 16px 32px -16px rgba(0, 0, 0, 0.3);
+  --notes-yellow-background: #f2e4b8;
+  --notes-yellow-ink: #3c331a;
+  --notes-yellow-muted: #756438;
   /* Ink-based veils stay visible in both themes even when opaque surfaces
      remove the wallpaper contrast that glass relies on. */
   --control-track: color-mix(in srgb, var(--ink) 8%, transparent);
@@ -60,37 +64,42 @@
 :root[data-glass="opaque"] {
   --glass-surface: rgba(233, 237, 241, 0.88);
   --glass-surface-strong: rgba(233, 237, 241, 0.94);
+  --glass-blur: blur(28px);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #171a20;
-    --ink: #eef1f5;
-    --muted: #a7afbb;
-    --panel: #232831;
-    --panel-soft: #2b313c;
-    --line: rgba(222, 229, 238, 0.13);
-    --line-ultra-soft: rgba(222, 229, 238, 0.05);
+    --bg: #101010;
+    --ink: #ededed;
+    --muted: #b0b0b0;
+    --panel: #252525;
+    --panel-soft: #2d2d2d;
+    --notes-yellow-background: #d4c36a;
+    --notes-yellow-ink: #302b13;
+    --notes-yellow-muted: #554b1d;
+    --line: rgba(255, 255, 255, 0.13);
+    --line-ultra-soft: rgba(255, 255, 255, 0.05);
     --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
-    --glass-shadow-float: rgba(0, 0, 0, 0.34);
-    --glass-shadow-modal: rgba(0, 0, 0, 0.44);
-    --glass-surface: rgba(25, 29, 37, 0.56);
-    --glass-surface-strong: rgba(31, 36, 45, 0.62);
-    --glass-border: rgba(222, 229, 238, 0.14);
-    --glass-highlight: rgba(255, 255, 255, 0.08);
-    --modal-backdrop: rgba(5, 7, 11, 0.58);
-    --switch-knob: #f3f5f7;
-    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a7afbb' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    --glass-shadow-modal: rgba(0, 0, 0, 0.4);
+    --glass-surface: rgba(24, 24, 24, 0.8);
+    --glass-surface-strong: rgba(28, 28, 28, 0.84);
+    --glass-border: rgba(255, 255, 255, 0.07);
+    --glass-highlight: rgba(255, 255, 255, 0.03);
+    --glass-blur: blur(16px) saturate(1.08);
+    --modal-backdrop: rgba(0, 0, 0, 0.58);
+    --switch-knob: #f5f5f5;
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b0b0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     --accent: #9a7be8;
-    --accent-ink: #171a20;
+    --accent-ink: #101010;
     --danger: #ff858e;
     --error: #ff858e;
   }
 
   :root:not([data-theme="light"])[data-glass="opaque"] {
-    --glass-surface: rgba(25, 29, 37, 0.88);
-    --glass-surface-strong: rgba(31, 36, 45, 0.94);
+    --glass-surface: rgba(24, 24, 24, 0.88);
+    --glass-surface-strong: rgba(28, 28, 28, 0.94);
+    --glass-blur: blur(28px);
   }
 }
 
@@ -98,32 +107,36 @@
    theme drift test in tests/dark-theme.test.cjs guards that equivalence. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #171a20;
-  --ink: #eef1f5;
-  --muted: #a7afbb;
-  --panel: #232831;
-  --panel-soft: #2b313c;
-  --line: rgba(222, 229, 238, 0.13);
-  --line-ultra-soft: rgba(222, 229, 238, 0.05);
+  --bg: #101010;
+  --ink: #ededed;
+  --muted: #b0b0b0;
+  --panel: #252525;
+  --panel-soft: #2d2d2d;
+  --notes-yellow-background: #d4c36a;
+  --notes-yellow-ink: #302b13;
+  --notes-yellow-muted: #554b1d;
+  --line: rgba(255, 255, 255, 0.13);
+  --line-ultra-soft: rgba(255, 255, 255, 0.05);
   --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
-  --glass-shadow-float: rgba(0, 0, 0, 0.34);
-  --glass-shadow-modal: rgba(0, 0, 0, 0.44);
-  --glass-surface: rgba(25, 29, 37, 0.56);
-  --glass-surface-strong: rgba(31, 36, 45, 0.62);
-  --glass-border: rgba(222, 229, 238, 0.14);
-  --glass-highlight: rgba(255, 255, 255, 0.08);
-  --modal-backdrop: rgba(5, 7, 11, 0.58);
-  --switch-knob: #f3f5f7;
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a7afbb' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --glass-shadow-modal: rgba(0, 0, 0, 0.4);
+  --glass-surface: rgba(24, 24, 24, 0.8);
+  --glass-surface-strong: rgba(28, 28, 28, 0.84);
+  --glass-border: rgba(255, 255, 255, 0.07);
+  --glass-highlight: rgba(255, 255, 255, 0.03);
+  --glass-blur: blur(16px) saturate(1.08);
+  --modal-backdrop: rgba(0, 0, 0, 0.58);
+  --switch-knob: #f5f5f5;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b0b0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --accent: #9a7be8;
-  --accent-ink: #171a20;
+  --accent-ink: #101010;
   --danger: #ff858e;
   --error: #ff858e;
 }
 
 :root[data-theme="dark"][data-glass="opaque"] {
-  --glass-surface: rgba(25, 29, 37, 0.88);
-  --glass-surface-strong: rgba(31, 36, 45, 0.94);
+  --glass-surface: rgba(24, 24, 24, 0.88);
+  --glass-surface-strong: rgba(28, 28, 28, 0.94);
+  --glass-blur: blur(28px);
 }
 
 :root[data-theme="light"] {
@@ -218,7 +231,7 @@ button:focus-visible {
   border-radius: 999px;
   background: var(--glass-surface-strong);
   box-shadow:
-    0 12px 32px var(--glass-shadow-float),
+    var(--glass-shadow-surface),
     inset 0 1px 0 var(--glass-highlight);
   transition: transform 180ms ease;
   -webkit-backdrop-filter: var(--glass-blur);
@@ -327,7 +340,7 @@ h2 {
      that keeps the modal treatment legible against the live page. */
   background: var(--glass-surface-strong);
   box-shadow:
-    0 16px 42px var(--glass-shadow-float),
+    var(--glass-shadow-menu),
     inset 0 1px 0 var(--glass-highlight);
   transform: translateY(-50%);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -1014,6 +1027,7 @@ body.hide-labels .tile-title {
   border-radius: 999px;
   background: var(--glass-surface-strong);
   box-shadow:
+    var(--glass-shadow-surface),
     inset 0 1px 0 var(--glass-highlight);
   padding: 6px 7px 6px 9px;
   -webkit-backdrop-filter: var(--glass-blur);
@@ -1084,7 +1098,7 @@ body.hide-labels .tile-title {
   border-radius: var(--radius-lg);
   background: var(--glass-surface-strong);
   box-shadow:
-    0 16px 42px var(--glass-shadow-float),
+    var(--glass-shadow-menu),
     inset 0 1px 0 var(--glass-highlight);
   padding: 6px;
   -webkit-backdrop-filter: var(--glass-blur);
@@ -1174,8 +1188,6 @@ body.hide-labels .tile-title {
 
 .search-widget-form:focus-within {
   border-color: color-mix(in srgb, var(--ink) 24%, var(--glass-border));
-  box-shadow:
-    inset 0 1px 0 var(--glass-highlight);
 }
 
 .search-widget-config {
@@ -1219,7 +1231,9 @@ body.hide-labels .tile-title {
   border-radius: var(--radius-lg);
   background: var(--notes-background);
   color: var(--notes-ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  box-shadow:
+    var(--glass-shadow-surface),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
   transform: translate(
     calc(var(--notes-x, 0px) + var(--widget-inline-inset)),
     calc(var(--notes-y, 0px) + 4px)
@@ -1231,7 +1245,9 @@ body.hide-labels .tile-title {
 /* Keep the textarea transparent so the widget applies the blur only once. */
 .notes-widget:is([data-background="glass"], [data-background="opaque"]) {
   border-color: var(--glass-border);
-  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  box-shadow:
+    var(--glass-shadow-surface),
+    inset 0 1px 0 var(--glass-highlight);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
@@ -1265,6 +1281,10 @@ body.hide-labels .tile-title {
 }
 
 .notes-widget-input::placeholder { color: color-mix(in srgb, var(--notes-ink) 58%, transparent); }
+.notes-widget[data-background="yellow"] .notes-widget-input::placeholder {
+  color: var(--notes-yellow-muted);
+  opacity: 1;
+}
 .notes-widget:is([data-background="glass"], [data-background="opaque"]) .notes-widget-input::placeholder {
   color: var(--muted);
   opacity: 1;
@@ -2211,7 +2231,7 @@ input[type="file"]::file-selector-button:hover {
   border-radius: var(--radius-lg);
   background: var(--glass-surface-strong);
   box-shadow:
-    0 16px 42px var(--glass-shadow-float),
+    var(--glass-shadow-menu),
     inset 0 1px 0 var(--glass-highlight);
   padding: 7px 8px 7px 16px;
   transform: translateX(-50%);

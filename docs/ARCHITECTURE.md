@@ -234,10 +234,10 @@ its draft autosaves through the serialized active-profile queue, while committed
 state advances only after the profile write succeeds. Presentation-only renders
 never replace the draft. Explicit profile adoption synchronizes text; layout
 and color saves retain the latest committed text rather than an earlier
-snapshot. Notes background modes are Auto (shared glass when the profile Style
-is Glass, warm paper with Opaque in Light, and the shared Search surface with
-Opaque in Dark) and Custom (retained solid color in either style).
-Auto retains the stored `default` value; former `glass` records normalize to it,
+snapshot. Notes background modes are Auto (the shared Search surface in every
+style and theme), Yellow (light paper or golden yellow according to the effective theme), and Custom
+(a retained solid color). Yellow uses theme tokens for its background, text, and
+placeholder; Custom keeps its chosen color. Both stay solid across styles. Auto retains the stored `default` value; former `glass` records normalize to it,
 including v2 imports. Normal rendering and onboarding preview share the same
 appearance helper without touching the draft. A transient text-save
 failure retries once after one second before exposing the local Retry control
@@ -509,6 +509,13 @@ points consistently.
 
 `styles.css` keeps a small set of shared values. `tests/visual-system.test.cjs`
 fails when a rule leaves them.
+
+Glass surfaces share theme-specific tint, blur, saturation, and edge tokens in
+`styles.css`. Search, Auto Notes, and the control bar share a surface shadow;
+menus and dialogs use separate elevation tokens. Glass and Opaque share border,
+highlight, and shadow tokens; Opaque uses denser fills and stronger blur. Dark
+mode uses neutral charcoal fills and gray text; the purple accent and semantic error colors remain separate from those neutrals.
+The startup backdrop in `app.js` matches the dark canvas to avoid a color flash.
 
 - **Type.** `body` declares the system font at 14px. Chrome's stylesheet for
   extension pages sets `body` to `system-ui` at 75%, so a family or size

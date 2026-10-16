@@ -30,7 +30,7 @@ test("notes sanitation preserves whitespace and bounds untrusted values", () => 
 
 test("Notes background modes retain the custom color and reject unknown modes", () => {
   const bounds = { columns: 11, rows: 7 };
-  for (const colorMode of ["default", "custom"]) {
+  for (const colorMode of ["default", "yellow", "custom"]) {
     const widget = policy.sanitizeNotesWidget({ colorMode, customColor: "#ABCDEF" }, bounds);
     assert.equal(widget.colorMode, colorMode);
     assert.equal(widget.customColor, "#abcdef");

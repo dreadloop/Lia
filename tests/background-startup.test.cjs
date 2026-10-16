@@ -22,7 +22,7 @@ test("startup colors use exact solid values and sanitized image hints", () => {
     resolveEffectiveTheme,
     preferredColorScheme: { matches: false },
     STARTUP_BACKGROUND_LIGHT: "#dce2e9",
-    STARTUP_BACKGROUND_DARK: "#171a20"
+    STARTUP_BACKGROUND_DARK: "#101010"
   });
 
   harness.policy.applyStartupBackgroundColor({
@@ -55,7 +55,7 @@ test("default backgrounds use the effective theme's neutral startup color", () =
     resolveEffectiveTheme,
     preferredColorScheme: { matches: false },
     STARTUP_BACKGROUND_LIGHT: "#dce2e9",
-    STARTUP_BACKGROUND_DARK: "#171a20"
+    STARTUP_BACKGROUND_DARK: "#101010"
   });
 
   assert.equal(
@@ -68,7 +68,7 @@ test("default backgrounds use the effective theme's neutral startup color", () =
   );
   assert.equal(
     harness.policy.startupBackgroundColor({ bgType: "default", theme: "dark" }),
-    "#171a20"
+    "#101010"
   );
 });
 
@@ -76,9 +76,9 @@ test("the JS startup neutrals mirror the styles.css theme --bg values", () => {
   const stylesSource = fs.readFileSync(path.join(__dirname, "../styles.css"), "utf8");
 
   assert.match(appSource, /STARTUP_BACKGROUND_LIGHT = "#dce2e9"/);
-  assert.match(appSource, /STARTUP_BACKGROUND_DARK = "#171a20"/);
+  assert.match(appSource, /STARTUP_BACKGROUND_DARK = "#101010"/);
   assert.match(stylesSource, /--bg:\s*#dce2e9;/);
-  assert.match(stylesSource, /--bg:\s*#171a20;/);
+  assert.match(stylesSource, /--bg:\s*#101010;/);
   assert.match(stylesSource, /body\s*\{[^}]*background-color:\s*var\(--bg\);/s);
 });
 

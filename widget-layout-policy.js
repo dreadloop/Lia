@@ -54,8 +54,10 @@
       text: typeof source.text === "string"
         ? [...source.text].slice(0, MAX_NOTES_TEXT_LENGTH).join("")
         : "",
-      // The stored default mode now follows Style; former Glass choices use Auto too.
-      colorMode: source.colorMode === "custom" ? "custom" : "default",
+      // Former Glass choices use Auto; unknown modes recover to the theme surface.
+      colorMode: source.colorMode === "custom" || source.colorMode === "yellow"
+        ? source.colorMode
+        : "default",
       customColor,
       x: clampInteger(source.x, 0, maxX, defaults.x),
       y: clampInteger(source.y, 0, maxY, defaults.y)

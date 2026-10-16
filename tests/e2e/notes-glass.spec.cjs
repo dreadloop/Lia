@@ -22,7 +22,7 @@ test("Notes Auto follows Style and theme while Custom stays solid and retains it
   await liaPage.emulateMedia({ colorScheme: "light" });
   await enableNotes(liaPage);
   const widget = liaPage.locator("#notesWidget");
-  await expect(widget).toHaveCSS("background-color", "rgb(242, 228, 184)");
+  await expect(widget).toHaveCSS("background-color", "rgba(233, 237, 241, 0.94)");
   await liaPage.locator("#notesInput").fill("A note to keep\nSecond line");
   await selectBackground(liaPage, "Custom");
   await liaPage.locator("#notesCustomColorInput").fill("#204060");
@@ -33,22 +33,22 @@ test("Notes Auto follows Style and theme while Custom stays solid and retains it
   await liaPage.emulateMedia({ colorScheme: "dark" });
   await expect(widget).toHaveCSS("background-color", "rgb(32, 64, 96)");
   await selectBackground(liaPage, "Auto");
-  await expect(liaPage.locator("#notesConfigDialog").getByRole("radio")).toHaveCount(2);
+  await expect(liaPage.locator("#notesConfigDialog").getByRole("radio")).toHaveCount(3);
   await expect(liaPage.locator("#notesCustomColorField")).toBeHidden();
   await liaPage.locator("#saveNotesConfigButton").click();
-  await expect(widget).toHaveCSS("background-color", "rgba(31, 36, 45, 0.62)");
-  await expect(widget).toHaveCSS("backdrop-filter", "blur(28px)");
+  await expect(widget).toHaveCSS("background-color", "rgba(28, 28, 28, 0.84)");
+  await expect(widget).toHaveCSS("backdrop-filter", "blur(16px) saturate(1.08)");
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(widget).toHaveAttribute("data-background", "glass");
   await expect(liaPage.locator("#notesInput")).toHaveValue("A note to keep\nSecond line");
   await liaPage.emulateMedia({ colorScheme: "light" });
-  await expect(widget).toHaveCSS("background-color", "rgba(233, 237, 241, 0.62)");
+  await expect(widget).toHaveCSS("background-color", "rgba(233, 237, 241, 0.84)");
   await selectStyle(liaPage, "Opaque");
-  await expect(widget).toHaveCSS("background-color", "rgb(242, 228, 184)");
-  await expect(widget).toHaveCSS("backdrop-filter", "none");
+  await expect(widget).toHaveCSS("background-color", "rgba(233, 237, 241, 0.94)");
+  await expect(widget).toHaveCSS("backdrop-filter", "blur(28px)");
   await liaPage.emulateMedia({ colorScheme: "dark" });
-  await expect(widget).toHaveCSS("background-color", "rgba(31, 36, 45, 0.94)");
+  await expect(widget).toHaveCSS("background-color", "rgba(28, 28, 28, 0.94)");
   await selectBackground(liaPage, "Custom");
   await expect(liaPage.locator("#notesCustomColorInput")).toHaveValue("#204060");
   await liaPage.locator("#saveNotesConfigButton").click();
@@ -62,44 +62,47 @@ test("Notes background keyboard selection cancels without changing Auto", async 
   const dialog = liaPage.locator("#notesConfigDialog");
   await dialog.getByRole("radio", { name: "Auto", exact: true }).focus();
   await liaPage.keyboard.press("ArrowRight");
-  await expect(dialog.getByRole("radio", { name: "Custom", exact: true })).toBeChecked();
-  await expect(liaPage.locator("#notesCustomColorField")).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "Yellow", exact: true })).toBeChecked();
+  await expect(liaPage.locator("#notesCustomColorField")).toBeHidden();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(liaPage.locator("#notesWidget")).toHaveAttribute("data-background", "default");
+  await expect(liaPage.locator("#notesWidget")).toHaveAttribute("data-background", "opaque");
   await expect(liaPage.locator("#notesConfigButton")).toBeFocused();
   await liaPage.locator("#notesConfigButton").click();
   await expect(dialog.getByRole("radio", { name: "Auto", exact: true })).toBeChecked();
 });
 
-test("a failed Notes Auto save preserves Custom and an unsaved draft", async ({ liaPage }) => {
-  await enableNotes(liaPage);
-  await selectBackground(liaPage, "Custom");
-  await liaPage.locator("#notesCustomColorInput").fill("#204060");
-  await liaPage.locator("#saveNotesConfigButton").click();
-  await selectStyle(liaPage, "Glass");
-  const result = await liaPage.evaluate(async () => {
-    state.notesDraft = "An unsaved draft";
-    state.notesDraftRevision++;
-    notesInput.value = state.notesDraft;
-    openNotesConfigDialog();
-    notesColorModeInputs.find(input => input.value === "default").checked = true;
-    const original = saveProfileRecord;
-    saveProfileRecord = async () => { throw new Error("Injected save failure"); };
-    let failed = false;
-    try { await handleNotesConfigSave({ preventDefault() {} }); }
-    catch { failed = true; }
-    finally { saveProfileRecord = original; }
-    const stored = await storageGet(profileRecordKey(state.activeProfileId));
-    return { failed, stored: stored.notesWidget.colorMode, committed: state.activeProfile.notesWidget.colorMode,
-      live: state.notesWidget.colorMode, draft: notesInput.value, visible: notesWidgetElement.dataset.background };
+for (const [name, mode] of [["Auto", "default"], ["Yellow", "yellow"]]) {
+  test(`a failed Notes ${name} save preserves Custom and an unsaved draft`, async ({ liaPage }) => {
+    await enableNotes(liaPage);
+    await selectBackground(liaPage, "Custom");
+    await liaPage.locator("#notesCustomColorInput").fill("#204060");
+    await liaPage.locator("#saveNotesConfigButton").click();
+    await selectStyle(liaPage, "Glass");
+    const result = await liaPage.evaluate(async (mode) => {
+      state.notesDraft = "An unsaved draft";
+      state.notesDraftRevision++;
+      notesInput.value = state.notesDraft;
+      openNotesConfigDialog();
+      notesColorModeInputs.find(input => input.value === mode).checked = true;
+      const original = saveProfileRecord;
+      saveProfileRecord = async () => { throw new Error("Injected save failure"); };
+      let failed = false;
+      try { await handleNotesConfigSave({ preventDefault() {} }); }
+      catch { failed = true; }
+      finally { saveProfileRecord = original; }
+      const stored = await storageGet(profileRecordKey(state.activeProfileId));
+      return { failed, stored: stored.notesWidget.colorMode, committed: state.activeProfile.notesWidget.colorMode,
+        live: state.notesWidget.colorMode, draft: notesInput.value, visible: notesWidgetElement.dataset.background };
+    }, mode);
+    expect(result).toEqual({ failed: true, stored: "custom", committed: "custom", live: "custom",
+      draft: "An unsaved draft", visible: "custom" });
+    await liaPage.locator("#notesConfigDialog").getByRole("radio", { name, exact: true }).check();
+    await liaPage.locator("#saveNotesConfigButton").click();
+    await expect(liaPage.locator("#notesWidget")).toHaveAttribute("data-background", mode === "default" ? "glass" : "yellow");
+    await expect(liaPage.locator("#notesInput")).toHaveValue("An unsaved draft");
   });
-  expect(result).toEqual({ failed: true, stored: "custom", committed: "custom", live: "custom",
-    draft: "An unsaved draft", visible: "custom" });
-  await liaPage.locator("#notesConfigDialog").getByRole("radio", { name: "Auto", exact: true }).check();
-  await liaPage.locator("#saveNotesConfigButton").click();
-  await expect(liaPage.locator("#notesWidget")).toHaveAttribute("data-background", "glass");
-  await expect(liaPage.locator("#notesInput")).toHaveValue("An unsaved draft");
-});
+
+}
 
 test("Notes Auto matches Search glass in both themes and follows Opaque style", async ({ liaPage }) => {
   await enableNotes(liaPage);
@@ -110,18 +113,33 @@ test("Notes Auto matches Search glass in both themes and follows Opaque style", 
     const matches = await liaPage.evaluate(() => {
       const notes = getComputedStyle(notesWidgetElement);
       const search = getComputedStyle(document.querySelector(".search-widget-form"));
+      const control = getComputedStyle(document.querySelector("#controlBar"));
       const properties = ["backgroundColor", "color", "borderColor", "boxShadow", "backdropFilter"];
       return {
-        surfaces: properties.map(property => ({ property, notes: notes[property], search: search[property] })),
+        surfaces: properties.map(property => ({ property, notes: notes[property], search: search[property], control: control[property] })),
         notesPlaceholder: getComputedStyle(notesInput, "::placeholder").color,
         searchPlaceholder: getComputedStyle(document.querySelector(".search-widget-input"), "::placeholder").color
       };
     });
-    for (const { property, notes, search } of matches.surfaces) expect(notes, property).toBe(search);
+    for (const { property, notes, search, control } of matches.surfaces) {
+      expect(notes, property).toBe(search);
+      expect(control, property).toBe(search);
+    }
+    const blur = colorScheme === "dark" ? "blur(16px) saturate(1.08)" : "blur(12px) saturate(1.14)";
+    await expect(liaPage.locator("#notesWidget")).toHaveCSS("backdrop-filter", blur);
+    const shadow = matches.surfaces.find(({ property }) => property === "boxShadow").notes;
+    expect(shadow).toContain("12px 28px -18px");
+    await liaPage.locator(".search-widget-input").focus();
+    await expect(liaPage.locator(".search-widget-form")).toHaveCSS("box-shadow", shadow);
+    await liaPage.locator("#notesInput").focus();
+    await expect(liaPage.locator("#notesWidget")).toHaveCSS("box-shadow", shadow);
     expect(matches.notesPlaceholder).toBe(matches.searchPlaceholder);
     await selectStyle(liaPage, "Opaque");
     await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color",
-      colorScheme === "dark" ? "rgba(31, 36, 45, 0.94)" : "rgb(242, 228, 184)");
+      colorScheme === "dark" ? "rgba(28, 28, 28, 0.94)" : "rgba(233, 237, 241, 0.94)");
+    await expect(liaPage.locator("#controlBar")).toHaveCSS("backdrop-filter", "blur(28px)");
+    await expect(liaPage.locator("#controlBar")).toHaveCSS("border-color",
+      colorScheme === "dark" ? "rgba(255, 255, 255, 0.07)" : "rgba(39, 48, 61, 0.11)");
   }
 });
 
@@ -141,7 +159,7 @@ test("a failed Style save restores Notes Auto without replacing its draft", asyn
     return { failed, preview, restored: notesWidgetElement.dataset.background,
       style: state.settings.glassMode, committed: state.activeProfile.settings.glassMode, draft: notesInput.value };
   });
-  expect(result).toEqual({ failed: true, preview: "glass", restored: "default", style: "opaque",
+  expect(result).toEqual({ failed: true, preview: "glass", restored: "opaque", style: "opaque",
     committed: "opaque", draft: "Keep this unsaved draft" });
 });
 
@@ -183,15 +201,15 @@ test("onboarding Style preview updates Notes Auto and restores its unsaved draft
       return { preview, restored: notesWidgetElement.dataset.background, draft: notesInput.value };
     } finally { onboardingDraft = null; }
   });
-  expect(result).toEqual({ preview: { mode: "glass", background: "rgba(31, 36, 45, 0.62)" },
-    restored: "default", draft: "Keep this preview draft" });
+  expect(result).toEqual({ preview: { mode: "glass", background: "rgba(28, 28, 28, 0.84)" },
+    restored: "opaque", draft: "Keep this preview draft" });
 });
 
-test("dark Opaque Notes matches Search while light paper and Custom remain distinct", async ({ liaPage }) => {
+test("Opaque Notes matches Search in both themes while Custom remains solid", async ({ liaPage }) => {
   await enableNotes(liaPage);
   await liaPage.emulateMedia({ colorScheme: "dark" });
   await expect(liaPage.locator("#notesWidget")).toHaveAttribute("data-background", "opaque");
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgba(31, 36, 45, 0.94)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgba(28, 28, 28, 0.94)");
   await liaPage.locator("#notesConfigButton").blur();
   const matches = await liaPage.evaluate(() => {
     const notes = getComputedStyle(notesWidgetElement);
@@ -202,10 +220,10 @@ test("dark Opaque Notes matches Search while light paper and Custom remain disti
   for (const { property, notes, search } of matches) expect(notes, property).toBe(search);
   await liaPage.locator("#settingsButton").click();
   await liaPage.getByRole("radio", { name: "Light", exact: true }).check();
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(242, 228, 184)");
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("backdrop-filter", "none");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgba(233, 237, 241, 0.94)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("backdrop-filter", "blur(28px)");
   await liaPage.getByRole("radio", { name: "Dark", exact: true }).check();
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgba(31, 36, 45, 0.94)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgba(28, 28, 28, 0.94)");
   await liaPage.keyboard.press("Escape");
   await selectBackground(liaPage, "Custom");
   await liaPage.locator("#notesCustomColorInput").fill("#204060");
@@ -215,4 +233,92 @@ test("dark Opaque Notes matches Search while light paper and Custom remain disti
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(32, 64, 96)");
+});
+
+test("Glass and Opaque share outlines and elevation across shared surfaces", async ({ liaPage }) => {
+  await enableNotes(liaPage);
+  const readSurfaces = () => liaPage.evaluate(() => [
+    "#controlBar", ".search-widget-form", "#notesWidget", "#settingsMenu",
+    ".search-provider-menu", "#notesConfigDialog", "#tileDialog"
+  ].map(selector => {
+    const style = getComputedStyle(document.querySelector(selector));
+    return { selector, border: style.borderColor, shadow: style.boxShadow };
+  }));
+  for (const colorScheme of ["light", "dark"]) {
+    await liaPage.emulateMedia({ colorScheme });
+    await selectStyle(liaPage, "Glass");
+    const glass = await readSurfaces();
+    await selectStyle(liaPage, "Opaque");
+    expect(await readSurfaces()).toEqual(glass);
+  }
+});
+
+test("Yellow follows the theme in both styles and survives reload and v2 transfer", async ({ liaPage }) => {
+  await enableNotes(liaPage);
+  await liaPage.locator("#notesInput").fill("Keep this yellow note");
+  await selectBackground(liaPage, "Custom");
+  await liaPage.locator("#notesCustomColorInput").fill("#204060");
+  await liaPage.locator("#saveNotesConfigButton").click();
+  await selectBackground(liaPage, "Yellow");
+  await expect(liaPage.locator("#notesCustomColorField")).toBeHidden();
+  await liaPage.locator("#saveNotesConfigButton").click();
+  for (const colorScheme of ["light", "dark"]) {
+    await liaPage.emulateMedia({ colorScheme });
+    for (const style of ["Glass", "Opaque"]) {
+      await selectStyle(liaPage, style);
+      await expect(liaPage.locator("#notesWidget")).toHaveAttribute("data-background", "yellow");
+      await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color",
+        colorScheme === "dark" ? "rgb(212, 195, 106)" : "rgb(242, 228, 184)");
+      await expect(liaPage.locator("#notesWidget")).toHaveCSS("backdrop-filter", "none");
+      await expect(liaPage.locator("#notesWidget")).toHaveCSS("color",
+        colorScheme === "dark" ? "rgb(48, 43, 19)" : "rgb(60, 51, 26)");
+      await expect(liaPage.locator("#notesInput")).toHaveValue("Keep this yellow note");
+    }
+  }
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(212, 195, 106)");
+  const transferred = await liaPage.evaluate(async () => {
+    await flushNotesDraft();
+    const profiles = structuredClone(await loadAllProfileRecords());
+    const validated = validateConfigExport({ format: EXPORT_FORMAT, version: EXPORT_VERSION, type: "config",
+      assets: [], profiles, activeProfileId: state.activeProfileId });
+    await applyImportedConfig(validated);
+    return { mode: state.notesWidget.colorMode, custom: state.notesWidget.customColor, text: state.notesWidget.text };
+  });
+  expect(transferred).toEqual({ mode: "yellow", custom: "#204060", text: "Keep this yellow note" });
+  await selectBackground(liaPage, "Custom");
+  await expect(liaPage.locator("#notesCustomColorInput")).toHaveValue("#204060");
+  await liaPage.locator("#saveNotesConfigButton").click();
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(32, 64, 96)");
+});
+
+test("Yellow follows effective theme and onboarding previews without replacing drafts", async ({ liaPage }) => {
+  await liaPage.emulateMedia({ colorScheme: "light" });
+  await enableNotes(liaPage);
+  await selectBackground(liaPage, "Yellow");
+  await liaPage.locator("#saveNotesConfigButton").click();
+  const preview = await liaPage.evaluate(() => {
+    state.notesDraft = "Keep this unsaved yellow draft";
+    state.notesDraftRevision++;
+    notesInput.value = state.notesDraft;
+    onboardingDraft = { settings: { ...state.settings, theme: "dark", glassMode: "glass" },
+      notesWidget: { ...state.notesWidget }, searchWidget: { ...state.searchWidget }, profilesEnabled: state.profilesEnabled };
+    try {
+      applyOnboardingPreviewPresentation();
+      const dark = getComputedStyle(notesWidgetElement).backgroundColor;
+      restoreCommittedOnboardingPresentation();
+      return { dark, restored: getComputedStyle(notesWidgetElement).backgroundColor, draft: notesInput.value };
+    } finally { onboardingDraft = null; }
+  });
+  expect(preview).toEqual({ dark: "rgb(212, 195, 106)", restored: "rgb(242, 228, 184)",
+    draft: "Keep this unsaved yellow draft" });
+  await liaPage.evaluate(() => setTheme("dark"));
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(212, 195, 106)");
+  await liaPage.emulateMedia({ colorScheme: "dark" });
+  await liaPage.evaluate(() => setTheme("light"));
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(242, 228, 184)");
+  await liaPage.evaluate(() => setTheme("auto"));
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(212, 195, 106)");
+  await expect(liaPage.locator("#notesInput")).toHaveValue("Keep this unsaved yellow draft");
 });

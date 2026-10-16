@@ -217,7 +217,7 @@ const DEFAULT_SOLID_BACKGROUND_COLOR = "#808080";
 // backgrounds without a validated hint. Kept in sync with the --bg values in
 // styles.css so the loading canvas matches the effective theme exactly.
 const STARTUP_BACKGROUND_LIGHT = "#dce2e9";
-const STARTUP_BACKGROUND_DARK = "#171a20";
+const STARTUP_BACKGROUND_DARK = "#101010";
 const ICON_SIZE_MIN = 50;
 const ICON_SIZE_MAX = 200;
 const ICON_SIZE_SLIDER_STEP = 5;
@@ -2852,12 +2852,16 @@ function renderNotesWidget({ syncDraft = false, preserveDraft = false } = {}) {
   notesWidgetElement.style.setProperty("--notes-y", `${widget.y * (cell + gap)}px`);
 }
 
-function applyNotesAppearance(widget, dark = effectiveThemeIsDark(), glassMode = state.settings.glassMode) {
-  const sharedSurface = widget.colorMode !== "custom" && (dark || glassMode === "glass");
-  const background = widget.colorMode === "custom" ? widget.customColor : "#f2e4b8";
+function applyNotesAppearance(widget, glassMode = state.settings.glassMode) {
+  const sharedSurface = widget.colorMode === "default";
+  const custom = widget.colorMode === "custom";
+  const background = sharedSurface ? "var(--glass-surface-strong)"
+    : custom ? widget.customColor : "var(--notes-yellow-background)";
+  const ink = sharedSurface ? "var(--ink)"
+    : custom ? higherContrastLabelColor(widget.customColor) : "var(--notes-yellow-ink)";
   notesWidgetElement.dataset.background = sharedSurface ? glassMode : widget.colorMode;
-  notesWidgetElement.style.setProperty("--notes-background", sharedSurface ? "var(--glass-surface-strong)" : background);
-  notesWidgetElement.style.setProperty("--notes-ink", sharedSurface ? "var(--ink)" : higherContrastLabelColor(background));
+  notesWidgetElement.style.setProperty("--notes-background", background);
+  notesWidgetElement.style.setProperty("--notes-ink", ink);
 }
 
 function renderNotesSaveStatus() {
@@ -3364,7 +3368,7 @@ function applyOnboardingPreviewPresentation() {
   notesWidgetElement.hidden = !preview.notesWidget.enabled;
   if (preview.notesWidget.enabled) {
     const { cell, gap } = gridMetrics();
-    applyNotesAppearance(preview.notesWidget, prefersDark, preview.settings.glassMode);
+    applyNotesAppearance(preview.notesWidget, preview.settings.glassMode);
     notesWidgetElement.style.setProperty("--notes-x", `${preview.notesWidget.x * (cell + gap)}px`);
     notesWidgetElement.style.setProperty("--notes-y", `${preview.notesWidget.y * (cell + gap)}px`);
   }

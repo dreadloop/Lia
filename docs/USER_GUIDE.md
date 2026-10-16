@@ -183,10 +183,10 @@ with **Not saved** and a **Retry** button. Keep the tab open until the save
 succeeds, or copy the text before reloading.
 
 Use the Notes three-dot control to open its settings or drag the complete widget.
-Choose **Auto** to follow the profile's **Style** and theme. Glass uses the shared
-translucent, blurred background; Opaque uses warm paper in Light and matches
-the search bar in Dark. Choose **Custom** to show the color picker and use a solid
-color in either style. Returning to **Auto** keeps your custom color available.
+Choose **Auto** to match the search bar in every theme and style. Choose
+**Yellow** for light paper in Light mode and golden yellow in Dark mode, or
+**Custom** to pick a fixed solid color. Yellow and Custom stay solid in both
+styles. Switching backgrounds keeps your custom color available.
 
 Search and Notes cannot overlap or move one another. A valid widget move may
 relocate only shortcuts covered by that widget into cells it vacated, and Lia
@@ -217,11 +217,11 @@ control-bar button again or press Escape to close it. With auto-hide enabled,
 the bar and its menus hide when Lia loses window focus.
 
 **Style** is stored per profile and controls the translucency of Lia's
-control bar, flyout menus, search bar, and dialogs. **Opaque** (the default)
-uses a denser, near-solid fill for sharper legibility. **Glass** lets the
-background show through with a frosted blur in both light and dark themes;
-onboarding's quick start offers the same choice beneath its theme picker.
-Because the setting travels with each profile, one profile can stay Glass while
+control bar, flyout menus, search bar, Notes with an **Auto** background, and
+dialogs. **Opaque** (the default) uses a denser, near-solid fill for sharper
+legibility. **Glass** lets the background show through a tinted, blurred surface
+in both light and dark themes. Onboarding's quick start offers the same Style
+choice beneath its theme picker. Because the setting travels with each profile, one profile can stay Glass while
 another is Opaque.
 
 **Theme** is stored per profile. **Auto** (the default) follows the browser or

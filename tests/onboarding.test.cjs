@@ -61,7 +61,7 @@ test("onboarding polish keeps the flow reversible, concise, and consistent", () 
   assert.doesNotMatch(htmlSource, /Add my first shortcut|Your privacy/);
   assert.match(stylesSource, /--accent: #7048c8;/);
   assert.match(stylesSource, /--accent-ink: #fff;/);
-  assert.match(stylesSource, /--accent: #9a7be8;[\s\S]*--accent-ink: #171a20;/);
+  assert.match(stylesSource, /--accent: #9a7be8;[\s\S]*--accent-ink: #101010;/);
   assert.match(stylesSource, /color: var\(--accent-ink\)/);
   assert.match(stylesSource, /button:focus-visible[\s\S]*outline: 2px solid var\(--accent\)/);
 });

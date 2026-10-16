@@ -254,7 +254,7 @@ privacy change, not a drop-in replacement for the choice about online features.
 | Profile name | 32 characters |
 | Grid | 1–25 columns and 1–25 rows |
 | Search widget | One per profile, fixed at 5×1 cells |
-| Notes widget | One local plain-text note per profile, fixed at 3×3 cells and bounded to 10,000 Unicode code points; `colorMode` is `default` (Auto, follows Style and theme) or `custom` (solid color); former `glass` values become Auto, with the custom color retained |
+| Notes widget | One local plain-text note per profile, fixed at 3×3 cells and bounded to 10,000 Unicode code points; `colorMode` is `default` (Auto, follows Style and theme), `yellow` (theme-aware sticky-note colors), or `custom` (solid color); former `glass` values become Auto, with the custom color retained |
 | Shortcut title | 48 characters |
 | Shortcut or image URL | 2,048 characters |
 | Uploaded/remote icon source | 5 MiB |

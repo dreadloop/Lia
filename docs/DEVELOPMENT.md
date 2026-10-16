@@ -190,7 +190,7 @@ The fast suite covers:
 | `background-derivative.test.cjs` | Source-aware formats, paint scheduling, cancellation, reconciliation, and cache eviction |
 | `startup-benchmark.test.cjs` | Missing-mark diagnostics, observer failures, CPU-session cleanup, and generated-cache resets |
 | `glass-theme.test.cjs` | Glass/Opaque surfaces across light, auto-dark, and explicit-dark palettes |
-| `dark-theme.test.cjs` | Dark graphite palette, elevation tokens, and explicit-dark equivalence |
+| `dark-theme.test.cjs` | Neutral dark palette, elevation tokens, and explicit-dark equivalence |
 | `light-theme.test.cjs` | Light slate palette and theme-surface consumption |
 | `theme.test.cjs` | Theme persist-before-commit, public-baseline guards, cross-tab, and label-color resolution |
 | `icon-art-squircle.test.cjs` | Live grid and editor icon containers stay flat without a squircle backdrop |
@@ -327,13 +327,15 @@ release:
   Verify a failed save retains the draft through theme
   changes and resizing, shows **Not saved**, and succeeds through **Retry**.
   Check that a failed widget move restores its committed position.
-- In Notes settings, switch between Auto and Custom. Verify the
+- In Notes settings, switch between Auto, Yellow, and Custom. Verify the
   custom color survives switching, Cancel discards a pending choice, and text
   survives every appearance change. Check Auto in Light, Dark, and Auto themes over
   bright, dark, and detailed backgrounds, with both Style choices. Verify
-  Custom stays solid in both styles and a failed Style save restores Notes too.
-  In Dark with Opaque style, Auto Notes must match Search; in Light it must
-  retain the warm-paper background.
+  Yellow follows the effective theme with light paper or golden yellow while
+  Custom keeps its chosen color. Both stay solid in either style, and a failed
+  Style save restores Notes too. Auto Notes must match Search in every combination.
+  Verify Glass and Opaque have matching outlines and shadows on the control
+  bar, Search, Auto Notes, menus, and dialogs.
   Check placeholder, settings handle, focus, and **Not saved** / **Retry** contrast.
 - In a disposable profile, pause image processing and verify repeated shortcut
   Save submissions produce one shortcut; closing the editor cancels pending
