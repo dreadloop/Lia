@@ -41,7 +41,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     const data = await chrome.storage.local.get(ACTIVE_PROFILE_KEY);
     await enqueuePendingAddRequest({
       id: crypto.randomUUID(),
-      title: [...(tab?.title || "New Shortcut")].slice(0, MAX_SHORTCUT_TITLE_LENGTH).join(""),
+      title: [...(tab?.title || "New shortcut")].slice(0, MAX_SHORTCUT_TITLE_LENGTH).join(""),
       url,
       profileId: typeof data[ACTIVE_PROFILE_KEY] === "string" ? data[ACTIVE_PROFILE_KEY] : null
     });

@@ -291,6 +291,6 @@ test("a failed undo write does not restore the rendered shortcut and remains ret
   assert.equal(rendered, false);
   assert.equal(shortcutUndoButton.disabled, false);
   assert.equal(shortcutUndoButton.textContent, "Try again");
-  assert.equal(shortcutUndoMessage.textContent, "Couldn’t restore “Deleted”");
+  assert.equal(shortcutUndoMessage.textContent, "Could not restore \"Deleted\"");
   assert.equal(storageErrors, 1);
 });

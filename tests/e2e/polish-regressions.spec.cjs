@@ -152,7 +152,7 @@ test("profile duplication waits for a queued rename", async ({ liaPage }) => {
     await Promise.all([blocker, renaming, copying]);
     return state.activeProfile.name;
   });
-  expect(result).toBe("Renamed profile Copy");
+  expect(result).toBe("Renamed profile copy");
 });
 
 test("panning keeps the quick-provider menu attached to its trigger", async ({ liaPage }) => {

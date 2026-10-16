@@ -40,7 +40,7 @@ test("consent is installation-local and absent from transfer payloads", () => {
 
 test("first-run disclosure presents an affirmative choice and local-only option", () => {
   assert.match(htmlSource, /id="connectedFeaturesDialog"/);
-  assert.match(htmlSource, />Enable connected features</);
-  assert.match(htmlSource, />Use Lia locally</);
-  assert.match(htmlSource, /no collection server, analytics, advertising, or tracking/i);
+  assert.match(htmlSource, />Enable online features</);
+  assert.match(htmlSource, />Keep Lia local</);
+  assert.match(htmlSource, /Lia has no analytics or advertising\. You can disable online features in Settings\./i);
 });

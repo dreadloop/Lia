@@ -9,7 +9,7 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   await expect(onboarding).toBeVisible();
   await expect(page.getByRole("heading", { name: "Welcome to Lia" })).toBeVisible();
   await page.locator("#startOnboardingButton").click();
-  await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Customize Lia" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Search engine", exact: true })).toBeVisible();
   const engine = page.locator("#onboardingSearchEngineSelect");
   await expect(engine).toHaveValue("duckduckgo");
@@ -53,7 +53,7 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   await expect(page.locator("#onboardingProfilesToggle")).toBeChecked();
   await page.locator("#onboardingSetupStep").getByRole("button", { name: "Continue" }).click();
 
-  await expect(page.getByRole("heading", { name: "Choose how Lia connects" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Online features" })).toBeVisible();
   const savedSetup = await page.evaluate(async () => {
     const active = await chrome.storage.local.get("liaActiveProfileId:v1");
     const profileId = active["liaActiveProfileId:v1"];
@@ -72,14 +72,15 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   expect(savedSetup.profilesEnabled).toBe(true);
 
   await page.locator("#backConnectedOnboardingButton").click();
-  await expect(page.getByRole("heading", { name: "Make it yours" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Customize Lia" })).toBeVisible();
   await expect(engine).toHaveValue("google");
   await page.locator("#onboardingSetupStep").getByRole("button", { name: "Continue" }).click();
   await page.locator("#localOnboardingButton").click();
   await expect(page.getByRole("heading", { name: "Lia is ready" })).toBeVisible();
-  await expect(page.locator("#onboardingReadyMessage")).toContainText("Search and remote images will stay off");
+  await expect(page.locator("#onboardingReadyMessage")).toBeVisible();
+  await expect(page.locator("#onboardingReadyMessage")).toHaveText("Search, chat, and remote image downloads are off. You can turn them on in Settings.");
   await page.locator("#backReadyOnboardingButton").click();
-  await expect(page.getByRole("heading", { name: "Choose how Lia connects" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Online features" })).toBeVisible();
   await page.locator("#localOnboardingButton").click();
   await page.locator("#finishOnboardingButton").click();
   await expect(onboarding).toBeHidden();
@@ -121,10 +122,12 @@ test("starter icons wait for connected-feature acceptance", async ({ context, ex
   expect(requestedDomains).toHaveLength(0);
 
   await page.locator("#useOnboardingDefaultsButton").click();
-  await expect(page.getByRole("heading", { name: "Choose how Lia connects" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Online features" })).toBeVisible();
   await page.waitForTimeout(500);
   expect(requestedDomains).toHaveLength(0);
   await page.locator("#connectedOnboardingButton").click();
+  await expect(page.getByRole("heading", { name: "Lia is ready" })).toBeVisible();
+  await expect(page.locator("#onboardingReadyMessage")).toBeHidden();
   await expect.poll(() => [...new Set(requestedDomains)].sort()).toEqual([
     "github.com", "www.amazon.com", "www.google.com", "www.reddit.com",
     "www.wikipedia.org", "www.youtube.com"
@@ -386,7 +389,7 @@ test("a fresh install renders the complete default profile", async ({ liaPage })
   await expect(liaPage.getByRole("heading", { name: "Layout" })).toBeVisible();
   await expect(liaPage.locator("#labelColorModeSelect")).toHaveValue("auto");
   await expect(liaPage.locator("#labelCustomColorOptions")).toBeHidden();
-  await expect(liaPage.getByText("Customize Lia", { exact: true })).toHaveCount(0);
+  await expect(liaPage.locator("#settingsMenu").getByText("Customize Lia", { exact: true })).toHaveCount(0);
   await expect(liaPage.locator(".theme-options")).toBeVisible();
   await expect(liaPage.locator(".glass-mode-options")).toBeVisible();
   await expect(liaPage.locator(".control-bar-position-options")).toBeVisible();
@@ -905,7 +908,7 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
   await liaPage.locator("#searchEngineSelect").selectOption("brave");
   await liaPage.locator("#chatbotSelect").selectOption("claude");
   await expect(liaPage.locator("#chatbotLoginNote")).toHaveText(
-    "Claude requires you to be signed in to its website."
+    "Sign in to Claude to use it."
   );
   await expect(liaPage.locator("#chatbotLoginNote")).toBeVisible();
   await expect(liaPage.locator("#searchOpenCurrent")).toHaveCount(0);
@@ -1032,7 +1035,7 @@ test("chat provider changes only after the settings are confirmed", async ({
   await liaPage.locator("#searchConfigButton").click();
   await liaPage.locator("#chatbotSelect").selectOption("grok");
   await expect(liaPage.locator("#chatbotLoginNote")).toHaveText(
-    "Grok requires you to be signed in to its website."
+    "Sign in to Grok to use it."
   );
   await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget.chatbot).toBe(
     "chatgpt"
@@ -1184,7 +1187,7 @@ test("shortcut changes persist across reloads", async ({ liaPage }) => {
   await liaPage.locator("#deleteTileButton").click();
   await expect(liaPage.locator(".tile")).toHaveCount(6);
   await expect(liaPage.locator("#shortcutUndoNotification")).toBeVisible();
-  await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Deleted “Renamed example”");
+  await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText('Deleted "Renamed example"');
   await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden({ timeout: 7_000 });
 
   await liaPage.reload();
@@ -1240,7 +1243,7 @@ test("remote icon previews show result glyphs and retain the current icon on fai
   failRequests = true;
   await preview.click();
   await expect(preview).toHaveAttribute("data-refresh-state", "failed");
-  await expect(liaPage.locator("#iconRefreshStatus")).toHaveText("Icon refresh failed.");
+  await expect(liaPage.locator("#iconRefreshStatus")).toHaveText("Icon refresh failed. Try again.");
   await expect.poll(() => preview.evaluate((element) => element.style.backgroundImage))
     .toBe(retainedBackground);
 
@@ -2490,7 +2493,7 @@ test("a malformed HTTP background prefix is rejected without breaking settings o
   await liaPage.locator("#bgUrlInput").fill("http://");
   await liaPage.locator("#bgUrlInput").blur();
   await expect(liaPage.locator("#bgStatus")).toHaveText(
-    "Enter a valid HTTP or HTTPS background URL."
+    "Enter a valid HTTP(S) background URL."
   );
   await expect.poll(async () => (await readActiveProfile(liaPage)).settings.bgVal).toBe("");
 

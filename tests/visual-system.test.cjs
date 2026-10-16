@@ -113,7 +113,7 @@ test("the search provider menu keeps its compact text and marks the selection wi
 });
 
 test("user-facing copy uses sentence case and a real ellipsis", () => {
-  for (const title of ["Add shortcut", "Shortcut details", "Bulk add shortcuts", "Profile settings",
+  for (const title of ["Add shortcut", "Shortcut details", "Add multiple shortcuts", "Profile settings",
     "System settings"]) {
     assert.match(htmlSource, new RegExp(`>${title}</h2>`));
   }

@@ -87,9 +87,9 @@
                 </fieldset>
 
                 <fieldset class="glass-mode">
-                  <legend class="visually-hidden">Glass effect</legend>
+                  <legend class="visually-hidden">Style</legend>
                   <div class="settings-segmented">
-                    <span class="settings-segmented-label" aria-hidden="true">Glass effect</span>
+                    <span class="settings-segmented-label" aria-hidden="true">Style</span>
                     <div class="segmented glass-mode-options">
                       <label>
                         <input type="radio" name="glassMode" value="opaque" checked>
@@ -233,7 +233,7 @@
                   </div>
                   <div class="settings-row settings-row--stacked">
                     <div>
-                      <span id="connectedFeaturesLabel">Connected features</span>
+                      <span id="connectedFeaturesLabel">Online features</span>
                       <small>Remote images, page titles, search, and chat</small>
                     </div>
                     <label class="switch">
@@ -265,7 +265,7 @@
                       </div>
                     </div>
                   </fieldset>
-                  <button class="settings-action" id="importExportButton" type="button">Import / export data…</button>
+                  <button class="settings-action" id="importExportButton" type="button">Import or export…</button>
                 </div>
               </section>
             </div>
@@ -279,7 +279,7 @@
               <label class="visually-hidden" for="searchInput">Enter a search query or chatbot prompt</label>
               <input class="search-widget-input" id="searchInput" type="search" maxlength="2048"
                      autocomplete="off" spellcheck="false">
-              <div class="search-widget-mode-switch" role="group" aria-label="Query mode">
+              <div class="search-widget-mode-switch" role="group" aria-label="Search or chat">
                 <button class="search-widget-mode" id="searchModeButton" type="button"
                         aria-label="Search the web" title="Search the web" aria-pressed="true"
                         aria-haspopup="menu" aria-expanded="false" aria-controls="searchProviderMenu">
@@ -341,7 +341,7 @@
                  placeholder="example.com" required>
         </label>
         <menu class="dialog-actions">
-          <button class="text-button bulk-add-button" id="bulkAddButton" type="button" aria-label="Bulk add shortcuts" title="Bulk add shortcuts">
+          <button class="text-button bulk-add-button" id="bulkAddButton" type="button" aria-label="Add multiple shortcuts" title="Add multiple shortcuts">
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M4 6h11M4 12h11M4 18h7M18 15v6M15 18h6"/>
             </svg>
@@ -456,7 +456,7 @@
     <dialog class="bulk-dialog" id="bulkAddDialog" aria-labelledby="bulkAddTitle">
       <form method="dialog" id="bulkAddForm">
         <div class="dialog-head">
-          <h2 id="bulkAddTitle">Bulk add shortcuts</h2>
+          <h2 id="bulkAddTitle">Add multiple shortcuts</h2>
           <button class="icon-button ghost" data-close-bulk-dialog type="button" aria-label="Close" title="Close">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
           </button>
@@ -480,7 +480,7 @@
     <dialog class="confirm-dialog" id="profileDeleteDialog" aria-labelledby="profileDeleteTitle">
       <form method="dialog">
         <h2 id="profileDeleteTitle">Delete profile?</h2>
-        <p>This permanently deletes <strong id="profileDeleteName"></strong> and all of its shortcuts and settings.</p>
+        <p>This permanently deletes <strong id="profileDeleteName"></strong> and its associated data.</p>
         <menu class="dialog-actions">
           <div class="action-pair">
             <button class="text-button" data-close-profile-delete type="button">Cancel</button>
@@ -492,7 +492,7 @@
 
     <dialog class="data-dialog" id="dataDialog" aria-labelledby="dataDialogTitle">
       <div class="dialog-head">
-        <h2 id="dataDialogTitle">Import / export data</h2>
+        <h2 id="dataDialogTitle">Import or export</h2>
         <button class="icon-button ghost" data-close-data-dialog type="button" aria-label="Close" title="Close">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
@@ -500,7 +500,7 @@
       <div class="data-row">
         <div class="data-row-text">
           <strong>Everything</strong>
-          <small>All profiles and settings. Importing replaces what you have.</small>
+          <small>All profiles, shortcuts, notes, images, and settings. Importing replaces your current setup.</small>
         </div>
         <div class="action-pair">
           <button class="text-button" id="importConfigButton" type="button" aria-label="Import everything">Import</button>
@@ -528,7 +528,7 @@
       </div>
       <input id="importFileInput" type="file" accept="application/json,.json" hidden>
       <button class="import-dropzone" id="importDropzone" type="button">
-        <span id="importDropzoneMessage">Drop a configuration file here or click to select a file…</span>
+        <span id="importDropzoneMessage">Drop a configuration file here or choose a file.</span>
         <small>JSON files only, up to 150 MiB</small>
       </button>
     </dialog>
@@ -568,9 +568,7 @@
                    placeholder="https://example.com/search?q=%s">
           </label>
           <span class="dialog-note">
-            Use <code>%s</code> where the search text should appear, as in
-            <code>https://example.com/search?q=%s</code>. HTTPS only; do not
-            include API keys or other secrets.
+            Use <code>%s</code> where the search text should appear. HTTPS only.
           </span>
         </div>
 
@@ -592,9 +590,7 @@
                    placeholder="https://example.com/chat?q=%s">
           </label>
           <span class="dialog-note">
-            Use <code>%s</code> where the prompt should appear. Lia opens this
-            HTTPS URL only after submission; the site may require sign-in.
-            Do not include API keys or other secrets.
+            Use <code>%s</code> for the prompt. The site may require sign-in. HTTPS only.
           </span>
         </div>
 
@@ -603,7 +599,7 @@
         <div class="search-config-reset-row">
           <div>
             <strong>Reset search settings</strong>
-            <span>Reset search mode, engine, and chat provider to default.</span>
+            <span>Restore the default mode, search engine, and chatbot.</span>
           </div>
           <button class="text-button" id="resetSearchConfigButton" type="button">Reset</button>
         </div>
@@ -661,9 +657,8 @@
       <form class="onboarding-step" id="onboardingSetupStep" hidden>
         <div class="onboarding-progress" aria-label="Setup progress"><span>1 of 2</span><span class="onboarding-progress-track"><span></span></span></div>
         <div class="onboarding-heading">
-          <p class="onboarding-eyebrow">Quick start</p>
-          <h2 id="onboardingSetupTitle">Make it yours</h2>
-          <p>Choose a starting point. You can change everything later.</p>
+          <h2 id="onboardingSetupTitle">Customize Lia</h2>
+          <p>You can change these settings later.</p>
         </div>
 
         <fieldset class="onboarding-choice-group">
@@ -674,8 +669,8 @@
             <label><input type="radio" name="onboardingTheme" value="light"><span>Light</span></label>
             <label><input type="radio" name="onboardingTheme" value="dark"><span>Dark</span></label>
           </div>
-          <span class="onboarding-choice-label" aria-hidden="true">Glass effect</span>
-          <div class="segmented onboarding-segmented" role="radiogroup" aria-label="Glass effect">
+          <span class="onboarding-choice-label" aria-hidden="true">Style</span>
+          <div class="segmented onboarding-segmented" role="radiogroup" aria-label="Style">
             <label><input type="radio" name="onboardingGlass" value="opaque" checked><span>Opaque</span></label>
             <label><input type="radio" name="onboardingGlass" value="glass"><span>Glass</span></label>
           </div>
@@ -693,11 +688,11 @@
             </label>
           </div>
           <label class="onboarding-option">
-            <span><strong>Notes</strong><small>Keep a local notepad for this profile</small></span>
+            <span><strong>Notes</strong><small>A local notepad for this profile</small></span>
             <span class="switch"><input id="onboardingNotesToggle" type="checkbox"><span class="slider"></span></span>
           </label>
           <label class="onboarding-option">
-            <span><strong>Profiles</strong><small>Create separate profiles for different scenarios</small></span>
+            <span><strong>Profiles</strong><small>Create multiple shortcut layouts with different settings.</small></span>
             <span class="switch"><input id="onboardingProfilesToggle" type="checkbox"><span class="slider"></span></span>
           </label>
         </div>
@@ -711,23 +706,23 @@
       <div class="onboarding-step" id="onboardingConnectedStep" hidden>
         <div class="onboarding-progress" id="onboardingConnectedProgress" aria-label="Setup progress"><span>2 of 2</span><span class="onboarding-progress-track"><span></span></span></div>
         <div class="onboarding-heading">
-          <h2 id="onboardingConnectedTitle">Choose how Lia connects</h2>
+          <h2 id="onboardingConnectedTitle">Online features</h2>
         </div>
         <div class="onboarding-connection-list">
-          <p>Connected features let Lia:</p>
+          <p>With online features, Lia can:</p>
           <ul>
             <li>retrieve website titles and icons;</li>
-            <li>download backgrounds you request;</li>
+            <li>download backgrounds you select;</li>
             <li>open searches and chatbot prompts when you submit them.</li>
           </ul>
         </div>
-        <p class="onboarding-assurance">Lia will never engage in any analytics, advertising, or data collection. You can disable connected features anytime in Settings.</p>
+        <p class="onboarding-assurance">Lia has no analytics or advertising. You can disable online features in Settings.</p>
         <p class="dialog-note" id="onboardingConnectedError" role="alert" hidden></p>
         <menu class="dialog-actions onboarding-footer onboarding-footer--choices">
           <button class="text-button" id="backConnectedOnboardingButton" type="button">Back</button>
           <div class="action-pair">
             <button class="text-button" id="localOnboardingButton" type="button">Keep Lia local</button>
-            <button class="text-button primary" id="connectedOnboardingButton" type="button">Use connected features</button>
+            <button class="text-button primary" id="connectedOnboardingButton" type="button">Enable online features</button>
           </div>
         </menu>
       </div>
@@ -735,17 +730,16 @@
       <div class="onboarding-step" id="onboardingReadyStep" hidden>
         <div class="onboarding-ready-heading">
           <div class="onboarding-heading">
-            <p class="onboarding-eyebrow">All set</p>
             <h2 id="onboardingReadyTitle">Lia is ready</h2>
-            <p id="onboardingReadyMessage">Add your favorite sites now, or build your page over time.</p>
+            <p id="onboardingReadyMessage" hidden></p>
           </div>
           <div class="onboarding-mark onboarding-mark--ready" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
         </div>
         <div class="onboarding-hints" aria-label="Getting started">
           <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span><span><strong>Add shortcuts</strong><small>Add one site or many at once.</small></span></div>
-          <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></span><span><strong>Organize your page</strong><small>Drag shortcuts and widgets to arrange your page.</small></span></div>
+          <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></span><span><strong>Organize your page</strong><small>Drag shortcuts to move them. Move widgets by dragging their three-dot button.</small></span></div>
           <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span><span><strong>Choose widgets</strong><small>Show or hide Search and Notes.</small></span></div>
-          <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><span><strong>Make it yours</strong><small>Customize your background, layout, colors, icon and label sizes, and manage Lia.</small></span></div>
+          <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><span><strong>Customize Lia</strong><small>Customize the background, grid, icons, and labels in Settings.</small></span></div>
         </div>
         <menu class="dialog-actions onboarding-footer">
           <button class="text-button" id="backReadyOnboardingButton" type="button">Back</button>
@@ -756,23 +750,23 @@
 
     <dialog class="connected-features-dialog" id="connectedFeaturesDialog" aria-labelledby="connectedFeaturesTitle" aria-describedby="connectedFeaturesDescription">
       <div class="dialog-head">
-        <h2 id="connectedFeaturesTitle">Choose how Lia connects</h2>
+        <h2 id="connectedFeaturesTitle">Online features</h2>
       </div>
       <div class="connected-features-copy" id="connectedFeaturesDescription">
-        <p>Lia works locally without sending your saved shortcuts, profiles, settings, or uploads to us.</p>
-        <p>If you enable connected features, Lia can contact:</p>
+        <p>Your saved data stays local.</p>
+        <p>If you enable online features, Lia can contact:</p>
         <ul>
           <li>shortcut sites to look up page titles;</li>
-          <li>Google's favicon service and image hosts to download images you request;</li>
+          <li>Google's favicon service and the sites hosting your icons and backgrounds;</li>
           <li>your selected search or chat provider after you submit text.</li>
         </ul>
-        <p>Lia has no collection server, analytics, advertising, or tracking. You can change this choice in Settings.</p>
+        <p>Lia has no analytics or advertising. You can disable online features in Settings.</p>
       </div>
       <p class="dialog-note" id="connectedFeaturesError" role="alert" hidden></p>
       <menu class="dialog-actions">
         <div class="action-pair">
-          <button class="text-button" id="declineConnectedFeaturesButton" type="button">Use Lia locally</button>
-          <button class="text-button primary" id="acceptConnectedFeaturesButton" type="button">Enable connected features</button>
+          <button class="text-button" id="declineConnectedFeaturesButton" type="button">Keep Lia local</button>
+          <button class="text-button primary" id="acceptConnectedFeaturesButton" type="button">Enable online features</button>
         </div>
       </menu>
     </dialog>

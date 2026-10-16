@@ -1914,7 +1914,7 @@ async function materializeProfileAssetsForExport(profile, context) {
       copy.settings.bgAssetId = await exportAssetIdForRef(copy.settings.bgVal, context);
       copy.settings.bgVal = "";
     } catch {
-      context.warnings.push(`Background in profile “${copy.name}”`);
+      context.warnings.push(`Background in profile "${copy.name}"`);
       copy.settings = { ...copy.settings, bgType: "default", bgVal: "" };
       delete copy.settings.bgAssetId;
     }
@@ -1925,7 +1925,7 @@ async function materializeProfileAssetsForExport(profile, context) {
         tile.imageAssetId = await exportAssetIdForRef(tile.image, context);
         tile.image = "";
       } catch {
-        context.warnings.push(`Shortcut “${tile.title}” in profile “${copy.name}”`);
+        context.warnings.push(`Shortcut "${tile.title}" in profile "${copy.name}"`);
         const parsedUrl = parseUrl(tile.url);
         tile.image = parsedUrl ? faviconForUrl(parsedUrl) : "";
         delete tile.imageAssetId;
@@ -2177,7 +2177,7 @@ async function drainPendingAddRequestsUnlocked() {
       renderProfilesMenu();
       if (gridWasFull) {
         await storageSet(PENDING_NOTICE_KEY, {
-          message: "Grid is full. Increase its rows or columns before adding another shortcut."
+          message: "Grid is full. Increase the grid size in Settings before adding another shortcut."
         });
       }
       const acknowledged = await acknowledgePendingAddRequests(acknowledgedIds);
@@ -2244,7 +2244,7 @@ async function saveTiles(tiles, { restoredAsset = null, retainIf = () => true } 
       if (!Number.isInteger(tile.x) || !Number.isInteger(tile.y)
           || tile.x < 0 || tile.y < 0 || tile.x >= bounds.columns || tile.y >= bounds.rows
           || occupied.has(key)) {
-        throw namedError("StorageConflictError", "The grid changed while this shortcut edit was waiting. This change was not saved. Try again.", "queued-layout");
+        throw namedError("StorageConflictError", "The grid changed before this shortcut edit could be saved. Try again.", "queued-layout");
       }
       occupied.add(key);
     }
@@ -2545,7 +2545,7 @@ function updateChatbotLoginNote() {
   const provider = chatbot(chatbotSelect.value);
   chatbotLoginNote.hidden = !provider.requiresLogin;
   chatbotLoginNote.textContent = provider.requiresLogin
-    ? `${provider.name} requires you to be signed in to its website.`
+    ? `Sign in to ${provider.name} to use it.`
     : "";
 }
 
@@ -2588,14 +2588,14 @@ function updateSearchModeButtonLabels(search, chat) {
     searchActive ? `Search with ${search.name}; choose search provider` : "Search the web"
   );
   searchModeButton.title = searchActive
-    ? `Search with ${search.name}; click again to choose provider`
+    ? `Search with ${search.name}. Click to change provider.`
     : "Search the web";
   chatModeButton.setAttribute(
     "aria-label",
     chatActive ? `Chat with ${chat.name}; choose chatbot provider` : "Chat with AI"
   );
   chatModeButton.title = chatActive
-    ? `Chat with ${chat.name}; click again to choose provider`
+    ? `Chat with ${chat.name}. Click to change provider.`
     : "Chat with AI";
   searchModeButton.setAttribute("aria-expanded", String(
     !searchProviderMenu.hidden && searchProviderMenu.dataset.mode === "search"
@@ -2761,7 +2761,7 @@ function prepareWidgetLayoutRecord(profile, candidate) {
   const rawNotes = { ...profile.notesWidget, ...candidate.notesWidget, text: profile.notesWidget.text };
   const searchWidget = sanitizeSearchWidget(rawSearch, bounds);
   const notesWidget = sanitizeNotesWidget(rawNotes, bounds);
-  const invalid = () => namedError("StorageConflictError", "The grid changed while this widget edit was waiting. This change was not saved. Try again.", "queued-layout");
+  const invalid = () => namedError("StorageConflictError", "The grid changed before this widget edit could be saved. Try again.", "queued-layout");
   const occupied = new Set();
   for (const [raw, widget, width, height] of [
     [rawSearch, searchWidget, SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT],
@@ -2807,7 +2807,7 @@ async function handleSearchVisibilityChange() {
     if (!placement) {
       showSearchWidgetToggle.checked = false;
       alert(
-        `Search needs ${SEARCH_WIDGET_WIDTH} available grid cells. Increase the grid size or remove shortcuts before showing it.`
+        `Search needs an available ${SEARCH_WIDGET_WIDTH}×1 area. Increase the grid size or remove shortcuts before showing it.`
       );
       return;
     }
@@ -3391,7 +3391,7 @@ function handleOnboardingPreviewChange() {
   if (!candidate) {
     onboardingDraft = previousDraft;
     syncOnboardingDraftControls();
-    onboardingSetupError.textContent = "This combination needs more available grid space.";
+    onboardingSetupError.textContent = "There isn't enough grid space for these widgets.";
     onboardingSetupError.hidden = false;
     return;
   }
@@ -3416,7 +3416,7 @@ async function applyOnboardingSetup() {
   const controls = [...onboardingSetupStep.querySelectorAll("button, input, select")];
   controls.forEach((control) => { control.disabled = true; });
   const superseded = () => {
-    throw namedError("StorageConflictError", "Lia changed while these choices were waiting. Review the current setup and try again.", "onboarding-superseded");
+    throw namedError("StorageConflictError", "Lia changed before these choices could be saved. Review the current setup and try again.", "onboarding-superseded");
   };
   try {
     await enqueueActiveProfileSave(async () => {
@@ -3476,8 +3476,9 @@ async function chooseOnboardingConnection(consent) {
   connectedOnboardingButton.disabled = false;
   if (!saved) return;
   onboardingReadyMessage.textContent = consent === CONNECTED_FEATURES_DECLINED
-    ? "Your page is ready. Search and remote images will stay off unless you enable connected features later."
-    : "Add your favorite sites now, or build your page over time.";
+    ? "Search, chat, and remote image downloads are off. You can turn them on in Settings."
+    : "";
+  onboardingReadyMessage.hidden = !onboardingReadyMessage.textContent;
   showOnboardingStep("ready");
 }
 
@@ -4128,7 +4129,7 @@ async function refreshIconCache(request) {
     try {
       // Revalidate with the origin instead of forcing a full re-download. A 304
       // resolves to the cached body, which is re-validated and re-cached below.
-      if (!connectedFeaturesEnabled()) throw new DOMException("Connected features disabled", "AbortError");
+      if (!connectedFeaturesEnabled()) throw new DOMException("Online features disabled", "AbortError");
       const resp = await fetch(imageUrl, { cache: "no-cache", signal: controller.signal });
       if (!resp.ok) throw new Error(`Icon request failed with status ${resp.status}`);
 
@@ -4580,7 +4581,7 @@ async function normalizeIconBlob(blob, bytes, contentType, maxBytes) {
   if (!iconDimensionsAreSafeToDecode(bytes, contentType)) {
     throw namedError(
       "ImageDimensionError",
-      "The icon is too large to resize safely. Use an image under 4 megapixels with neither side longer than 4096 pixels."
+      "Use an icon no larger than 4 megapixels, with neither side longer than 4096 pixels."
     );
   }
   if (!imageNeedsNormalization(
@@ -4642,7 +4643,7 @@ async function normalizeIconBlob(blob, bytes, contentType, maxBytes) {
   } catch {
     throw namedError(
       "ImageResizeError",
-      "Lia could not optimize this icon. Try a smaller PNG, JPEG, WebP, or ICO image."
+      "Lia could not prepare this icon. Try a smaller PNG, JPEG, WebP, or ICO image."
     );
   } finally {
     URL.revokeObjectURL(sourceUrl);
@@ -5507,7 +5508,7 @@ function applySettings() {
       }
       state.settings.bgVal = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? new URL(url).href : "";
       setBackgroundStatus(url && !state.settings.bgVal
-        ? "Enter a valid HTTP or HTTPS background URL."
+        ? "Enter a valid HTTP(S) background URL."
         : "");
     } else if (val === "upload") {
       state.settings.bgVal = isProfileAssetRef(state.settings.bgVal)
@@ -5560,7 +5561,7 @@ function applySettings() {
       if (nextUrl) state.settings.lastBgUrl = nextUrl;
       else if (url === "") state.settings.lastBgUrl = "";
       setBackgroundStatus(url && !state.settings.bgVal
-        ? "Enter a valid HTTP or HTTPS background URL."
+        ? "Enter a valid HTTP(S) background URL."
         : "");
       renderBackground();
       await saveSettings();
@@ -5593,16 +5594,16 @@ async function handleBackgroundUpload() {
   let adopted = false;
   try {
     if (!BACKGROUND_UPLOAD_TYPES.has(file.type) || file.size > MAX_BACKGROUND_UPLOAD_BYTES) {
-      throw new Error(`Unsupported or oversized background. Please use a static PNG, JPEG, or WebP no larger than ${formatByteLimit(MAX_BACKGROUND_UPLOAD_BYTES)}.`);
+      throw new Error(`Use a static PNG, JPEG, or WebP background no larger than ${formatByteLimit(MAX_BACKGROUND_UPLOAD_BYTES)}.`);
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (!isCurrent()) return;
     const contentType = staticBackgroundFormatContentType(bytes);
-    if (!contentType) throw new Error("Unsupported background image. Please use a static PNG, JPEG, or WebP.");
+    if (!contentType) throw new Error("Use a static PNG, JPEG, or WebP background.");
     if (!backgroundDimensionsAreSafe(bytes, contentType)) {
-      throw new Error("The background has unusually large pixel dimensions. Please use an image no larger than 40 megapixels or 16,384 pixels on either side.");
+      throw new Error("Use a background no larger than 40 megapixels, with neither side longer than 16,384 pixels.");
     }
-    setBackgroundStatus("Decoding background…", "loading");
+    setBackgroundStatus("Loading background…", "loading");
     const blob = new Blob([bytes], { type: contentType });
     decoded = await decodeBackgroundBlob(blob, { deriveColorHint: true });
     if (!isCurrent()) return;
@@ -5642,8 +5643,8 @@ async function handleBackgroundUpload() {
       setBackgroundStatus("Lia could not save the selected background. Try again.");
       throw error;
     }
-    const message = error?.message === "Chromium could not decode the background image."
-      ? "Chromium could not decode the selected background image."
+    const message = error?.message === "Lia could not read this background image. Try a different PNG, JPEG, or WebP."
+      ? "Lia could not read the selected background image. Try another static PNG, JPEG, or WebP."
       : (error instanceof Error ? error.message : "Lia could not read the selected background image.");
     setBackgroundStatus(message);
     alert(message);
@@ -5778,7 +5779,7 @@ function renderBackground() {
           queueBackgroundColorHintPersistence(colorHint, "upload", bgVal);
           scheduleBackgroundDerivativeFromDecoded(preloaded, preloaded.sourceIdentity);
         } else if (isProfileAssetRef(bgVal)) {
-          setBackgroundStatus("Loading uploaded background…", "loading");
+          setBackgroundStatus("Loading background…", "loading");
           void loadAndApplyUploadedBackground(bgVal, backgroundRequestId);
         } else {
           setBackgroundStatus(state.backgroundPreloadError);
@@ -5819,15 +5820,15 @@ function applyRemoteBackground(imageUrl, requestId) {
   }
   const cached = state.backgroundCache[cacheKey];
   if (cached) {
-    setBackgroundStatus("Loading cached background…", "loading");
+    setBackgroundStatus("Loading background…", "loading");
     void applyCachedBackground(imageUrl, cacheKey, requestId);
     return;
   }
   if (!connectedFeaturesEnabled()) {
-    setBackgroundStatus("Enable connected features to download this background.");
+    setBackgroundStatus("Enable online features to download this background.");
     return;
   }
-  setBackgroundStatus("Loading and caching background…", "loading");
+  setBackgroundStatus("Loading background…", "loading");
   void refreshBackgroundCache(imageUrl, cacheKey, requestId);
 }
 
@@ -5881,7 +5882,7 @@ async function preloadActiveBackground(settings = state.settings) {
       state.backgroundPreloadError = "";
     } catch {
       if (preloadRequestId === state.backgroundPreloadRequestId) {
-        state.backgroundPreloadError = "Chromium could not decode the stored background image.";
+        state.backgroundPreloadError = "Lia could not read the saved background image. Select it again or choose another image.";
       }
     }
     return;
@@ -5973,7 +5974,7 @@ async function loadAndApplyUploadedBackground(assetRef, requestId) {
     if (requestId === state.backgroundValidationRequestId
         && state.settings.bgType === "upload"
         && state.settings.bgVal === assetRef) {
-      setBackgroundStatus("The uploaded background is unavailable.");
+      setBackgroundStatus("The uploaded background is unavailable. Select the image again.");
     }
   }
 }
@@ -5996,7 +5997,7 @@ async function applyCachedBackground(imageUrl, cacheKey, requestId) {
     if (requestId === state.backgroundValidationRequestId
         && state.settings.bgType === "url"
         && state.settings.bgVal === imageUrl) {
-      setBackgroundStatus("The cached copy was unavailable. Downloading it again…", "loading");
+      setBackgroundStatus("Downloading the background again…", "loading");
       void refreshBackgroundCache(imageUrl, cacheKey, requestId);
     }
   }
@@ -6005,7 +6006,7 @@ async function applyCachedBackground(imageUrl, cacheKey, requestId) {
 async function refreshBackgroundCache(imageUrl, cacheKey, requestId) {
   if (!connectedFeaturesEnabled()) {
     if (requestId === state.backgroundValidationRequestId) {
-      setBackgroundStatus("Enable connected features to download this background.");
+      setBackgroundStatus("Enable online features to download this background.");
     }
     return;
   }
@@ -6013,9 +6014,9 @@ async function refreshBackgroundCache(imageUrl, cacheKey, requestId) {
   state.backgroundFetchController = controller;
   const timeoutId = setTimeout(() => controller.abort(), BACKGROUND_FETCH_TIMEOUT_MS);
   try {
-    if (!connectedFeaturesEnabled()) throw new DOMException("Connected features disabled", "AbortError");
+    if (!connectedFeaturesEnabled()) throw new DOMException("Online features disabled", "AbortError");
     const response = await fetch(imageUrl, { cache: "no-cache", signal: controller.signal });
-    if (!response.ok) throw new Error(`The background URL returned HTTP ${response.status}.`);
+    if (!response.ok) throw new Error(`The background could not load (HTTP ${response.status}). Check the URL and try again.`);
 
     const contentLength = Number(response.headers.get("content-length"));
     if (Number.isFinite(contentLength) && contentLength > MAX_REMOTE_BACKGROUND_BYTES) {
@@ -6033,7 +6034,7 @@ async function refreshBackgroundCache(imageUrl, cacheKey, requestId) {
       throw new Error("The background must be a static PNG, JPEG, or WebP image.");
     }
     if (!backgroundDimensionsAreSafe(bytes, contentType)) {
-      throw new Error("The background exceeds Lia's pixel-dimension limit.");
+      throw new Error("Use a background no larger than 40 megapixels, with neither side longer than 16,384 pixels.");
     }
     const validatedBlob = new Blob([bytes], { type: contentType });
     const decodedBackground = await decodeBackgroundBlob(validatedBlob, {
@@ -6062,10 +6063,10 @@ async function refreshBackgroundCache(imageUrl, cacheKey, requestId) {
         scheduleBackgroundCacheSave();
       } catch (error) {
         console.warn("Unable to persist background cache", error);
-        cacheWarning = "Background loaded, but Lia could not cache it for future tabs.";
+        cacheWarning = "Background loaded, but Lia could not save an offline copy.";
       }
     } else {
-      cacheWarning = "Background loaded, but persistent caching is unavailable in this browser context.";
+      cacheWarning = "Background loaded, but this browser cannot save an offline copy here.";
     }
 
     if (requestId === state.backgroundValidationRequestId
@@ -6212,7 +6213,7 @@ async function decodeBackgroundBlob(blob, { deriveColorHint = false } = {}) {
     };
   } catch {
     URL.revokeObjectURL(objectUrl);
-    throw new Error("Chromium could not decode the background image.");
+    throw new Error("Lia could not read this background image. Try a different PNG, JPEG, or WebP.");
   }
 }
 
@@ -6285,6 +6286,9 @@ function releaseBackgroundObjectUrl() {
 
 function backgroundLoadErrorMessage(error) {
   const message = error instanceof Error ? error.message : "";
+  if (error instanceof TypeError || error?.name === "NetworkError") {
+    return "Lia could not download this background. Check your connection and the URL, then try again.";
+  }
   if (message === "background exceeds the size limit") {
     return `The background is larger than ${formatByteLimit(MAX_REMOTE_BACKGROUND_BYTES)}.`;
   }
@@ -6851,7 +6855,7 @@ function prepareGridDimensionCandidate(dimension, value) {
       dimension,
       requested,
       bounds,
-      message: `A visible search bar needs at least ${SEARCH_WIDGET_WIDTH} columns.`
+      message: `The search bar needs at least ${SEARCH_WIDGET_WIDTH} columns.`
     };
   }
   if (state.notesWidget.enabled && (columns < NOTES_WIDGET_WIDTH || rows < NOTES_WIDGET_HEIGHT)) {
@@ -6860,7 +6864,7 @@ function prepareGridDimensionCandidate(dimension, value) {
       dimension,
       requested,
       bounds,
-      message: "A visible Notes widget needs at least a 3×3 grid."
+      message: "Notes needs at least a 3×3 grid."
     };
   }
   const nextSearchWidget = sanitizeSearchWidget(state.searchWidget, bounds);
@@ -6884,7 +6888,7 @@ function prepareGridDimensionCandidate(dimension, value) {
       dimension,
       requested,
       bounds,
-      message: "The visible search bar cannot fit in this grid."
+      message: "The search bar cannot fit in this grid."
     };
   }
   const notesLayout = normalizeNotesLayout(
@@ -6894,7 +6898,7 @@ function prepareGridDimensionCandidate(dimension, value) {
     bounds
   );
   if (state.notesWidget.enabled && !notesLayout.notesWidget.enabled) {
-    return { valid: false, dimension, requested, bounds, message: "The visible Notes widget cannot fit in this grid." };
+    return { valid: false, dimension, requested, bounds, message: "Notes cannot fit in this grid." };
   }
   const movedTileIds = notesLayout.tiles
     .filter((tile, index) => (
@@ -7389,8 +7393,8 @@ function openImportDialog(kind) {
   importFileInput.value = "";
   importDialogTitle.textContent = kind === "config" ? "Import configuration" : "Import profile";
   importDropzoneMessage.textContent = kind === "config"
-    ? "Drop a configuration file here or click to select a file…"
-    : "Drop a profile file here or click to select a file…";
+    ? "Drop a configuration file here or choose a file."
+    : "Drop a profile file here or choose a file.";
   importDialog.showModal();
 }
 
@@ -7405,13 +7409,21 @@ function preventDialogCloseDuringDataTransfer(event) {
   if (dataTransferInProgress) event.preventDefault();
 }
 
+function dataTransferErrorMessage(error, fallback) {
+  if (error?.name === "StorageError") {
+    console.error(error);
+    return "Lia could not access browser storage. Try again.";
+  }
+  return error instanceof Error ? error.message : fallback;
+}
+
 async function exportConfig() {
   try {
     const context = createExportAssetContext();
     await runDataTransfer(
       "Preparing configuration export…",
       async () => {
-        if (!await flushNotesDraft()) throw new Error("Save Notes before exporting the configuration.");
+        if (!await flushNotesDraft()) throw new Error("Notes could not be saved. Use Retry in Notes before exporting the configuration.");
         await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
         const storedProfiles = await loadAllProfileRecords();
         const profiles = await Promise.all(storedProfiles.map((profile) => (
@@ -7436,7 +7448,7 @@ async function exportConfig() {
     closeDataDialog();
     reportExportWarnings(context.warnings);
   } catch (error) {
-    alert(error instanceof Error ? error.message : "Lia could not create the configuration export.");
+    alert(dataTransferErrorMessage(error, "Lia could not create the configuration export."));
   }
 }
 
@@ -7447,7 +7459,7 @@ async function exportProfile() {
     await runDataTransfer(
       "Preparing profile export…",
       async () => {
-        if (!await flushNotesDraft()) throw new Error("Save Notes before exporting the profile.");
+        if (!await flushNotesDraft()) throw new Error("Notes could not be saved. Use Retry in Notes before exporting the profile.");
         await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
         const profile = state.activeProfile;
         const exportedProfile = await materializeProfileAssetsForExport(profile, context);
@@ -7469,7 +7481,7 @@ async function exportProfile() {
     closeDataDialog();
     reportExportWarnings(context.warnings);
   } catch (error) {
-    alert(error instanceof Error ? error.message : "Lia could not create the profile export.");
+    alert(dataTransferErrorMessage(error, "Lia could not create the profile export."));
   }
 }
 
@@ -7478,7 +7490,7 @@ function downloadExport(payload, filename) {
   if (blob.size > MAX_EXPORT_FILE_BYTES) {
     throw namedError(
       "DataLimitError",
-      `This export would exceed Lia's ${formatByteLimit(MAX_EXPORT_FILE_BYTES)} export-file limit. Remove uploaded images or shortcuts and try again.`
+      `This export exceeds Lia's ${formatByteLimit(MAX_EXPORT_FILE_BYTES)} file limit. Remove uploaded images or shortcuts and try again.`
     );
   }
   const url = URL.createObjectURL(blob);
@@ -7505,8 +7517,8 @@ function reportExportWarnings(warnings) {
   const shown = warnings.slice(0, 5).map((warning) => `• ${warning}`).join("\n");
   const remainder = warnings.length > 5 ? `\n• …and ${warnings.length - 5} more` : "";
   alert(
-    `Export completed, but Lia could not read ${warnings.length === 1 ? "one uploaded image" : `${warnings.length} uploaded images`}. `
-    + `The default favicon or background was used for:\n\n${shown}${remainder}`
+    `Export created with ${warnings.length === 1 ? "one missing uploaded image" : `${warnings.length} missing uploaded images`}. `
+    + `The exported file uses default icons or backgrounds for:\n\n${shown}${remainder}`
   );
 }
 
@@ -7559,9 +7571,20 @@ async function handleImportFile(file) {
     }
     const requestedKind = importKind;
     const imported = await runDataTransfer(
-      "Reading and validating import…",
+      "Checking import file…",
       async () => {
-        const payload = JSON.parse(await file.text());
+        let text;
+        try {
+          text = await file.text();
+        } catch {
+          throw new Error("Lia could not read the selected file. Select it again and try again.");
+        }
+        let payload;
+        try {
+          payload = JSON.parse(text);
+        } catch {
+          throw new Error("This is not a valid Lia export file.");
+        }
         return requestedKind === "config"
           ? validateConfigExport(payload)
           : validateProfileExport(payload);
@@ -7570,7 +7593,7 @@ async function handleImportFile(file) {
     );
     if (requestedKind === "config") {
       const shouldOverwrite = confirm(
-        "Importing this configuration will overwrite all existing Lia profiles, shortcuts, settings, and uploaded images. This cannot be undone. Continue?"
+        "Importing will replace your entire configuration. This cannot be undone. Continue?"
       );
       if (!shouldOverwrite) return;
       const committed = await runDataTransfer(
@@ -7582,14 +7605,14 @@ async function handleImportFile(file) {
       if (!importReturnToOnboarding) alert("Configuration imported successfully.");
     } else {
       if (state.profiles.length >= MAX_PROFILES) {
-        throw new Error(`Profile limit reached. Lia supports a maximum of ${MAX_PROFILES} profiles.`);
+        throw new Error(`Lia supports up to ${MAX_PROFILES} profiles. Delete a profile before importing another.`);
       }
       const profile = imported;
       await runDataTransfer(
         "Importing profile…",
         () => enqueueProfileIndexMutation(async () => {
           if (state.profiles.length >= MAX_PROFILES) {
-            throw new Error(`Profile limit reached. Lia supports a maximum of ${MAX_PROFILES} profiles.`);
+            throw new Error(`Lia supports up to ${MAX_PROFILES} profiles. Delete a profile before importing another.`);
           }
           profile.id = crypto.randomUUID();
           profile.name = uniqueProfileName(profile.name);
@@ -7607,7 +7630,7 @@ async function handleImportFile(file) {
         { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
       );
       renderProfilesMenu();
-      alert(`Profile “${profile.name}” imported successfully.`);
+      alert(`Profile "${profile.name}" imported successfully.`);
     }
     const continueOnboarding = requestedKind === "config" && importReturnToOnboarding;
     importReturnToOnboarding = false;
@@ -7617,7 +7640,7 @@ async function handleImportFile(file) {
       showOnboardingStep("connected");
     }
   } catch (error) {
-    alert(error instanceof Error ? error.message : "The selected file could not be imported.");
+    alert(dataTransferErrorMessage(error, "The selected file could not be imported."));
   } finally {
     importFileInput.value = "";
   }
@@ -7625,13 +7648,13 @@ async function handleImportFile(file) {
 
 function validateExportHeader(payload, type) {
   if (!payload || typeof payload !== "object" || payload.format !== EXPORT_FORMAT || payload.version !== EXPORT_VERSION || payload.type !== type) {
-    throw new Error(`Select a valid Lia ${type} export file.`);
+    throw new Error(`Select a valid Lia ${type === "config" ? "configuration" : "profile"} export file.`);
   }
 }
 
 function hydrateImportedAssets(payload, rawProfiles) {
   if (!Array.isArray(payload.assets) || payload.assets.length > 4_000) {
-    throw new Error("The export file contains an invalid uploaded-image table.");
+    throw new Error("The export file contains invalid uploaded-image data.");
   }
   const assets = new Map();
   let totalBytes = 0;
@@ -7640,7 +7663,7 @@ function hydrateImportedAssets(payload, rawProfiles) {
         || typeof entry !== "object"
         || !/^asset-[1-9]\d{0,5}$/.test(entry.id)
         || assets.has(entry.id)) {
-      throw new Error("The export file contains an invalid uploaded-image table.");
+      throw new Error("The export file contains invalid uploaded-image data.");
     }
     const byteSize = dataUrlDecodedByteSize(entry.dataUrl);
     if (byteSize < 1) {
@@ -7697,7 +7720,7 @@ function hydrateImportedAssets(payload, rawProfiles) {
     return { ...rawProfile, settings, tiles };
   });
   if (usedAssetIds.size !== assets.size) {
-    throw new Error("The export file contains unreferenced uploaded images.");
+    throw new Error("The export file contains uploaded images that no profile uses.");
   }
   return { profiles, trustedBackgrounds, trustedIcons };
 }
@@ -8504,8 +8527,8 @@ function reportProfileRecovery(backupPreserved) {
   if (profileRecoveryReported) return;
   profileRecoveryReported = true;
   alert(backupPreserved
-    ? "Lia found damaged profile data and repaired what it could. The original data was preserved in browser storage as a recovery backup."
-    : "Lia found oversized or damaged profile data and repaired what it could. The original data was too large to duplicate safely.");
+    ? "Lia found damaged profile data and repaired what it could. It kept the original data in browser storage as a recovery backup."
+    : "Lia found oversized or damaged profile data and repaired what it could. The original data was too large to back up safely.");
 }
 
 function profileIndexValue(profiles = state.profiles) {
@@ -8645,7 +8668,7 @@ async function persistProfileStorage(items, {
         storageChangeProcessing = storageChangeProcessing
           .then(() => processExternalStorageChanges({ [PROFILES_INDEX_KEY]: { newValue: true } }))
           .catch(reportStorageChangeError);
-        throw namedError("StorageConflictError", "Lia changed in another tab. This change was not saved. Try again after the page synchronizes.", "external-storage");
+        throw namedError("StorageConflictError", "Lia changed in another tab. This change was not saved. Wait for this page to update, then try again.", "external-storage");
       }
       // A tab may still display the previous selection while another tab has
       // switched. Saving that profile must not replace the new selection's mirror.
@@ -8817,7 +8840,7 @@ function assertProfileSummariesWithinStorageLimit(summaries) {
   const metadataBytes = summaries.reduce((total, summary) => total + summary.metadataBytes, 0);
   if (metadataBytes > MAX_PROFILES_STORAGE_BYTES) {
     const error = new Error(
-      `This change would exceed Lia's ${formatByteLimit(MAX_PROFILES_STORAGE_BYTES)} profile storage limit. Remove uploaded images or other shortcuts and try again.`
+      `This change exceeds Lia's ${formatByteLimit(MAX_PROFILES_STORAGE_BYTES)} profile storage limit. Remove shortcuts or shorten Notes, then try again.`
     );
     error.name = "DataLimitError";
     throw error;
@@ -8828,7 +8851,7 @@ function assertProfileSummariesWithinStorageLimit(summaries) {
   ), 0);
   if (assetBytes <= MAX_TOTAL_UPLOADED_ASSET_BYTES) return;
   const error = new Error(
-    `This change would exceed Lia's ${formatUploadedAssetLimit()} combined uploaded-image limit. Remove uploaded backgrounds or icons and try again.`
+    `This change exceeds Lia's ${formatUploadedAssetLimit()} limit for uploaded images. Remove uploaded backgrounds or icons and try again.`
   );
   error.name = "DataLimitError";
   throw error;
@@ -8839,7 +8862,7 @@ function assertProfilesWithinStorageLimit(profiles) {
   const bytes = profileMetadataStorageBytes(profiles);
   if (bytes <= MAX_PROFILES_STORAGE_BYTES) return;
   const error = new Error(
-    `This change would exceed Lia's ${formatByteLimit(MAX_PROFILES_STORAGE_BYTES)} profile storage limit. Remove uploaded images or other shortcuts and try again.`
+    `This change exceeds Lia's ${formatByteLimit(MAX_PROFILES_STORAGE_BYTES)} profile storage limit. Remove shortcuts or shorten Notes, then try again.`
   );
   error.name = "DataLimitError";
   throw error;
@@ -8873,7 +8896,7 @@ function assertEmbeddedImagesWithinStorageLimit(profiles) {
   }
   if (totalBytes <= MAX_TOTAL_UPLOADED_ASSET_BYTES) return;
   const error = new Error(
-    `This change would exceed Lia's ${formatUploadedAssetLimit()} combined uploaded-image limit. Remove uploaded backgrounds or icons and try again.`
+    `This change exceeds Lia's ${formatUploadedAssetLimit()} limit for uploaded images. Remove uploaded backgrounds or icons and try again.`
   );
   error.name = "DataLimitError";
   throw error;
@@ -9655,7 +9678,7 @@ async function confirmProfileDeletion() {
 async function handleDuplicateProfile(profileId) {
   if (profileId === state.activeProfileId && !await flushNotesDraft()) {
     alert(state.activeProfileId === profileId
-      ? "Save Notes before duplicating this profile."
+      ? "Notes could not be saved. Use Retry in Notes before duplicating this profile."
       : "The profile changed before it could be duplicated. Try again.");
     return;
   }
@@ -10102,7 +10125,7 @@ urlPromptForm?.addEventListener("submit", (e) => {
   if (!raw) return;
   const url = normalizeUrl(raw);
   if (!isSupportedShortcutUrl(url)) {
-    alert(`Shortcut URLs must be valid HTTP or HTTPS URLs no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
+    alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
     return;
   }
   closeUrlPrompt();
@@ -10206,7 +10229,7 @@ async function handleEditorIconRefresh() {
     return;
   }
 
-  setEditorIconRefreshState("failed", "Icon refresh failed.");
+  setEditorIconRefreshState("failed", "Icon refresh failed. Try again.");
   editorIconRefreshFeedbackTimer = setTimeout(() => {
     if (requestId !== editorIconRefreshRequestId
         || dialogIconPreview.dataset.editorRemoteIconUrl !== imageUrl) return;
@@ -10260,7 +10283,7 @@ async function updateFaviconPreview() {
     applyFallbackIcon(dialogIconPreview);
     setRemoteIconUrl(dialogIconPreview, imageSrc);
     if (!connectedFeaturesEnabled()) {
-      setEditorIconRefreshState("unavailable", "Enable connected features to download this icon.");
+      setEditorIconRefreshState("unavailable", "Enable online features to download this icon.");
       return;
     }
     editorIconPreviewDebounceTimer = setTimeout(() => {
@@ -10284,7 +10307,7 @@ async function handleSave(event) {
   const previousImage = existing?.image || "";
   const tileUrl = normalizeUrl(fields.url.value.trim());
   if (!isSupportedShortcutUrl(tileUrl)) {
-    alert(`Shortcut URLs must be valid HTTP or HTTPS URLs no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
+    alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
     return;
   }
   const title = truncateCodePoints(fields.title.value.trim(), MAX_SHORTCUT_TITLE_LENGTH);
@@ -10292,7 +10315,7 @@ async function handleSave(event) {
   const selectedSource = document.querySelector('input[name="imageSource"]:checked').value;
   let image = selectedSource === "url" ? fields.image.value.trim() : "";
   if (image && (image.length > MAX_ICON_URL_LENGTH || !isHttpUrl(image))) {
-    alert(`Icon URLs must be valid HTTP(S) URLs no longer than ${MAX_ICON_URL_LENGTH} characters.`);
+    alert(`Enter an HTTP(S) icon URL no longer than ${MAX_ICON_URL_LENGTH} characters.`);
     return;
   }
 
@@ -10421,7 +10444,7 @@ function showShortcutUndoNotification(tile, index, profileId, assetSnapshot = nu
     profileId,
     assetSnapshot
   };
-  shortcutUndoMessage.textContent = `Deleted “${tile.title}”`;
+  shortcutUndoMessage.textContent = `Deleted "${tile.title}"`;
   shortcutUndoStatus.textContent = `Deleted ${tile.title}. Undo is available for five seconds.`;
   shortcutUndoButton.textContent = "Undo";
   shortcutUndoButton.disabled = false;
@@ -10515,8 +10538,8 @@ function showShortcutUndoFailure(message) {
 
 function showProfileCopyNotification() {
   dismissProfileCopyNotification({ immediate: true });
-  profileCopyMessage.textContent = "Profile successfully copied";
-  profileCopyStatus.textContent = "Profile successfully copied";
+  profileCopyMessage.textContent = "Profile successfully duplicated";
+  profileCopyStatus.textContent = "Profile successfully duplicated";
   profileCopyNotification.hidden = false;
   startProfileCopyTimer();
 }
@@ -10603,7 +10626,7 @@ async function handleUndoShortcutDeletion() {
   if (occupied.has(positionKey(restoredTile.x, restoredTile.y))) {
     const position = findAvailablePositionInSet(occupied);
     if (!position) {
-      showShortcutUndoFailure(`Couldn’t restore “${pending.tile.title}” because the grid is full.`);
+      showShortcutUndoFailure(`Could not restore "${pending.tile.title}" because the grid is full.`);
       return;
     }
     restoredTile = { ...restoredTile, ...position };
@@ -10631,8 +10654,8 @@ async function handleUndoShortcutDeletion() {
   } catch (error) {
     if (error?.name === "AbortError") return;
     if (pendingShortcutDeletion === pending) {
-      shortcutUndoMessage.textContent = `Couldn’t restore “${pending.tile.title}”`;
-      shortcutUndoStatus.textContent = `Couldn’t restore ${pending.tile.title}. Try again.`;
+      shortcutUndoMessage.textContent = `Could not restore "${pending.tile.title}"`;
+      shortcutUndoStatus.textContent = `Could not restore ${pending.tile.title}. Try again.`;
       shortcutUndoButton.textContent = "Try again";
       shortcutUndoButton.disabled = false;
       startShortcutUndoTimer();
@@ -10747,7 +10770,7 @@ async function handleBulkAdd(event) {
     closeBulkAddDialog();
 
     if (skipped.length > 0) {
-      alert(`Skipped ${skipped.length} URL${skipped.length === 1 ? "" : "s"}. Check for invalid URLs or available grid space.`);
+      alert(`Skipped ${skipped.length} URL${skipped.length === 1 ? "" : "s"}. Check that the URLs are valid and the grid has space.`);
     }
   } finally {
     bulkAddSubmitButton.disabled = false;
@@ -10819,7 +10842,7 @@ async function startTitleAutofill(url, parsedUrl) {
     titleFetchController = controller;
     const timeoutId = setTimeout(() => controller.abort(), TITLE_FETCH_TIMEOUT_MS);
     try {
-      if (!connectedFeaturesEnabled()) throw new DOMException("Connected features disabled", "AbortError");
+      if (!connectedFeaturesEnabled()) throw new DOMException("Online features disabled", "AbortError");
       const response = await fetch(url, {
         headers: { Accept: "text/html,application/xhtml+xml" },
         signal: controller.signal
@@ -10980,12 +11003,12 @@ function occupiedGridPositions(
 }
 
 function showGridFullMessage() {
-  alert("Grid is full. Increase its rows or columns in Settings before adding another shortcut.");
+  alert("Grid is full. Increase the grid size in Settings before adding another shortcut.");
 }
 
 function copyTitle(title) {
   const base = String(title || "Shortcut").trim() || "Shortcut";
-  const copy = `${base} Copy`;
+  const copy = `${base} copy`;
   return truncateCodePoints(copy, 48).trim();
 }
 
@@ -11017,11 +11040,11 @@ async function normalizeUploadedIcon(file) {
   }
   const contentType = file.type.toLowerCase();
   if (!SUPPORTED_ICON_TYPES.has(contentType)) {
-    throw namedError("ImageResizeError", "Choose a PNG, JPEG, WebP, or ICO icon.");
+    throw namedError("ImageResizeError", "Choose a static PNG, JPEG, WebP, or ICO icon.");
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!isSupportedStaticIconFormat(bytes, contentType)) {
-    throw namedError("ImageResizeError", "Lia could not read this icon image.");
+    throw namedError("ImageResizeError", "Lia could not read this icon image. Choose a static PNG, JPEG, WebP, or ICO.");
   }
   return normalizeIconBlob(
     new Blob([bytes], { type: contentType }),

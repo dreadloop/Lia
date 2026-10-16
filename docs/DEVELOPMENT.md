@@ -41,7 +41,7 @@ Opening `newtab.html` directly is a limited layout/debug convenience. It uses a
 `localStorage` fallback but cannot accurately exercise the service worker,
 context menus, extension storage synchronization, or manifest permissions.
 
-For connected-feature changes, begin with a disposable profile whose
+For changes to online features, begin with a disposable profile whose
 `liaConnectedFeaturesConsent:v1` key is absent. Confirm the first render makes
 no HTTP(S) requests, both disclosure choices persist before UI commit,
 local-only mode blocks every remote path, and revocation cancels active and
@@ -98,7 +98,7 @@ The benchmark creates one disposable Chromium profile and synthesizes default
 and dense grids, cached and uploaded icons, oversized icons, Full HD and 4K
 PNG backgrounds, and two fixed-seed textured 4K JPEG backgrounds. Synthetic
 uploaded icons use Lia's durable storage API and its read-through cache. Setup
-marks onboarding complete and declines connected features. External HTTP(S)
+marks onboarding complete and declines online features. External HTTP(S)
 requests are blocked. Each scenario's setup page closes before its sample loop
 so another Lia renderer cannot compete with the measured page or generate its
 missing caches. The temporary profile is removed afterward.
@@ -280,7 +280,7 @@ release:
   blocked glyph on failure, immediate retry, and no control for uploads.
 - Try an unsupported scheme and a drop outside the grid; both are rejected
   without corrupting the current state.
-- Bulk-add valid and invalid URLs and fill a grid to its limit.
+- Add multiple shortcuts with valid and invalid URLs and fill a grid to its limit.
 - Change every appearance and layout control, reload, and confirm persistence.
   For labels, verify Automatic against light and dark solid backgrounds, then
   verify White, Black, and retained Custom colors.

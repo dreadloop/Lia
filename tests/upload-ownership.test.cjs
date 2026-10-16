@@ -112,13 +112,13 @@ test('invalid and undecodable backgrounds do not change settings or leak decoded
   h.input.files[0].size = 2048;
   await h.policy.handleBackgroundUpload();
   assert.equal(h.writes.length, 0);
-  assert.match(h.alerts[0], /oversized/);
+  assert.match(h.alerts[0], /static PNG, JPEG, or WebP background no larger than/);
   h.input.files[0].size = 1;
-  h.context.decodeBackgroundBlob = async () => { throw new Error('Chromium could not decode the background image.'); };
+  h.context.decodeBackgroundBlob = async () => { throw new Error('Lia could not read this background image. Try a different PNG, JPEG, or WebP.'); };
   await h.policy.handleBackgroundUpload();
   assert.equal(h.writes.length, 0);
   assert.equal(h.state.settings.bgVal, 'asset:old');
-  assert.match(h.alerts[1], /could not decode the selected/);
+  assert.match(h.alerts[1], /could not read the selected/);
 });
 
 function editorHarness({ upload, save } = {}) {

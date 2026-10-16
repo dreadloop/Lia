@@ -93,11 +93,11 @@ test("custom provider templates require one HTTPS query placeholder without cred
   );
   assert.equal(
     customProviderUrlError("https://search.example.com/"),
-    "Include exactly one %s placeholder for the search text."
+    "Include exactly one %s placeholder for your query or prompt."
   );
   assert.equal(
     customProviderUrlError("https://search.example.com/?q=%s&again=%s"),
-    "Include exactly one %s placeholder for the search text."
+    "Include exactly one %s placeholder for your query or prompt."
   );
   assert.equal(
     customProviderUrlError("https://user:secret@search.example.com/?q=%s"),
@@ -108,7 +108,7 @@ test("custom provider templates require one HTTPS query placeholder without cred
     "https://search.example.com/?q=%s&legacy={query}",
     "https://search.example.com/?q=%s&literal=%GG"
   ]) {
-    assert.match(customProviderUrlError(template), /Use only one %s placeholder/);
+    assert.equal(customProviderUrlError(template), "Use %s once for your query or prompt. Use valid percent-encoding for other URL characters.");
   }
   assert.equal(
     customProviderUrlError("https://%s.search.example.com/"),

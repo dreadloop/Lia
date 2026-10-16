@@ -90,7 +90,7 @@ test("too-narrow and over-capacity candidates are invalid without normalization"
   const tooNarrow = createCandidateHarness();
   const narrowCandidate = tooNarrow.policy.prepareGridDimensionCandidate("columns", 4);
   assert.equal(narrowCandidate.valid, false);
-  assert.equal(narrowCandidate.message, "A visible search bar needs at least 5 columns.");
+  assert.equal(narrowCandidate.message, "The search bar needs at least 5 columns.");
 
   const tooSmall = createCandidateHarness({ canFit: false });
   const smallCandidate = tooSmall.policy.prepareGridDimensionCandidate("rows", 1);

@@ -10,8 +10,8 @@ test("profile copy toast uses 3000ms plain-message configuration", () => {
   assert.match(appSource, /const PROFILE_COPY_EXIT_MS\s*=\s*SHORTCUT_UNDO_EXIT_MS;/);
   const showSrc = extractFunction("showProfileCopyNotification");
   // Plain literal, no interpolation with copy name
-  assert.match(showSrc, /profileCopyMessage\.textContent\s*=\s*"Profile successfully copied"/);
-  assert.match(showSrc, /profileCopyStatus\.textContent\s*=\s*"Profile successfully copied"/);
+  assert.match(showSrc, /profileCopyMessage\.textContent\s*=\s*"Profile successfully duplicated"/);
+  assert.match(showSrc, /profileCopyStatus\.textContent\s*=\s*"Profile successfully duplicated"/);
   assert.match(showSrc, /profileCopyNotification\.hidden\s*=\s*false/);
   assert.match(showSrc, /startProfileCopyTimer\(\)/);
   // Must dismiss any existing copy toast immediately before showing
@@ -242,6 +242,6 @@ for (const selectionChanges of [false, true]) {
       alert: message => messages.push(message)
     });
     await policy.handleDuplicateProfile('source');
-    assert.deepEqual(messages, [selectionChanges ? 'The profile changed before it could be duplicated. Try again.' : 'Save Notes before duplicating this profile.']);
+    assert.deepEqual(messages, [selectionChanges ? 'The profile changed before it could be duplicated. Try again.' : 'Notes could not be saved. Use Retry in Notes before duplicating this profile.']);
   });
 }

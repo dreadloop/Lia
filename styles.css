@@ -1392,8 +1392,7 @@ body.hide-labels .tile-title {
 }
 
 .onboarding-heading h2,
-.onboarding-heading p,
-.onboarding-eyebrow {
+.onboarding-heading p {
   margin: 0;
 }
 
@@ -1406,14 +1405,6 @@ body.hide-labels .tile-title {
 .onboarding-heading > p:last-child {
   color: var(--muted);
   line-height: 1.5;
-}
-
-.onboarding-eyebrow {
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .onboarding-primary-actions {

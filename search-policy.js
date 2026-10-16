@@ -107,10 +107,10 @@
       return `Custom URLs must be ${MAX_CUSTOM_PROVIDER_URL_LENGTH.toLocaleString("en-US")} characters or fewer.`;
     }
     if (template.split(CUSTOM_QUERY_TOKEN).length !== 2) {
-      return `Include exactly one ${CUSTOM_QUERY_TOKEN} placeholder for the search text.`;
+      return `Include exactly one ${CUSTOM_QUERY_TOKEN} placeholder for your query or prompt.`;
     }
     if (/%%|%(?!s|[\da-f]{2})|\{query\}/i.test(template)) {
-      return `Use only one ${CUSTOM_QUERY_TOKEN} placeholder for the search text.`;
+      return `Use ${CUSTOM_QUERY_TOKEN} once for your query or prompt. Use valid percent-encoding for other URL characters.`;
     }
     if (/\s/.test(template)) return "Enter a valid HTTPS URL.";
     let parsed;

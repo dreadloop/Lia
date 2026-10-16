@@ -12,7 +12,7 @@ tracking, or Lia-operated collection server. Profiles, shortcuts, Notes text,
 preferences, and uploaded icons and backgrounds are stored locally in the
 browser profile.
 
-## Connected features
+## Online features
 
 Lia asks before enabling features that contact other services. If enabled, it
 may send:
@@ -26,7 +26,7 @@ may send:
 These requests are made directly from the browser for the requested feature.
 The receiving service's privacy policy applies. Lia does not send the shortcut
 collection, profiles, preferences, or uploaded files with those requests.
-Connected features can be disabled at any time in Settings. Disabling them
+Online features can be disabled at any time in Settings. Disabling them
 prevents new requests but does not erase saved URLs or already cached images.
 
 ## Retention, deletion, and transfers
@@ -37,7 +37,7 @@ extension. Remote-image caches are bounded and disposable. Configuration
 exports are created only on request and may contain the user's saved
 configuration, Notes text, and embedded uploaded assets. Imports are read and
 validated locally after explicit file selection. Replacing the existing
-configuration requires a separate confirmation. The connected-features choice
+configuration requires a separate confirmation. The choice about online features
 is not exported or imported.
 
 ## Data use and Limited Use

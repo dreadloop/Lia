@@ -9,15 +9,15 @@ installed.
 On a fresh installation, Lia offers a short setup flow. You can keep the
 defaults, choose an appearance, search engine, and which widgets to show, or
 restore a full Lia configuration backup. A restored backup supplies profiles,
-shortcuts, appearance, widgets, and uploaded images; the connected-features
-choice is installation-local and is always made separately.
+shortcuts, appearance, widgets, and uploaded images; the choice about online features
+is installation-local and is always made separately.
 
 Quick setup offers a search engine beneath the enabled Search bar toggle.
 DuckDuckGo is preselected. Hiding the search bar retains your choice, and
 importing a setup preserves its saved engine. This choice applies to the
 starting Lia profile; it does not change your browser's search settings.
 
-Connected features allow requested website titles, remote images, search, and
+Online features allow requested website titles, remote images, search, and
 chat. Choosing local-only use keeps those network features off without
 disabling local shortcuts, uploaded assets, profiles, or Notes. The choice can
 be changed later under **Settings → System settings**.
@@ -52,9 +52,9 @@ Select **Save** to commit the shortcut.
 
 ### Add many URLs
 
-In the first add dialog, select the bulk-add button (the list icon beside
+In the first add dialog, select **Add multiple shortcuts** (the list icon beside
 **Cancel**), enter one URL per line, and submit. Valid URLs fill the first available grid cells. Lia reports entries
-it skipped because they were invalid or the grid was full. Bulk add uses
+it skipped because they were invalid or the grid was full. Adding multiple shortcuts uses
 hostname-derived titles and default favicons; edit individual shortcuts
 afterward when needed.
 
@@ -124,8 +124,7 @@ https://example.com/search?q=%s
 
 Lia suggests a name from the URL's main hostname label; edit it if the service
 uses another name. Custom URLs cannot contain embedded usernames or passwords.
-Do not include API keys or other secrets because the template is stored in the
-profile and included in exports. Lia validates its format locally and does not
+The template is stored in the profile and included in exports. Lia validates its format locally and does not
 visit it during setup.
 
 The selected provider may require sign-in or place the prompt in a composer
@@ -192,21 +191,21 @@ Search and Notes cannot overlap or move one another. A valid widget move may
 relocate only shortcuts covered by that widget into cells it vacated, and Lia
 rejects a move or grid size that cannot preserve all visible widgets and
 shortcuts. Notes text stays in local profile storage and is never part of
-connected features.
+online features.
 
 ## Customize appearance
 
 Open **Settings**:
 
 - Under **Profile settings**, choose the **Theme** (Auto follows the browser or
-  operating system appearance) and **Glass effect** in that order, then pick
+  operating system appearance) and **Style** in that order, then pick
   the background type, set icon size, toggle shortcut labels, set label size,
   and choose the label color; the same section also covers grid dimensions.
   Search visibility is controlled separately under **Widgets → Search bar**.
   Theme and appearance carry per profile; auto-hide is off by default.
 - Under **System settings**, enable profiles, control Option/Alt + 1–5
   profile switching, toggle control-bar **auto-hide**, place the control bar
-  along the top, right, bottom, or left edge, and open the import/export data
+  along the top, right, bottom, or left edge, and open the import or export
   tools. These preferences apply across profiles; the control bar defaults to
   the right edge, keyboard profile switching defaults on, and auto-hide defaults
   off.
@@ -215,7 +214,7 @@ Control-bar menus fit beside the bar in narrow or zoomed windows. Settings
 options stack when the menu narrows, and long menus scroll. Select the menu's
 control-bar button again or press Escape to close it.
 
-**Glass effect** is stored per profile and controls the translucency of Lia's
+**Style** is stored per profile and controls the translucency of Lia's
 control bar, flyout menus, search bar, and dialogs. **Opaque** (the default)
 uses a denser, near-solid fill for sharper legibility. **Glass** lets the
 background show through with a frosted blur in both light and dark themes;
@@ -273,14 +272,14 @@ system or browser shortcuts take precedence if a key combination is reserved.
 
 ## Back up and move data
 
-Open **Settings → Import / export data**.
+Open **Settings → Import or export**.
 
 The dialog has two rows, each with **Import** and **Export**:
 
 - **Everything → Export** downloads every profile and indicates which profile
   is active.
 - **Everything → Import** validates the file, then asks before replacing all
-  existing Lia profiles, shortcuts, settings, and uploaded images.
+  existing Lia profiles, shortcuts, Notes text, settings, and uploaded images.
 - **One profile → Export** downloads only the active profile.
 - **One profile → Import** adds a copy with new internal IDs and a unique name.
   It does not replace the existing configuration.

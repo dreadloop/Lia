@@ -47,10 +47,10 @@ chat launchers, backgrounds, and profiles.
 **Remote code:** No. Lia packages and executes all JavaScript locally. It does
 not download or execute remote code, WebAssembly, or remotely hosted scripts.
 
-## Data and connected-feature disclosure
+## Data disclosure for online features
 
 **Prominent-disclosure summary:** Lia stores its configuration locally. With
-connected features enabled, it sends a shortcut URL to that site for title
+online features enabled, it sends a shortcut URL to that site for title
 lookup, a hostname to Google's favicon service, an image URL to its host, or a
 submitted query or prompt to the selected provider. Lia has no collection
 server, analytics, advertising, or tracking. Users can choose local-only mode
@@ -58,7 +58,7 @@ and change the choice later.
 
 Review the live dashboard's data categories against the packaged behavior.
 Lia processes user-entered URLs, labels, provider templates, Notes text, and
-uploaded images locally; connected features also send the data described
+uploaded images locally; online features also send the data described
 above to the requested services. User-entered text can contain personal or
 sensitive information even though Lia has no collection server. Do not assume
 that local storage or the absence of analytics exempts that processing from
@@ -76,7 +76,7 @@ page is unavailable.
 
 ## Listing disclosure
 
-> Lia works locally by default. Optional connected features retrieve requested
+> Lia works locally by default. Optional online features retrieve requested
 > page titles and images and open submitted searches or chats with your chosen
 > provider. Lia has no accounts, analytics, advertising, tracking, or
 > collection server. You choose whether to enable these features and can turn

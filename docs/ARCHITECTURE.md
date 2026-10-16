@@ -16,8 +16,8 @@ flowchart LR
 The new-tab page owns the UI and almost all application logic. The service
 worker exists to accept context-menu commands when no Lia page is active.
 
-Connected-feature consent is loaded with the startup storage batch and checked
-again at each connected-feature request and search/chat submission boundary.
+Lia loads consent for online features with the startup storage batch. It checks
+this consent before every remote request and search/chat submission.
 Opening a saved shortcut is an ordinary user navigation and does not require this consent. Revocation invalidates
 queued work and aborts active icon, background, and title requests; late results
 must revalidate consent before committing UI or cache state. The key is outside
@@ -28,14 +28,14 @@ installation is identified before the default profile is created, by the
 absence of both a stored profile index and a completed onboarding state.
 Existing installations therefore do not receive an upgrade-time interruption.
 An `in-progress` flow resumes after reload, while configuration imports never
-carry either onboarding status or connected-feature consent.
+carry either onboarding status or consent for online features.
 
 Quick setup keeps the search engine in its profile draft alongside widget
 visibility. Its selector uses the built-in engine catalog and retains an
 existing custom engine when resuming setup. Hiding Search retains the selection.
 Continue persists the engine with the other setup choices before committing
-live state; choosing a provider does not contact it or grant connected-feature
-consent.
+live state; choosing a provider does not contact it or grant consent for
+online features.
 
 ## Runtime files
 
@@ -219,7 +219,7 @@ Search submission waits for an in-flight mode or provider save and cancels if
 that save fails. Ordinary form submission replaces the current Lia tab.
 Cmd+Enter on macOS and Ctrl+Enter on Windows/Linux instead create a background
 tab through `chrome.tabs.create`, with the same destination validation and
-connected-features checks. The input handles the modifier before implicit form
+consent checks for online features. The input handles the modifier before implicit form
 submission, ignores the shortcut during composition or held-key repeats, and
 retains the draft after background submission or tab-creation failure. No additional
 permission or stored preference is required.
