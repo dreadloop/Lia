@@ -26,10 +26,10 @@ test("atlas generation revalidates source metadata and closes decoded bitmaps", 
   assert.match(source, /ICON_ATLAS_MAX_BYTES/);
 });
 
-test("tile rendering uses atlases only for primary grid icons", () => {
+test("atlas rendering requires an explicit display size for auxiliary previews", () => {
   const source = extractFunction("applyIconToElement");
-  assert.match(source, /!allowAuxiliary && applyActiveIconAtlasToElement/);
-  assert.match(source, /queueIconRefresh\(imageUrl\)/);
+  assert.match(source, /!allowAuxiliary \|\| atlasIconSize/);
+  assert.match(source, /queueIconRefresh\(imageUrl, \{ allowAuxiliary \}\)/);
 });
 
 test("profile commits consume a detached atlas only inside the guarded frame", () => {

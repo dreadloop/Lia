@@ -3954,19 +3954,19 @@ function clearIconAtlasStyles(el) {
   el.style.backgroundPosition = "";
 }
 
-function applyActiveIconAtlasToElement(el, imageUrl) {
+function applyActiveIconAtlasToElement(el, imageUrl, iconSize = state.activeIconAtlas?.plan.iconSize) {
   const atlas = state.activeIconAtlas;
   const cell = atlas?.cellByUrl.get(imageUrl);
   if (!atlas?.objectUrl || !cell) return false;
   setRemoteIconUrl(el, imageUrl);
   el.dataset.iconAtlasFingerprint = atlas.fingerprint;
   paintIconImage(el, atlas.objectUrl);
-  el.style.backgroundSize = `${atlas.plan.columns * atlas.plan.iconSize}px ${atlas.plan.rows * atlas.plan.iconSize}px`;
-  el.style.backgroundPosition = `${-cell.column * atlas.plan.iconSize}px ${-cell.row * atlas.plan.iconSize}px`;
+  el.style.backgroundSize = `${atlas.plan.columns * iconSize}px ${atlas.plan.rows * iconSize}px`;
+  el.style.backgroundPosition = `${-cell.column * iconSize}px ${-cell.row * iconSize}px`;
   return true;
 }
 
-function applyIconToElement(el, imageUrl) {
+function applyIconToElement(el, imageUrl, { atlasIconSize = 0 } = {}) {
   const allowAuxiliary = !el.closest(".tile");
   const previousRemoteIconUrl = el.dataset.remoteIconUrl;
   // Invalidate async work for a previously rendered source before reusing the
@@ -4014,11 +4014,12 @@ function applyIconToElement(el, imageUrl) {
     return;
   }
 
-  if (!allowAuxiliary && applyActiveIconAtlasToElement(el, imageUrl)) {
+  if ((!allowAuxiliary || atlasIconSize) && applyActiveIconAtlasToElement(el, imageUrl,
+    atlasIconSize || state.activeIconAtlas?.plan.iconSize)) {
     const cached = state.iconCache[imageUrl];
     if (cached && Date.now() - cached.cachedAt > ICON_CACHE_TTL
         && !state.failedIconUrls.has(imageUrl)) {
-      queueIconRefresh(imageUrl);
+      queueIconRefresh(imageUrl, { allowAuxiliary });
     }
     return;
   }
@@ -4431,6 +4432,13 @@ function replaceActiveIconAtlas(atlas) {
   const previous = state.activeIconAtlas;
   state.activeIconAtlas = atlas || null;
   if (previous?.objectUrl && previous.objectUrl !== atlas?.objectUrl) {
+    // A visible editor can share the old atlas with the grid. Rebind it before
+    // retiring that object URL, without resetting in-flight refresh feedback.
+    if (dialog.open && dialogIconPreview.dataset.iconAtlasFingerprint === previous.fingerprint) {
+      applyIconToElement(dialogIconPreview, dialogIconPreview.dataset.remoteIconUrl, {
+        atlasIconSize: parseFloat(getComputedStyle(dialogIconPreview).width)
+      });
+    }
     revokeObjectUrlsAfterPaint([previous.objectUrl]);
   }
 }
@@ -10373,8 +10381,14 @@ async function updateFaviconPreview() {
   if (isHttpUrl(imageSrc) && isValidTileImage(imageSrc)) {
     dialogIconPreview.dataset.editorRemoteIconUrl = imageSrc;
     setEditorIconRefreshState("idle");
-    if (state.iconCache[imageSrc]?.objectUrl) {
-      applyIconToElement(dialogIconPreview, imageSrc);
+    if (state.iconCache[imageSrc]?.objectUrl
+        || state.transientIconObjectUrls.has(imageSrc)
+        || state.activeIconAtlas?.cellByUrl.has(imageSrc)) {
+      // Atlas-backed startup deliberately skips decoding individual icons. Reuse
+      // its decoded pixels at the editor size instead of flashing the fallback.
+      applyIconToElement(dialogIconPreview, imageSrc, {
+        atlasIconSize: parseFloat(getComputedStyle(dialogIconPreview).width)
+      });
       return;
     }
     // Show the local fallback until the URL stabilizes; defer the actual

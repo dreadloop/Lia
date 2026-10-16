@@ -410,19 +410,20 @@ ordered icon URLs, their validated cache metadata, the icon size, display
 density, and atlas layout. It is stored under an internal URL in the existing
 icon response cache; no atlas metadata enters profile storage or exports.
 Individual icon responses remain authoritative for validation, refreshes,
-editor previews, and fallback. A missing or invalid atlas uses the ordinary
+and fallback. A missing or invalid atlas uses the ordinary
 per-icon preload unchanged and schedules bounded idle generation after the
 complete view paints. Warm startup and profile switches decode an exact atlas
 once inside the existing atomic preload barrier. Atlas derivatives are evicted
 before source icons and may only consume otherwise-unused space under the
 existing icon-cache byte ceiling.
 
-Editor preview fetches are debounced so each keystroke does not start a
-remote download. The preview element updates synchronously (fallback
-display, `remoteIconUrl` marker, refresh state) and the actual
-`applyIconToElement` call queues a fetch or refreshes a stale cached entry only
-after the URL has been stable for a short
-interval. The dialog `close` path cancels any pending preview timer.
+Editor previews reuse decoded individual, transient, or active-atlas icons
+immediately. Atlas cells scale to the preview size, without decoding an
+individual copy first. Uncached preview fetches are debounced so each keystroke
+does not start a remote download. For uncached icons, the fallback display,
+`remoteIconUrl` marker, and refresh state update synchronously;
+`applyIconToElement` queues the fetch after the URL has been stable for a short
+interval. Decoded icons retain their normal stale-while-revalidate behavior. The dialog `close` path cancels any pending preview timer.
 
 ## Background pipeline
 
