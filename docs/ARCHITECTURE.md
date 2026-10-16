@@ -249,7 +249,9 @@ style and theme), Yellow (light paper or golden yellow according to the effectiv
 (a retained solid color). Yellow uses theme tokens for its background, text, and
 placeholder; Custom keeps its chosen color. Both stay solid across styles. Auto retains the stored `default` value; former `glass` records normalize to it,
 including v2 imports. Normal rendering and onboarding preview share the same
-appearance helper without touching the draft. A transient text-save
+appearance helper without touching the draft. Notes settings preview background
+choices and custom color input without changing committed state. Save persists
+the choice; dismissal or a failed save restores the committed appearance. A transient text-save
 failure retries once after one second before exposing the local Retry control
 and storage alert. Quota, size, and unexpected
 errors surface immediately. Concurrent flushes share the result; profile

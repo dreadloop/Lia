@@ -63,12 +63,49 @@ test("Notes background keyboard selection cancels without changing Auto", async 
   await dialog.getByRole("radio", { name: "Auto", exact: true }).focus();
   await liaPage.keyboard.press("ArrowRight");
   await expect(dialog.getByRole("radio", { name: "Yellow", exact: true })).toBeChecked();
+  await expect(liaPage.locator("#notesWidget")).toHaveAttribute("data-background", "yellow");
   await expect(liaPage.locator("#notesCustomColorField")).toBeHidden();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(liaPage.locator("#notesWidget")).toHaveAttribute("data-background", "opaque");
   await expect(liaPage.locator("#notesConfigButton")).toBeFocused();
   await liaPage.locator("#notesConfigButton").click();
   await expect(dialog.getByRole("radio", { name: "Auto", exact: true })).toBeChecked();
+});
+
+test("Notes appearance previews without saving and dismissal restores the saved background", async ({ liaPage }) => {
+  await liaPage.emulateMedia({ colorScheme: "light" });
+  await enableNotes(liaPage);
+  await liaPage.locator("#notesInput").fill("Keep this note");
+  const widget = liaPage.locator("#notesWidget");
+  const dialog = liaPage.locator("#notesConfigDialog");
+  await selectBackground(liaPage, "Custom");
+  await liaPage.locator("#notesCustomColorInput").fill("#204060");
+  await expect(widget).toHaveCSS("background-color", "rgb(32, 64, 96)");
+  await expect(widget).toHaveCSS("color", "rgb(242, 242, 242)");
+  const committed = await liaPage.evaluate(async () => ({
+    live: state.notesWidget.colorMode,
+    committed: state.activeProfile.notesWidget.colorMode,
+    stored: (await storageGet(profileRecordKey(state.activeProfileId))).notesWidget.colorMode
+  }));
+  expect(committed).toEqual({ live: "default", committed: "default", stored: "default" });
+  await dialog.getByRole("radio", { name: "Yellow", exact: true }).check();
+  await expect(widget).toHaveAttribute("data-background", "yellow");
+  await dialog.getByRole("radio", { name: "Custom", exact: true }).check();
+  await expect(widget).toHaveCSS("background-color", "rgb(32, 64, 96)");
+  await liaPage.keyboard.press("Escape");
+  await expect(widget).toHaveAttribute("data-background", "opaque");
+  await expect(liaPage.locator("#notesInput")).toHaveValue("Keep this note");
+
+  await selectBackground(liaPage, "Custom");
+  await liaPage.locator("#notesCustomColorInput").fill("#204060");
+  await liaPage.locator("#saveNotesConfigButton").click();
+  await selectBackground(liaPage, "Auto");
+  await expect(widget).toHaveAttribute("data-background", "opaque");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(widget).toHaveCSS("background-color", "rgb(32, 64, 96)");
+  await liaPage.reload();
+  await expect(widget).toHaveCSS("background-color", "rgb(32, 64, 96)");
+  await expect(liaPage.locator("#notesInput")).toHaveValue("Keep this note");
 });
 
 for (const [name, mode] of [["Auto", "default"], ["Yellow", "yellow"]]) {

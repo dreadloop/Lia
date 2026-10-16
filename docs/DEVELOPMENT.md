@@ -343,7 +343,8 @@ release:
   changes and resizing, shows **Not saved**, and succeeds through **Retry**.
   Check that a failed widget move restores its committed position.
 - In Notes settings, switch between Auto, Yellow, and Custom. Verify the
-  custom color survives switching, Cancel discards a pending choice, and text
+  appearance previews immediately, including custom color input. Verify the
+  custom color survives switching, Cancel and Escape restore the saved appearance, and text
   survives every appearance change. Check Auto in Light, Dark, and Auto themes over
   bright, dark, and detailed backgrounds, with both Style choices. Verify
   Yellow follows the effective theme with light paper or golden yellow while

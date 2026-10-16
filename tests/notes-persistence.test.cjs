@@ -157,6 +157,7 @@ test("a failed Notes color save restores the committed dialog controls", async (
   const notesCustomColorField = { hidden: false };
   const notesConfigForm = { dataset: {} };
   const saveNotesConfigButton = { disabled: false };
+  let appearance;
   const state = {
     notesWidget: {
       enabled: true,
@@ -182,7 +183,8 @@ test("a failed Notes color save restores the committed dialog controls", async (
     gridBounds: () => ({ columns: 12, rows: 6 }),
     persistWidgetLayout: async () => { throw failure; },
     renderNotesWidget: () => { throw new Error("must not render an uncommitted color"); },
-    notesConfigDialog: { close: () => { throw new Error("must remain open after failure"); } }
+    applyNotesAppearance: (widget) => { appearance = widget; },
+    notesConfigDialog: { open: true, close: () => { throw new Error("must remain open after failure"); } }
   });
 
   await assert.rejects(
@@ -195,6 +197,8 @@ test("a failed Notes color save restores the committed dialog controls", async (
   assert.equal(notesCustomColorField.hidden, true);
   assert.equal(notesConfigForm.dataset.saving, "false");
   assert.equal(saveNotesConfigButton.disabled, false);
+  assert.equal(appearance.colorMode, "default");
+  assert.equal(appearance.customColor, "#f2e4b8");
 });
 
 test("profile replacement paths flush Notes and external sync preserves a local draft", () => {

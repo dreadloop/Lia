@@ -827,12 +827,14 @@ function bindSecondaryListeners() {
   bindDialogBackdropDismiss(searchConfigDialog, closeSearchConfigDialog);
   searchConfigDialog.addEventListener("cancel", preventConfigDialogCloseWhileSaving);
   notesColorModeInputs.forEach((input) => input.addEventListener("change", updateNotesConfigFields));
+  notesCustomColorInput.addEventListener("input", updateNotesConfigFields);
   notesConfigForm.addEventListener("submit", handleNotesConfigSave);
   document.querySelectorAll("[data-close-notes-config]").forEach((button) => {
     button.addEventListener("click", closeNotesConfigDialog);
   });
   bindDialogBackdropDismiss(notesConfigDialog, closeNotesConfigDialog);
   notesConfigDialog.addEventListener("cancel", preventConfigDialogCloseWhileSaving);
+  notesConfigDialog.addEventListener("close", () => applyNotesAppearance(state.notesWidget));
   if (globalThis.ResizeObserver) {
     const resizeObserver = new ResizeObserver(() => {
       handleResize();
@@ -3059,6 +3061,13 @@ function handleNotesConfigClick(event) {
 
 function updateNotesConfigFields() {
   notesCustomColorField.hidden = !notesColorModeInputs.some((input) => input.checked && input.value === "custom");
+  if (notesConfigDialog.open) {
+    applyNotesAppearance({
+      ...state.notesWidget,
+      colorMode: notesColorModeInputs.find((input) => input.checked)?.value || "default",
+      customColor: notesCustomColorInput.value
+    });
+  }
 }
 
 function closeNotesConfigDialog() {
