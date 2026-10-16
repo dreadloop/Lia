@@ -194,6 +194,9 @@ shortcut. Invalid or overlapping stored positions are normalized into
 available cells. Shrinking a grid is allowed only when its cells can hold every
 shortcut plus both visible widget footprints.
 
+Search and Notes inset their visible horizontal edges by the same margin as
+shortcut icons. Their reserved cell rectangles and drag destinations stay unchanged.
+
 Row and column slider input prepares a detached candidate with the same tile
 normalization and search-layout policy used by the final commit. A CSS-generated
 candidate footprint is centered independently of the committed grid, so live

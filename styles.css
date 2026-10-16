@@ -29,6 +29,8 @@
   --cell: 98px;
   --gap: 8px;
   --icon: 70px;
+  /* Align widget edges with the icons in their first and last columns. */
+  --widget-inline-inset: calc((var(--cell) - var(--icon)) / 2);
   --search-width: 522px;
   --label-size: 14px;
   --tile-label-color: var(--ink);
@@ -1006,7 +1008,7 @@ body.hide-labels .tile-title {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  width: 100%;
+  width: calc(100% - 2 * var(--widget-inline-inset));
   min-height: 54px;
   border: 1px solid var(--glass-border);
   border-radius: 999px;
@@ -1205,13 +1207,12 @@ body.hide-labels .tile-title {
 }
 
 .notes-widget {
-  --notes-inset: 4px;
   position: absolute;
   z-index: 2;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 40px;
   grid-template-rows: 40px minmax(0, 1fr);
-  width: calc(var(--notes-width) - 8px);
+  width: calc(var(--notes-width) - 2 * var(--widget-inline-inset));
   height: calc(var(--notes-height) - 8px);
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--notes-ink) 18%, transparent);
@@ -1220,8 +1221,8 @@ body.hide-labels .tile-title {
   color: var(--notes-ink);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
   transform: translate(
-    calc(var(--notes-x, 0px) + var(--notes-inset)),
-    calc(var(--notes-y, 0px) + var(--notes-inset))
+    calc(var(--notes-x, 0px) + var(--widget-inline-inset)),
+    calc(var(--notes-y, 0px) + 4px)
   ) scale(var(--notes-scale, 1));
   touch-action: none;
   transition: opacity 140ms ease, transform 140ms ease;
