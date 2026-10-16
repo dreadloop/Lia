@@ -1,5 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const { appSource, loadFunctions } = require("./app-source-helper.cjs");
 
 function deferred() {
@@ -403,4 +405,9 @@ test('a drag with no synthetic click does not swallow the next intentional Notes
   reset();
   policy.handleNotesConfigClick({ preventDefault() { throw new Error('intentional click swallowed'); } });
   assert.equal(opened, 1);
+});
+
+test('Notes input disables browser spellcheck so restored text loads without underlines', () => {
+  const html = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
+  assert.match(html, /id="notesInput"[^>]*spellcheck="false"/);
 });
