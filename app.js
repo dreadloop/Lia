@@ -7200,17 +7200,27 @@ function positionOpenControlFlyouts() {
 }
 
 function setupControlBarAutoHide() {
-  const revealDistance = 48;
-  const revealHalfSpan = 240;
+  const revealMargin = 16;
 
   const revealControlBar = () => {
-    if (!document.hasFocus() || document.hidden) return;
+    // The omnibar takes document focus, but pointer reveal must still work.
+    if (document.hidden) return;
     controlBar.classList.add("is-revealed");
   };
 
   document.addEventListener("pointermove", (event) => {
+    if (!state.autoHideControlBar || document.hidden) return;
     const verticalPosition = state.controlBarPosition === "left"
       || state.controlBarPosition === "right";
+    // Transforms hide the bar offscreen, but its dimensions still describe
+    // its revealed footprint. Include the CSS inset and an equal outer margin.
+    const barRect = controlBar.getBoundingClientRect();
+    const edgeInset = parseFloat(getComputedStyle(controlBar)
+      .getPropertyValue("--control-bar-edge-offset")) || 0;
+    const revealDistance = edgeInset + revealMargin
+      + (verticalPosition ? barRect.width : barRect.height);
+    const revealHalfSpan = revealMargin
+      + (verticalPosition ? barRect.height : barRect.width) / 2;
     const nearSelectedEdge = state.controlBarPosition === "left"
       ? event.clientX <= revealDistance
       : state.controlBarPosition === "top"
@@ -7261,7 +7271,9 @@ function setupControlBarAutoHide() {
     if (document.hidden) hideInactiveControlBar();
   });
 
-  controlBar.addEventListener("focusin", revealControlBar);
+  controlBar.addEventListener("focusin", () => {
+    if (document.hasFocus()) revealControlBar();
+  });
   controlBar.addEventListener("focusout", scheduleControlBarHide);
   controlBar.addEventListener("transitionend", (event) => {
     if (event.propertyName === "transform") positionOpenControlFlyouts();

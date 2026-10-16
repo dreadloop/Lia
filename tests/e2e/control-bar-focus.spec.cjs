@@ -59,13 +59,12 @@ test('blur preserves the control bar and menus when auto-hide is disabled', asyn
   expect(await barIsOffscreen(liaPage)).toBe(false);
 });
 
-test('inactive documents ignore reveal events and settings reapplication', async ({ liaPage }) => {
+test('unfocused documents ignore keyboard reveal and settings reapplication', async ({ liaPage }) => {
   await liaPage.evaluate(() => setAutoHideControlBarEnabled(true));
   const result = await liaPage.evaluate(() => {
     Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => false });
     try {
       window.dispatchEvent(new Event('blur'));
-      document.dispatchEvent(new PointerEvent('pointermove', { clientX: innerWidth - 1, clientY: innerHeight / 2 }));
       settingsButton.focus();
       const afterEvents = controlBar.classList.contains('is-revealed');
       applyControlBarAutoHide();
@@ -76,3 +75,98 @@ test('inactive documents ignore reveal events and settings reapplication', async
   });
   expect(result).toEqual({ afterEvents: false, afterApply: false });
 });
+
+for (const position of ['right', 'left', 'top', 'bottom']) {
+  test(`pointer reveal works without document focus at the ${position} edge`, async ({ liaPage }) => {
+    await liaPage.evaluate(async (edge) => {
+      await setControlBarPosition(edge);
+      await setAutoHideControlBarEnabled(true);
+      // Address-bar focus leaves the page visible but makes hasFocus false.
+      Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => false });
+      window.dispatchEvent(new Event('blur'));
+    }, position);
+    try {
+      const bar = liaPage.locator('#controlBar');
+      await expect.poll(() => barIsOffscreen(liaPage)).toBe(true);
+      const viewport = liaPage.viewportSize();
+      const x = position === 'left' ? 1 : position === 'right' ? viewport.width - 1 : viewport.width / 2;
+      const y = position === 'top' ? 1 : position === 'bottom' ? viewport.height - 1 : viewport.height / 2;
+      await liaPage.mouse.move(viewport.width / 2, viewport.height / 2);
+      await liaPage.mouse.move(x, y);
+      await expect(bar).toHaveClass(/is-revealed/);
+      await expect.poll(() => barIsOffscreen(liaPage)).toBe(false);
+      await bar.hover();
+      await expect(bar).toHaveClass(/is-revealed/);
+      expect(await liaPage.evaluate(() => document.hasFocus())).toBe(false);
+    } finally {
+      await liaPage.evaluate(() => { delete document.hasFocus; });
+    }
+  });
+}
+
+test('hidden documents ignore pointer and keyboard reveal', async ({ liaPage }) => {
+  await liaPage.evaluate(() => setAutoHideControlBarEnabled(true));
+  const result = await liaPage.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+      document.dispatchEvent(new PointerEvent('pointermove', { clientX: innerWidth - 1, clientY: innerHeight / 2 }));
+      controlBar.dispatchEvent(new PointerEvent('pointerenter'));
+      settingsButton.focus();
+      const afterEvents = controlBar.classList.contains('is-revealed');
+      applyControlBarAutoHide();
+      return { afterEvents, afterApply: controlBar.classList.contains('is-revealed') };
+    } finally {
+      delete document.hidden;
+    }
+  });
+  expect(result).toEqual({ afterEvents: false, afterApply: false });
+});
+
+for (const position of ['right', 'left', 'top', 'bottom']) {
+  test(`reveal covers the full bar with an even margin at the ${position} edge`, async ({ liaPage }) => {
+    for (const [profilesEnabled, width] of [[false, 1280], [true, 1280], [true, 500]]) {
+      await liaPage.setViewportSize({ width, height: 720 });
+      await liaPage.evaluate(async ({ edge, profilesEnabled }) => {
+        await setAutoHideControlBarEnabled(false);
+        await setControlBarPosition(edge);
+        state.profilesEnabled = profilesEnabled;
+        updateProfilesVisibility();
+      }, { edge: position, profilesEnabled });
+      const bar = liaPage.locator('#controlBar');
+      // Measure the visible footprint independently of the hidden transform.
+      await bar.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+      const rect = await bar.boundingBox();
+      const vertical = position === 'left' || position === 'right';
+      const inward = vertical
+        ? position === 'left' ? rect.x + rect.width : width - rect.x
+        : position === 'top' ? rect.y + rect.height : 720 - rect.y;
+      const start = vertical ? rect.y : rect.x;
+      const end = start + (vertical ? rect.height : rect.width);
+      const point = (depth, along) => vertical
+        ? { x: position === 'left' ? depth : width - depth, y: along }
+        : { x: along, y: position === 'top' ? depth : 720 - depth };
+      await liaPage.mouse.move(width / 2, 720 / 2);
+      await liaPage.evaluate(() => setAutoHideControlBarEnabled(true));
+      await expect.poll(() => barIsOffscreen(liaPage)).toBe(true);
+      // Approach just beyond both ends and beyond the inner edge of the bar.
+      // These points never hover the bar itself, even after it reveals.
+      for (const along of [start - 12, (start + end) / 2, end + 12]) {
+        await liaPage.mouse.move(width / 2, 720 / 2);
+        const target = point(inward + 12, along);
+        await liaPage.mouse.move(target.x, target.y);
+        await expect(bar).toHaveClass(/is-revealed/);
+      }
+      // Check a pixel inside and outside the 16 px margin. Transformed bounds
+      // can be fractional, so avoid equality at the exact boundary.
+      const points = [[inward + 15, start - 15], [inward + 15, end + 15],
+        [inward + 17, (start + end) / 2], [1, start - 17], [1, end + 17]]
+        .map(([depth, along]) => point(depth, along));
+      const results = await liaPage.evaluate((points) => points.map(({ x, y }) => {
+        document.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y }));
+        return controlBar.classList.contains('is-revealed');
+      }), points);
+      expect(results, JSON.stringify({ position, profilesEnabled, width, rect, points })).toEqual([true, true, false, false, false]);
+    }
+  });
+}

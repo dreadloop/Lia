@@ -376,7 +376,13 @@ release:
 - Enable control-bar auto-hide at each edge. Reveal it with the pointer, then
   switch windows without moving the pointer. The bar and any open control-bar
   menu must hide. Return to Lia and check pointer reveal and keyboard access.
-  Repeat with auto-hide off; the bar and open menu must remain visible.
+  Check that the reveal zone covers the full revealed bar with a 16 px
+  margin and extends to the screen edge. Check both ends and the inner edge,
+  with Profiles on and off and in a narrow window. Hovering the revealed bar
+  must keep it open outside that zone.
+  Focus the browser address bar, then move the pointer to the selected edge
+  without clicking the page. The bar must reveal while the address bar retains
+  focus. Repeat with auto-hide off; the bar and open menu must remain visible.
 
 Use disposable browser-profile data for destructive import and recovery tests.
 
