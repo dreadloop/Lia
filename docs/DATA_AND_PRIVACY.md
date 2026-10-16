@@ -97,6 +97,7 @@ A current profile record is conceptually:
     "bgVal": "",
     "bgColorHint": "",
     "bgTexture": "none",
+    "defaultBgTexture": "none",
     "iconSize": 70,
     "labelSize": 14,
     "theme": "auto",
@@ -140,6 +141,13 @@ the existing image behavior and automatic hostname color. Explicit Monogram
 mode stores an empty image and makes no icon request. A chosen color remains
 stored when another icon source is selected. Both fields survive profile copies
 and version 2 exports and imports; no new storage keys are needed.
+
+Default and Solid color retain separate pattern selections per profile.
+`defaultBgTexture` belongs to Default; `bgTexture` belongs to Solid color.
+Older records without `defaultBgTexture` inherit their existing `bgTexture`
+for Default once during sanitation, preserving their appearance. Both fields
+remain in configuration export version 2. Removed Plaid selections sanitize to
+None for either background type.
 
 For URL and uploaded image backgrounds, `bgColorHint` may contain a six-digit
 representative color derived locally from a 32x32 image sample. Lia uses it to

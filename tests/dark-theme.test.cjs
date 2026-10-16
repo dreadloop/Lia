@@ -119,7 +119,7 @@ test("dark UI neutrals have equal RGB channels in both surface styles", () => {
     assert.equal(channels[0], channels[1], name);
     assert.equal(channels[1], channels[2], name);
   }
-  const neutralRgba = ["--line", "--line-ultra-soft", "--glass-surface", "--glass-surface-strong", "--glass-border", "--glass-highlight", "--modal-backdrop"];
+  const neutralRgba = ["--line", "--glass-surface", "--glass-surface-strong", "--glass-border", "--glass-highlight", "--modal-backdrop"];
   const opaqueStart = stylesSource.indexOf(':root[data-theme="dark"][data-glass="opaque"]');
   const opaqueProps = customProps(extractBraceBody(stylesSource, opaqueStart));
   for (const name of neutralRgba) {

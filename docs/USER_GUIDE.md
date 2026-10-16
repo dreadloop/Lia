@@ -242,6 +242,11 @@ overrides. Lia retains the custom color when another mode is selected.
 The first time **Custom** is selected, it starts with the label color currently
 on screen instead of changing the label unexpectedly.
 
+Default and Solid color each have a **Pattern** setting. Each background type
+remembers its own selection within the profile. Choose **None** to remove it.
+Available patterns are Grid, Dots, Horizontal stripes, and Vertical stripes.
+Image backgrounds do not use patterns.
+
 Remote and uploaded backgrounds are validated before display. A failure or
 cache warning appears in Background settings. After Lia has validated an image
 background, new tabs use a representative color from that image while the

@@ -41,8 +41,10 @@ test("default artwork clears for solid and uploaded backgrounds and retains patt
   const original = await artwork(liaPage);
   await liaPage.locator("#settingsButton").click();
   await liaPage.locator("#bgTypeSelect").selectOption("solid");
-  await liaPage.locator("#bgTextureSelect").selectOption("dots");
+  await liaPage.locator("#bgTextureSelect").selectOption("grid");
   await liaPage.locator("#bgTypeSelect").selectOption("default");
+  await expect(liaPage.locator("#bgTextureSelect")).toHaveValue("none");
+  await liaPage.locator("#bgTextureSelect").selectOption("dots");
   await expect(liaPage.locator("body")).toHaveClass(/bg-texture-dots/);
   expect(await artwork(liaPage)).toEqual(original);
   expect(await liaPage.locator("body").evaluate(element => getComputedStyle(element, "::before").zIndex)).toBe("-1");
@@ -129,4 +131,53 @@ test("switching profiles keeps the source background until the destination gradi
   await liaPage.evaluate(id => switchProfile(id), ids.source);
   await expect(liaPage.locator("body")).not.toHaveClass(/bg-default/);
   await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(18, 52, 86)");
+});
+
+test("Default and Solid color retain their own patterns across reload and save failure", async ({ liaPage }) => {
+  const pattern = liaPage.getByRole("combobox", { name: "Pattern", exact: true });
+  const type = liaPage.locator("#bgTypeSelect");
+  await liaPage.locator("#settingsButton").click();
+  await expect(pattern).toBeVisible();
+  await expect(pattern.locator("option")).toHaveText([
+    "None", "Grid", "Dots", "Horizontal stripes", "Vertical stripes"
+  ]);
+  await expect(liaPage.locator("#bgColorInput")).toBeHidden();
+  await pattern.selectOption("dots");
+  await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.defaultBgTexture)).toBe("dots");
+  await type.selectOption("solid");
+  await expect(pattern).toHaveValue("none");
+  await expect(liaPage.locator("#bgColorInput")).toBeVisible();
+  await pattern.selectOption("grid");
+  await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgTexture)).toBe("grid");
+  await type.selectOption("default");
+  await expect(pattern).toHaveValue("dots");
+  await expect(liaPage.locator("body")).toHaveClass(/bg-texture-dots/);
+  await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgType)).toBe("default");
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await liaPage.locator("#settingsButton").click();
+  await expect(pattern).toHaveValue("dots");
+  for (const parent of ["default", "solid"]) {
+    await type.selectOption(parent);
+    const expected = parent === "default" ? "dots" : "grid";
+    await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgType)).toBe(parent);
+    await liaPage.evaluate(() => {
+      globalThis.originalPatternSave = saveProfileRecord;
+      storageErrorReported = false;
+      saveProfileRecord = async () => { throw namedError("StorageError", "Synthetic pattern save failure"); };
+    });
+    liaPage.once("dialog", dialog => dialog.accept());
+    await pattern.selectOption("hstripes");
+    await expect(pattern).toHaveValue(expected);
+    await expect(liaPage.locator("body")).toHaveClass(new RegExp(`bg-texture-${expected}`));
+    expect(await liaPage.evaluate(() => ({
+      defaultPattern: state.activeProfile.settings.defaultBgTexture,
+      solidPattern: state.activeProfile.settings.bgTexture
+    }))).toEqual({ defaultPattern: "dots", solidPattern: "grid" });
+    await liaPage.evaluate(() => { saveProfileRecord = originalPatternSave; });
+  }
+  await type.selectOption("upload");
+  await expect(pattern).toBeHidden();
+  await type.selectOption("url");
+  await expect(pattern).toBeHidden();
 });

@@ -230,7 +230,8 @@ rejected-file cleanup, cached remote provenance, oversized JPEG copies, and
 profile switches during encoding.
 
 `tests/e2e/default-background.spec.cjs` checks the default gradients across
-Auto/Light/Dark, contrasting labels, pattern overlays, solid/upload transitions,
+Auto/Light/Dark, contrasting labels, independent Default/Solid color pattern
+selections (including reload and failed-save rollback), solid/upload transitions,
 the neutral startup canvas, and atomic profile switches.
 
 `tests/e2e/shortcut-undo-regressions.spec.cjs` checks shared uploaded icons across

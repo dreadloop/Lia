@@ -11,7 +11,6 @@
   --panel: #edf0f3;
   --panel-soft: #dfe4ea;
   --line: rgba(49, 58, 70, 0.2);
-  --line-ultra-soft: rgba(49, 58, 70, 0.07);
   --glass-shadow-quiet: rgba(39, 48, 61, 0.1);
   --glass-shadow-modal: rgba(39, 48, 61, 0.18);
   /* These translucent values apply to Glass. Opaque is the default
@@ -89,7 +88,6 @@
     --notes-yellow-ink: #302b13;
     --notes-yellow-muted: #554b1d;
     --line: rgba(255, 255, 255, 0.13);
-    --line-ultra-soft: rgba(255, 255, 255, 0.05);
     --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
     --glass-shadow-modal: rgba(0, 0, 0, 0.4);
     --glass-surface: rgba(24, 24, 24, 0.8);
@@ -131,7 +129,6 @@
   --notes-yellow-ink: #302b13;
   --notes-yellow-muted: #554b1d;
   --line: rgba(255, 255, 255, 0.13);
-  --line-ultra-soft: rgba(255, 255, 255, 0.05);
   --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
   --glass-shadow-modal: rgba(0, 0, 0, 0.4);
   --glass-surface: rgba(24, 24, 24, 0.8);
@@ -2787,16 +2784,6 @@ body.bg-texture-vstripes::before {
   opacity: 1;
   background-image: linear-gradient(90deg, var(--line) 1px, transparent 1px);
   background-size: 24px 100%;
-}
-
-body.bg-texture-plaid::before {
-  opacity: 1;
-  background-image:
-    linear-gradient(90deg, var(--line) 1px, transparent 1px),
-    linear-gradient(var(--line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--line-ultra-soft) 8px, transparent 8px),
-    linear-gradient(var(--line-ultra-soft) 8px, transparent 8px);
-  background-size: 32px 32px;
 }
 
 @media (max-width: 760px) {

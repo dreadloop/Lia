@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   bgVal: "",
   bgColorHint: "",
   bgTexture: "none",
+  defaultBgTexture: "none",
   iconSize: 64,
   labelSize: 12,
   theme: themePolicy.DEFAULT_THEME,
@@ -58,7 +59,7 @@ function createHarness() {
     URL,
     DEFAULT_SETTINGS,
     BACKGROUND_TYPES: new Set(["default", "solid", "url", "upload"]),
-    BACKGROUND_TEXTURES: new Set(["none", "grid", "dots", "hstripes", "vstripes", "plaid"]),
+    BACKGROUND_TEXTURES: new Set(["none", "grid", "dots", "hstripes", "vstripes"]),
     DEFAULT_LABEL_COLOR_MODE: labelColorPolicy.DEFAULT_LABEL_COLOR_MODE,
     DEFAULT_LABEL_CUSTOM_COLOR: labelColorPolicy.DEFAULT_LABEL_CUSTOM_COLOR,
     sanitizeLabelColorMode: labelColorPolicy.sanitizeLabelColorMode,
@@ -491,4 +492,32 @@ test('remote background URLs are canonical before CSS presentation', () => {
   });
   assert.equal(result.bgVal, 'https://example.test/ab%20c.png');
   assert.equal(result.lastBgUrl, 'https://example.test/de%20f.png');
+});
+
+test("background patterns remain independent and legacy records retain their appearance", () => {
+  const { policy } = createHarness();
+  for (const bgType of ["default", "solid", "url", "upload"]) {
+    const legacy = policy.sanitizeSettings({ bgType, bgTexture: "dots" });
+    assert.equal(legacy.bgTexture, "dots");
+    assert.equal(legacy.defaultBgTexture, "dots");
+    const separate = policy.sanitizeSettings({ ...legacy, defaultBgTexture: "grid" });
+    assert.equal(separate.bgTexture, "dots");
+    assert.equal(separate.defaultBgTexture, "grid");
+    assert.equal(policy.sanitizeSettings(separate).defaultBgTexture, "grid");
+  }
+  assert.equal(policy.sanitizeSettings({ bgTexture: "dots", defaultBgTexture: "none" }).defaultBgTexture, "none");
+  assert.equal(policy.sanitizeSettings({ bgTexture: "dots", defaultBgTexture: "invalid" }).defaultBgTexture, "none");
+  assert.equal(policy.sanitizeSettings({ bgTexture: "invalid" }).bgTexture, "none");
+  assert.equal(policy.sanitizeSettings({}).defaultBgTexture, "none");
+});
+
+
+test("removed Plaid patterns sanitize to None for both background types", () => {
+  const { policy } = createHarness();
+  const legacy = policy.sanitizeSettings({ bgType: "solid", bgTexture: "plaid" });
+  assert.equal(legacy.bgTexture, "none");
+  assert.equal(legacy.defaultBgTexture, "none");
+  const separate = policy.sanitizeSettings({ bgTexture: "grid", defaultBgTexture: "plaid" });
+  assert.equal(separate.bgTexture, "grid");
+  assert.equal(separate.defaultBgTexture, "none");
 });

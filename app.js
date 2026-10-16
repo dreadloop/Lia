@@ -205,6 +205,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   bgVal: "",
   bgColorHint: "",
   bgTexture: "none",
+  defaultBgTexture: "none",
   iconSize: 70,
   labelSize: 14,
   theme: DEFAULT_THEME,
@@ -226,7 +227,7 @@ const ICON_SIZE_MAX = 200;
 const ICON_SIZE_SLIDER_STEP = 5;
 const createDefaultSettings = () => ({ ...DEFAULT_SETTINGS });
 const BACKGROUND_TYPES = new Set(["default", "solid", "url", "upload"]);
-const BACKGROUND_TEXTURES = new Set(["none", "grid", "dots", "hstripes", "vstripes", "plaid"]);
+const BACKGROUND_TEXTURES = new Set(["none", "grid", "dots", "hstripes", "vstripes"]);
 const BACKGROUND_UPLOAD_TYPES = new Set([
   "image/png",
   "image/jpeg",
@@ -1037,6 +1038,10 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
     bgVal,
     bgColorHint,
     bgTexture,
+    // Older profiles shared this pattern between Default and Solid color.
+    defaultBgTexture: BACKGROUND_TEXTURES.has(source.defaultBgTexture)
+      ? source.defaultBgTexture
+      : (source.defaultBgTexture === undefined ? bgTexture : "none"),
     iconSize: clampInteger(source.iconSize, ICON_SIZE_MIN, ICON_SIZE_MAX, DEFAULT_SETTINGS.iconSize),
     labelSize: clampInteger(source.labelSize, 10, 20, DEFAULT_SETTINGS.labelSize),
     theme: sanitizeTheme(source.theme),
@@ -5548,7 +5553,9 @@ function applySettings() {
   bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal)
     ? state.settings.bgVal
     : (state.settings.lastSolidColor || DEFAULT_SOLID_BACKGROUND_COLOR);
-  bgTextureSelect.value = state.settings.bgTexture || "none";
+  bgTextureSelect.value = state.settings.bgType === "default"
+    ? state.settings.defaultBgTexture
+    : state.settings.bgTexture;
   bgUrlInput.value = state.settings.bgType === "url"
     ? (state.settings.bgVal || state.settings.lastBgUrl || "")
     : (state.settings.lastBgUrl || "");
@@ -5568,6 +5575,7 @@ function applySettings() {
 
     if (val === "solid") {
       state.settings.bgVal = bgColorInput.value || DEFAULT_SOLID_BACKGROUND_COLOR;
+      state.settings.lastSolidColor = state.settings.bgVal;
     } else if (val === "url") {
       let url = bgUrlInput.value.trim();
       if (!url && state.settings.lastBgUrl) {
@@ -5614,7 +5622,9 @@ function applySettings() {
 
   // Texture change
   bgTextureSelect.addEventListener("change", async () => {
-    state.settings.bgTexture = bgTextureSelect.value;
+    const type = state.settings.bgType;
+    if (type !== "default" && type !== "solid") return;
+    state.settings[type === "default" ? "defaultBgTexture" : "bgTexture"] = bgTextureSelect.value;
     renderBackground();
     await saveSettings();
   });
@@ -5727,7 +5737,10 @@ async function handleBackgroundUpload() {
 
 function updateBackgroundSettingsUI() {
   const type = state.settings.bgType || "default";
-  document.getElementById("bgConfig").hidden = type === "default";
+  document.getElementById("bgPatternOptions").hidden = type !== "default" && type !== "solid";
+  document.getElementById("bgTextureSelect").value = type === "default"
+    ? state.settings.defaultBgTexture
+    : state.settings.bgTexture;
   document.getElementById("bgSolidOptions").hidden = type !== "solid";
   document.getElementById("bgUrlOptions").hidden = type !== "url";
   document.getElementById("bgUploadOptions").hidden = type !== "upload";
@@ -5783,7 +5796,8 @@ function applyStartupBackgroundColor(settings) {
 }
 
 function renderBackground() {
-  const { bgType, bgVal, bgTexture } = state.settings;
+  const { bgType, bgVal } = state.settings;
+  const bgTexture = bgType === "default" ? state.settings.defaultBgTexture : state.settings.bgTexture;
   document.body.classList.toggle("bg-default", bgType === "default");
   applyLabelColor({ backgroundColorHint: preloadedBackgroundColorHint() });
   const backgroundRequestId = ++state.backgroundValidationRequestId;
@@ -5820,7 +5834,7 @@ function renderBackground() {
     applyStartupBackgroundColor(state.settings);
 
     // Remove existing texture classes
-    document.body.classList.remove("bg-texture-grid", "bg-texture-dots", "bg-texture-hstripes", "bg-texture-vstripes", "bg-texture-plaid");
+    document.body.classList.remove("bg-texture-grid", "bg-texture-dots", "bg-texture-hstripes", "bg-texture-vstripes");
 
     // Apply new background based on type
     if (bgType === "solid") {
@@ -8173,7 +8187,9 @@ function syncSettingsToUI() {
       ? state.settings.bgVal
       : (state.settings.lastSolidColor || DEFAULT_SOLID_BACKGROUND_COLOR);
   }
-  if (bgTextureSelect) bgTextureSelect.value = state.settings.bgTexture;
+  if (bgTextureSelect) bgTextureSelect.value = state.settings.bgType === "default"
+    ? state.settings.defaultBgTexture
+    : state.settings.bgTexture;
   if (bgUrlInput) {
     bgUrlInput.value = state.settings.bgType === "url"
       ? (state.settings.bgVal || state.settings.lastBgUrl || "")
