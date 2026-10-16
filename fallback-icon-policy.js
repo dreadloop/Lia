@@ -48,23 +48,48 @@
     return hash >>> 0;
   }
 
+  function sanitizeMonogramColor(value) {
+    return typeof value === "string" && /^#[\da-f]{6}$/i.test(value) ? value.toLowerCase() : "";
+  }
+
+  // Missing fields remain absent so existing records need no migration.
+  function sanitizeTileMonogram(tile) {
+    return {
+      ...(tile.iconMode !== undefined ? { iconMode: tile.iconMode === "monogram" ? "monogram" : "" } : {}),
+      ...(tile.monogramColor !== undefined ? { monogramColor: sanitizeMonogramColor(tile.monogramColor) } : {})
+    };
+  }
+
+  function monogramTextColor(color) {
+    const channels = [1, 3, 5].map((index) => {
+      const value = parseInt(color.slice(index, index + 2), 16) / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    const luminance = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+    return (luminance + 0.05) / 0.05 > 1.05 / (luminance + 0.05) ? "#000000" : "#ffffff";
+  }
+
   /**
-   * Returns the letter and fill for a shortcut without a usable icon, or null
-   * when neither the title nor the URL identifies anything yet. The color
-   * follows the hostname so renaming a shortcut changes only its letter.
+   * Returns a monogram, or null when neither title nor URL identifies anything.
+   * Automatic fills follow the hostname; a custom fill survives identity changes.
    */
-  function fallbackIconFor(title, url) {
+  function fallbackIconFor(title, url, customColor = "") {
     const hostname = fallbackHostname(url);
     const letter = firstLetter(title) || firstLetter(hostname);
     if (!letter && !hostname) return null;
+    const chosenColor = sanitizeMonogramColor(customColor);
     return {
       letter,
-      color: FALLBACK_ICON_COLORS[hashString(hostname) % FALLBACK_ICON_COLORS.length]
+      color: chosenColor || FALLBACK_ICON_COLORS[hashString(hostname) % FALLBACK_ICON_COLORS.length],
+      ...(chosenColor ? { textColor: monogramTextColor(chosenColor) } : {})
     };
   }
 
   return Object.freeze({
     FALLBACK_ICON_COLORS,
+    sanitizeMonogramColor,
+    sanitizeTileMonogram,
+    monogramTextColor,
     fallbackIconFor
   });
 }));

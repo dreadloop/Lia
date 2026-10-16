@@ -429,3 +429,26 @@ test("editor preview defers remote fetches until the URL stabilizes", () => {
   assert.ok(openGuardInTimer > scheduleIndex, "dialog.open guard must be inside the timer");
   assert.match(source, /clearTimeout\(editorIconPreviewDebounceTimer\)/);
 });
+
+test("choosing Monogram aborts an obsolete preview download but retains icons needed by the grid", async () => {
+  const { loadFunctions } = require("./app-source-helper.cjs");
+  for (const gridNeedsIcon of [false, true]) {
+    const controller = new AbortController();
+    const request = { url: "https://preview.example/icon.png", allowAuxiliary: true, controller };
+    const preview = { dataset: { remoteIconUrl: request.url } };
+    const state = { iconFetchQueue: [], activeIconRequests: new Map([[request.url, request]]) };
+    const { policy } = loadFunctions(["updateFaviconPreview", "pruneObsoleteAuxiliaryIconWork"], {
+      state, editorIconPreviewRequestId: 0, editorIconPreviewDebounceTimer: 0,
+      clearTimeout, queueMicrotask, resetEditorIconRefresh() {}, syncEditorFallbackIcon() {},
+      document: { querySelector: () => ({ value: "monogram" }) },
+      isHttpUrl: () => false,
+      dialogIconPreview: preview,
+      applyFallbackIcon: () => { delete preview.dataset.remoteIconUrl; },
+      iconUrlIsNeeded: () => gridNeedsIcon || !!preview.dataset.remoteIconUrl,
+      releaseInactiveIconObjectUrls() {}, processIconFetchQueue() {}
+    });
+    await policy.updateFaviconPreview();
+    assert.equal(preview.dataset.remoteIconUrl, undefined);
+    assert.equal(controller.signal.aborted, !gridNeedsIcon);
+  }
+});

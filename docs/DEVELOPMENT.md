@@ -283,6 +283,13 @@ release:
 - Refresh favicon and Image URL icons from the editor preview. Confirm the
   hover and keyboard-focus affordance, success checkmark, retained icon and
   blocked glyph on failure, immediate retry, and no control for uploads.
+- Select Monogram in the shortcut editor. Hover or focus the preview and confirm
+  the palette glyph; clicking or pressing Enter opens the native color picker.
+  Repeat with Favicon selected while its fallback is visible, including offline
+  mode. No extra color row should appear. Save a custom color, reload, change
+  icon sources, and return to Monogram; the color must persist. Cancel and failed
+  saves must leave the committed icon unchanged. Check pale and dark fills in
+  both themes, and confirm a visible favicon still offers refresh.
 - Try an unsupported scheme and a drop outside the grid; both are rejected
   without corrupting the current state.
 - Add multiple shortcuts with valid and invalid URLs and fill a grid to its limit.

@@ -194,7 +194,7 @@ const {
   DEFAULT_GLASS_MODE,
   sanitizeGlassMode
 } = globalThis.LiaGlassPolicy;
-const { fallbackIconFor } = globalThis.LiaFallbackIconPolicy;
+const { fallbackIconFor, sanitizeMonogramColor, sanitizeTileMonogram } = globalThis.LiaFallbackIconPolicy;
 // Shown only before a new shortcut has a title or URL to identify it.
 const BLANK_FALLBACK_ICON_COLOR = "rgba(128, 128, 128, 0.15)";
 const DEFAULT_SETTINGS = Object.freeze({
@@ -369,6 +369,9 @@ const fallbackIconElements = new WeakSet();
 const dialog = document.querySelector("#tileDialog");
 const form = document.querySelector("#tileForm");
 const dialogIconPreview = document.querySelector("#dialogIconPreview");
+const monogramColorInput = document.querySelector("#monogramColorInput");
+let editorMonogramColor = "";
+let editorColorPickerSessionId = 0;
 const iconRefreshStatus = document.querySelector("#iconRefreshStatus");
 const addButton = document.querySelector("#addTileButton");
 const saveButton = document.querySelector("#saveTileButton");
@@ -783,7 +786,21 @@ function bindSecondaryListeners() {
   });
   fields.image.addEventListener("input", updateFaviconPreview);
   fields.file.addEventListener("change", updateFaviconPreview);
-  dialogIconPreview.addEventListener("click", handleEditorIconRefresh);
+  dialogIconPreview.addEventListener("click", () => {
+    if (form.dataset.saving === "true") return;
+    if (dialogIconPreview.dataset.iconAction === "color") {
+      editorColorPickerSessionId = editorSessionId;
+      monogramColorInput.value = fallbackIconFor(fields.title.value, normalizeUrl(fields.url.value), editorMonogramColor)?.color || "#1a73e8";
+      monogramColorInput.showPicker();
+    } else {
+      handleEditorIconRefresh();
+    }
+  });
+  monogramColorInput.addEventListener("input", () => {
+    if (!dialog.open || editorColorPickerSessionId !== editorSessionId || form.dataset.saving === "true") return;
+    editorMonogramColor = sanitizeMonogramColor(monogramColorInput.value);
+    syncEditorFallbackIcon();
+  });
   document.querySelectorAll("[data-close-dialog]").forEach((button) => {
     button.addEventListener("click", closeEditor);
   });
@@ -2372,12 +2389,12 @@ function renderTile(tile, { forcePosition = false } = {}) {
     tileChild(element, ".tile-title").textContent = tile.title;
     tileChild(element, ".tile-edit").setAttribute("aria-label", `Shortcut details for ${tile.title}`);
   }
-  if (!previous || previous.title !== tile.title || previous.url !== tile.url) {
-    setFallbackIconIdentity(tileChild(element, ".icon-art"), tile.title, normalizeUrl(tile.url));
+  if (!previous || previous.title !== tile.title || previous.url !== tile.url || previous.monogramColor !== tile.monogramColor) {
+    setFallbackIconIdentity(tileChild(element, ".icon-art"), tile.title, normalizeUrl(tile.url), tile.monogramColor);
   }
-  if (!previous || previous.image !== tile.image) {
+  if (!previous || previous.image !== tile.image || previous.iconMode !== tile.iconMode) {
     const icon = tileChild(element, ".icon-art");
-    if (tile.image) applyIconToElement(icon, tile.image);
+    if (tile.image && tile.iconMode !== "monogram") applyIconToElement(icon, tile.image);
     else applyFallbackIcon(icon);
   }
 
@@ -2392,6 +2409,8 @@ function renderTile(tile, { forcePosition = false } = {}) {
     title: tile.title,
     url: tile.url,
     image: tile.image,
+    iconMode: tile.iconMode,
+    monogramColor: tile.monogramColor,
     pixelX,
     pixelY
   });
@@ -4680,14 +4699,15 @@ function paintIconImage(el, imageUrl) {
   delete el.dataset.fallbackLetter;
   el.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
   el.style.backgroundColor = "transparent";
+  if (el.id === "dialogIconPreview") syncEditorIconAction();
 }
 
 /**
  * Records the title and URL a fallback icon represents, and repaints the
  * fallback when it is already showing so renames update in place.
  */
-function setFallbackIconIdentity(el, title, url) {
-  fallbackIconIdentities.set(el, fallbackIconFor(title, url));
+function setFallbackIconIdentity(el, title, url, customColor = "") {
+  fallbackIconIdentities.set(el, fallbackIconFor(title, url, customColor));
   if (fallbackIconElements.has(el)) paintFallbackIcon(el);
 }
 
@@ -4698,8 +4718,10 @@ function paintFallbackIcon(el) {
   fallbackIconElements.add(el);
   el.style.backgroundImage = "none";
   el.style.backgroundColor = identity?.color || BLANK_FALLBACK_ICON_COLOR;
+  el.style.setProperty("--monogram-text-color", identity?.textColor || "#ffffff");
   if (identity?.letter) el.dataset.fallbackLetter = identity.letter;
   else delete el.dataset.fallbackLetter;
+  if (el.id === "dialogIconPreview") syncEditorIconAction();
 }
 
 function applyFallbackIcon(el) {
@@ -7906,9 +7928,11 @@ function sanitizeImportedTile(
     title,
     url,
     image: normalizeTileImage(rawTile.image, trustedUploadedIcons),
+    ...sanitizeTileMonogram(rawTile),
     x: rawTile.x,
     y: rawTile.y
   };
+  if (tile.iconMode === "monogram") tile.image = "";
   if (typeof rawTile.pendingAddRequestId === "string"
       && rawTile.pendingAddRequestId.length <= MAX_STORED_ID_LENGTH) {
     tile.pendingAddRequestId = rawTile.pendingAddRequestId;
@@ -8412,6 +8436,8 @@ function storedProfileMatches(rawProfile, profile) {
       && rawTile.title === tile.title
       && rawTile.url === tile.url
       && rawTile.image === tile.image
+      && rawTile.iconMode === tile.iconMode
+      && rawTile.monogramColor === tile.monogramColor
       && rawTile.x === tile.x
       && rawTile.y === tile.y
       && rawTile.pendingAddRequestId === tile.pendingAddRequestId;
@@ -8488,17 +8514,21 @@ function sanitizeStoredTiles(rawTiles, settings, embeddedImageBudget) {
     }
     occupied.add(positionKey(x, y));
 
+    const monogram = sanitizeTileMonogram(rawTile);
     let image = "";
-    if (typeof rawTile.image === "string" && rawTile.image.startsWith("data:")) {
-      const byteSize = dataUrlDecodedByteSize(rawTile.image);
-      if (byteSize > 0
-          && byteSize <= embeddedImageBudget.remaining
-          && isSafeTileImageDataUrl(rawTile.image)) {
-        image = rawTile.image;
-        embeddedImageBudget.remaining -= byteSize;
+    // Inactive image bytes must not consume the recovery budget.
+    if (monogram.iconMode !== "monogram") {
+      if (typeof rawTile.image === "string" && rawTile.image.startsWith("data:")) {
+        const byteSize = dataUrlDecodedByteSize(rawTile.image);
+        if (byteSize > 0
+            && byteSize <= embeddedImageBudget.remaining
+            && isSafeTileImageDataUrl(rawTile.image)) {
+          image = rawTile.image;
+          embeddedImageBudget.remaining -= byteSize;
+        }
+      } else if (isValidTileImage(rawTile.image)) {
+        image = rawTile.image || "";
       }
-    } else if (isValidTileImage(rawTile.image)) {
-      image = rawTile.image || "";
     }
     const tile = {
       id,
@@ -8506,6 +8536,7 @@ function sanitizeStoredTiles(rawTiles, settings, embeddedImageBudget) {
         || titleFromUrl(parsedUrl),
       url,
       image,
+      ...monogram,
       x,
       y
     };
@@ -9465,6 +9496,8 @@ function profileViewNeedsCommit(currentName, currentSettings, currentTiles, curr
         || current.title !== tile.title
         || current.url !== tile.url
         || current.image !== tile.image
+        || current.iconMode !== tile.iconMode
+        || current.monogramColor !== tile.monogramColor
         || current.x !== tile.x
         || current.y !== tile.y
         || current.pendingAddRequestId !== tile.pendingAddRequestId) {
@@ -10109,6 +10142,7 @@ function clearDropPreview() {
 
 function openEditor(tile = null) {
   editorSessionId += 1;
+  editorMonogramColor = sanitizeMonogramColor(tile?.monogramColor);
   setTileEditorSaving(false);
   cancelTitleFetch();
   const nextPosition = findOpenPosition();
@@ -10131,7 +10165,9 @@ function openEditor(tile = null) {
   const isUpload = hasUploadedImage;
   const isCustomUrl = tile?.image && !isUpload && !tile.image.includes("google.com/s2/favicons");
   
-  if (isUpload) {
+  if (tile?.iconMode === "monogram") {
+    document.getElementById("sourceMonogram").checked = true;
+  } else if (isUpload) {
     document.getElementById("sourceUpload").checked = true;
   } else if (isCustomUrl) {
     document.getElementById("sourceUrl").checked = true;
@@ -10223,16 +10259,26 @@ function updateImageSourceUI() {
 }
 
 function setEditorIconRefreshState(refreshState, statusMessage = "") {
+  dialogIconPreview.dataset.refreshState = refreshState;
+  syncEditorIconAction();
+  iconRefreshStatus.textContent = statusMessage;
+}
+
+function syncEditorIconAction() {
+  const source = document.querySelector('input[name="imageSource"]:checked')?.value;
+  const usesMonogram = (source === "none" || source === "monogram")
+    && fallbackIconElements.has(dialogIconPreview) && !!dialogIconPreview.dataset.fallbackLetter;
+  const refreshState = dialogIconPreview.dataset.refreshState;
   const refreshable = refreshState !== "unavailable";
   const busy = refreshState === "loading";
   const feedbackVisible = refreshState === "successful" || refreshState === "failed";
-  dialogIconPreview.dataset.refreshState = refreshState;
-  dialogIconPreview.disabled = !refreshable;
-  dialogIconPreview.setAttribute("aria-busy", String(busy));
-  dialogIconPreview.setAttribute("aria-disabled", String(busy || feedbackVisible));
-  dialogIconPreview.setAttribute("aria-label", refreshable ? "Refresh icon" : "Icon preview");
-  dialogIconPreview.title = refreshable ? "Refresh icon" : "";
-  iconRefreshStatus.textContent = statusMessage;
+  dialogIconPreview.dataset.iconAction = usesMonogram ? "color" : "refresh";
+  dialogIconPreview.disabled = !usesMonogram && !refreshable;
+  dialogIconPreview.setAttribute("aria-busy", String(!usesMonogram && busy));
+  dialogIconPreview.setAttribute("aria-disabled", String(!usesMonogram && (busy || feedbackVisible || !refreshable)));
+  const label = usesMonogram ? "Change monogram color" : refreshable ? "Refresh icon" : "Icon preview";
+  dialogIconPreview.setAttribute("aria-label", label);
+  dialogIconPreview.title = label === "Icon preview" ? "" : label;
 }
 
 function resetEditorIconRefresh() {
@@ -10288,7 +10334,7 @@ async function handleEditorIconRefresh() {
 }
 
 function syncEditorFallbackIcon() {
-  setFallbackIconIdentity(dialogIconPreview, fields.title.value, normalizeUrl(fields.url.value.trim()));
+  setFallbackIconIdentity(dialogIconPreview, fields.title.value, normalizeUrl(fields.url.value.trim()), editorMonogramColor);
 }
 
 async function updateFaviconPreview() {
@@ -10312,7 +10358,7 @@ async function updateFaviconPreview() {
         imageSrc = existing.image;
       }
     }
-  } else {
+  } else if (selectedSource !== "monogram") {
     // Default Favicon
     const tileUrl = normalizeUrl(fields.url.value.trim());
     if (tileUrl) {
@@ -10348,7 +10394,10 @@ async function updateFaviconPreview() {
     return;
   }
   if (imageSrc) applyIconToElement(dialogIconPreview, imageSrc);
-  else applyFallbackIcon(dialogIconPreview);
+  else {
+    applyFallbackIcon(dialogIconPreview);
+    queueMicrotask(pruneObsoleteAuxiliaryIconWork);
+  }
 }
 
 async function handleSave(event) {
@@ -10387,9 +10436,11 @@ async function handleSave(event) {
       if (!isCurrent()) return;
       image = uploadedImage || ((previousImage.startsWith("data:") || isProfileAssetRef(previousImage)) ? previousImage : "");
     }
-    if (!image) image = faviconForUrl(new URL(tileUrl));
+    if (!image && selectedSource !== "monogram") image = faviconForUrl(new URL(tileUrl));
     const savedTile = await persistEditorTile({
-      id: existing?.id || crypto.randomUUID(), title, url: tileUrl, image
+      id: existing?.id || crypto.randomUUID(), title, url: tileUrl, image,
+      iconMode: selectedSource === "monogram" ? "monogram" : "",
+      monogramColor: editorMonogramColor
     }, existing?.id || null, isCurrent);
     if (!savedTile) return;
     committed = true;

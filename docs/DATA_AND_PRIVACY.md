@@ -134,6 +134,13 @@ This is explanatory, not a public API. All stored records are sanitized on read.
 Opaque uploaded-asset references encode an asset ID and byte count; their
 internal string format is implementation-defined.
 
+Shortcuts may also store `iconMode` (`"monogram"` or an empty string) and
+`monogramColor` (a six-digit hex color or an empty string). Missing fields keep
+the existing image behavior and automatic hostname color. Explicit Monogram
+mode stores an empty image and makes no icon request. A chosen color remains
+stored when another icon source is selected. Both fields survive profile copies
+and version 2 exports and imports; no new storage keys are needed.
+
 For URL and uploaded image backgrounds, `bgColorHint` may contain a six-digit
 representative color derived locally from a 32x32 image sample. Lia uses it to
 color the otherwise-empty startup canvas while restoring the complete profile

@@ -6,6 +6,7 @@ const widgetLayoutPolicy = require("../widget-layout-policy.js");
 const labelColorPolicy = require("../label-color-policy.js");
 const glassPolicy = require("../glass-policy.js");
 const themePolicy = require("../theme-policy.js");
+const { sanitizeTileMonogram } = require("../fallback-icon-policy.js");
 const { loadFunctions } = require("./app-source-helper.cjs");
 
 const DEFAULT_SETTINGS = Object.freeze({
@@ -49,6 +50,7 @@ function createHarness() {
     "profilesStorageBytes",
     "utf8ByteLength"
   ], {
+    sanitizeTileMonogram,
     crypto: {
       randomUUID: () => `recovered-${++nextId}`
     },
@@ -87,6 +89,44 @@ function createHarness() {
     sanitizeNotesWidget: widgetLayoutPolicy.sanitizeNotesWidget
   });
 }
+
+test("recovery retains monogram choices, repairs unsafe colors, and detects color-only changes", () => {
+  const { policy } = createHarness();
+  const original = { id: "mono", title: "Garden", url: "https://garden.example/", image: "https://icons.example/a.png", x: 0, y: 0 };
+  const result = policy.recoverStoredProfiles([{
+    id: "profile", name: "Default", settings: { ...DEFAULT_SETTINGS },
+    tiles: [
+      { ...original, iconMode: "monogram", monogramColor: "#ABCDEF" },
+      { ...original, id: "fallback", x: 1, monogramColor: "#123456" },
+      { ...original, id: "unsafe", x: 2, iconMode: {}, monogramColor: "url(bad)" }
+    ]
+  }], "profile");
+  const profile = result.profiles[0];
+  assert.equal(profile.tiles[0].image, "");
+  assert.equal(profile.tiles[0].iconMode, "monogram");
+  assert.equal(profile.tiles[0].monogramColor, "#abcdef");
+  assert.equal(profile.tiles[1].image, original.image);
+  assert.equal(profile.tiles[1].monogramColor, "#123456");
+  assert.equal(profile.tiles[2].iconMode, "");
+  assert.equal(profile.tiles[2].monogramColor, "");
+  assert.equal(policy.storedProfileMatches(profile, profile), true);
+  assert.equal(policy.storedProfileMatches({ ...profile, tiles: profile.tiles.map((tile, index) => index ? tile : { ...tile, monogramColor: "#000000" }) }, profile), false);
+});
+
+test("discarded monogram images cannot consume the recovery budget for uploaded icons", () => {
+  const context = createHarness();
+  context.isSafeTileImageDataUrl = () => true;
+  context.dataUrlDecodedByteSize = () => 4;
+  const image = "data:image/png;base64,AQIDBA==";
+  const tile = { id: "mono", title: "Garden", url: "https://garden.example/", image, x: 0, y: 0 };
+  const budget = { remaining: 4 };
+  const result = context.policy.sanitizeStoredTiles([
+    { ...tile, iconMode: "monogram" }, { ...tile, id: "upload", x: 1 }
+  ], DEFAULT_SETTINGS, budget);
+  assert.equal(result[0].image, "");
+  assert.equal(result[1].image, image);
+  assert.equal(budget.remaining, 0);
+});
 
 test("stored profile recovery keeps valid data while repairing unsafe and conflicting records", () => {
   const harness = createHarness();

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a persistent Monogram icon choice. Click a monogram preview to choose its color, including favicon fallbacks; the saved color survives icon-source changes.
+
 - Use the system font with one type scale (six sizes, three weights) and shared corner-radius tokens. The declared Inter family never loaded, and unsized text fell to the browser's 12px extension default.
 - Replace text-character glyphs with one SVG icon set, including a sliders icon for Settings and a clearer bulk-add icon.
 - Use one segmented control for every choice group, align Settings controls to one column with sliders on the label's line, and restyle selects, color wells, and file pickers to match.

@@ -129,7 +129,7 @@ function editorHarness({ upload, save } = {}) {
   fields.title.value = 'Synthetic upload'; fields.url.value = 'https://example.test'; fields.file.files = [{}];
   const cleaned = [], writes = [], paints = [], alerts = [];
   const context = loadFunctions(['handleSave', 'persistEditorTile'], {
-    state, form, fields, editorSessionId: 1, URL, Error,
+    state, form, fields, editorSessionId: 1, editorMonogramColor: '', URL, Error,
     crypto: { randomUUID: () => 'new-tile' },
     document: { querySelector: () => ({ value: 'upload' }) },
     findTile: id => state.tiles.find(tile => tile.id === id), normalizeUrl: value => value,

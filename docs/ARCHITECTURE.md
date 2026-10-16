@@ -100,6 +100,12 @@ references are decode-warmed alongside cached remote icons so uploaded icons
 paint in the same frame as the rest of the grid. A shortcut without a usable
 icon shows a monogram: the first letter or number of its title (or else its
 hostname) in white on one of eight fixed colors chosen by hashing the hostname.
+Shortcuts can also select Monogram explicitly, with no icon download. An optional
+per-shortcut color overrides the automatic fill in both modes and remains stored
+while an image is active. Custom fills choose black or white lettering for contrast.
+The editor preview opens the native color picker when it shows an explicit monogram
+or favicon fallback; a visible remote image retains the refresh action. Color edits
+are drafts until Save succeeds, and Cancel discards them.
 The monogram is a CSS fill and letter, so it needs no decode, and it looks the
 same in every theme because shortcut icons do not follow the theme. Uploaded-icon object URLs follow the same active/staged-view principle as
 remote icons: the destination profile protects its references while it is

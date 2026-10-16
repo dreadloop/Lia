@@ -1218,7 +1218,7 @@ test("remote icon previews show result glyphs and retain the current icon on fai
   await liaPage.locator(".tile").filter({ hasText: "Wikipedia" }).locator(".tile-edit").click();
   const preview = liaPage.locator("#dialogIconPreview");
   await expect(preview).toBeEnabled();
-  await expect(preview).toHaveAttribute("aria-label", "Refresh icon");
+  await expect(preview).toHaveAttribute("aria-label", "Change monogram color");
   await preview.hover();
   const overlayGeometry = await preview.evaluate((element) => {
     const overlay = element.querySelector(".dialog-icon-refresh-overlay");

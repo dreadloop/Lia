@@ -278,6 +278,16 @@ test("profileViewNeedsCommit detects profile name changes", () => {
   );
 });
 
+test("profileViewNeedsCommit detects monogram mode and color changes independently of the image", () => {
+  const { policy } = loadFunctions(["profileViewNeedsCommit", "settingsEqualForView", "searchWidgetEqualForView"]);
+  const tile = { id: "one", title: "Notes", url: "https://example.test/", image: "", x: 0, y: 0 };
+  for (const change of [{ iconMode: "monogram" }, { monogramColor: "#abcdef" }]) {
+    assert.equal(policy.profileViewNeedsCommit("Default", {}, [tile], {}, "Default", {
+      settings: {}, searchWidget: {}, tiles: [{ ...tile, ...change }]
+    }), true);
+  }
+});
+
 test("changedIconTiles returns only tiles whose image is new or changed", () => {
   const { policy } = loadFunctions(["changedIconTiles"]);
   const current = [

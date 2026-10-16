@@ -939,13 +939,12 @@ dialog .segmented span {
   color: var(--ink);
 }
 
-/* Fallback monogram. The fill comes from app.js; the letter stays white in
-   every theme, like the rest of the icon. */
+/* Custom monogram fills choose a contrasting letter independently of theme. */
 .icon-art[data-fallback-letter]::before,
 .dialog-icon-preview[data-fallback-letter]::before {
   content: attr(data-fallback-letter);
-  color: #fff;
-  font-size: calc(var(--fallback-icon-size) * 0.44);
+  color: var(--monogram-text-color, #fff);
+  font-size: calc(var(--fallback-icon-size) * 0.54);
   font-weight: 600;
   line-height: 1;
   letter-spacing: -0.01em;
@@ -1796,10 +1795,24 @@ body.hide-labels .tile-title {
 
 /* Favicon live preview box */
 .dialog-preview-container {
+  position: relative;
   display: flex;
   justify-content: center;
   align-items: center;
   margin: -4px 0;
+}
+
+/* Anchor the native picker below the preview without adding another control. */
+.dialog-preview-container .monogram-color-input {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .dialog-icon-preview {
@@ -1829,6 +1842,10 @@ body.hide-labels .tile-title {
   cursor: default;
 }
 
+.dialog-icon-preview[data-icon-action="color"] {
+  cursor: pointer;
+}
+
 .dialog-icon-preview:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
@@ -1847,6 +1864,8 @@ body.hide-labels .tile-title {
 }
 
 .dialog-icon-preview[data-refresh-state="idle"]:hover .dialog-icon-refresh-overlay,
+.dialog-icon-preview[data-icon-action="color"]:hover .dialog-icon-refresh-overlay,
+.dialog-icon-preview[data-icon-action="color"]:focus-visible .dialog-icon-refresh-overlay,
 .dialog-icon-preview[data-refresh-state="idle"]:focus-visible .dialog-icon-refresh-overlay,
 .dialog-icon-preview[data-refresh-state="loading"] .dialog-icon-refresh-overlay,
 .dialog-icon-preview[data-refresh-state="successful"] .dialog-icon-refresh-overlay,
@@ -1859,8 +1878,24 @@ body.hide-labels .tile-title {
 }
 
 .dialog-icon-refresh-success-glyph,
+.dialog-icon-color-glyph,
 .dialog-icon-refresh-failed-glyph {
   display: none;
+}
+
+.dialog-icon-preview[data-icon-action="color"] .dialog-icon-refresh-glyph,
+.dialog-icon-preview[data-icon-action="color"] .dialog-icon-refresh-success-glyph,
+.dialog-icon-preview[data-icon-action="color"] .dialog-icon-refresh-failed-glyph {
+  display: none;
+}
+
+.dialog-icon-preview[data-icon-action="color"] .dialog-icon-color-glyph {
+  display: block;
+}
+
+.dialog-icon-preview[data-icon-action="color"]:hover::before,
+.dialog-icon-preview[data-icon-action="color"]:focus-visible::before {
+  opacity: 0;
 }
 
 .dialog-icon-preview[data-refresh-state="successful"] .dialog-icon-refresh-glyph,

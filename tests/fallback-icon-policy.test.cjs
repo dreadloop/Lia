@@ -2,7 +2,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   FALLBACK_ICON_COLORS,
-  fallbackIconFor
+  fallbackIconFor,
+  sanitizeMonogramColor,
+  sanitizeTileMonogram,
+  monogramTextColor
 } = require("../fallback-icon-policy.js");
 const { loadFunctions } = require("./app-source-helper.cjs");
 
@@ -59,8 +62,39 @@ test("the fallback icon policy surface is frozen", () => {
   assert.equal(Object.isFrozen(FALLBACK_ICON_COLORS), true);
 });
 
+test("custom colors override hostname colors and remain independent of identity", () => {
+  const original = fallbackIconFor("Garden", "https://garden.example/", "#AbCDEF");
+  assert.equal(original.color, "#abcdef");
+  assert.equal(fallbackIconFor("Notes", "https://other.example/", original.color).color, original.color);
+  for (const invalid of [null, {}, 12, "#fff", "red", "#000000; color:red", "#ffffff00"]) {
+    assert.equal(sanitizeMonogramColor(invalid), "");
+    assert.equal(fallbackIconFor("Garden", "https://garden.example/", invalid).color,
+      fallbackIconFor("Garden", "https://garden.example/").color);
+  }
+});
+
+test("custom monogram lettering has at least 4.5:1 contrast for pale and dark fills", () => {
+  for (const color of ["#ffffff", "#000000", "#abcdef", "#777777", "#123456", ...FALLBACK_ICON_COLORS]) {
+    const textColor = monogramTextColor(color);
+    const a = relativeLuminance(color);
+    const b = relativeLuminance(textColor);
+    assert.ok((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5);
+    assert.equal(fallbackIconFor("Garden", "https://garden.example/", color).textColor, textColor);
+  }
+});
+
+test("optional monogram fields accept bounded values without changing legacy tiles", () => {
+  assert.deepEqual(sanitizeTileMonogram({}), {});
+  assert.deepEqual(sanitizeTileMonogram({ iconMode: "monogram", monogramColor: "#ABCDEF" }), {
+    iconMode: "monogram", monogramColor: "#abcdef"
+  });
+  assert.deepEqual(sanitizeTileMonogram({ iconMode: {}, monogramColor: "red" }), {
+    iconMode: "", monogramColor: ""
+  });
+});
+
 function iconElement() {
-  return { dataset: {}, style: {} };
+  return { dataset: {}, style: { setProperty(key, value) { this[key] = value; } } };
 }
 
 function loadFallbackPainting() {
