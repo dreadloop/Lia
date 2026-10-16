@@ -927,6 +927,7 @@ dialog .segmented span {
 }
 
 .icon-art {
+  --fallback-icon-size: var(--icon);
   display: grid;
   place-items: center;
   width: var(--icon);
@@ -936,6 +937,18 @@ dialog .segmented span {
   background-size: contain;
   background-repeat: no-repeat;
   color: var(--ink);
+}
+
+/* Fallback monogram. The fill comes from app.js; the letter stays white in
+   every theme, like the rest of the icon. */
+.icon-art[data-fallback-letter]::before,
+.dialog-icon-preview[data-fallback-letter]::before {
+  content: attr(data-fallback-letter);
+  color: #fff;
+  font-size: calc(var(--fallback-icon-size) * 0.44);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
 }
 
 .tile-title {
@@ -1790,7 +1803,10 @@ body.hide-labels .tile-title {
 }
 
 .dialog-icon-preview {
+  --fallback-icon-size: 84px;
   position: relative;
+  display: grid;
+  place-items: center;
   width: 84px;
   height: 84px;
   overflow: hidden;

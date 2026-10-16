@@ -53,6 +53,7 @@ online features.
 | `label-color-policy.js` | Pure label-color sanitation and contrast selection |
 | `theme-policy.js` | Pure theme sanitation and effective-theme resolution |
 | `glass-policy.js` | Pure glass-effect (Glass/Opaque) surface-treatment sanitation |
+| `fallback-icon-policy.js` | Pure fallback-monogram letter and hostname color selection |
 | `image-policy.js` | Pure PNG/JPEG/WebP/ICO dimension parsing |
 | `cache-policy.js` | Pure asset-reference and icon-eviction selection |
 | `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |
@@ -95,9 +96,12 @@ Before the profile read resolves, CSS paints the effective system-theme neutral
 so a delayed storage read cannot expose the browser's white canvas. The startup
 color is then applied inline to `body` from settings via
 `applyStartupBackgroundColor`. Within the preload barrier, uploaded icon
-references and the fallback globe are decode-warmed alongside cached remote
-icons so uploaded and fallback icons paint in the same frame as the rest of the
-grid. Uploaded-icon object URLs follow the same active/staged-view principle as
+references are decode-warmed alongside cached remote icons so uploaded icons
+paint in the same frame as the rest of the grid. A shortcut without a usable
+icon shows a monogram: the first letter or number of its title (or else its
+hostname) in white on one of eight fixed colors chosen by hashing the hostname.
+The monogram is a CSS fill and letter, so it needs no decode, and it looks the
+same in every theme because shortcut icons do not follow the theme. Uploaded-icon object URLs follow the same active/staged-view principle as
 remote icons: the destination profile protects its references while it is
 prepared off-screen, superseded loads are revoked once no live consumer needs
 them, and a teardown generation prevents a late storage read from repopulating

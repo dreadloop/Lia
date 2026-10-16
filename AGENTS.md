@@ -34,9 +34,10 @@ when its image background was validated. Default backgrounds and image
 backgrounds without a usable hint use the effective theme's neutral color
 instead. This startup color is only a backdrop; it must not make tiles,
 controls, or a partially restored image visible early. During the preload
-barrier, uploaded icon references and the fallback globe are decode-warmed
-alongside cached remote icons so uploaded and fallback icons paint in the same
-frame as the rest of the grid.
+barrier, uploaded icon references are decode-warmed alongside cached remote
+icons so uploaded icons paint in the same frame as the rest of the grid. The
+fallback monogram is a CSS fill and letter, so it needs no decode and paints
+with the grid.
 
 Do not report this startup barrier as a performance problem or recommend
 progressive or per-icon initial rendering based only on general best practices.
@@ -194,6 +195,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `label-color-policy.js` | Label-color sanitation and background contrast selection |
 | `theme-policy.js` | Theme sanitation and effective (Auto/Light/Dark) resolution |
 | `glass-policy.js` | Glass-effect sanitation and the Glass/Opaque surface treatment |
+| `fallback-icon-policy.js` | Fallback monogram letter and fixed hostname color |
 | `image-policy.js` | Header-level raster dimension parsing and limits |
 | `cache-policy.js` | Pure cache eviction/reference policies |
 | `transfer-policy.js` | Base64 asset byte accounting |

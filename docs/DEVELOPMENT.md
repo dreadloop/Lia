@@ -180,6 +180,7 @@ The fast suite covers:
 | `data-url-blob.test.cjs` | `dataUrlToBlob` decoding and malformed-data rejection |
 | `state-transaction.test.cjs` | Persist-before-commit behavior |
 | `glass-policy.test.cjs` | Glass-mode sanitation and the frozen policy surface |
+| `fallback-icon-policy.test.cjs` | Fallback monogram letters, stable hostname colors, and palette contrast |
 | `theme-policy.test.cjs` | Theme sanitation and effective Auto/Light/Dark resolution |
 | `label-color-policy.test.cjs` | Label-color sanitation and background-contrast selection |
 | `icon-work.test.cjs` | Cancellation, generations, timeouts, object URL lifetime, and startup decode-warming |

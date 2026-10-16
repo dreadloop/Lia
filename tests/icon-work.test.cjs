@@ -347,14 +347,13 @@ test("superseded profile preloads cannot retain late decoded icons", () => {
   );
 });
 
-test("uploaded and fallback icons are decode-warmed inside the preload barrier", () => {
+test("uploaded icons are decode-warmed inside the preload barrier", () => {
   const preloadSource = extractFunction("preloadActiveIcons");
 
   assert.match(
     preloadSource,
     /\[\.\.\.uploadedRefs\]\.map\(async \(ref\) => \{\s*const objectUrl = await getProfileAssetObjectUrl\(ref\);\s*await warmIconDecode\(objectUrl\);\s*if \(!retainIf\(\)\) releaseProfileAssetObjectUrlIfUnused\(ref\);\s*\}\)/
   );
-  assert.match(preloadSource, /warmIconDecode\(globeIconUrl\(\)\)/);
 });
 
 test("applyIconToElement renders warmed uploaded icons synchronously", () => {

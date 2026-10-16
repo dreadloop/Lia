@@ -20,6 +20,7 @@ test("renderTile reuses child nodes and the decoded icon when only title or posi
   const lookups = new Map();
   const positions = [];
   let iconApplications = 0;
+  const fallbackIdentities = [];
   const shortcutList = {};
   const element = {
     parentElement: shortcutList,
@@ -35,7 +36,8 @@ test("renderTile reuses child nodes and the decoded icon when only title or posi
     tileChildRefs: new WeakMap(), normalizeUrl: value => value,
     gridMetrics: () => ({ cell: 100, gap: 8 }),
     positionTilePixels: (_element, x, y) => positions.push([x, y]),
-    applyIconToElement: () => { iconApplications++; }
+    applyIconToElement: () => { iconApplications++; },
+    setFallbackIconIdentity: (_icon, title, url) => fallbackIdentities.push([title, url])
   });
   const tile = { id: "tile", url: "https://example.test", title: "First title", image: "blob:icon", x: 0, y: 0 };
   assert.equal(policy.renderTile(tile), element);
@@ -45,6 +47,8 @@ test("renderTile reuses child nodes and the decoded icon when only title or posi
   assert.equal(children.get(".tile-link").href, tile.url);
   for (const selector of [".tile-link", ".tile-title", ".icon-art"]) assert.equal(lookups.get(selector), 1);
   assert.equal(iconApplications, 1);
+  // A rename refreshes the fallback monogram's identity without reapplying the icon.
+  assert.deepEqual(fallbackIdentities, [["First title", tile.url], ["New title", tile.url]]);
   assert.deepEqual(positions, [[0, 0], [216, 108]]);
 });
 

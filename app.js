@@ -194,6 +194,9 @@ const {
   DEFAULT_GLASS_MODE,
   sanitizeGlassMode
 } = globalThis.LiaGlassPolicy;
+const { fallbackIconFor } = globalThis.LiaFallbackIconPolicy;
+// Shown only before a new shortcut has a title or URL to identify it.
+const BLANK_FALLBACK_ICON_COLOR = "rgba(128, 128, 128, 0.15)";
 const DEFAULT_SETTINGS = Object.freeze({
   showLabels: true,
   columns: 11,
@@ -361,6 +364,8 @@ const backgroundImageLayer = document.querySelector("#backgroundImageLayer");
 const tileElements = new Map();
 const renderedTileStates = new Map();
 const tileChildRefs = new WeakMap();
+const fallbackIconIdentities = new WeakMap();
+const fallbackIconElements = new WeakSet();
 const dialog = document.querySelector("#tileDialog");
 const form = document.querySelector("#tileForm");
 const dialogIconPreview = document.querySelector("#dialogIconPreview");
@@ -769,6 +774,7 @@ function bindSecondaryListeners() {
   });
   fields.title.addEventListener("input", () => {
     titleInputRevision += 1;
+    syncEditorFallbackIcon();
     if (!titleAutofillStatus.hidden) cancelTitleFetch();
   });
   fields.url.addEventListener("input", () => {
@@ -2366,6 +2372,9 @@ function renderTile(tile, { forcePosition = false } = {}) {
     tileChild(element, ".tile-title").textContent = tile.title;
     tileChild(element, ".tile-edit").setAttribute("aria-label", `Shortcut details for ${tile.title}`);
   }
+  if (!previous || previous.title !== tile.title || previous.url !== tile.url) {
+    setFallbackIconIdentity(tileChild(element, ".icon-art"), tile.title, normalizeUrl(tile.url));
+  }
   if (!previous || previous.image !== tile.image) {
     const icon = tileChild(element, ".icon-art");
     if (tile.image) applyIconToElement(icon, tile.image);
@@ -3932,8 +3941,7 @@ function applyActiveIconAtlasToElement(el, imageUrl) {
   if (!atlas?.objectUrl || !cell) return false;
   setRemoteIconUrl(el, imageUrl);
   el.dataset.iconAtlasFingerprint = atlas.fingerprint;
-  el.style.backgroundImage = `url("${cssUrl(atlas.objectUrl)}")`;
-  el.style.backgroundColor = "transparent";
+  paintIconImage(el, atlas.objectUrl);
   el.style.backgroundSize = `${atlas.plan.columns * atlas.plan.iconSize}px ${atlas.plan.rows * atlas.plan.iconSize}px`;
   el.style.backgroundPosition = `${-cell.column * atlas.plan.iconSize}px ${-cell.row * atlas.plan.iconSize}px`;
   return true;
@@ -3954,8 +3962,7 @@ function applyIconToElement(el, imageUrl) {
     el.dataset.profileAssetRef = imageUrl;
     const objectUrl = state.profileAssetObjectUrls.get(imageUrl);
     if (objectUrl) {
-      el.style.backgroundImage = `url("${cssUrl(objectUrl)}")`;
-      el.style.backgroundColor = "transparent";
+      paintIconImage(el, objectUrl);
     } else {
       applyFallbackIcon(el);
       // applyFallbackIcon clears source bookkeeping. Restore this marker
@@ -3966,8 +3973,7 @@ function applyIconToElement(el, imageUrl) {
           releaseProfileAssetObjectUrlIfUnused(imageUrl);
           return;
         }
-        el.style.backgroundImage = `url("${cssUrl(resolvedObjectUrl)}")`;
-        el.style.backgroundColor = "transparent";
+        paintIconImage(el, resolvedObjectUrl);
       }).catch(() => {
         if (el.dataset.profileAssetRef === imageUrl) applyFallbackIcon(el);
       });
@@ -3978,8 +3984,7 @@ function applyIconToElement(el, imageUrl) {
   if (!imageUrl.startsWith("http://") && !imageUrl.startsWith("https://")) {
     if (isSafeTileImageDataUrl(imageUrl)) {
       clearRemoteIconUrl(el);
-      el.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
-      el.style.backgroundColor = "transparent";
+      paintIconImage(el, imageUrl);
     } else {
       applyFallbackIcon(el);
     }
@@ -4005,13 +4010,11 @@ function applyIconToElement(el, imageUrl) {
 
   if (transientObjectUrl) {
     setRemoteIconUrl(el, imageUrl);
-    el.style.backgroundImage = `url("${cssUrl(transientObjectUrl)}")`;
-    el.style.backgroundColor = "transparent";
+    paintIconImage(el, transientObjectUrl);
   } else if (cached) {
     setRemoteIconUrl(el, imageUrl);
     if (cached.objectUrl) {
-      el.style.backgroundImage = `url("${cssUrl(cached.objectUrl)}")`;
-      el.style.backgroundColor = "transparent";
+      paintIconImage(el, cached.objectUrl);
     } else {
       applyFallbackIcon(el);
       setRemoteIconUrl(el, imageUrl);
@@ -4020,8 +4023,7 @@ function applyIconToElement(el, imageUrl) {
         retainIf: () => iconElementStillNeedsUrl(el, imageUrl, allowAuxiliary)
       }).then(() => {
         if (el.dataset.remoteIconUrl !== imageUrl || !state.iconCache[imageUrl]?.objectUrl) return;
-        el.style.backgroundImage = `url("${cssUrl(state.iconCache[imageUrl].objectUrl)}")`;
-        el.style.backgroundColor = "transparent";
+        paintIconImage(el, state.iconCache[imageUrl].objectUrl);
       }).catch((error) => {
         // The fallback already paints here and a concurrent refresh may have
         // committed a real icon; only log so neither is overwritten.
@@ -4210,8 +4212,7 @@ async function refreshIconCache(request) {
         for (const el of elements) {
           if (el.isConnected && el.dataset.remoteIconUrl === imageUrl) {
             clearIconAtlasStyles(el);
-            el.style.backgroundImage = `url("${cssUrl(replacementObjectUrl)}")`;
-            el.style.backgroundColor = "transparent";
+            paintIconImage(el, replacementObjectUrl);
           }
         }
       }
@@ -4674,12 +4675,38 @@ function revokeObjectUrlsAfterPaint(objectUrls) {
   });
 }
 
+function paintIconImage(el, imageUrl) {
+  fallbackIconElements.delete(el);
+  delete el.dataset.fallbackLetter;
+  el.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
+  el.style.backgroundColor = "transparent";
+}
+
+/**
+ * Records the title and URL a fallback icon represents, and repaints the
+ * fallback when it is already showing so renames update in place.
+ */
+function setFallbackIconIdentity(el, title, url) {
+  fallbackIconIdentities.set(el, fallbackIconFor(title, url));
+  if (fallbackIconElements.has(el)) paintFallbackIcon(el);
+}
+
+// The monogram is plain CSS (a fill and a text letter), so it needs no image
+// decode and paints in the same frame as the rest of the startup grid.
+function paintFallbackIcon(el) {
+  const identity = fallbackIconIdentities.get(el);
+  fallbackIconElements.add(el);
+  el.style.backgroundImage = "none";
+  el.style.backgroundColor = identity?.color || BLANK_FALLBACK_ICON_COLOR;
+  if (identity?.letter) el.dataset.fallbackLetter = identity.letter;
+  else delete el.dataset.fallbackLetter;
+}
+
 function applyFallbackIcon(el) {
   clearRemoteIconUrl(el);
   clearIconAtlasStyles(el);
   delete el.dataset.profileAssetRef;
-  el.style.backgroundImage = 'url("globe.svg")';
-  el.style.backgroundColor = "rgba(128, 128, 128, 0.15)";
+  paintFallbackIcon(el);
 }
 
 async function readLimitedImageBlob(response, contentType, maxBytes, label) {
@@ -4945,8 +4972,7 @@ async function preloadActiveIcons(tiles = state.tiles, {
       const objectUrl = await getProfileAssetObjectUrl(ref);
       await warmIconDecode(objectUrl);
       if (!retainIf()) releaseProfileAssetObjectUrlIfUnused(ref);
-    }),
-    warmIconDecode(globeIconUrl())
+    })
   ]);
   if (!retainIf()) {
     releaseIconAtlas(atlas);
@@ -6249,10 +6275,6 @@ async function decodeBackgroundSource(imageUrl) {
 function warmIconDecode(imageUrl) {
   if (!imageUrl) return Promise.resolve();
   return decodeBackgroundSource(imageUrl).catch((err) => { console.warn('Background decode warming failed:', err); });
-}
-
-function globeIconUrl() {
-  return new URL("globe.svg", location.href).href;
 }
 
 function applyDecodedBackground(decodedBackground, imageUrl, requestId) {
@@ -10265,11 +10287,16 @@ async function handleEditorIconRefresh() {
   }, 1400);
 }
 
+function syncEditorFallbackIcon() {
+  setFallbackIconIdentity(dialogIconPreview, fields.title.value, normalizeUrl(fields.url.value.trim()));
+}
+
 async function updateFaviconPreview() {
   const previewRequestId = ++editorIconPreviewRequestId;
   clearTimeout(editorIconPreviewDebounceTimer);
   editorIconPreviewDebounceTimer = 0;
   resetEditorIconRefresh();
+  syncEditorFallbackIcon();
 
   const selectedSource = document.querySelector('input[name="imageSource"]:checked')?.value || "none";
   let imageSrc = "";
@@ -10884,6 +10911,7 @@ async function startTitleAutofill(url, parsedUrl) {
         initialTitleRevision
       )) {
         fields.title.value = title;
+        syncEditorFallbackIcon();
       }
     } finally {
       clearTimeout(timeoutId);

@@ -379,7 +379,7 @@ test("a failed failed-icon-URLs write logs instead of surfacing the storage aler
 test("manual refresh keeps the validated stale icon until replacement succeeds", () => {
   const source = extractFunction("refreshIconCache");
   const cacheWrite = source.indexOf("await responseCache.put");
-  const liveReplacement = source.indexOf("el.style.backgroundImage", cacheWrite);
+  const liveReplacement = source.indexOf("paintIconImage(el, replacementObjectUrl)", cacheWrite);
   const failureRetention = source.indexOf("if (!state.iconCache[imageUrl]", liveReplacement);
 
   assert.ok(cacheWrite !== -1 && liveReplacement > cacheWrite);

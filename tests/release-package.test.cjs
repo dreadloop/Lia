@@ -32,6 +32,7 @@ test('release metadata and every packaged runtime reference are valid', () => {
     'label-color-policy.js',
     'theme-policy.js',
     'glass-policy.js',
+    'fallback-icon-policy.js',
     'state-transaction.js',
     'connected-features-policy.js',
     'app.js'

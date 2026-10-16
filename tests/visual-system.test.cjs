@@ -30,8 +30,11 @@ test("body declares the system font and base size that Chrome's extension styles
 });
 
 test("text stays on the shared size and weight scale", () => {
+  // The fallback monogram is icon artwork, so its letter scales with the
+  // icon instead of joining the text scale.
   assert.deepEqual(declaredValues("font-size"), [
-    "12px", "13px", "14px", "16px", "18px", "26px", "var(--label-size)"
+    "12px", "13px", "14px", "16px", "18px", "26px",
+    "calc(var(--fallback-icon-size) * 0.44)", "var(--label-size)"
   ]);
   assert.deepEqual(declaredValues("font-weight"), ["400", "500", "600"]);
 });

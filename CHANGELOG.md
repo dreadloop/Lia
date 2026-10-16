@@ -10,6 +10,7 @@
 - Show only the selected icon source's field in the shortcut editor, and rename the sources to Favicon, Image URL, and Upload.
 - Group import and export by scope (everything or one profile), right-align dialog actions, and fill the destructive confirmation button.
 - Use sentence case and a real ellipsis throughout the interface.
+- Replace the grey globe on shortcuts without an icon with a colored monogram: the title's first letter on a fixed color picked from the hostname.
 
 ## 1.0.0 (2026-10-11)
 
