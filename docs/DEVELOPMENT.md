@@ -356,6 +356,10 @@ release:
   Settings, Widgets, and Profiles with each control-bar position. Menus must
   remain within the viewport, leave their bar buttons clickable, and scroll
   to their final controls. Resize with a menu open and check its layout again.
+- Enable control-bar auto-hide at each edge. Reveal it with the pointer, then
+  switch windows without moving the pointer. The bar and any open control-bar
+  menu must hide. Return to Lia and check pointer reveal and keyboard access.
+  Repeat with auto-hide off; the bar and open menu must remain visible.
 
 Use disposable browser-profile data for destructive import and recovery tests.
 

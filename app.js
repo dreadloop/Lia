@@ -7147,6 +7147,7 @@ function setupControlBarAutoHide() {
   const revealHalfSpan = 240;
 
   const revealControlBar = () => {
+    if (!document.hasFocus() || document.hidden) return;
     controlBar.classList.add("is-revealed");
   };
 
@@ -7173,7 +7174,10 @@ function setupControlBarAutoHide() {
   // Pointer movement stops once the cursor leaves the browser window. Force a
   // hide here because :hover can remain true until the pointer re-enters.
   document.addEventListener("pointerout", (event) => {
-    if (event.relatedTarget === null) scheduleControlBarHide({ force: true });
+    if (event.relatedTarget === null) {
+      isControlBarHovered = false;
+      scheduleControlBarHide({ force: true });
+    }
   });
 
   controlBar.addEventListener("pointerenter", () => {
@@ -7184,6 +7188,22 @@ function setupControlBarAutoHide() {
     isControlBarHovered = false;
     scheduleControlBarHide();
   });
+  // Switching windows need not send pointerleave, and browsers can retain
+  // :hover and the active element while the document is unfocused.
+  const hideInactiveControlBar = () => {
+    isControlBarHovered = false;
+    if (!state.autoHideControlBar) return;
+    closeSettingsMenu();
+    closeProfilesMenu();
+    closeWidgetsMenu();
+    controlBar.classList.remove("is-revealed");
+  };
+  window.addEventListener("blur", hideInactiveControlBar);
+  window.addEventListener("focus", applyControlBarAutoHide);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hideInactiveControlBar();
+  });
+
   controlBar.addEventListener("focusin", revealControlBar);
   controlBar.addEventListener("focusout", scheduleControlBarHide);
   controlBar.addEventListener("transitionend", (event) => {
@@ -7349,7 +7369,8 @@ function applyControlBarAutoHide() {
   const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden || !widgetsMenu.hidden;
   const barHasInteraction = isControlBarHovered
     || controlBar.contains(document.activeElement);
-  controlBar.classList.toggle("is-revealed", menuIsOpen || barHasInteraction);
+  controlBar.classList.toggle("is-revealed",
+    document.hasFocus() && !document.hidden && (menuIsOpen || barHasInteraction));
 }
 
 function scheduleControlBarHide({ force = false } = {}) {

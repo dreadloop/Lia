@@ -213,7 +213,8 @@ Open **Settings**:
 
 Control-bar menus fit beside the bar in narrow or zoomed windows. Settings
 options stack when the menu narrows, and long menus scroll. Select the menu's
-control-bar button again or press Escape to close it.
+control-bar button again or press Escape to close it. With auto-hide enabled,
+the bar and its menus hide when Lia loses window focus.
 
 **Style** is stored per profile and controls the translucency of Lia's
 control bar, flyout menus, search bar, and dialogs. **Opaque** (the default)
