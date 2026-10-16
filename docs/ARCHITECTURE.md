@@ -231,8 +231,14 @@ its draft autosaves through the serialized active-profile queue, while committed
 state advances only after the profile write succeeds. Presentation-only renders
 never replace the draft. Explicit profile adoption synchronizes text; layout
 and color saves retain the latest committed text rather than an earlier
-snapshot. A transient text-save failure retries once after one second before
-exposing the local Retry control and storage alert. Quota, size, and unexpected
+snapshot. Notes background modes are Auto (shared glass when the profile Style
+is Glass, warm paper with Opaque in Light, and the shared Search surface with
+Opaque in Dark) and Custom (retained solid color in either style).
+Auto retains the stored `default` value; former `glass` records normalize to it,
+including v2 imports. Normal rendering and onboarding preview share the same
+appearance helper without touching the draft. A transient text-save
+failure retries once after one second before exposing the local Retry control
+and storage alert. Quota, size, and unexpected
 errors surface immediately. Concurrent flushes share the result; profile
 transitions wait for the latest draft, while the delay leaves the storage queue
 free. A failed text save keeps the draft; a failed Notes drop restores the

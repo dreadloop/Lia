@@ -327,6 +327,14 @@ release:
   Verify a failed save retains the draft through theme
   changes and resizing, shows **Not saved**, and succeeds through **Retry**.
   Check that a failed widget move restores its committed position.
+- In Notes settings, switch between Auto and Custom. Verify the
+  custom color survives switching, Cancel discards a pending choice, and text
+  survives every appearance change. Check Auto in Light, Dark, and Auto themes over
+  bright, dark, and detailed backgrounds, with both Style choices. Verify
+  Custom stays solid in both styles and a failed Style save restores Notes too.
+  In Dark with Opaque style, Auto Notes must match Search; in Light it must
+  retain the warm-paper background.
+  Check placeholder, settings handle, focus, and **Not saved** / **Retry** contrast.
 - In a disposable profile, pause image processing and verify repeated shortcut
   Save submissions produce one shortcut; closing the editor cancels pending
   processing. Background uploads must not apply after a profile switch or

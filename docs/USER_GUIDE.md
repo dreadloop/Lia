@@ -183,9 +183,10 @@ with **Not saved** and a **Retry** button. Keep the tab open until the save
 succeeds, or copy the text before reloading.
 
 Use the Notes three-dot control to open its settings or drag the complete widget.
-The default warm-paper background follows Lia's effective Light or Dark theme.
-Choose **Custom** to retain a profile-specific background color; returning to
-**Default** keeps that custom color available without applying it.
+Choose **Auto** to follow the profile's **Style** and theme. Glass uses the shared
+translucent, blurred background; Opaque uses warm paper in Light and matches
+the search bar in Dark. Choose **Custom** to show the color picker and use a solid
+color in either style. Returning to **Auto** keeps your custom color available.
 
 Search and Notes cannot overlap or move one another. A valid widget move may
 relocate only shortcuts covered by that widget into cells it vacated, and Lia

@@ -25,6 +25,7 @@ function createHarness(write, overrides = {}) {
     activeProfileId: "profile-1",
     activeProfile: { id: "profile-1", notesWidget },
     notesWidget,
+    settings: { glassMode: "opaque" },
     notesDraft: "draft",
     notesDraftRevision: 1,
     notesSaveTimer: 0,
@@ -209,9 +210,9 @@ for (const failure of [false, true]) {
     const notesInput = { value: h.state.notesDraft };
     const status = {};
     const retry = {};
-    const { policy } = loadFunctions(['renderNotesWidget', 'renderNotesSaveStatus'], {
+    const { policy } = loadFunctions(['renderNotesWidget', 'applyNotesAppearance', 'renderNotesSaveStatus'], {
       state: h.state, notesInput, notesSaveStatus: status, notesRetryButton: retry,
-      notesWidgetElement: { style: { setProperty() {} }, classList: { toggle() {} } },
+      notesWidgetElement: { dataset: {}, style: { setProperty() {} }, classList: { toggle() {} } },
       showNotesWidgetToggle: {}, effectiveThemeIsDark: () => false,
       higherContrastLabelColor: () => '#000000', gridMetrics: () => ({ cell: 100, gap: 8 })
     });

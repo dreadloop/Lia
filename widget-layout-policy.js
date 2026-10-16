@@ -54,6 +54,7 @@
       text: typeof source.text === "string"
         ? [...source.text].slice(0, MAX_NOTES_TEXT_LENGTH).join("")
         : "",
+      // The stored default mode now follows Style; former Glass choices use Auto too.
       colorMode: source.colorMode === "custom" ? "custom" : "default",
       customColor,
       x: clampInteger(source.x, 0, maxX, defaults.x),

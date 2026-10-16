@@ -28,6 +28,19 @@ test("notes sanitation preserves whitespace and bounds untrusted values", () => 
   assert.deepEqual({ x: result.x, y: result.y }, { x: 8, y: 0 });
 });
 
+test("Notes background modes retain the custom color and reject unknown modes", () => {
+  const bounds = { columns: 11, rows: 7 };
+  for (const colorMode of ["default", "custom"]) {
+    const widget = policy.sanitizeNotesWidget({ colorMode, customColor: "#ABCDEF" }, bounds);
+    assert.equal(widget.colorMode, colorMode);
+    assert.equal(widget.customColor, "#abcdef");
+    assert.deepEqual(policy.sanitizeNotesWidget(widget, bounds), widget);
+  }
+  for (const colorMode of [undefined, null, "glass", "transparent", {}, "Glass"]) {
+    assert.equal(policy.sanitizeNotesWidget({ colorMode }, bounds).colorMode, "default");
+  }
+});
+
 test("notes placement retains its position and relocates only covered shortcuts", () => {
   const tiles = [{ id: "covered", x: 0, y: 2 }, { id: "still", x: 8, y: 6 }];
   const peer = new Set(["3:2", "4:2", "5:2", "6:2", "7:2"]);

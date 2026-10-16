@@ -130,6 +130,10 @@ test("v2 Notes data must exactly match its sanitized bounded representation", ()
   };
 
   assert.equal(context.matches(notes, notes), true);
+  const auto = { ...notes, colorMode: "default" };
+  assert.equal(context.matches({ ...auto, colorMode: "glass" }, auto), true);
+  assert.equal(context.matches({ ...auto, colorMode: "transparent" }, auto), false);
+  assert.equal(context.matches({ ...auto, colorMode: "glass", text: "Changed" }, auto), false);
   assert.equal(context.matches({ ...notes, customColor: "navy" }, notes), false);
   assert.equal(context.matches({ ...notes, text: `${notes.text} ` }, notes), false);
   assert.equal(context.matches({ ...notes, x: 99 }, notes), false);

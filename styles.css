@@ -1232,6 +1232,14 @@ body.hide-labels .tile-title {
   transition: opacity 140ms ease, transform 140ms ease;
 }
 
+/* Keep the textarea transparent so the widget applies the blur only once. */
+.notes-widget:is([data-background="glass"], [data-background="opaque"]) {
+  border-color: var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
 .notes-widget[hidden] { display: none; }
 .grid.is-resizing-icons .notes-widget { transition: opacity 140ms ease; }
 .notes-widget.dragging {
@@ -1261,7 +1269,14 @@ body.hide-labels .tile-title {
 }
 
 .notes-widget-input::placeholder { color: color-mix(in srgb, var(--notes-ink) 58%, transparent); }
+.notes-widget:is([data-background="glass"], [data-background="opaque"]) .notes-widget-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
 .notes-widget:focus-within { border-color: color-mix(in srgb, var(--notes-ink) 30%, transparent); }
+.notes-widget:is([data-background="glass"], [data-background="opaque"]):focus-within {
+  border-color: color-mix(in srgb, var(--ink) 24%, var(--glass-border));
+}
 
 .notes-save-status {
   position: absolute;

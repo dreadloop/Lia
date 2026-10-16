@@ -447,7 +447,7 @@ test("Notes enables from Widgets, autosaves locally, and retains reversible colo
   await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(32, 64, 96)");
 
   await liaPage.locator("#notesConfigButton").click();
-  await liaPage.getByRole("radio", { name: "Default", exact: true }).check();
+  await liaPage.getByRole("radio", { name: "Auto", exact: true }).check();
   await expect(liaPage.locator("#notesCustomColorField")).toBeHidden();
   await liaPage.locator("#saveNotesConfigButton").click();
   await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(242, 228, 184)");
@@ -456,7 +456,7 @@ test("Notes enables from Widgets, autosaves locally, and retains reversible colo
     customColor: "#204060"
   });
   await liaPage.emulateMedia({ colorScheme: "dark" });
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(52, 52, 52)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgba(31, 36, 45, 0.94)");
   await liaPage.emulateMedia({ colorScheme: "light" });
   await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(242, 228, 184)");
 });
@@ -2366,6 +2366,14 @@ test("a configuration export round-trips multiple profiles and widget state", as
   await liaPage.locator("#profilesButton").click();
   await liaPage.locator("#addProfileButton").click();
   await expect(liaPage.locator(".profile-row")).toHaveCount(2);
+  await liaPage.evaluate(async () => {
+    state.settings.glassMode = "glass";
+    applyGlassMode();
+    await saveSettings();
+    await persistWidgetLayout(profile => ({
+      notesWidget: { ...profile.notesWidget, colorMode: "default", customColor: "#204060" }
+    }));
+  });
 
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();
@@ -2392,6 +2400,8 @@ test("a configuration export round-trips multiple profiles and widget state", as
   const restored = await readActiveProfile(liaPage);
   expect(restored.searchWidget.enabled).toBe(true);
   expect(restored.notesWidget.enabled).toBe(false);
+  expect(restored.notesWidget).toMatchObject({ colorMode: "default", customColor: "#204060" });
+  expect(restored.settings.glassMode).toBe("glass");
 });
 
 test("the theme override forces a palette that survives reload and returns to Auto", async ({ liaPage }) => {

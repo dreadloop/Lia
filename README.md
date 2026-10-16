@@ -62,7 +62,7 @@ reload Lia, then open a fresh tab. Export your configuration before updating.
 - Search directly from the 5×1 grid widget. Select its three-dot handle to
   configure it, or drag that handle to move it.
 - Open **Widgets** to show or hide Search and the local 3×3 plain-text Notes
-  widget. Notes supports a theme-aware or custom background color.
+  widget. Notes follows the profile style or uses a custom solid color.
 - Open **Settings** to customize the active profile, enable profiles, position
   the control bar, or back up and restore your data.
 - Right-click an HTTP(S) page and choose **Add page to Lia**. Lia adds it to the

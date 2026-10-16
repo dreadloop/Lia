@@ -14,7 +14,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
   const records = new Map([['a', profile('a')], ['b', profile('b')]]);
   const state = { activeProfileId: 'a', activeProfile: records.get('a'), profiles: [{ id: 'a' }, { id: 'b' }],
     tiles: [], searchWidget: records.get('a').searchWidget,
-    notesWidget: records.get('a').notesWidget, notesDraft: 'unsaved draft' };
+    settings: { glassMode: 'opaque' }, notesWidget: records.get('a').notesWidget, notesDraft: 'unsaved draft' };
   const notesInput = { value: state.notesDraft };
   const queue = [{ id: 'request-1', profileId: 'a', url: 'https://example.test/', title: 'Example' }];
   let tileId = 0;
@@ -25,11 +25,11 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     'processExternalStorageChanges', 'retainExternalStorageChanges', 'synchronizeExternalStorageChanges',
     'processPendingAddRequests', 'drainPendingAddRequests', 'drainPendingAddRequestsUnlocked',
     'enqueueActiveProfileSave', 'isPendingAddRequest', 'findOpenPositionForProfile',
-    'positionKey', 'renderNotesWidget', 'normalizeProfilesIndex'
+    'positionKey', 'renderNotesWidget', 'applyNotesAppearance', 'normalizeProfilesIndex'
   ], {
     renderNotesSaveStatus() {},
     state, notesInput, document: { activeElement: null },
-    notesWidgetElement: { style: { setProperty() {} } }, showNotesWidgetToggle: {},
+    notesWidgetElement: { dataset: {}, style: { setProperty() {} } }, showNotesWidgetToggle: {},
     effectiveThemeIsDark: () => false, higherContrastLabelColor,
     console: { warn() {} }, activeProfileSaveOperation: Promise.resolve(), profileSwitchStorageOperation: Promise.resolve(), pendingAddProcessing: null,
     PROFILES_ENABLED_KEY: 'profilesEnabled', CONTROL_BAR_POSITION_KEY: 'controlPosition',

@@ -2845,16 +2845,19 @@ function renderNotesWidget({ syncDraft = false, preserveDraft = false } = {}) {
     state.notesSaveFailed = false;
   }
   renderNotesSaveStatus();
-  const dark = effectiveThemeIsDark();
-  const background = widget.colorMode === "custom"
-    ? widget.customColor
-    : (dark ? "#343434" : "#f2e4b8");
-  notesWidgetElement.style.setProperty("--notes-background", background);
-  notesWidgetElement.style.setProperty("--notes-ink", higherContrastLabelColor(background));
+  applyNotesAppearance(widget);
   if (!widget.enabled) return;
   const { cell, gap } = gridMetrics();
   notesWidgetElement.style.setProperty("--notes-x", `${widget.x * (cell + gap)}px`);
   notesWidgetElement.style.setProperty("--notes-y", `${widget.y * (cell + gap)}px`);
+}
+
+function applyNotesAppearance(widget, dark = effectiveThemeIsDark(), glassMode = state.settings.glassMode) {
+  const sharedSurface = widget.colorMode !== "custom" && (dark || glassMode === "glass");
+  const background = widget.colorMode === "custom" ? widget.customColor : "#f2e4b8";
+  notesWidgetElement.dataset.background = sharedSurface ? glassMode : widget.colorMode;
+  notesWidgetElement.style.setProperty("--notes-background", sharedSurface ? "var(--glass-surface-strong)" : background);
+  notesWidgetElement.style.setProperty("--notes-ink", sharedSurface ? "var(--ink)" : higherContrastLabelColor(background));
 }
 
 function renderNotesSaveStatus() {
@@ -3360,12 +3363,8 @@ function applyOnboardingPreviewPresentation() {
   }
   notesWidgetElement.hidden = !preview.notesWidget.enabled;
   if (preview.notesWidget.enabled) {
-    const background = preview.notesWidget.colorMode === "custom"
-      ? preview.notesWidget.customColor
-      : (prefersDark ? "#343434" : "#f2e4b8");
     const { cell, gap } = gridMetrics();
-    notesWidgetElement.style.setProperty("--notes-background", background);
-    notesWidgetElement.style.setProperty("--notes-ink", higherContrastLabelColor(background));
+    applyNotesAppearance(preview.notesWidget, prefersDark, preview.settings.glassMode);
     notesWidgetElement.style.setProperty("--notes-x", `${preview.notesWidget.x * (cell + gap)}px`);
     notesWidgetElement.style.setProperty("--notes-y", `${preview.notesWidget.y * (cell + gap)}px`);
   }
@@ -7293,6 +7292,7 @@ function syncGlassModeToUI() {
 function applyGlassMode() {
   document.documentElement.dataset.glass = state.settings.glassMode;
   syncGlassModeToUI();
+  applyNotesAppearance(state.notesWidget);
 }
 
 async function setTheme(value) {
@@ -7810,7 +7810,8 @@ function sanitizeImportedProfile(raw, trustedAssets, { legacyGlobalTheme = null 
 
 function importedNotesWidgetMatches(raw, sanitized) {
   return Boolean(raw && typeof raw === "object" && !Array.isArray(raw)
-    && Object.keys(sanitized).every((key) => raw[key] === sanitized[key]));
+    && Object.keys(sanitized).every((key) => raw[key] === sanitized[key]
+      || (key === "colorMode" && raw[key] === "glass" && sanitized[key] === "default")));
 }
 
 function importedSearchWidgetMatches(raw, sanitized) {
