@@ -22,7 +22,7 @@ test("Notes Auto follows Style and theme while Custom stays solid and retains it
   await liaPage.emulateMedia({ colorScheme: "light" });
   await enableNotes(liaPage);
   const widget = liaPage.locator("#notesWidget");
-  await expect(widget).toHaveCSS("background-color", "rgba(233, 237, 241, 0.94)");
+  await expect(widget).toHaveCSS("background-color", "rgb(238, 241, 244)");
   await liaPage.locator("#notesInput").fill("A note to keep\nSecond line");
   await selectBackground(liaPage, "Custom");
   await liaPage.locator("#notesCustomColorInput").fill("#204060");
@@ -45,8 +45,8 @@ test("Notes Auto follows Style and theme while Custom stays solid and retains it
   await liaPage.emulateMedia({ colorScheme: "light" });
   await expect(widget).toHaveCSS("background-color", "rgba(233, 237, 241, 0.84)");
   await selectStyle(liaPage, "Opaque");
-  await expect(widget).toHaveCSS("background-color", "rgba(233, 237, 241, 0.94)");
-  await expect(widget).toHaveCSS("backdrop-filter", "blur(28px)");
+  await expect(widget).toHaveCSS("background-color", "rgb(238, 241, 244)");
+  await expect(widget).toHaveCSS("backdrop-filter", "none");
   await liaPage.emulateMedia({ colorScheme: "dark" });
   await expect(widget).toHaveCSS("background-color", "rgb(32, 32, 32)");
   await expect(widget).toHaveCSS("backdrop-filter", "none");
@@ -174,9 +174,8 @@ test("Notes Auto matches Search glass in both themes and follows Opaque style", 
     expect(matches.notesPlaceholder).toBe(matches.searchPlaceholder);
     await selectStyle(liaPage, "Opaque");
     await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color",
-      colorScheme === "dark" ? "rgb(32, 32, 32)" : "rgba(233, 237, 241, 0.94)");
-    await expect(liaPage.locator("#controlBar")).toHaveCSS("backdrop-filter",
-      colorScheme === "dark" ? "none" : "blur(28px)");
+      colorScheme === "dark" ? "rgb(32, 32, 32)" : "rgb(238, 241, 244)");
+    await expect(liaPage.locator("#controlBar")).toHaveCSS("backdrop-filter", "none");
     await expect(liaPage.locator("#controlBar")).toHaveCSS("border-color",
       colorScheme === "dark" ? "rgba(255, 255, 255, 0.07)" : "rgba(39, 48, 61, 0.11)");
   }
@@ -259,8 +258,8 @@ test("Opaque Notes matches Search in both themes while Custom remains solid", as
   for (const { property, notes, search } of matches) expect(notes, property).toBe(search);
   await liaPage.locator("#settingsButton").click();
   await liaPage.getByRole("radio", { name: "Light", exact: true }).check();
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgba(233, 237, 241, 0.94)");
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("backdrop-filter", "blur(28px)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(238, 241, 244)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("backdrop-filter", "none");
   await liaPage.getByRole("radio", { name: "Dark", exact: true }).check();
   await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(32, 32, 32)");
   await liaPage.keyboard.press("Escape");

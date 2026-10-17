@@ -63,12 +63,14 @@
   accent-color: var(--accent);
 }
 
-/* Opaque keeps surfaces comfortably below white and dense enough to remain
-   legible over custom backgrounds without visible translucency. */
+/* Opaque is fully solid. The fill sits a step lighter than the light
+   wallpaper so surfaces read as raised, matching dark Opaque's lift. Raised
+   controls (buttons and selected segments) are lighter again, as in dark. */
 :root[data-glass="opaque"] {
-  --glass-surface: rgba(233, 237, 241, 0.88);
-  --glass-surface-strong: rgba(233, 237, 241, 0.94);
-  --glass-blur: blur(28px);
+  --panel: #fafbfc;
+  --glass-surface: #eef1f4;
+  --glass-surface-strong: #eef1f4;
+  --glass-blur: none;
 }
 
 @media (prefers-color-scheme: dark) {

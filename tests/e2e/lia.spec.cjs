@@ -424,7 +424,7 @@ test("Notes enables from Widgets, autosaves locally, and retains reversible colo
   await expect(liaPage.getByRole("heading", { name: "Widgets" })).toBeVisible();
   await liaPage.locator(".settings-row").filter({ hasText: "Notes" }).locator("label.switch").click();
   await expect(liaPage.locator("#notesWidget")).toBeVisible();
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgba(233, 237, 241, 0.94)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(238, 241, 244)");
 
   await liaPage.locator("#notesInput").fill("First line\nSecond line");
   await expect.poll(async () => (await readActiveProfile(liaPage)).notesWidget.text).toBe("First line\nSecond line");
@@ -452,7 +452,7 @@ test("Notes enables from Widgets, autosaves locally, and retains reversible colo
   await liaPage.getByRole("radio", { name: "Auto", exact: true }).check();
   await expect(liaPage.locator("#notesCustomColorField")).toBeHidden();
   await liaPage.locator("#saveNotesConfigButton").click();
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgba(233, 237, 241, 0.94)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(238, 241, 244)");
   await expect.poll(async () => (await readActiveProfile(liaPage)).notesWidget).toMatchObject({
     colorMode: "default",
     customColor: "#204060"
@@ -460,7 +460,7 @@ test("Notes enables from Widgets, autosaves locally, and retains reversible colo
   await liaPage.emulateMedia({ colorScheme: "dark" });
   await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(32, 32, 32)");
   await liaPage.emulateMedia({ colorScheme: "light" });
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgba(233, 237, 241, 0.94)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(238, 241, 244)");
 });
 
 test("shortcut title autofill reads the bounded user-requested page", async ({ liaPage }) => {
@@ -814,12 +814,12 @@ test("light mode renders the low-glare canvas and slate surfaces", async ({ liaP
   await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(220, 226, 233)");
   await expect(liaPage.locator("#settingsButton")).toHaveCSS(
     "background-color",
-    "rgb(237, 240, 243)"
+    "rgb(250, 251, 252)"
   );
   await expect(liaPage.locator(".tile-title").first()).toHaveCSS("color", "rgb(37, 43, 52)");
   await expect(liaPage.locator("#controlBar")).toHaveCSS(
     "background-color",
-    "rgba(233, 237, 241, 0.94)"
+    "rgb(238, 241, 244)"
   );
 });
 
@@ -2457,7 +2457,7 @@ test("the glass effect toggle persists per profile and survives reload", async (
   await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "opaque");
   await expect(liaPage.locator("#controlBar")).toHaveCSS(
     "background-color",
-    "rgba(233, 237, 241, 0.94)"
+    "rgb(238, 241, 244)"
   );
 
   await liaPage.getByRole("radio", { name: "Glass", exact: true }).check();
@@ -2484,11 +2484,11 @@ test("the glass effect toggle persists per profile and survives reload", async (
   await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "opaque");
   await expect(liaPage.locator("#controlBar")).toHaveCSS(
     "background-color",
-    "rgba(233, 237, 241, 0.94)"
+    "rgb(238, 241, 244)"
   );
   await expect(liaPage.locator("#settingsMenu")).toHaveCSS(
     "background-color",
-    "rgba(233, 237, 241, 0.94)"
+    "rgb(238, 241, 244)"
   );
 });
 

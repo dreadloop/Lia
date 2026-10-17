@@ -34,10 +34,12 @@ test("light glass is the default surface treatment in :root", () => {
   assert.match(root, /--glass-surface-strong:\s*rgba\(233, 237, 241, 0\.84\);/);
 });
 
-test("light opaque overrides the glass surface alpha for :root[data-glass=\"opaque\"]", () => {
+test("light opaque is a solid surface without blur for :root[data-glass=\"opaque\"]", () => {
   const body = ruleBody(':root[data-glass="opaque"] {');
-  assert.match(body, /--glass-surface:\s*rgba\(233, 237, 241, 0\.88\);/);
-  assert.match(body, /--glass-surface-strong:\s*rgba\(233, 237, 241, 0\.94\);/);
+  assert.match(body, /--panel:\s*#fafbfc;/);
+  assert.match(body, /--glass-surface:\s*#eef1f4;/);
+  assert.match(body, /--glass-surface-strong:\s*#eef1f4;/);
+  assert.match(body, /--glass-blur:\s*none;/);
 });
 
 test("auto-dark glass keeps the neutral charcoal palette in the media query", () => {
