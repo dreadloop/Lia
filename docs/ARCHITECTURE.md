@@ -542,7 +542,10 @@ fails when a rule leaves them.
 Glass surfaces share theme-specific tint, blur, saturation, and edge tokens in
 `styles.css`. Search, Auto Notes, and the control bar share a surface shadow;
 menus and dialogs use separate elevation tokens. Glass and Opaque share border,
-highlight, and shadow tokens. Opaque is solid with no blur: `#eef1f4` in light
+highlight, and shadow tokens. Glass fills are 84% opaque with a 40px blur and a
+small saturation boost, so busy wallpapers become soft color fields behind text.
+Light mode's secondary text (`#505a66`) is dark enough to keep 4.5:1 over that
+frosted fill. Opaque is solid with no blur: `#eef1f4` in light
 and `#202020` in dark, each lighter than that theme's wallpaper so surfaces
 read as raised. Buttons and selected segments sit lighter again: `#fafbfc` in light
 Opaque and `#2c2c2c` in dark Opaque. Glass uses translucent white for them instead:

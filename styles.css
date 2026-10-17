@@ -7,7 +7,9 @@
   --default-bg-cloud-3: #a6c8df;
   --default-bg-cloud-4: #c2cfe6;
   --ink: #252b34;
-  --muted: #626c78;
+  /* Secondary text keeps 4.5:1 even over the darkest wallpaper that shows
+     through light Glass. */
+  --muted: #505a66;
   /* Raised controls stay slightly translucent in Glass; Opaque pins them solid.
      Controls drawn over artwork instead of a surface always use the solid fill,
      which matches the Opaque control color. */
@@ -19,13 +21,15 @@
   --glass-shadow-modal: rgba(39, 48, 61, 0.18);
   /* These translucent values apply to Glass. Opaque is the default
      treatment; [data-glass="opaque"] supplies its denser fills below. */
-  --glass-surface: rgba(233, 237, 241, 0.8);
-  --glass-surface-strong: rgba(233, 237, 241, 0.84);
+  --glass-surface: rgba(233, 237, 241, 0.84);
+  --glass-surface-strong: rgba(233, 237, 241, 0.88);
   --glass-border: rgba(39, 48, 61, 0.11);
   --glass-highlight: rgba(255, 255, 255, 0.34);
   --modal-backdrop: rgba(28, 35, 45, 0.48);
   --switch-knob: #f7f8fa;
-  --glass-blur: blur(12px) saturate(1.14);
+  /* A wide blur turns busy wallpapers into soft color fields behind text; the
+     saturation boost keeps that heavy blur from going gray. */
+  --glass-blur: blur(40px) saturate(1.2);
   --glass-shadow-surface: 0 12px 28px -18px rgba(0, 0, 0, 0.4);
   --glass-shadow-menu: 0 16px 32px -16px rgba(0, 0, 0, 0.3);
   --notes-yellow-background: #f2e4b8;
@@ -40,7 +44,7 @@
   --selected-shadow: 0 1px 3px var(--glass-shadow-quiet);
   /* A data URL cannot read custom properties, so the chevron stroke repeats
      --muted for each palette. */
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23626c78' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23505a66' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --cell: 98px;
   --gap: 8px;
   --icon: 70px;
@@ -101,11 +105,11 @@
     --line: rgba(255, 255, 255, 0.08);
     --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
     --glass-shadow-modal: rgba(0, 0, 0, 0.4);
-    --glass-surface: rgba(24, 24, 24, 0.8);
-    --glass-surface-strong: rgba(28, 28, 28, 0.84);
+    --glass-surface: rgba(24, 24, 24, 0.84);
+    --glass-surface-strong: rgba(28, 28, 28, 0.88);
     --glass-border: rgba(255, 255, 255, 0.07);
     --glass-highlight: rgba(255, 255, 255, 0.03);
-    --glass-blur: blur(16px) saturate(1.08);
+    --glass-blur: blur(40px) saturate(1.1);
     --modal-backdrop: rgba(0, 0, 0, 0.58);
     --switch-knob: #f5f5f5;
     --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b0b0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -148,11 +152,11 @@
   --line: rgba(255, 255, 255, 0.08);
   --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
   --glass-shadow-modal: rgba(0, 0, 0, 0.4);
-  --glass-surface: rgba(24, 24, 24, 0.8);
-  --glass-surface-strong: rgba(28, 28, 28, 0.84);
+  --glass-surface: rgba(24, 24, 24, 0.84);
+  --glass-surface-strong: rgba(28, 28, 28, 0.88);
   --glass-border: rgba(255, 255, 255, 0.07);
   --glass-highlight: rgba(255, 255, 255, 0.03);
-  --glass-blur: blur(16px) saturate(1.08);
+  --glass-blur: blur(40px) saturate(1.1);
   --modal-backdrop: rgba(0, 0, 0, 0.58);
   --switch-knob: #f5f5f5;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b0b0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");

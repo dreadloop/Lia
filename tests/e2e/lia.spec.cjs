@@ -2464,11 +2464,11 @@ test("the glass effect toggle persists per profile and survives reload", async (
   await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "glass");
   await expect(liaPage.locator("#controlBar")).toHaveCSS(
     "background-color",
-    "rgba(233, 237, 241, 0.84)"
+    "rgba(233, 237, 241, 0.88)"
   );
   await expect(liaPage.locator("#settingsMenu")).toHaveCSS(
     "background-color",
-    "rgba(233, 237, 241, 0.84)"
+    "rgba(233, 237, 241, 0.88)"
   );
 
   await liaPage.reload();
@@ -2476,7 +2476,7 @@ test("the glass effect toggle persists per profile and survives reload", async (
   await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "glass");
   await expect(liaPage.locator("#controlBar")).toHaveCSS(
     "background-color",
-    "rgba(233, 237, 241, 0.84)"
+    "rgba(233, 237, 241, 0.88)"
   );
 
   await liaPage.locator("#settingsButton").click();

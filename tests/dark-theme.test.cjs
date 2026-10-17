@@ -68,8 +68,8 @@ test("dark mode uses a layered neutral charcoal palette instead of translucent b
   assert.match(root, /--panel-soft:\s*#2d2d2d;/);
   assert.match(root, /--ink:\s*#ededed;/);
   assert.match(root, /--muted:\s*#b0b0b0;/);
-  assert.match(root, /--glass-surface:\s*rgba\(24, 24, 24, 0\.8\);/);
-  assert.match(root, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.84\);/);
+  assert.match(root, /--glass-surface:\s*rgba\(24, 24, 24, 0\.84\);/);
+  assert.match(root, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.88\);/);
   assert.doesNotMatch(root, /--glass-surface(?:-strong)?:\s*rgba\(0, 0, 0,/);
 });
 

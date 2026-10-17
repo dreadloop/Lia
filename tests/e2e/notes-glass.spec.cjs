@@ -36,14 +36,14 @@ test("Notes Auto follows Style and theme while Custom stays solid and retains it
   await expect(liaPage.locator("#notesConfigDialog").getByRole("radio")).toHaveCount(3);
   await expect(liaPage.locator("#notesCustomColorField")).toBeHidden();
   await liaPage.locator("#saveNotesConfigButton").click();
-  await expect(widget).toHaveCSS("background-color", "rgba(28, 28, 28, 0.84)");
-  await expect(widget).toHaveCSS("backdrop-filter", "blur(16px) saturate(1.08)");
+  await expect(widget).toHaveCSS("background-color", "rgba(28, 28, 28, 0.88)");
+  await expect(widget).toHaveCSS("backdrop-filter", "blur(40px) saturate(1.1)");
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(widget).toHaveAttribute("data-background", "glass");
   await expect(liaPage.locator("#notesInput")).toHaveValue("A note to keep\nSecond line");
   await liaPage.emulateMedia({ colorScheme: "light" });
-  await expect(widget).toHaveCSS("background-color", "rgba(233, 237, 241, 0.84)");
+  await expect(widget).toHaveCSS("background-color", "rgba(233, 237, 241, 0.88)");
   await selectStyle(liaPage, "Opaque");
   await expect(widget).toHaveCSS("background-color", "rgb(238, 241, 244)");
   await expect(widget).toHaveCSS("backdrop-filter", "none");
@@ -163,7 +163,7 @@ test("Notes Auto matches Search glass in both themes and follows Opaque style", 
       expect(notes, property).toBe(search);
       expect(control, property).toBe(search);
     }
-    const blur = colorScheme === "dark" ? "blur(16px) saturate(1.08)" : "blur(12px) saturate(1.14)";
+    const blur = colorScheme === "dark" ? "blur(40px) saturate(1.1)" : "blur(40px) saturate(1.2)";
     await expect(liaPage.locator("#notesWidget")).toHaveCSS("backdrop-filter", blur);
     const shadow = matches.surfaces.find(({ property }) => property === "boxShadow").notes;
     expect(shadow).toContain("12px 28px -18px");
@@ -239,7 +239,7 @@ test("onboarding Style preview updates Notes Auto and restores its unsaved draft
       return { preview, restored: notesWidgetElement.dataset.background, draft: notesInput.value };
     } finally { onboardingDraft = null; }
   });
-  expect(result).toEqual({ preview: { mode: "glass", background: "rgba(28, 28, 28, 0.84)" },
+  expect(result).toEqual({ preview: { mode: "glass", background: "rgba(28, 28, 28, 0.88)" },
     restored: "opaque", draft: "Keep this preview draft" });
 });
 

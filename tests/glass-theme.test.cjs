@@ -30,8 +30,8 @@ function ruleBody(selectorPrefix) {
 
 test("light glass is the default surface treatment in :root", () => {
   const root = ruleBody(":root {");
-  assert.match(root, /--glass-surface:\s*rgba\(233, 237, 241, 0\.8\);/);
-  assert.match(root, /--glass-surface-strong:\s*rgba\(233, 237, 241, 0\.84\);/);
+  assert.match(root, /--glass-surface:\s*rgba\(233, 237, 241, 0\.84\);/);
+  assert.match(root, /--glass-surface-strong:\s*rgba\(233, 237, 241, 0\.88\);/);
 });
 
 test("light opaque is a solid surface without blur for :root[data-glass=\"opaque\"]", () => {
@@ -52,8 +52,8 @@ test("auto-dark glass keeps the neutral charcoal palette in the media query", ()
   const inner = mediaBlock.indexOf(":root:not([data-theme=" + '"light"' + "])");
   assert.notEqual(inner, -1, "expected the auto-dark selector");
   const body = extractBraceBody(mediaBlock, inner);
-  assert.match(body, /--glass-surface:\s*rgba\(24, 24, 24, 0\.8\);/);
-  assert.match(body, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.84\);/);
+  assert.match(body, /--glass-surface:\s*rgba\(24, 24, 24, 0\.84\);/);
+  assert.match(body, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.88\);/);
 });
 
 test("auto-dark opaque is a solid charcoal without blur within the media query", () => {
@@ -69,8 +69,8 @@ test("auto-dark opaque is a solid charcoal without blur within the media query",
 
 test("explicit dark glass mirrors the auto-dark glass surface", () => {
   const body = ruleBody(':root[data-theme="dark"] {');
-  assert.match(body, /--glass-surface:\s*rgba\(24, 24, 24, 0\.8\);/);
-  assert.match(body, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.84\);/);
+  assert.match(body, /--glass-surface:\s*rgba\(24, 24, 24, 0\.84\);/);
+  assert.match(body, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.88\);/);
 });
 
 test("explicit dark opaque is a solid charcoal without blur", () => {

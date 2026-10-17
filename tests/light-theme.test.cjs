@@ -24,8 +24,8 @@ test("light mode uses the approved low-glare slate palette", () => {
   assert.match(root, /--ink:\s*#252b34;/);
   // These base values support Glass; the default Opaque treatment uses the
   // denser light fill covered in tests/glass-theme.test.cjs.
-  assert.match(root, /--glass-surface:\s*rgba\(233, 237, 241, 0\.8\);/);
-  assert.match(root, /--glass-surface-strong:\s*rgba\(233, 237, 241, 0\.84\);/);
+  assert.match(root, /--glass-surface:\s*rgba\(233, 237, 241, 0\.84\);/);
+  assert.match(root, /--glass-surface-strong:\s*rgba\(233, 237, 241, 0\.88\);/);
   assert.match(root, /--switch-knob:\s*#f7f8fa;/);
 });
 
@@ -46,4 +46,23 @@ test("new solid backgrounds default to neutral mid-gray as an intentful default"
 
 test("automatic dark labels share the softer light-theme ink", () => {
   assert.match(labelColorSource, /const DARK_LABEL_COLOR = "#252b34";/);
+});
+
+test("light secondary text stays readable on Opaque and over a mid-tone behind Glass", () => {
+  const root = lightRootBlock();
+  const hex = (name) => root.match(new RegExp(`${name}:\\s*#([\\da-f]{6});`, "i"))[1];
+  const glass = root.match(/--glass-surface:\s*rgba\((\d+), (\d+), (\d+), ([\d.]+)\);/).slice(1).map(Number);
+  const channel = (value) => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  const fromHex = (value) => [0, 2, 4].map((index) => parseInt(value.slice(index, index + 2), 16));
+  const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const muted = luminance(fromHex(hex("--muted")));
+  // A 50% gray wallpaper stands in for the mid-tones that bleed through Glass.
+  const overGray = luminance(glass.slice(0, 3).map((value) => value * glass[3] + 128 * (1 - glass[3])));
+  assert.ok(contrast(muted, luminance(fromHex("eef1f4"))) >= 4.5);
+  assert.ok(contrast(muted, overGray) >= 4.5);
+  assert.ok(root.includes(`stroke='%23${hex("--muted")}'`), "the select chevron repeats --muted");
 });
