@@ -123,6 +123,39 @@ test('hidden documents ignore pointer and keyboard reveal', async ({ liaPage }) 
   expect(result).toEqual({ afterEvents: false, afterApply: false });
 });
 
+test('pointer positions outside the viewport do not reveal the bar', async ({ liaPage }) => {
+  for (const position of ['right', 'left']) {
+    const revealed = await liaPage.evaluate(async (edge) => {
+      await setControlBarPosition(edge);
+      await setAutoHideControlBarEnabled(true);
+      const clientX = edge === 'right' ? innerWidth + 40 : -40;
+      document.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY: innerHeight / 2 }));
+      return controlBar.classList.contains('is-revealed');
+    }, position);
+    expect(revealed).toBe(false);
+  }
+});
+
+test('returning from a hidden window requires leaving the edge before reveal', async ({ liaPage }) => {
+  await liaPage.evaluate(() => setAutoHideControlBarEnabled(true));
+  const viewport = liaPage.viewportSize();
+  const bar = liaPage.locator('#controlBar');
+  await liaPage.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+    // Model a Space transition sliding the window under a stationary cursor.
+    for (let x = innerWidth; x >= innerWidth - 8; x -= 2) {
+      document.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: innerHeight / 2 }));
+    }
+  });
+  await expect(bar).not.toHaveClass(/is-revealed/);
+  await liaPage.mouse.move(viewport.width / 2, viewport.height / 2);
+  await liaPage.mouse.move(viewport.width - 1, viewport.height / 2);
+  await expect(bar).toHaveClass(/is-revealed/);
+});
+
 for (const position of ['right', 'left', 'top', 'bottom']) {
   test(`reveal covers the full bar with an even margin at the ${position} edge`, async ({ liaPage }) => {
     for (const [profilesEnabled, width] of [[false, 1280], [true, 1280], [true, 500]]) {

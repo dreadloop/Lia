@@ -389,6 +389,9 @@ release:
   Focus the browser address bar, then move the pointer to the selected edge
   without clicking the page. The bar must reveal while the address bar retains
   focus. Repeat with auto-hide off; the bar and open menu must remain visible.
+  On macOS, put a full-screen app in the Space on each side of a windowed
+  Lia. Switch back with the cursor both inside and outside the window. The bar
+  must stay hidden until the pointer moves away from the edge and returns.
 
 Use disposable browser-profile data for destructive import and recovery tests.
 
