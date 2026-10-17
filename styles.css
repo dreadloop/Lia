@@ -104,10 +104,12 @@
     --error: #ff858e;
   }
 
+  /* Dark Opaque is fully solid: a lifted charcoal reads as a raised surface
+     over dark wallpapers, where translucent near-black looked like a hole. */
   :root:not([data-theme="light"])[data-glass="opaque"] {
-    --glass-surface: rgba(24, 24, 24, 0.88);
-    --glass-surface-strong: rgba(28, 28, 28, 0.94);
-    --glass-blur: blur(28px);
+    --glass-surface: #202020;
+    --glass-surface-strong: #202020;
+    --glass-blur: none;
   }
 }
 
@@ -146,9 +148,9 @@
 }
 
 :root[data-theme="dark"][data-glass="opaque"] {
-  --glass-surface: rgba(24, 24, 24, 0.88);
-  --glass-surface-strong: rgba(28, 28, 28, 0.94);
-  --glass-blur: blur(28px);
+  --glass-surface: #202020;
+  --glass-surface-strong: #202020;
+  --glass-blur: none;
 }
 
 :root[data-theme="light"] {

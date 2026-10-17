@@ -124,10 +124,13 @@ test("dark UI neutrals have equal RGB channels in both surface styles", () => {
   const opaqueProps = customProps(extractBraceBody(stylesSource, opaqueStart));
   for (const name of neutralRgba) {
     for (const palette of [props, new Map([...props, ...opaqueProps])]) {
-      const channels = palette.get(name).match(/rgba\((\d+), (\d+), (\d+),/);
+      // Translucent fills use rgba(); dark Opaque's solid fills use hex.
+      const value = palette.get(name);
+      const channels = value.match(/rgba\((\d+), (\d+), (\d+),/)?.slice(1)
+        || value.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i)?.slice(1);
       assert.ok(channels, name);
+      assert.equal(channels[0], channels[1], name);
       assert.equal(channels[1], channels[2], name);
-      assert.equal(channels[2], channels[3], name);
     }
   }
   assert.ok(props.get("--select-chevron").includes("%23" + props.get("--muted").slice(1)));

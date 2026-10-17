@@ -458,7 +458,7 @@ test("Notes enables from Widgets, autosaves locally, and retains reversible colo
     customColor: "#204060"
   });
   await liaPage.emulateMedia({ colorScheme: "dark" });
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgba(28, 28, 28, 0.94)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(32, 32, 32)");
   await liaPage.emulateMedia({ colorScheme: "light" });
   await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgba(233, 237, 241, 0.94)");
 });
@@ -833,17 +833,17 @@ test("dark mode renders distinct neutral charcoal canvas and elevated glass", as
   );
   await expect(liaPage.locator("#controlBar")).toHaveCSS(
     "background-color",
-    "rgba(28, 28, 28, 0.94)"
+    "rgb(32, 32, 32)"
   );
   await expect(liaPage.locator(".search-widget-form")).toHaveCSS(
     "background-color",
-    "rgba(28, 28, 28, 0.94)"
+    "rgb(32, 32, 32)"
   );
 
   await liaPage.locator("#settingsButton").click();
   await expect(liaPage.locator("#settingsMenu")).toHaveCSS(
     "background-color",
-    "rgba(28, 28, 28, 0.94)"
+    "rgb(32, 32, 32)"
   );
 });
 

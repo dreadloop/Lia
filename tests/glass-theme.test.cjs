@@ -54,14 +54,14 @@ test("auto-dark glass keeps the neutral charcoal palette in the media query", ()
   assert.match(body, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.84\);/);
 });
 
-test("auto-dark opaque overrides the glass surface alpha within the media query", () => {
+test("auto-dark opaque is a solid charcoal without blur within the media query", () => {
   assert.match(
     stylesSource,
-    /:root:not\(\[data-theme="light"\]\)\[data-glass="opaque"\]\s*\{[^}]*--glass-surface:\s*rgba\(24, 24, 24, 0\.88\);/
+    /:root:not\(\[data-theme="light"\]\)\[data-glass="opaque"\]\s*\{[^}]*--glass-surface:\s*#202020;[^}]*--glass-blur:\s*none;/
   );
   assert.match(
     stylesSource,
-    /:root:not\(\[data-theme="light"\]\)\[data-glass="opaque"\]\s*\{[^}]*--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.94\);/
+    /:root:not\(\[data-theme="light"\]\)\[data-glass="opaque"\]\s*\{[^}]*--glass-surface-strong:\s*#202020;/
   );
 });
 
@@ -71,10 +71,11 @@ test("explicit dark glass mirrors the auto-dark glass surface", () => {
   assert.match(body, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.84\);/);
 });
 
-test("explicit dark opaque overrides the glass surface alpha", () => {
+test("explicit dark opaque is a solid charcoal without blur", () => {
   const body = ruleBody(':root[data-theme="dark"][data-glass="opaque"] {');
-  assert.match(body, /--glass-surface:\s*rgba\(24, 24, 24, 0\.88\);/);
-  assert.match(body, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.94\);/);
+  assert.match(body, /--glass-surface:\s*#202020;/);
+  assert.match(body, /--glass-surface-strong:\s*#202020;/);
+  assert.match(body, /--glass-blur:\s*none;/);
 });
 
 test("dialogs and flyout menus consume mode-responsive glass surfaces", () => {

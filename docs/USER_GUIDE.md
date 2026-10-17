@@ -225,8 +225,8 @@ or widget.
 
 **Style** is stored per profile and controls the translucency of Lia's
 control bar, flyout menus, search bar, Notes with an **Auto** background, and
-dialogs. **Opaque** (the default) uses a denser, near-solid fill for sharper
-legibility. **Glass** lets the background show through a tinted, blurred surface
+dialogs. **Opaque** (the default) uses a denser fill for sharper legibility;
+in the dark theme it is fully solid. **Glass** lets the background show through a tinted, blurred surface
 in both light and dark themes. Onboarding's quick start offers the same Style
 choice beneath its theme picker. Because the setting travels with each profile, one profile can stay Glass while
 another is Opaque.
