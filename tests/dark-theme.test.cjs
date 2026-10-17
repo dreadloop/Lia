@@ -86,7 +86,9 @@ test("glass components consume shared elevation tokens", () => {
   assert.doesNotMatch(stylesSource, /box-shadow:[^;{]*rgba\(20, 26, 36/s);
   assert.match(stylesSource, /--glass-shadow-surface: 0 12px 28px -18px rgba\(0, 0, 0, 0\.4\)/);
   assert.match(stylesSource, /0 24px 70px var\(--glass-shadow-modal\)/);
-  assert.match(stylesSource, /--selected-shadow: 0 1px 3px var\(--glass-shadow-quiet\);/);
+  // Selected items use a tight edge shadow plus a soft ambient one in each theme.
+  const twoLayer = /--selected-shadow: 0 1px 2px rgba\([^)]+\), 0 2px 8px rgba\([^)]+\);/g;
+  assert.equal(stylesSource.match(twoLayer)?.length, 3, "light plus both dark palettes");
 });
 
 test("the explicit dark override mirrors the automatic dark palette exactly", () => {
