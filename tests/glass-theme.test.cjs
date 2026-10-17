@@ -88,6 +88,13 @@ test("selected items share one outline-free shadow token", () => {
   assert.doesNotMatch(stylesSource, /--selected-shadow:[^;]*inset/);
 });
 
+test("controls drawn over icon artwork use the solid control fill", () => {
+  const body = ruleBody(".dialog-icon-action-button {");
+  assert.match(body, /background:\s*var\(--panel-solid\);/);
+  assert.match(ruleBody(":root {"), /--panel-solid:\s*#fafbfc;/);
+  assert.match(ruleBody(':root[data-theme="dark"] {'), /--panel-solid:\s*#2c2c2c;/);
+});
+
 test("dialogs and flyout menus consume mode-responsive glass surfaces", () => {
   const dialogBody = ruleBody(".tile-dialog,");
   assert.match(dialogBody, /background:\s*var\(--glass-surface\);/);

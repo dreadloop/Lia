@@ -56,7 +56,7 @@ test("onboarding polish keeps the flow reversible, concise, and consistent", () 
   assert.match(htmlSource, /class="onboarding-ready-heading"[\s\S]*onboardingReadyTitle[\s\S]*onboarding-mark--ready/);
   assert.match(stylesSource, /\.onboarding-heading--welcome[\s\S]*text-align: center/);
   assert.match(stylesSource, /\.onboarding-ready-heading[\s\S]*grid-template-columns: minmax\(0, 1fr\) auto/);
-  assert.match(htmlSource, /Drag shortcuts to move them\. Move widgets by dragging their three-dot button\./);
+  assert.match(htmlSource, /Drag shortcuts to move them\. Drag widgets by their three-dot button\./);
   assert.match(htmlSource, /Change the background, grid, icons, and labels in Settings\./);
   assert.doesNotMatch(htmlSource, /Add my first shortcut|Your privacy/);
   assert.match(stylesSource, /--accent: #7048c8;/);

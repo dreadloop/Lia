@@ -8,8 +8,11 @@
   --default-bg-cloud-4: #c2cfe6;
   --ink: #252b34;
   --muted: #626c78;
-  /* Raised controls stay slightly translucent in Glass; Opaque pins them solid. */
+  /* Raised controls stay slightly translucent in Glass; Opaque pins them solid.
+     Controls drawn over artwork instead of a surface always use the solid fill,
+     which matches the Opaque control color. */
   --panel: rgba(255, 255, 255, 0.85);
+  --panel-solid: #fafbfc;
   --panel-soft: #dfe4ea;
   --line: rgba(49, 58, 70, 0.2);
   --glass-shadow-quiet: rgba(39, 48, 61, 0.1);
@@ -89,6 +92,7 @@
     --ink: #ededed;
     --muted: #b0b0b0;
     --panel: rgba(255, 255, 255, 0.12);
+    --panel-solid: #2c2c2c;
     --panel-soft: #2d2d2d;
     --control-track: rgba(0, 0, 0, 0.18);
     --notes-yellow-background: #d4c36a;
@@ -135,6 +139,7 @@
   --ink: #ededed;
   --muted: #b0b0b0;
   --panel: rgba(255, 255, 255, 0.12);
+  --panel-solid: #2c2c2c;
   --panel-soft: #2d2d2d;
   --control-track: rgba(0, 0, 0, 0.18);
   --notes-yellow-background: #d4c36a;
@@ -2008,7 +2013,7 @@ body.hide-labels .tile-title {
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 50%;
-  background: var(--panel);
+  background: var(--panel-solid);
   color: var(--ink);
   box-shadow: 0 1px 3px var(--glass-shadow-quiet);
   cursor: pointer;
@@ -2016,7 +2021,7 @@ body.hide-labels .tile-title {
 }
 
 .dialog-icon-action-button:not([aria-disabled="true"]):hover {
-  background: color-mix(in srgb, var(--panel) 88%, var(--ink));
+  background: color-mix(in srgb, var(--panel-solid) 88%, var(--ink));
 }
 
 .dialog-icon-action-button:not([aria-disabled="true"]):active {

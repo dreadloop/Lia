@@ -3563,7 +3563,7 @@ async function chooseOnboardingConnection(consent) {
   connectedOnboardingButton.disabled = false;
   if (!saved) return;
   onboardingReadyMessage.textContent = consent === CONNECTED_FEATURES_DECLINED
-    ? "Search, chat, and remote image downloads are off. You can turn them on in Settings."
+    ? "Search, chat, and remote image downloads are off. You can turn online features on in Settings."
     : "";
   onboardingReadyMessage.hidden = !onboardingReadyMessage.textContent;
   showOnboardingStep("ready");

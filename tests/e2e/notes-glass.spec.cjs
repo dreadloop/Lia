@@ -304,6 +304,9 @@ test("raised controls sit above their track in every theme and style", async ({ 
       const selected = liaPage.locator(".search-widget-mode[aria-pressed=\"true\"]");
       await expect(selected).toHaveCSS("background-color", expected[colorScheme][style]);
       expect(await selected.evaluate(node => getComputedStyle(node).boxShadow)).not.toContain("inset");
+      // The editor's icon buttons sit over artwork, so they stay solid in Glass too.
+      await expect(liaPage.locator("#dialogIconActionButton")).toHaveCSS("background-color",
+        expected[colorScheme].Opaque);
     }
   }
 });
