@@ -1799,10 +1799,10 @@ body.hide-labels .tile-title {
   margin: -4px 0;
 }
 
-/* Anchor the native picker below the preview without adding another control. */
+/* Anchor the native picker below the preview's action button. */
 .dialog-preview-container .monogram-color-input {
   position: absolute;
-  left: 50%;
+  left: calc(50% + 35px);
   top: 100%;
   width: 1px;
   height: 1px;
@@ -1819,35 +1819,13 @@ body.hide-labels .tile-title {
   place-items: center;
   width: 84px;
   height: 84px;
-  overflow: hidden;
-  padding: 0;
   border-radius: var(--radius-lg);
   background-position: center;
   background-size: contain;
   background-repeat: no-repeat;
-  border: 0;
-  cursor: pointer;
 }
 
-.dialog-icon-preview:disabled {
-  cursor: default;
-}
-
-.dialog-icon-preview[data-refresh-state="loading"],
-.dialog-icon-preview[data-refresh-state="successful"],
-.dialog-icon-preview[data-refresh-state="failed"] {
-  cursor: default;
-}
-
-.dialog-icon-preview[data-icon-action="color"] {
-  cursor: pointer;
-}
-
-.dialog-icon-preview:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
+/* Refresh progress and its result cover the preview; there is no hover overlay. */
 .dialog-icon-refresh-overlay {
   position: absolute;
   inset: 0;
@@ -1860,10 +1838,6 @@ body.hide-labels .tile-title {
   transition: opacity 120ms ease;
 }
 
-.dialog-icon-preview[data-refresh-state="idle"]:hover .dialog-icon-refresh-overlay,
-.dialog-icon-preview[data-icon-action="color"]:hover .dialog-icon-refresh-overlay,
-.dialog-icon-preview[data-icon-action="color"]:focus-visible .dialog-icon-refresh-overlay,
-.dialog-icon-preview[data-refresh-state="idle"]:focus-visible .dialog-icon-refresh-overlay,
 .dialog-icon-preview[data-refresh-state="loading"] .dialog-icon-refresh-overlay,
 .dialog-icon-preview[data-refresh-state="successful"] .dialog-icon-refresh-overlay,
 .dialog-icon-preview[data-refresh-state="failed"] .dialog-icon-refresh-overlay {
@@ -1875,26 +1849,7 @@ body.hide-labels .tile-title {
 }
 
 .dialog-icon-refresh-success-glyph,
-.dialog-icon-color-glyph,
-.dialog-icon-refresh-failed-glyph {
-  display: none;
-}
-
-.dialog-icon-preview[data-icon-action="color"] .dialog-icon-refresh-glyph,
-.dialog-icon-preview[data-icon-action="color"] .dialog-icon-refresh-success-glyph,
-.dialog-icon-preview[data-icon-action="color"] .dialog-icon-refresh-failed-glyph {
-  display: none;
-}
-
-.dialog-icon-preview[data-icon-action="color"] .dialog-icon-color-glyph {
-  display: block;
-}
-
-.dialog-icon-preview[data-icon-action="color"]:hover::before,
-.dialog-icon-preview[data-icon-action="color"]:focus-visible::before {
-  opacity: 0;
-}
-
+.dialog-icon-refresh-failed-glyph,
 .dialog-icon-preview[data-refresh-state="successful"] .dialog-icon-refresh-glyph,
 .dialog-icon-preview[data-refresh-state="failed"] .dialog-icon-refresh-glyph {
   display: none;
@@ -1902,6 +1857,61 @@ body.hide-labels .tile-title {
 
 .dialog-icon-preview[data-refresh-state="successful"] .dialog-icon-refresh-success-glyph,
 .dialog-icon-preview[data-refresh-state="failed"] .dialog-icon-refresh-failed-glyph {
+  display: block;
+}
+
+.dialog-icon-action-button {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 1px 3px var(--glass-shadow-quiet);
+  cursor: pointer;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+
+.dialog-icon-action-button:not([aria-disabled="true"]):hover {
+  background: color-mix(in srgb, var(--panel) 88%, var(--ink));
+}
+
+.dialog-icon-action-button:not([aria-disabled="true"]):active {
+  transform: scale(0.94);
+}
+
+.dialog-icon-action-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.dialog-icon-action-button:disabled,
+.dialog-icon-action-button[hidden] {
+  display: none;
+}
+
+/* A failed favicon behind a monogram fallback keeps a retry beside the palette. */
+.dialog-icon-retry-button {
+  right: auto;
+  left: -6px;
+}
+
+.dialog-icon-action-button[aria-disabled="true"] {
+  cursor: default;
+}
+
+.dialog-icon-action-color-glyph,
+.dialog-icon-preview[data-icon-action="color"] .dialog-icon-action-refresh-glyph {
+  display: none;
+}
+
+.dialog-icon-preview[data-icon-action="color"] .dialog-icon-action-color-glyph {
   display: block;
 }
 

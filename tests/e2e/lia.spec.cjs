@@ -1217,9 +1217,23 @@ test("remote icon previews show result glyphs and retain the current icon on fai
 
   await liaPage.locator(".tile").filter({ hasText: "Wikipedia" }).locator(".tile-edit").click();
   const preview = liaPage.locator("#dialogIconPreview");
-  await expect(preview).toBeEnabled();
-  await expect(preview).toHaveAttribute("aria-label", "Change monogram color");
-  await preview.hover();
+  const action = liaPage.locator("#dialogIconActionButton");
+  await expect(action).toBeEnabled();
+  await expect(action).toHaveAttribute("aria-label", "Change monogram color");
+  await liaPage.getByRole("radio", { name: "Image URL" }).click();
+  await liaPage.locator("#tileImage").fill(iconUrl);
+  await expect.poll(() => requestCount).toBe(1);
+  await expect(preview).toHaveAttribute("data-refresh-state", "idle");
+  await expect(action).toBeEnabled();
+  await expect(action).toHaveAttribute("aria-label", "Refresh icon");
+  await expect.poll(() => preview.evaluate((element) => element.style.backgroundImage))
+    .toContain("blob:");
+
+  const retainedBackground = await preview.evaluate((element) => element.style.backgroundImage);
+  failRequests = true;
+  await action.click();
+  await expect(preview).toHaveAttribute("data-refresh-state", "failed");
+  // The progress and result overlay still covers the whole preview.
   const overlayGeometry = await preview.evaluate((element) => {
     const overlay = element.querySelector(".dialog-icon-refresh-overlay");
     const previewRect = element.getBoundingClientRect();
@@ -1230,33 +1244,22 @@ test("remote icon previews show result glyphs and retain the current icon on fai
     };
   });
   expect(overlayGeometry.overlay).toEqual(overlayGeometry.preview);
-  await liaPage.getByRole("radio", { name: "Image URL" }).click();
-  await liaPage.locator("#tileImage").fill(iconUrl);
-  await expect.poll(() => requestCount).toBe(1);
-  await expect(preview).toHaveAttribute("data-refresh-state", "idle");
-  await expect(preview).toBeEnabled();
-  await expect(preview).toHaveAttribute("aria-label", "Refresh icon");
-  await expect.poll(() => preview.evaluate((element) => element.style.backgroundImage))
-    .toContain("blob:");
-
-  const retainedBackground = await preview.evaluate((element) => element.style.backgroundImage);
-  failRequests = true;
-  await preview.click();
-  await expect(preview).toHaveAttribute("data-refresh-state", "failed");
+  await expect(preview.locator(".dialog-icon-refresh-overlay")).toHaveCSS("opacity", "1");
+  await expect(action).toHaveAttribute("aria-disabled", "true");
   await expect(liaPage.locator("#iconRefreshStatus")).toHaveText("Icon refresh failed. Try again.");
   await expect.poll(() => preview.evaluate((element) => element.style.backgroundImage))
     .toBe(retainedBackground);
 
   await expect(preview).toHaveAttribute("data-refresh-state", "idle", { timeout: 3_000 });
   failRequests = false;
-  await preview.click();
+  await action.click();
   await expect.poll(() => requestCount).toBe(3);
   await expect(liaPage.locator("#iconRefreshStatus")).toHaveText("Icon refreshed.");
   await expect(preview).toHaveAttribute("data-refresh-state", "successful");
   await expect(preview).toHaveAttribute("data-refresh-state", "idle", { timeout: 3_000 });
 
   await liaPage.getByRole("radio", { name: "Upload" }).click();
-  await expect(preview).toBeDisabled();
+  await expect(action).toBeDisabled();
   await expect(preview).toHaveAttribute("data-refresh-state", "unavailable");
 });
 

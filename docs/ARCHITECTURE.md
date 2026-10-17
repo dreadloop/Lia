@@ -103,8 +103,11 @@ hostname) in white on one of eight fixed colors chosen by hashing the hostname.
 Shortcuts can also select Monogram explicitly, with no icon download. An optional
 per-shortcut color overrides the automatic fill in both modes and remains stored
 while an image is active. Custom fills choose black or white lettering for contrast.
-The editor preview opens the native color picker when it shows an explicit monogram
-or favicon fallback; a visible remote image retains the refresh action. Color edits
+A button on the editor preview's corner opens the native color picker when the
+preview shows an explicit monogram or favicon fallback; a visible remote image
+retains the refresh action. When a favicon fetch has failed behind its fallback, a
+second corner button retries it; it stays hidden while the favicon is still loading
+or when connected features are off. The preview itself is not interactive. Color edits
 are drafts until Save succeeds, and Cancel discards them.
 The monogram is a CSS fill and letter, so it needs no decode, and it looks the
 same in every theme because shortcut icons do not follow the theme. Uploaded-icon object URLs follow the same active/staged-view principle as

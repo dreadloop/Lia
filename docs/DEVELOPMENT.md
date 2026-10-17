@@ -281,13 +281,17 @@ release:
 - Duplicate a shortcut with an uploaded icon and open the profile in two tabs.
   Delete one copy in each tab, keep the second Undo focused, and dismiss the
   first Undo. Restore the second shortcut and reload; its icon must survive.
-- Refresh favicon and Image URL icons from the editor preview. Confirm the
-  hover and keyboard-focus affordance, success checkmark, retained icon and
-  blocked glyph on failure, immediate retry, and no control for uploads.
-- Select Monogram in the shortcut editor. Hover or focus the preview and confirm
-  the palette glyph; clicking or pressing Enter opens the native color picker.
+- Refresh favicon and Image URL icons with the button on the editor preview's
+  corner. Confirm the preview has no hover overlay, the spinner, success
+  checkmark, retained icon and blocked glyph on failure, immediate retry, and
+  no button for uploads.
+- Select Monogram in the shortcut editor. Confirm the preview's corner button
+  shows the palette glyph; clicking it or pressing Enter opens the native color
+  picker, and pressing it again closes the picker. The Settings background and
+  label colors and the Notes custom color close the same way on a second press.
   Repeat with Favicon selected while its fallback is visible, including offline
-  mode. No extra color row should appear. Save a custom color, reload, change
+  mode. After a failed favicon download, a refresh button appears on the left
+  corner; a successful retry replaces the letter and leaves one refresh button. No extra color row should appear. Save a custom color, reload, change
   icon sources, and return to Monogram; the color must persist. Cancel and failed
   saves must leave the committed icon unchanged. Check pale and dark fills in
   both themes, and confirm a visible favicon still offers refresh.

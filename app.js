@@ -370,6 +370,8 @@ const fallbackIconElements = new WeakSet();
 const dialog = document.querySelector("#tileDialog");
 const form = document.querySelector("#tileForm");
 const dialogIconPreview = document.querySelector("#dialogIconPreview");
+const dialogIconActionButton = document.querySelector("#dialogIconActionButton");
+const dialogIconRetryButton = document.querySelector("#dialogIconRetryButton");
 const monogramColorInput = document.querySelector("#monogramColorInput");
 let editorMonogramColor = "";
 let editorColorPickerSessionId = 0;
@@ -787,12 +789,21 @@ function bindSecondaryListeners() {
   });
   fields.image.addEventListener("input", updateFaviconPreview);
   fields.file.addEventListener("change", updateFaviconPreview);
-  dialogIconPreview.addEventListener("click", () => {
+  const monogramPicker = createColorPickerToggle(monogramColorInput, dialogIconActionButton);
+  for (const input of [labelCustomColorInput, notesCustomColorInput, document.getElementById("bgColorInput")]) {
+    createColorPickerToggle(input);
+  }
+  dialogIconRetryButton.addEventListener("click", () => {
+    if (form.dataset.saving !== "true") handleEditorIconRefresh();
+  });
+  dialogIconActionButton.addEventListener("click", (event) => {
+    if (monogramPicker.dismissed(event)) return;
     if (form.dataset.saving === "true") return;
     if (dialogIconPreview.dataset.iconAction === "color") {
       editorColorPickerSessionId = editorSessionId;
       monogramColorInput.value = fallbackIconFor(fields.title.value, normalizeUrl(fields.url.value), editorMonogramColor)?.color || "#1a73e8";
       monogramColorInput.showPicker();
+      monogramPicker.track();
     } else {
       handleEditorIconRefresh();
     }
@@ -10309,6 +10320,75 @@ function setEditorIconRefreshState(refreshState, statusMessage = "") {
   iconRefreshStatus.textContent = statusMessage;
 }
 
+/**
+ * Lets a second press on a color picker's trigger dismiss the open picker
+ * instead of reopening it. The trigger is the input itself unless the picker
+ * opens through showPicker() from a separate control.
+ *
+ * Chrome reports an open picker through :open (Chrome 133+) but fires no event
+ * when it closes, so a short poll notices Escape or an outside click. A popup
+ * picker closes itself before the page sees the trigger press, so the state
+ * tracked before the press decides. Older versions reject :open; a second
+ * press then reopens the picker as before.
+ */
+function createColorPickerToggle(input, trigger = input) {
+  let open = false;
+  let openAtPress = false;
+  let watchTimer = 0;
+
+  const sync = () => {
+    try {
+      open = input.matches(":open");
+    } catch {
+      open = false;
+    }
+    if (!open) clearInterval(watchTimer);
+    return open;
+  };
+  const track = () => {
+    clearInterval(watchTimer);
+    if (sync()) watchTimer = setInterval(sync, 100);
+  };
+  // There is no hidePicker(); Chrome ends an input's color chooser when the
+  // input is removed from the document.
+  const close = () => {
+    clearInterval(watchTimer);
+    open = false;
+    const focused = document.activeElement === input;
+    const { parentNode, nextSibling } = input;
+    input.remove();
+    parentNode.insertBefore(input, nextSibling);
+    if (focused) input.focus({ preventScroll: true });
+  };
+  const dismissed = (event) => {
+    const wasOpen = event.detail > 0 ? openAtPress : open;
+    openAtPress = false;
+    if (!wasOpen) return false;
+    event.preventDefault();
+    close();
+    return true;
+  };
+
+  trigger.addEventListener("pointerdown", () => {
+    openAtPress = open;
+  });
+  // A press elsewhere, or a key that closed the picker from inside it, may have
+  // just dismissed it; resample at once so a quick press on the trigger reopens it.
+  document.addEventListener("pointerdown", (event) => {
+    if (open && !trigger.contains(event.target)) sync();
+  }, true);
+  document.addEventListener("keydown", () => {
+    if (open) sync();
+  }, true);
+  if (trigger === input) {
+    // The native picker opens in the click's default action, after listeners run.
+    input.addEventListener("click", (event) => {
+      if (!dismissed(event)) setTimeout(track);
+    });
+  }
+  return { dismissed, track };
+}
+
 function syncEditorIconAction() {
   const source = document.querySelector('input[name="imageSource"]:checked')?.value;
   const usesMonogram = (source === "none" || source === "monogram")
@@ -10318,12 +10398,24 @@ function syncEditorIconAction() {
   const busy = refreshState === "loading";
   const feedbackVisible = refreshState === "successful" || refreshState === "failed";
   dialogIconPreview.dataset.iconAction = usesMonogram ? "color" : "refresh";
-  dialogIconPreview.disabled = !usesMonogram && !refreshable;
-  dialogIconPreview.setAttribute("aria-busy", String(!usesMonogram && busy));
-  dialogIconPreview.setAttribute("aria-disabled", String(!usesMonogram && (busy || feedbackVisible || !refreshable)));
-  const label = usesMonogram ? "Change monogram color" : refreshable ? "Refresh icon" : "Icon preview";
-  dialogIconPreview.setAttribute("aria-label", label);
-  dialogIconPreview.title = label === "Icon preview" ? "" : label;
+  dialogIconActionButton.disabled = !usesMonogram && !refreshable;
+  dialogIconActionButton.setAttribute("aria-busy", String(!usesMonogram && busy));
+  dialogIconActionButton.setAttribute("aria-disabled", String(!usesMonogram && (busy || feedbackVisible)));
+  const label = usesMonogram ? "Change monogram color" : "Refresh icon";
+  dialogIconActionButton.setAttribute("aria-label", label);
+  dialogIconActionButton.title = label;
+
+  // The palette owns the main button while a favicon fallback shows. Offer a
+  // retry only once the favicon has failed, not while it is still loading.
+  const retryFocused = document.activeElement === dialogIconRetryButton;
+  const faviconFailed = refreshState === "idle"
+    && state.failedIconUrls.has(dialogIconPreview.dataset.editorRemoteIconUrl);
+  dialogIconRetryButton.hidden = !(usesMonogram && source === "none" && (busy || feedbackVisible || faviconFailed));
+  dialogIconRetryButton.setAttribute("aria-busy", String(busy));
+  dialogIconRetryButton.setAttribute("aria-disabled", String(busy || feedbackVisible));
+  if (retryFocused && dialogIconRetryButton.hidden && !dialogIconActionButton.disabled) {
+    dialogIconActionButton.focus({ preventScroll: true });
+  }
 }
 
 function resetEditorIconRefresh() {

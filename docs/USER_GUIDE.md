@@ -44,8 +44,10 @@ Choose one icon source:
 
 The editor shows the URL or file field only for the source you select.
 
-For a favicon or Image URL icon, hover over or focus the icon preview and
-select the refresh symbol to request it again. Lia keeps the current icon if the
+For a favicon or Image URL icon, select the refresh button on the icon
+preview's corner to request it again. If a favicon could not be downloaded and
+the preview shows a letter instead, the refresh button appears on the left
+corner, beside the color button. Lia keeps the current icon if the
 refresh fails; uploaded icons do not show the refresh control.
 
 Select **Save** to commit the shortcut.

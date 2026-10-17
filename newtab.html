@@ -365,21 +365,13 @@
         </div>
 
         <div class="dialog-preview-container">
-          <button class="dialog-icon-preview" id="dialogIconPreview" type="button"
-                  aria-label="Icon preview" data-refresh-state="unavailable" disabled>
+          <div class="dialog-icon-preview" id="dialogIconPreview" data-refresh-state="unavailable">
             <span class="dialog-icon-refresh-overlay" aria-hidden="true">
               <svg class="dialog-icon-refresh-glyph" width="24" height="24" viewBox="0 0 24 24"
                    fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                    stroke-linejoin="round">
                 <path d="M20 11a8 8 0 0 0-14.9-4M4 4v5h5"/>
                 <path d="M4 13a8 8 0 0 0 14.9 4M20 20v-5h-5"/>
-              </svg>
-              <svg class="dialog-icon-color-glyph" width="24" height="24" viewBox="0 0 24 24"
-                   fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                   stroke-linejoin="round">
-                <path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.5-3.3 1.5 1.5 0 0 1 1.1-2.5H17a4 4 0 0 0 4-4C21 6.7 17 3 12 3Z"/>
-                <circle cx="7.5" cy="10" r=".5"/><circle cx="10.5" cy="7" r=".5"/>
-                <circle cx="15" cy="7.5" r=".5"/><circle cx="17" cy="11" r=".5"/>
               </svg>
               <svg class="dialog-icon-refresh-success-glyph" width="24" height="24" viewBox="0 0 24 24"
                    fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
@@ -393,7 +385,31 @@
                 <path d="m6.5 6.5 11 11"/>
               </svg>
             </span>
-          </button>
+            <button class="dialog-icon-action-button" id="dialogIconActionButton" type="button"
+                    aria-label="Refresh icon" title="Refresh icon" disabled>
+              <svg class="dialog-icon-action-refresh-glyph" width="14" height="14" viewBox="0 0 24 24"
+                   fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                   stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 11a8 8 0 0 0-14.9-4M4 4v5h5"/>
+                <path d="M4 13a8 8 0 0 0 14.9 4M20 20v-5h-5"/>
+              </svg>
+              <svg class="dialog-icon-action-color-glyph" width="14" height="14" viewBox="0 0 24 24"
+                   fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                   stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.5-3.3 1.5 1.5 0 0 1 1.1-2.5H17a4 4 0 0 0 4-4C21 6.7 17 3 12 3Z"/>
+                <circle cx="7.5" cy="10" r=".5"/><circle cx="10.5" cy="7" r=".5"/>
+                <circle cx="15" cy="7.5" r=".5"/><circle cx="17" cy="11" r=".5"/>
+              </svg>
+            </button>
+            <button class="dialog-icon-action-button dialog-icon-retry-button" id="dialogIconRetryButton"
+                    type="button" aria-label="Refresh icon" title="Refresh icon" hidden>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 11a8 8 0 0 0-14.9-4M4 4v5h5"/>
+                <path d="M4 13a8 8 0 0 0 14.9 4M20 20v-5h-5"/>
+              </svg>
+            </button>
+          </div>
           <input id="monogramColorInput" class="monogram-color-input" type="color"
                  aria-label="Monogram color" tabindex="-1" aria-hidden="true">
           <span class="visually-hidden" id="iconRefreshStatus" role="status"

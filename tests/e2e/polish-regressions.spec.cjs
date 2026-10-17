@@ -172,3 +172,33 @@ test("panning keeps the quick-provider menu attached to its trigger", async ({ l
   expect(result.open).toBe(true);
   expect(result.moved).toBe(true);
 });
+
+async function expectColorInputToggles(input) {
+  const pickerOpen = () => input.evaluate((element) => element.matches(":open"));
+  await input.click();
+  await expect.poll(pickerOpen).toBe(true);
+  await input.click();
+  await expect.poll(pickerOpen).toBe(false);
+  // Closing the picker keeps the input in place and focused.
+  await expect(input).toBeFocused();
+  await input.click();
+  await expect.poll(pickerOpen).toBe(true);
+  await input.click();
+  await expect.poll(pickerOpen).toBe(false);
+}
+
+test("pressing an open Settings or Notes color picker again dismisses it", async ({ liaPage }) => {
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#bgTypeSelect").selectOption("solid");
+  await expectColorInputToggles(liaPage.locator("#bgColorInput"));
+  await liaPage.locator("#labelColorModeSelect").selectOption("custom");
+  await expectColorInputToggles(liaPage.locator("#labelCustomColorInput"));
+  await liaPage.keyboard.press("Escape");
+
+  await liaPage.locator("#widgetsButton").click();
+  await liaPage.locator(".settings-row").filter({ hasText: "Notes" }).locator("label.switch").click();
+  await liaPage.keyboard.press("Escape");
+  await liaPage.locator("#notesConfigButton").click();
+  await liaPage.locator("#notesConfigDialog").getByRole("radio", { name: "Custom", exact: true }).check();
+  await expectColorInputToggles(liaPage.locator("#notesCustomColorInput"));
+});

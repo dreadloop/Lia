@@ -47,7 +47,7 @@ test("shortcut details paints an atlas-backed preview without a fallback frame",
   expect(result.individualDecoded).toBe(false);
   expect(result.flashedFallback).toBe(false);
   expect(result.letter).toBeUndefined();
-  await expect(liaPage.locator("#dialogIconPreview")).toHaveAttribute("aria-label", "Refresh icon");
+  await expect(liaPage.locator("#dialogIconActionButton")).toHaveAttribute("aria-label", "Refresh icon");
   await expect(liaPage.locator("#dialogIconPreview")).toHaveAttribute("data-refresh-state", "idle");
   await expect(liaPage.locator("#tileTitle")).toBeFocused();
   await liaPage.screenshot({ path: testInfo.outputPath("atlas-preview.png") });

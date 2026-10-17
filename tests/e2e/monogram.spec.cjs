@@ -65,7 +65,7 @@ async function cancelEditor(page) {
 // and dispatching input mirrors the picker's committed draft update.
 async function simulateColorChoice(page, color) {
   await stubMonogramPicker(page);
-  await page.locator("#dialogIconPreview").click();
+  await page.locator("#dialogIconActionButton").click();
   await page.locator("#monogramColorInput").evaluate((input, value) => {
     input.value = value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -138,29 +138,30 @@ test("an explicit monogram saves without an image and renders its custom color",
   await expect.poll(() => gridMonogramFill(liaPage, "Mono Save")).toBe(hexToRgb("#224466"));
 });
 
-test("keyboard access to the monogram preview opens the picker and live-updates the draft", async ({ liaPage }) => {
+test("keyboard access to the monogram color button opens the picker and live-updates the draft", async ({ liaPage }) => {
   await openNewShortcutEditor(liaPage, "mono-picker.test");
   await liaPage.locator("#tileTitle").fill("Mono Picker");
   await liaPage.getByRole("radio", { name: "Monogram" }).click();
 
   const preview = liaPage.locator("#dialogIconPreview");
-  await expect(preview).toHaveAttribute("aria-label", "Change monogram color");
-  await expect(preview).toBeEnabled();
+  const action = liaPage.locator("#dialogIconActionButton");
+  await expect(action).toHaveAttribute("aria-label", "Change monogram color");
+  await expect(action).toBeEnabled();
 
   await stubMonogramPicker(liaPage);
   await liaPage.keyboard.press("Shift+Tab");
   await liaPage.keyboard.press("Shift+Tab");
   await liaPage.keyboard.press("Shift+Tab");
-  await expect(preview).toBeFocused();
-  await expect(preview.locator(".dialog-icon-color-glyph")).toBeVisible();
-  await expect(preview.locator(".dialog-icon-refresh-overlay")).toHaveCSS("opacity", "1");
-  await preview.press("Enter");
+  await expect(action).toBeFocused();
+  await expect(action.locator(".dialog-icon-action-color-glyph")).toBeVisible();
+  await expect(preview.locator(".dialog-icon-refresh-overlay")).toHaveCSS("opacity", "0");
+  await action.press("Enter");
   await expect.poll(() => monogramPickerCalls(liaPage)).toBe(1);
 
   await simulateColorChoice(liaPage, "#7a1f3d");
   await expect.poll(() => preview.evaluate((element) => getComputedStyle(element).backgroundColor))
     .toBe(hexToRgb("#7a1f3d"));
-  await expect(preview).toHaveAttribute("aria-label", "Change monogram color");
+  await expect(action).toHaveAttribute("aria-label", "Change monogram color");
   // The draft is not committed until Save.
   await cancelEditor(liaPage);
   expect(await storedTileByTitle(liaPage, "Mono Picker")).toBeUndefined();
@@ -172,9 +173,10 @@ test("a favicon fallback offers recoloring while a loaded favicon keeps refresh"
   await openNewShortcutEditor(liaPage, "mono-fallback.test");
   await liaPage.locator("#tileTitle").fill("Fallback Tint");
   const preview = liaPage.locator("#dialogIconPreview");
-  await expect(preview).toHaveAttribute("aria-label", "Change monogram color");
+  const action = liaPage.locator("#dialogIconActionButton");
+  await expect(action).toHaveAttribute("aria-label", "Change monogram color");
   await stubMonogramPicker(liaPage);
-  await preview.click();
+  await action.click();
   await expect.poll(() => monogramPickerCalls(liaPage)).toBe(1);
   await simulateColorChoice(liaPage, "#0e6b4a");
   await saveEditor(liaPage);
@@ -192,7 +194,7 @@ test("a favicon fallback offers recoloring while a loaded favicon keeps refresh"
   await liaPage.getByRole("radio", { name: "Image URL" }).click();
   await liaPage.locator("#tileImage").fill(iconUrl);
   await expect.poll(() => preview.evaluate((element) => element.style.backgroundImage)).toContain("blob:");
-  await expect(preview).toHaveAttribute("aria-label", "Refresh icon");
+  await expect(action).toHaveAttribute("aria-label", "Refresh icon");
   await expect(preview).toHaveAttribute("data-refresh-state", "idle");
   await expect(preview).not.toHaveAttribute("data-icon-action", "color");
   await cancelEditor(liaPage);
@@ -215,7 +217,7 @@ test("Cancel discards a custom color draft", async ({ liaPage }) => {
 
   await openExistingEditor(liaPage, "Mono Cancel");
   await simulateColorChoice(liaPage, "#aa2211");
-  await expect(liaPage.locator("#dialogIconPreview")).toHaveAttribute("aria-label", "Change monogram color");
+  await expect(liaPage.locator("#dialogIconActionButton")).toHaveAttribute("aria-label", "Change monogram color");
   await cancelEditor(liaPage);
 });
 
@@ -264,7 +266,7 @@ test("a custom color survives source switches, renames, and URL changes", async 
   await context.route(iconUrl, route => route.fulfill({ status: 200, contentType: "image/png", body: PNG_1PX }));
   await liaPage.getByRole("radio", { name: "Image URL" }).click();
   await liaPage.locator("#tileImage").fill(iconUrl);
-  await expect(liaPage.locator("#dialogIconPreview")).toHaveAttribute("aria-label", "Refresh icon");
+  await expect(liaPage.locator("#dialogIconActionButton")).toHaveAttribute("aria-label", "Refresh icon");
   await saveEditor(liaPage);
   expect(await storedTileByTitle(liaPage, "Persist Mono")).toMatchObject({
     iconMode: "", monogramColor: "#1a73e8", image: iconUrl
@@ -385,4 +387,120 @@ test("configuration export and import preserve explicit monogram fields", async 
     image: "", iconMode: "monogram", monogramColor: "#5b4bdb"
   });
   await expect.poll(() => gridMonogramFill(liaPage, "Mono Roundtrip")).toBe(hexToRgb("#5b4bdb"));
+});
+
+test("the preview's action button shows its action and hover adds no overlay", async ({ context, liaPage }, testInfo) => {
+  await openNewShortcutEditor(liaPage, "badge-hint.test");
+  await liaPage.locator("#tileTitle").fill("Badge Hint");
+  const preview = liaPage.locator("#dialogIconPreview");
+  const action = liaPage.locator("#dialogIconActionButton");
+  const overlay = preview.locator(".dialog-icon-refresh-overlay");
+  await expect(action).toBeVisible();
+  await expect(action).toHaveAttribute("aria-label", "Change monogram color");
+  await expect(action.locator(".dialog-icon-action-color-glyph")).toBeVisible();
+  await expect(action.locator(".dialog-icon-action-refresh-glyph")).toBeHidden();
+  await preview.hover();
+  await expect(overlay).toHaveCSS("opacity", "0");
+  await expect(preview).toHaveAttribute("data-fallback-letter", "B");
+  await liaPage.locator("#tileDialog").screenshot({ path: testInfo.outputPath("action-color.png") });
+
+  // Clicking the preview itself no longer acts; only the button does.
+  await stubMonogramPicker(liaPage);
+  await preview.click({ position: { x: 20, y: 20 } });
+  expect(await monogramPickerCalls(liaPage)).toBe(0);
+  await action.click();
+  await expect.poll(() => monogramPickerCalls(liaPage)).toBe(1);
+
+  const iconUrl = "https://icons.test/badge-refresh.png";
+  await context.route(iconUrl, async (route) => {
+    await route.fulfill({ status: 200, contentType: "image/png", body: PNG_1PX });
+  });
+  await liaPage.getByRole("radio", { name: "Image URL" }).click();
+  await liaPage.locator("#tileImage").fill(iconUrl);
+  await expect(preview).toHaveAttribute("data-refresh-state", "idle");
+  await expect(action).toHaveAttribute("aria-label", "Refresh icon");
+  await expect(action.locator(".dialog-icon-action-refresh-glyph")).toBeVisible();
+  await expect(action.locator(".dialog-icon-action-color-glyph")).toBeHidden();
+  await action.hover();
+  await expect(overlay).toHaveCSS("opacity", "0");
+  await liaPage.locator("#tileDialog").screenshot({ path: testInfo.outputPath("action-refresh.png") });
+
+  // An upload source has nothing to refresh, so the button is removed.
+  await liaPage.getByRole("radio", { name: "Upload" }).click();
+  await expect(action).toBeHidden();
+  await cancelEditor(liaPage);
+});
+
+test("pressing the color button again dismisses the open picker", async ({ liaPage }) => {
+  await openNewShortcutEditor(liaPage, "picker-toggle.test");
+  await liaPage.getByRole("radio", { name: "Monogram" }).click();
+  const action = liaPage.locator("#dialogIconActionButton");
+  const pickerOpen = () => liaPage.locator("#monogramColorInput").evaluate((input) => input.matches(":open"));
+
+  await action.click();
+  await expect.poll(pickerOpen).toBe(true);
+  await action.click();
+  await expect.poll(pickerOpen).toBe(false);
+  await action.click();
+  await expect.poll(pickerOpen).toBe(true);
+
+  // After the picker is dismissed elsewhere, one press reopens it.
+  await liaPage.locator("#tileTitle").click();
+  await expect.poll(pickerOpen).toBe(false);
+  await action.click();
+  await expect.poll(pickerOpen).toBe(true);
+
+  await action.click();
+  await expect.poll(pickerOpen).toBe(false);
+  await action.focus();
+  await liaPage.keyboard.press("Enter");
+  await expect.poll(pickerOpen).toBe(true);
+  // A key that closes the picker from inside it leaves the next press able to reopen it.
+  await liaPage.keyboard.press("Enter");
+  await expect.poll(pickerOpen).toBe(false);
+  await action.focus();
+  await liaPage.keyboard.press("Enter");
+  await expect.poll(pickerOpen).toBe(true);
+  await action.click();
+  await expect.poll(pickerOpen).toBe(false);
+  await cancelEditor(liaPage);
+});
+
+test("a failed favicon behind its monogram fallback offers a retry beside the palette", async ({ context, liaPage }) => {
+  const faviconUrl = "https://www.google.com/s2/favicons?domain=retry-fallback.test&sz=128";
+  let available = false;
+  await context.route(faviconUrl, async (route) => {
+    if (!available) return route.abort();
+    await route.fulfill({ status: 200, contentType: "image/png", body: PNG_1PX });
+  });
+
+  await openNewShortcutEditor(liaPage, "retry-fallback.test");
+  const preview = liaPage.locator("#dialogIconPreview");
+  const action = liaPage.locator("#dialogIconActionButton");
+  const retry = liaPage.locator("#dialogIconRetryButton");
+  await expect(retry).toBeVisible();
+  await expect(action).toHaveAttribute("aria-label", "Change monogram color");
+  await expect(retry).toHaveAttribute("aria-label", "Refresh icon");
+
+  // An explicit monogram has no favicon to retry.
+  await liaPage.getByRole("radio", { name: "Monogram" }).click();
+  await expect(retry).toBeHidden();
+  await liaPage.getByRole("radio", { name: "Favicon" }).click();
+  await expect(retry).toBeVisible();
+
+  // A failed retry keeps the fallback and the retry.
+  await retry.click();
+  await expect(preview).toHaveAttribute("data-refresh-state", "failed");
+  await expect(retry).toHaveAttribute("aria-disabled", "true");
+  await expect(preview).toHaveAttribute("data-refresh-state", "idle", { timeout: 3_000 });
+  await expect(retry).toBeVisible();
+  await expect(action).toHaveAttribute("aria-label", "Change monogram color");
+
+  available = true;
+  await retry.click();
+  await expect.poll(() => preview.evaluate((element) => element.style.backgroundImage)).toContain("blob:");
+  await expect(retry).toBeHidden();
+  await expect(action).toHaveAttribute("aria-label", "Refresh icon");
+  await expect(action).toBeFocused();
+  await cancelEditor(liaPage);
 });
