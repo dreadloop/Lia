@@ -18,7 +18,8 @@ test("light mode uses the approved low-glare slate palette", () => {
   const root = lightRootBlock();
 
   assert.match(root, /--bg:\s*#dce2e9;/);
-  assert.match(root, /--panel:\s*#edf0f3;/);
+  // Glass controls are translucent white; Opaque pins them solid.
+  assert.match(root, /--panel:\s*rgba\(255, 255, 255, 0\.85\);/);
   assert.match(root, /--panel-soft:\s*#dfe4ea;/);
   assert.match(root, /--ink:\s*#252b34;/);
   // These base values support Glass; the default Opaque treatment uses the

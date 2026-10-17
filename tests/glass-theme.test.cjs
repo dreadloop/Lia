@@ -59,7 +59,7 @@ test("auto-dark glass keeps the neutral charcoal palette in the media query", ()
 test("auto-dark opaque is a solid charcoal without blur within the media query", () => {
   assert.match(
     stylesSource,
-    /:root:not\(\[data-theme="light"\]\)\[data-glass="opaque"\]\s*\{[^}]*--glass-surface:\s*#202020;[^}]*--glass-blur:\s*none;/
+    /:root:not\(\[data-theme="light"\]\)\[data-glass="opaque"\]\s*\{[^}]*--panel:\s*#2c2c2c;[^}]*--glass-surface:\s*#202020;[^}]*--glass-blur:\s*none;/
   );
   assert.match(
     stylesSource,
@@ -75,9 +75,17 @@ test("explicit dark glass mirrors the auto-dark glass surface", () => {
 
 test("explicit dark opaque is a solid charcoal without blur", () => {
   const body = ruleBody(':root[data-theme="dark"][data-glass="opaque"] {');
+  assert.match(body, /--panel:\s*#2c2c2c;/);
   assert.match(body, /--glass-surface:\s*#202020;/);
   assert.match(body, /--glass-surface-strong:\s*#202020;/);
   assert.match(body, /--glass-blur:\s*none;/);
+});
+
+test("selected items share one outline-free shadow token", () => {
+  for (const selector of [".segmented input:checked + span {", '.search-widget-mode[aria-pressed="true"] {']) {
+    assert.match(ruleBody(selector), /box-shadow:\s*var\(--selected-shadow\);/);
+  }
+  assert.doesNotMatch(stylesSource, /--selected-shadow:[^;]*inset/);
 });
 
 test("dialogs and flyout menus consume mode-responsive glass surfaces", () => {

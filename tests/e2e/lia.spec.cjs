@@ -829,7 +829,7 @@ test("dark mode renders distinct neutral charcoal canvas and elevated glass", as
   await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(16, 16, 16)");
   await expect(liaPage.locator("#settingsButton")).toHaveCSS(
     "background-color",
-    "rgb(37, 37, 37)"
+    "rgb(44, 44, 44)"
   );
   await expect(liaPage.locator("#controlBar")).toHaveCSS(
     "background-color",

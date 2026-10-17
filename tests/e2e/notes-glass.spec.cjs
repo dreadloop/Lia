@@ -291,6 +291,23 @@ test("Glass and Opaque share outlines and elevation across shared surfaces", asy
   }
 });
 
+test("raised controls sit above their track in every theme and style", async ({ liaPage }) => {
+  const expected = {
+    light: { Glass: "rgba(255, 255, 255, 0.85)", Opaque: "rgb(250, 251, 252)" },
+    dark: { Glass: "rgba(255, 255, 255, 0.12)", Opaque: "rgb(44, 44, 44)" }
+  };
+  for (const colorScheme of ["light", "dark"]) {
+    await liaPage.emulateMedia({ colorScheme });
+    for (const style of ["Glass", "Opaque"]) {
+      await selectStyle(liaPage, style);
+      await expect(liaPage.locator("#settingsButton")).toHaveCSS("background-color", expected[colorScheme][style]);
+      const selected = liaPage.locator(".search-widget-mode[aria-pressed=\"true\"]");
+      await expect(selected).toHaveCSS("background-color", expected[colorScheme][style]);
+      expect(await selected.evaluate(node => getComputedStyle(node).boxShadow)).not.toContain("inset");
+    }
+  }
+});
+
 test("Yellow follows the theme in both styles and survives reload and v2 transfer", async ({ liaPage }) => {
   await enableNotes(liaPage);
   await liaPage.locator("#notesInput").fill("Keep this yellow note");

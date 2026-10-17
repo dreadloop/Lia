@@ -545,7 +545,10 @@ menus and dialogs use separate elevation tokens. Glass and Opaque share border,
 highlight, and shadow tokens. Opaque is solid with no blur: `#eef1f4` in light
 and `#202020` in dark, each lighter than that theme's wallpaper so surfaces
 read as raised. Buttons and selected segments sit lighter again: `#fafbfc` in light
-Opaque, `#252525` in dark. Dark
+Opaque and `#2c2c2c` in dark Opaque. Glass uses translucent white for them instead:
+85% in light and 12% in dark. Segmented tracks sit below the surface (an ink veil
+in light, a black veil in dark), and selected items use a shadow without an
+outline. Dark
 mode uses neutral charcoal fills and gray text; the purple accent and semantic error colors remain separate from those neutrals.
 The startup backdrop in `app.js` matches the dark canvas to avoid a color flash.
 

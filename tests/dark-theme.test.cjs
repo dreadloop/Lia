@@ -62,7 +62,9 @@ test("dark mode uses a layered neutral charcoal palette instead of translucent b
   const root = darkRootBlock();
 
   assert.match(root, /--bg:\s*#101010;/);
-  assert.match(root, /--panel:\s*#252525;/);
+  assert.match(root, /--panel:\s*rgba\(255, 255, 255, 0\.12\);/);
+  // The track must sit below raised controls, so dark uses a black veil.
+  assert.match(root, /--control-track:\s*rgba\(0, 0, 0, 0\.18\);/);
   assert.match(root, /--panel-soft:\s*#2d2d2d;/);
   assert.match(root, /--ink:\s*#ededed;/);
   assert.match(root, /--muted:\s*#b0b0b0;/);
@@ -84,7 +86,7 @@ test("glass components consume shared elevation tokens", () => {
   assert.doesNotMatch(stylesSource, /box-shadow:[^;{]*rgba\(20, 26, 36/s);
   assert.match(stylesSource, /--glass-shadow-surface: 0 12px 28px -18px rgba\(0, 0, 0, 0\.4\)/);
   assert.match(stylesSource, /0 24px 70px var\(--glass-shadow-modal\)/);
-  assert.match(stylesSource, /0 2px 8px var\(--glass-shadow-quiet\)/);
+  assert.match(stylesSource, /--selected-shadow: 0 1px 3px var\(--glass-shadow-quiet\);/);
 });
 
 test("the explicit dark override mirrors the automatic dark palette exactly", () => {
@@ -113,18 +115,16 @@ test("forcing light neutralizes the automatic dark query and forces light color-
 
 test("dark UI neutrals have equal RGB channels in both surface styles", () => {
   const props = darkOverrideProps();
-  const neutralNames = ["--bg", "--ink", "--muted", "--panel", "--panel-soft", "--switch-knob", "--accent-ink"];
-  for (const name of neutralNames) {
-    const channels = props.get(name).slice(1).match(/../g);
-    assert.equal(channels[0], channels[1], name);
-    assert.equal(channels[1], channels[2], name);
-  }
-  const neutralRgba = ["--line", "--glass-surface", "--glass-surface-strong", "--glass-border", "--glass-highlight", "--modal-backdrop"];
   const opaqueStart = stylesSource.indexOf(':root[data-theme="dark"][data-glass="opaque"]');
   const opaqueProps = customProps(extractBraceBody(stylesSource, opaqueStart));
-  for (const name of neutralRgba) {
+  const neutralNames = [
+    "--bg", "--ink", "--muted", "--panel", "--panel-soft", "--switch-knob", "--accent-ink",
+    "--line", "--glass-surface", "--glass-surface-strong", "--glass-border", "--glass-highlight",
+    "--modal-backdrop", "--control-track"
+  ];
+  for (const name of neutralNames) {
     for (const palette of [props, new Map([...props, ...opaqueProps])]) {
-      // Translucent fills use rgba(); dark Opaque's solid fills use hex.
+      // Translucent fills use rgba(); solid fills use hex.
       const value = palette.get(name);
       const channels = value.match(/rgba\((\d+), (\d+), (\d+),/)?.slice(1)
         || value.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i)?.slice(1);
