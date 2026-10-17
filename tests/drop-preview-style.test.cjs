@@ -68,7 +68,8 @@ test("notes drag at its origin remains valid even though prepareNotesDrop return
     notesWidgetElement: { classList: { add() {} }, style: { setProperty() {} } },
     gridMetrics: () => ({ cell: 92, gap: 8 }), gridBounds: () => ({ columns: 11, rows: 7 }),
     searchCellKeys: () => new Set(), prepareNotesDrop: () => null,
-    showDropPreview: preview => previews.push(preview), updateRelocationPreviews() {}
+    showDropPreview: preview => previews.push(preview), updateRelocationPreviews() {},
+    closeFlyoutsForDrag() {}
   });
   policy.handleNotesPointerMove({ pointerId: 1, clientX: 10, clientY: 0 });
   assert.deepEqual(JSON.parse(JSON.stringify(previews)), [{ target: { x: 0, y: 0 }, width: 3, height: 3, valid: true }]);

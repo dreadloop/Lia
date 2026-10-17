@@ -75,6 +75,7 @@ opening Lia drains it before older additions are displaced by new ones.
 - Press **Escape** to cancel a shortcut or widget drag.
 - While dragging, Lia reveals the grid and outlines the current landing cell.
   Blocked cells and movement beyond the grid use an invalid-target treatment.
+  Starting a drag closes any open menu.
 - Drag empty board space to pan when the configured grid is larger than the
   viewport.
 - Open the shortcut's three-dot control to edit, duplicate, or delete it.
@@ -219,7 +220,8 @@ options stack when the menu narrows, and long menus scroll. Select the menu's
 control-bar button again or press Escape to close it. With auto-hide enabled,
 the bar and its menus hide when Lia loses window focus. Moving the pointer
 near the bar's position reveals it even while the browser address bar has focus.
-Hovering the bar keeps it open.
+Hovering the bar keeps it open. The bar stays hidden while you drag a shortcut
+or widget.
 
 **Style** is stored per profile and controls the translucency of Lia's
 control bar, flyout menus, search bar, Notes with an **Auto** background, and

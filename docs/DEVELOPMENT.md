@@ -397,7 +397,10 @@ release:
   Click a control-bar button, close its menu, move away, then switch windows
   or macOS Spaces and return with the cursor away from the edge. The bar must
   stay hidden. Switch back to Lia and move straight into the reveal zone; the
-  bar must reveal.
+  bar must reveal. Drag a shortcut, Search, and Notes across and past the
+  selected edge; the bar must stay hidden until the next move after the drop.
+  Open each control-bar menu and the search provider menu, then start a drag;
+  the menu must close once the pointer moves.
 
 Use disposable browser-profile data for destructive import and recovery tests.
 

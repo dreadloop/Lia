@@ -123,6 +123,92 @@ test('hidden documents ignore pointer and keyboard reveal', async ({ liaPage }) 
   expect(result).toEqual({ afterEvents: false, afterApply: false });
 });
 
+test('pointer positions outside the viewport do not reveal the bar', async ({ liaPage }) => {
+  for (const position of ['right', 'left']) {
+    const revealed = await liaPage.evaluate(async (edge) => {
+      await setControlBarPosition(edge);
+      await setAutoHideControlBarEnabled(true);
+      const clientX = edge === 'right' ? innerWidth + 40 : -40;
+      document.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY: innerHeight / 2 }));
+      return controlBar.classList.contains('is-revealed');
+    }, position);
+    expect(revealed).toBe(false);
+  }
+});
+
+for (const [kind, handle] of [['shortcut', '.tile'], ['search widget', '#searchConfigButton']]) {
+  test(`dragging a ${kind} to the edge does not reveal the bar`, async ({ liaPage }) => {
+    await liaPage.evaluate(() => setAutoHideControlBarEnabled(true));
+    const viewport = liaPage.viewportSize();
+    const bar = liaPage.locator('#controlBar');
+    await liaPage.evaluate(() => {
+      window.__barRevealedDuringDrag = false;
+      new MutationObserver(() => {
+        if (controlBar.classList.contains('is-revealed')) window.__barRevealedDuringDrag = true;
+      }).observe(controlBar, { attributes: true, attributeFilter: ['class'] });
+    });
+    const box = await liaPage.locator(handle).first().boundingBox();
+    await liaPage.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await liaPage.mouse.down();
+    await liaPage.mouse.move(viewport.width - 1, viewport.height / 2, { steps: 8 });
+    await liaPage.mouse.move(viewport.width - 2, viewport.height / 2 + 4);
+    await liaPage.mouse.move(viewport.width + 20, viewport.height / 2);
+    await liaPage.mouse.move(viewport.width - 1, viewport.height / 2);
+    expect(await liaPage.evaluate(() => window.__barRevealedDuringDrag)).toBe(false);
+    await liaPage.mouse.up();
+    await expect(bar).not.toHaveClass(/is-revealed/);
+    // The next movement after the drop reveals the bar as usual.
+    await liaPage.mouse.move(viewport.width - 2, viewport.height / 2);
+    await expect(bar).toHaveClass(/is-revealed/);
+  });
+}
+
+test('starting a drag hides an already revealed bar', async ({ liaPage }) => {
+  await liaPage.evaluate(() => setAutoHideControlBarEnabled(true));
+  const viewport = liaPage.viewportSize();
+  const bar = liaPage.locator('#controlBar');
+  await liaPage.mouse.move(viewport.width - 1, viewport.height / 2);
+  await expect(bar).toHaveClass(/is-revealed/);
+  const box = await liaPage.locator('.tile').first().boundingBox();
+  // Simulate pressing a shortcut while the bar is still open, then dragging
+  // through the reveal zone.
+  await liaPage.locator('.tile').first().dispatchEvent('pointerdown', {
+    button: 0, pointerId: 1, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2
+  });
+  await liaPage.evaluate(({ x, y }) => {
+    document.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: x, clientY: y }));
+  }, { x: viewport.width - 1, y: viewport.height / 2 });
+  await expect(bar).not.toHaveClass(/is-revealed/);
+  await liaPage.evaluate(() => cancelGridDrags());
+});
+
+for (const kind of ['shortcut', 'search', 'notes']) {
+  test(`starting a ${kind} drag closes open flyouts`, async ({ liaPage }) => {
+    const result = await liaPage.evaluate(async (kind) => {
+      if (kind === 'notes') {
+        await persistWidgetLayout((profile) => ({ notesWidget: { ...profile.notesWidget, enabled: true } }));
+      }
+      toggleSettingsMenu();
+      openSearchProviderMenu('search');
+      const [down, move] = {
+        shortcut: [handlePointerDown, handlePointerMove],
+        search: [handleSearchPointerDown, handleSearchPointerMove],
+        notes: [handleNotesPointerDown, handleNotesPointerMove]
+      }[kind];
+      down({ button: 0, pointerId: 1, clientX: 100, clientY: 100, target: document.querySelector('.tile') });
+      const event = (clientX) => ({ pointerId: 1, clientX, clientY: 100, preventDefault() {} });
+      const flyoutsOpen = () => [!settingsMenu.hidden, !searchProviderMenu.hidden];
+      move(event(104));
+      const beforeDrag = flyoutsOpen();
+      move(event(140));
+      const afterDrag = flyoutsOpen();
+      cancelGridDrags();
+      return { beforeDrag, afterDrag };
+    }, kind);
+    expect(result).toEqual({ beforeDrag: [true, true], afterDrag: [false, false] });
+  });
+}
+
 test('a clicked bar button does not reveal the bar when Lia regains focus', async ({ liaPage }) => {
   await liaPage.evaluate(() => setAutoHideControlBarEnabled(true));
   const viewport = liaPage.viewportSize();

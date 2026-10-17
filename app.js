@@ -3151,9 +3151,10 @@ function handleNotesPointerMove(event) {
   if (!drag || event.pointerId !== drag.pointerId) return;
   const dx = event.clientX - drag.pointerX;
   const dy = event.clientY - drag.pointerY;
-  if (Math.abs(dx) + Math.abs(dy) > 6) {
+  if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 6) {
     drag.moved = true;
     notesWidgetElement.classList.add("dragging");
+    closeFlyoutsForDrag();
   }
   if (!drag.moved) return;
   notesWidgetElement.style.setProperty("--notes-x", `${drag.pixelX + dx}px`);
@@ -3857,9 +3858,10 @@ function handleSearchPointerMove(event) {
   if (!drag || event.pointerId !== drag.pointerId) return;
   const dx = event.clientX - drag.pointerX;
   const dy = event.clientY - drag.pointerY;
-  if (Math.abs(dx) + Math.abs(dy) > 6) {
+  if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 6) {
     drag.moved = true;
     searchWidgetElement.classList.add("dragging");
+    closeFlyoutsForDrag();
   }
   if (!drag.moved) return;
   event.preventDefault();
@@ -5425,10 +5427,11 @@ function handlePointerMove(event) {
   const dx = event.clientX - start.pointerX;
   const dy = event.clientY - start.pointerY;
 
-  if (Math.abs(dx) + Math.abs(dy) > 6) {
+  if (!start.moved && Math.abs(dx) + Math.abs(dy) > 6) {
     start.moved = true;
     tileElement.classList.add("dragging");
     tileElement.style.willChange = "transform";
+    closeFlyoutsForDrag();
   }
 
   if (!start.moved) return;
@@ -7263,6 +7266,19 @@ function setupControlBarAutoHide() {
 
   document.addEventListener("pointermove", (event) => {
     if (!state.autoHideControlBar || document.hidden) return;
+    // Shortcut and widget drags often pass the edge; the bar would cover the
+    // cells being targeted. Hide it until the drag ends.
+    if (state.dragging || state.searchDragging || state.notesDragging) {
+      scheduleControlBarHide({ force: true });
+      return;
+    }
+    // A held button keeps delivering pointer moves after the pointer leaves
+    // the window. One-sided edge tests would treat any position beyond the
+    // selected edge as near it.
+    if (event.clientX < 0 || event.clientY < 0
+      || event.clientX > window.innerWidth || event.clientY > window.innerHeight) {
+      return;
+    }
     const verticalPosition = state.controlBarPosition === "left"
       || state.controlBarPosition === "right";
     // Transforms hide the bar offscreen, but its dimensions still describe
@@ -7301,6 +7317,7 @@ function setupControlBarAutoHide() {
   });
 
   controlBar.addEventListener("pointerenter", () => {
+    if (state.dragging || state.searchDragging || state.notesDragging) return;
     isControlBarHovered = true;
     revealControlBar();
   });
@@ -9959,6 +9976,16 @@ function handleControlFlyoutEscape(event) {
     event.preventDefault();
     closeSettingsMenu({ restoreFocus: true });
   }
+}
+
+// Open flyouts can cover drop cells and hold the auto-hiding control bar open.
+// Close them once a press becomes a drag; an ordinary click closes them in
+// handleDocumentClick instead.
+function closeFlyoutsForDrag() {
+  closeSearchProviderMenu();
+  closeSettingsMenu();
+  closeProfilesMenu();
+  closeWidgetsMenu();
 }
 
 function handleDocumentClick(event) {
