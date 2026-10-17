@@ -1,5 +1,17 @@
 const { test, expect } = require("./fixtures.cjs");
 
+test("URL prompt padding stays open after required-field validation", async ({ liaPage }) => {
+  await liaPage.evaluate(() => openUrlPrompt());
+  const modal = liaPage.locator("#urlPromptDialog");
+  await modal.getByRole("button", { name: "Next", exact: true }).click();
+  expect(await liaPage.locator("#urlPromptInput").evaluate(input => input.validity.valueMissing)).toBe(true);
+  const bounds = await modal.boundingBox();
+  await liaPage.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height - 8);
+  await expect(modal).toBeVisible();
+  await liaPage.mouse.click(bounds.x - 20, bounds.y + bounds.height / 2);
+  await expect(modal).toBeHidden();
+});
+
 test("a same-profile refresh restores and cancels an active shortcut drag", async ({ liaPage }) => {
   const tile = liaPage.locator(".tile").first();
   const original = await tile.boundingBox();

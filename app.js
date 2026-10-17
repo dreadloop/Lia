@@ -10117,11 +10117,18 @@ function handleGridDragEscape(event) {
 }
 
 function bindDialogBackdropDismiss(modal, close) {
-  let downTarget = null;
-  modal.addEventListener("mousedown", (event) => { downTarget = event.target; });
+  const isBackdrop = (event) => {
+    if (event.target !== modal) return false;
+    // The dialog itself also receives clicks on its padding and border.
+    const bounds = modal.getBoundingClientRect();
+    return event.clientX < bounds.left || event.clientX > bounds.right
+      || event.clientY < bounds.top || event.clientY > bounds.bottom;
+  };
+  let downOnBackdrop = false;
+  modal.addEventListener("mousedown", (event) => { downOnBackdrop = isBackdrop(event); });
   modal.addEventListener("click", (event) => {
-    if (event.target === modal && downTarget === modal) close();
-    downTarget = null;
+    if (downOnBackdrop && isBackdrop(event)) close();
+    downOnBackdrop = false;
   });
 }
 

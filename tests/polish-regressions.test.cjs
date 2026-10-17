@@ -223,18 +223,34 @@ test("native Escape dismisses widget settings only when a save is not in progres
   }
 });
 
-test("a text selection ending on a dialog backdrop leaves the dialog open", () => {
+test("dialog dismissal requires both press and click outside its bounds", () => {
   const listeners = {};
-  const modal = { addEventListener: (name, handler) => { listeners[name] = handler; } };
+  const modal = {
+    addEventListener: (name, handler) => { listeners[name] = handler; },
+    getBoundingClientRect: () => ({ left: 100, right: 400, top: 100, bottom: 300 })
+  };
   let closes = 0;
   const { policy } = loadFunctions(["bindDialogBackdropDismiss"]);
   policy.bindDialogBackdropDismiss(modal, () => closes++);
-  listeners.mousedown({ target: {} });
-  listeners.click({ target: modal });
-  assert.equal(closes, 0);
-  listeners.mousedown({ target: modal });
-  listeners.click({ target: modal });
-  assert.equal(closes, 1);
+  const inside = { target: modal, clientX: 250, clientY: 290 };
+  const outside = { target: modal, clientX: 50, clientY: 200 };
+  for (const [down, click] of [
+    [inside, inside], [inside, outside], [outside, inside],
+    [{ target: {}, clientX: 200, clientY: 200 }, outside],
+    [{ target: modal, clientX: 100, clientY: 300 }, outside]
+  ]) {
+    listeners.mousedown(down);
+    listeners.click(click);
+    assert.equal(closes, 0);
+  }
+  for (const [clientX, clientY] of [[99, 200], [401, 200], [250, 99], [250, 301]]) {
+    const event = { target: modal, clientX, clientY };
+    listeners.mousedown(event);
+    listeners.click(event);
+  }
+  assert.equal(closes, 4);
+  listeners.click(outside);
+  assert.equal(closes, 4);
 });
 
 test("a global control-bar position change also repositions the open Widgets menu", () => {
