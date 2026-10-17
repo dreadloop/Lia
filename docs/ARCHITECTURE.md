@@ -99,7 +99,7 @@ color is then applied inline to `body` from settings via
 references are decode-warmed alongside cached remote icons so uploaded icons
 paint in the same frame as the rest of the grid. A shortcut without a usable
 icon shows a monogram: the first letter or number of its title (or else its
-hostname) in white on one of eight fixed colors chosen by hashing the hostname.
+hostname) in white on one of twelve fixed colors chosen by hashing the hostname.
 Shortcuts can also select Monogram explicitly, with no icon download. An optional
 per-shortcut color overrides the automatic fill in both modes and remains stored
 while an image is active. Custom fills choose black or white lettering for contrast.

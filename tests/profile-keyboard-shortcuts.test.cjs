@@ -71,18 +71,53 @@ test("profile shortcuts reject modified, repeated, composing, and editable input
   }
 });
 
+const shortcutToggleFunctions = [
+  "setProfileKeyboardShortcutsEnabled",
+  "syncProfileKeyboardShortcutsAvailability"
+];
+
+function rowStub() {
+  const classes = new Set();
+  return {
+    classes,
+    classList: { toggle: (name, force) => (force ? classes.add(name) : classes.delete(name)) }
+  };
+}
+
+test("the shortcut toggle is unavailable while profiles are off and keeps its value", () => {
+  const toggle = { checked: true, disabled: false };
+  const row = rowStub();
+  const state = { profileKeyboardShortcutsEnabled: true, profilesEnabled: false };
+  const harness = loadFunctions(shortcutToggleFunctions, {
+    state,
+    profileKeyboardShortcutsToggle: toggle,
+    profileKeyboardShortcutsRow: row
+  });
+
+  harness.policy.syncProfileKeyboardShortcutsAvailability();
+  assert.equal(toggle.disabled, true);
+  assert.equal(toggle.checked, true);
+  assert.equal(row.classes.has("is-unavailable"), true);
+
+  state.profilesEnabled = true;
+  harness.policy.syncProfileKeyboardShortcutsAvailability();
+  assert.equal(toggle.disabled, false);
+  assert.equal(row.classes.has("is-unavailable"), false);
+});
+
 test("the global shortcut toggle commits only after storage succeeds and restores on failure", async () => {
   let resolveWrite;
   const pendingWrite = new Promise((resolve) => {
     resolveWrite = resolve;
   });
   const toggle = { checked: true, disabled: false };
-  const state = { profileKeyboardShortcutsEnabled: false };
+  const state = { profileKeyboardShortcutsEnabled: false, profilesEnabled: true };
   const writes = [];
-  const harness = loadFunctions(["setProfileKeyboardShortcutsEnabled"], {
+  const harness = loadFunctions(shortcutToggleFunctions, {
     PROFILE_KEYBOARD_SHORTCUTS_KEY: "liaProfileKeyboardShortcuts:v1",
     state,
     profileKeyboardShortcutsToggle: toggle,
+    profileKeyboardShortcutsRow: rowStub(),
     storageSet: (key, value) => {
       writes.push([key, value]);
       return pendingWrite;
@@ -103,11 +138,12 @@ test("the global shortcut toggle commits only after storage succeeds and restore
 
   const failure = new Error("storage unavailable");
   const failedToggle = { checked: false, disabled: false };
-  const failedState = { profileKeyboardShortcutsEnabled: true };
-  const failedHarness = loadFunctions(["setProfileKeyboardShortcutsEnabled"], {
+  const failedState = { profileKeyboardShortcutsEnabled: true, profilesEnabled: true };
+  const failedHarness = loadFunctions(shortcutToggleFunctions, {
     PROFILE_KEYBOARD_SHORTCUTS_KEY: "liaProfileKeyboardShortcuts:v1",
     state: failedState,
     profileKeyboardShortcutsToggle: failedToggle,
+    profileKeyboardShortcutsRow: rowStub(),
     storageSet: async () => {
       throw failure;
     }

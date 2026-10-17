@@ -24,7 +24,7 @@ be changed later under **Settings → System settings**.
 
 The final setup screen points out Lia's shortcut, widget, organization, and
 appearance controls. Lia also starts with Google, YouTube, Wikipedia, GitHub,
-Reddit, and Amazon shortcuts so you can explore before adding your own.
+and Reddit shortcuts below the search bar so you can explore before adding your own.
 
 ## Add shortcuts
 
@@ -158,9 +158,9 @@ Use **Widgets → Search bar** to hide or restore it. Hiding the bar frees its
 five cells but retains its mode, both
 providers, and last position. If shortcuts later occupy
 that position, Lia moves them to available cells when the bar is restored.
-**Reset** in the search settings modal restores search mode, DuckDuckGo and
-ChatGPT without moving, hiding, or erasing either retained custom
-definition.
+**Restore defaults** in the search settings modal selects search mode, DuckDuckGo,
+and ChatGPT without moving, hiding, or erasing either retained custom
+definition. The change applies when you select **Save**.
 
 Press Enter or select the arrow button to open a search or prompt in the
 current tab. Press Cmd+Enter on macOS or Ctrl+Enter on Windows/Linux, or

@@ -66,21 +66,21 @@ test("onboarding polish keeps the flow reversible, concise, and consistent", () 
   assert.match(stylesSource, /button:focus-visible[\s\S]*outline: 2px solid var\(--accent\)/);
 });
 
-test("starter shortcuts use the six requested sites and normal favicon URLs", () => {
+test("starter shortcuts use five sites with site-colored monograms below the search bar", () => {
   const source = appSource.slice(appSource.indexOf("const fallbackTiles"), appSource.indexOf("const state"));
   const expected = [
-    ["Google", "https://www.google.com/"],
-    ["YouTube", "https://www.youtube.com/"],
-    ["Wikipedia", "https://www.wikipedia.org/"],
-    ["GitHub", "https://github.com/"],
-    ["Reddit", "https://www.reddit.com/"],
-    ["Amazon", "https://www.amazon.com/"]
+    ["Google", "https://www.google.com/", "#1967d2"],
+    ["YouTube", "https://www.youtube.com/", "#e00000"],
+    ["Wikipedia", "https://www.wikipedia.org/", "#ffffff"],
+    ["GitHub", "https://github.com/", "#4a525c"],
+    ["Reddit", "https://www.reddit.com/", "#d93a00"]
   ];
-  for (const [title, url] of expected) {
-    assert.ok(source.includes(`["${title}", "${url}"]`));
+  for (const [title, url, color] of expected) {
+    assert.ok(source.includes(`["${title}", "${url}", "${color}"]`));
   }
+  assert.doesNotMatch(source, /Amazon/);
   assert.match(source, /image: faviconForUrl\(new URL\(url\)\)/);
-  assert.match(source, /x,[\s\S]*y: 0/);
+  assert.match(source, /x: searchPosition\.x \+ index,[\s\S]*y: searchPosition\.y \+ 1/);
   assert.doesNotMatch(source, /Chromium|MDN/);
 });
 

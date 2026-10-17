@@ -93,7 +93,7 @@ test("default artwork joins the first complete grid render after the neutral loa
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   expect(await liaPage.evaluate(() => backgroundStartupObservations)).toEqual([
     { ready: false, tiles: 0, content: "none" },
-    { ready: true, tiles: 6, content: '""' }
+    { ready: true, tiles: 5, content: '""' }
   ]);
 });
 

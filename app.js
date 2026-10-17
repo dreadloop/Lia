@@ -145,6 +145,7 @@ const {
   chatbot,
   chatbotProvider,
   createDefaultSearchWidget,
+  defaultSearchPosition,
   customProviderNameFromUrl,
   customProviderUrlError,
   normalizeSearchLayout,
@@ -234,21 +235,29 @@ const BACKGROUND_UPLOAD_TYPES = new Set([
   "image/webp"
 ]);
 
+// Seeded once on a fresh install: one row directly below the default search
+// bar, matching its five-cell width. Custom monogram fills approximate each
+// site's own colors for when its favicon is unavailable.
 const fallbackTiles = [
-  ["Google", "https://www.google.com/"],
-  ["YouTube", "https://www.youtube.com/"],
-  ["Wikipedia", "https://www.wikipedia.org/"],
-  ["GitHub", "https://github.com/"],
-  ["Reddit", "https://www.reddit.com/"],
-  ["Amazon", "https://www.amazon.com/"]
-].map(([title, url], x) => ({
-  id: crypto.randomUUID(),
-  title,
-  url,
-  image: faviconForUrl(new URL(url)),
-  x,
-  y: 0
-}));
+  ["Google", "https://www.google.com/", "#1967d2"],
+  ["YouTube", "https://www.youtube.com/", "#e00000"],
+  ["Wikipedia", "https://www.wikipedia.org/", "#ffffff"],
+  ["GitHub", "https://github.com/", "#4a525c"],
+  ["Reddit", "https://www.reddit.com/", "#d93a00"]
+];
+
+function createStarterTiles(settings) {
+  const searchPosition = defaultSearchPosition(settings);
+  return fallbackTiles.map(([title, url, monogramColor], index) => ({
+    id: crypto.randomUUID(),
+    title,
+    url,
+    image: faviconForUrl(new URL(url)),
+    monogramColor,
+    x: searchPosition.x + index,
+    y: searchPosition.y + 1
+  }));
+}
 
 const state = {
   tiles: [],
@@ -378,6 +387,7 @@ let editorColorPickerSessionId = 0;
 const iconRefreshStatus = document.querySelector("#iconRefreshStatus");
 const addButton = document.querySelector("#addTileButton");
 const saveButton = document.querySelector("#saveTileButton");
+const tileDialogTitle = document.querySelector("#dialogTitle");
 const deleteButton = document.querySelector("#deleteTileButton");
 const duplicateButton = document.querySelector("#duplicateTileButton");
 const settingsButton = document.querySelector("#settingsButton");
@@ -436,6 +446,7 @@ const widgetsButton = document.querySelector("#widgetsButton");
 const widgetsMenu = document.querySelector("#widgetsMenu");
 const enableProfilesToggle = document.querySelector("#enableProfilesToggle");
 const profileKeyboardShortcutsToggle = document.querySelector("#profileKeyboardShortcutsToggle");
+const profileKeyboardShortcutsRow = document.querySelector("#profileKeyboardShortcutsRow");
 const connectedFeaturesToggle = document.querySelector("#connectedFeaturesToggle");
 const onboardingDialog = document.querySelector("#onboardingDialog");
 const onboardingWelcomeStep = document.querySelector("#onboardingWelcomeStep");
@@ -7494,8 +7505,15 @@ async function setProfileKeyboardShortcutsEnabled(value) {
     profileKeyboardShortcutsToggle.checked = state.profileKeyboardShortcutsEnabled;
     throw error;
   } finally {
-    profileKeyboardShortcutsToggle.disabled = false;
+    syncProfileKeyboardShortcutsAvailability();
   }
+}
+
+// The shortcuts keep their saved value while profiles are off; they simply
+// have nothing to switch between.
+function syncProfileKeyboardShortcutsAvailability() {
+  profileKeyboardShortcutsToggle.disabled = !state.profilesEnabled;
+  profileKeyboardShortcutsRow.classList.toggle("is-unavailable", !state.profilesEnabled);
 }
 
 function applyControlBarAutoHide() {
@@ -9121,8 +9139,8 @@ function formatUploadedAssetLimit() {
 async function ensureDefaultProfile() {
   if (state.profiles.length > 0) return;
 
-  const existingTiles = fallbackTiles.map((tile) => ({ ...tile }));
   const existingSettings = createDefaultSettings();
+  const existingTiles = createStarterTiles(existingSettings);
 
   const defaultProfile = {
     id: crypto.randomUUID(),
@@ -9155,6 +9173,7 @@ function updateProfilesVisibility() {
   controlBar.classList.remove("is-loading");
   markStartupOnce("lia:atomic-view-committed");
   profilesContainer.hidden = !state.profilesEnabled;
+  syncProfileKeyboardShortcutsAvailability();
   updateProfileSwitcher();
   if (!state.profilesEnabled) {
     closeProfilesMenu();
@@ -10264,6 +10283,8 @@ function openEditor(tile = null) {
   form.dataset.y = String(tile?.y ?? nextPosition.y);
   deleteButton.hidden = !tile?.id;
   duplicateButton.hidden = !tile?.id;
+  tileDialogTitle.textContent = tile?.id ? "Shortcut details" : "Add shortcut";
+  saveButton.textContent = tile?.id ? "Save" : "Add";
 
   // Initialize icon source selection
   const isUpload = hasUploadedImage;

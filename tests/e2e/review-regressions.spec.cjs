@@ -173,6 +173,7 @@ test('shortcut edits reject collisions introduced by a preceding queued widget m
     const started = new Promise(resolve => { entered = resolve; });
     const blocker = enqueueActiveProfileSave(() => new Promise(resolve => { release = resolve; entered(); }));
     await started;
+    const originalTileY = state.tiles[0].y;
     const widgetMove = persistSearchLayout(profile => ({ searchWidget: { ...profile.searchWidget, x: 0, y: 1 } }));
     const shortcutMove = saveTiles(state.tiles.map((tile, index) => index ? tile : { ...tile, x: 0, y: 1 }));
     const outcome = shortcutMove.catch(error => error.name);
@@ -180,9 +181,9 @@ test('shortcut edits reject collisions introduced by a preceding queued widget m
     await Promise.all([blocker, widgetMove]);
     const name = await outcome;
     const stored = await storageGet(profileRecordKey(state.activeProfileId));
-    return { name, tileY: stored.tiles[0].y, searchY: stored.searchWidget.y };
+    return { name, tileMoved: stored.tiles[0].y !== originalTileY, searchY: stored.searchWidget.y };
   });
-  expect(result).toEqual({ name: 'StorageConflictError', tileY: 0, searchY: 1 });
+  expect(result).toEqual({ name: 'StorageConflictError', tileMoved: false, searchY: 1 });
 });
 
 test('an unsuccessful Notes save prevents an incomplete export', async ({ liaPage }) => {

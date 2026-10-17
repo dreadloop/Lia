@@ -18,11 +18,11 @@ function relativeLuminance(hex) {
 }
 
 test("every fallback color keeps its white letter legible", () => {
-  assert.equal(FALLBACK_ICON_COLORS.length, 8);
-  assert.equal(new Set(FALLBACK_ICON_COLORS).size, 8);
+  assert.equal(FALLBACK_ICON_COLORS.length, 12);
+  assert.equal(new Set(FALLBACK_ICON_COLORS).size, 12);
   for (const color of FALLBACK_ICON_COLORS) {
     const contrast = 1.05 / (relativeLuminance(color) + 0.05);
-    assert.ok(contrast >= 4.2, `${color} has ${contrast.toFixed(2)}:1 contrast with white`);
+    assert.ok(contrast >= 4.5, `${color} has ${contrast.toFixed(2)}:1 contrast with white`);
   }
 });
 

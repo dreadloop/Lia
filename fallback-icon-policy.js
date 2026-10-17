@@ -4,17 +4,22 @@
   else root.LiaFallbackIconPolicy = policy;
 }(typeof globalThis === "object" ? globalThis : this, () => {
   // Fixed fills shared by both themes: shortcut icons, including generated
-  // ones, do not change between light and dark. Each keeps at least 4.2:1
-  // contrast with the white letter drawn on it.
+  // ones, do not change between light and dark. The hues share one OKLCH
+  // lightness (0.55) so no fill stands out or sinks on light, dark, or photo
+  // backgrounds, and each keeps at least 4.5:1 contrast with the white letter.
   const FALLBACK_ICON_COLORS = Object.freeze([
-    "#E0362F",
-    "#D9480F",
-    "#B26B00",
-    "#2E8B3E",
-    "#0E8A80",
-    "#1A73E8",
-    "#5B4BDB",
-    "#C2185B"
+    "#C92F33",
+    "#B25200",
+    "#986600",
+    "#038A24",
+    "#008474",
+    "#017D9F",
+    "#026FD7",
+    "#615CDC",
+    "#8C4AC8",
+    "#AB3BA5",
+    "#BF2F77",
+    "#546577"
   ]);
   const LETTER_OR_NUMBER = /^[\p{L}\p{N}]/u;
   const segmenter = typeof Intl === "object" && typeof Intl.Segmenter === "function"

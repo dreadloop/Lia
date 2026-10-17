@@ -270,7 +270,8 @@ checks. Run the relevant subset after every change and the whole list before
 release:
 
 - Fresh install creates one **Default** profile with Google, YouTube, Wikipedia,
-  GitHub, Reddit, and Amazon shortcuts in that order.
+  GitHub, and Reddit shortcuts in that order, in the row below the search bar
+  and spanning its width.
 - In quick setup, choose a search engine, toggle Search off and on, and go Back
   and forward. Confirm the choice survives, saves on Continue, and remains after
   reload. Check both themes and keyboard access. Local-only setup must retain
