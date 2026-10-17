@@ -452,7 +452,7 @@ profile switches still commit promptly when hidden. Preparation runs one
 canvas job at a time and discards obsolete work. A disposable derivative
 covers the current physical viewport. Validated JPEG originals produce JPEG
 copies at quality 0.97; PNG and WebP originals produce WebP copies that retain
-alpha. Only when a JPEG copy exceeds the 10 MiB byte ceiling, Lia reduces its
+alpha. Only when a JPEG copy exceeds the 10 MB byte ceiling, Lia reduces its
 encoding quality with at most four attempts and a floor of 0.25. Such copies
 may lose more detail on large, high-DPI displays; the original stays unchanged.
 A copy that still cannot fit is skipped with a console warning. This failure is

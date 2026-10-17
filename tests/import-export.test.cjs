@@ -36,7 +36,7 @@ test("one imported asset may hydrate multiple shortcut references", () => {
   const context = {
     MAX_TOTAL_UPLOADED_ASSET_BYTES: 75_000_000,
     dataUrlDecodedByteSize,
-    formatUploadedAssetLimit: () => "75 MB",
+    formatByteLimit: (bytes) => `${Math.round(bytes / 1_000_000)} MB`,
     isSafeImageDataUrl: () => true,
     isSafeTileImageDataUrl: () => {
       iconValidations += 1;
@@ -67,7 +67,7 @@ test("one imported asset may hydrate multiple shortcut references", () => {
 
 test("version, file limits, and delayed progress behavior stay explicit", () => {
   assert.match(appSource, /const EXPORT_VERSION = 2;/);
-  assert.match(appSource, /const MAX_IMPORT_FILE_BYTES = 150 \* 1024 \* 1024;/);
+  assert.match(appSource, /const MAX_IMPORT_FILE_BYTES = 150_000_000;/);
   assert.match(appSource, /const MAX_TOTAL_UPLOADED_ASSET_BYTES = 75_000_000;/);
   assert.match(appSource, /const DATA_TRANSFER_INDICATOR_DELAY_MS = 500;/);
 });
@@ -149,8 +149,8 @@ test("declining destructive configuration import leaves existing data untouched"
   let applications = 0;
   let alerts = 0;
   const context = {
-    MAX_IMPORT_FILE_BYTES: 150 * 1024 * 1024,
-    LARGE_TRANSFER_INDICATOR_BYTES: 5 * 1024 * 1024,
+    MAX_IMPORT_FILE_BYTES: 150_000_000,
+    LARGE_TRANSFER_INDICATOR_BYTES: 5_000_000,
     runDataTransfer: async (_message, operation) => operation(),
     validateConfigExport: (payload) => payload,
     validateProfileExport: () => {

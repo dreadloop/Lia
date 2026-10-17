@@ -237,7 +237,7 @@ test("the upload change listener clears a rejected file and preserves the previo
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')
   });
   const dialog = await dialogPromise;
-  expect(dialog.message()).toBe("Use a static PNG, JPEG, or WebP background no larger than 10 MiB.");
+  expect(dialog.message()).toBe("Use a static PNG, JPEG, or WebP background no larger than 10 MB.");
   await dialog.dismiss();
   await uploadPromise;
   await expect(liaPage.locator("#bgUploadInput")).toHaveValue("");

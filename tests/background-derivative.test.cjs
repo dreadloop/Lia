@@ -247,7 +247,7 @@ function derivativeMetadataHarness() {
     MAX_SHORTCUT_URL_LENGTH: 2048,
     BACKGROUND_DERIVATIVE_URL_PREFIX: "https://lia-background-derivatives.invalid/v1/",
     BACKGROUND_DIMENSION_LIMITS: { maxDimension: 16384 },
-    MAX_REMOTE_BACKGROUND_BYTES: 10 * 1024 * 1024,
+    MAX_REMOTE_BACKGROUND_BYTES: 10_000_000,
     BACKGROUND_UPLOAD_TYPES: new Set(["image/jpeg", "image/png", "image/webp"]),
     scheduleBackgroundDerivativeSave: () => { saves++; }
   });
@@ -282,7 +282,7 @@ test("derivative metadata validation rejects invalid keys, sizes, dimensions, an
   const identity = "asset:lia-asset:v1:synthetic:100";
   for (const patch of [
     { cacheKey: "https://example.invalid/untrusted" }, { width: 0 }, { height: 16385 },
-    { width: 1.5 }, { byteSize: 0 }, { byteSize: 10 * 1024 * 1024 + 1 },
+    { width: 1.5 }, { byteSize: 0 }, { byteSize: 10_000_000 + 1 },
     { cachedAt: Infinity }, { contentType: "image/svg+xml" }
   ]) {
     const entry = { ...legacyEntry(), ...patch };
@@ -610,7 +610,7 @@ function createRegenerationHarness({ type = "image/jpeg", byteSize = 8, knownPro
   const harness = loadFunctions(["regenerateBackgroundDerivative"], {
     state,
     BACKGROUND_UPLOAD_TYPES: new Set(["image/jpeg", "image/png", "image/webp"]),
-    MAX_REMOTE_BACKGROUND_BYTES: 10 * 1024 * 1024,
+    MAX_REMOTE_BACKGROUND_BYTES: 10_000_000,
     URL: { revokeObjectURL: url => revoked.push(url) },
     readProfileAssetBlob: async () => new Blob([new Uint8Array(byteSize)], { type }),
     validateStoredBackgroundBlob: async () => {
@@ -675,7 +675,7 @@ test("a stale resized derivative releases both temporary URLs and preserves the 
 for (const [description, options] of [
   ["unsupported source format", { type: "image/svg+xml" }],
   ["empty source", { byteSize: 0 }],
-  ["oversized source", { byteSize: 10 * 1024 * 1024 + 1 }]
+  ["oversized source", { byteSize: 10_000_000 + 1 }]
 ]) {
   test(`a derivative upgrade rejects an ${description} before validation or decode`, async () => {
     const fixture = createRegenerationHarness(options);

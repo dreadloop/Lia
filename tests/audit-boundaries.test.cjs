@@ -88,12 +88,11 @@ test('a replaced-store save releases any resources owned by its cancellation cal
   assert.equal(released, 1);
 });
 
-test('size labels distinguish binary MiB thresholds from the decimal uploaded-asset limit', () => {
-  const { policy } = loadFunctions(['formatByteLimit', 'formatUploadedAssetLimit']);
-  for (const mib of [5, 10, 40, 150]) {
-    assert.equal(policy.formatByteLimit(mib * 1024 * 1024), `${mib} MiB`);
+test('size labels use decimal MB matching the enforced byte limits', () => {
+  const { policy } = loadFunctions(['formatByteLimit']);
+  for (const mb of [5, 10, 40, 75, 150]) {
+    assert.equal(policy.formatByteLimit(mb * 1_000_000), `${mb} MB`);
   }
-  assert.equal(policy.formatUploadedAssetLimit(), '75 MB');
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../newtab.html'), 'utf8');
-  assert.match(html, /JSON files only, up to 150 MiB/);
+  assert.match(html, /JSON files only, up to 150 MB/);
 });

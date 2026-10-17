@@ -73,7 +73,7 @@ function createHarness() {
     MAX_SHORTCUT_TITLE_LENGTH: 48,
     MAX_STORED_ID_LENGTH: 128,
     MAX_PROFILES: 5,
-    MAX_PROFILES_STORAGE_BYTES: 40 * 1024 * 1024,
+    MAX_PROFILES_STORAGE_BYTES: 40_000_000,
     MAX_TOTAL_UPLOADED_ASSET_BYTES: 75_000_000,
     PROFILE_ASSET_REF_PREFIX: "lia-asset:v1:",
     normalizeShortcutUrl: urlPolicy.normalizeShortcutUrl,

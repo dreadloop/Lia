@@ -26,7 +26,7 @@ const ICON_RESPONSE_CACHE_NAME = "lia-icons-v2";
 const ICON_CACHE_BYTE_SIZE_HEADER = "x-lia-byte-size";
 const ICON_ATLAS_URL_PREFIX = "https://lia-icon-atlases.invalid/v1/";
 const ICON_ATLAS_CONTENT_TYPE = "image/png";
-const ICON_ATLAS_MAX_BYTES = 12 * 1024 * 1024;
+const ICON_ATLAS_MAX_BYTES = 12_000_000;
 const ICON_ATLAS_MAX_ENTRIES = 5;
 const ICON_ATLAS_CREATED_AT_HEADER = "x-lia-created-at";
 const BACKGROUND_CACHE_KEY = "liaBackgroundCacheMetadata:v2";
@@ -40,13 +40,13 @@ const ICON_CACHE_TTL = 7 * 24 * 60 * 60 * 1000; // 1 week in ms
 // The remote cache is disposable. This generous ceiling keeps ordinary and
 // high-quality icon collections hot without allowing unbounded growth.
 const MAX_ICON_CACHE_ENTRIES = 750;
-const MAX_ICON_CACHE_BYTES = 100 * 1024 * 1024;
+const MAX_ICON_CACHE_BYTES = 100_000_000;
 const MAX_BACKGROUND_CACHE_ENTRIES = 5;
-const MAX_BACKGROUND_CACHE_BYTES = 50 * 1024 * 1024;
+const MAX_BACKGROUND_CACHE_BYTES = 50_000_000;
 const FAILED_ICON_URLS_TTL = 24 * 60 * 60 * 1000;
 const MAX_FAILED_ICON_URLS = 150;
-const MAX_STORED_ICON_BYTES = 512 * 1024;
-const MAX_ICON_SOURCE_BYTES = 5 * 1024 * 1024;
+const MAX_STORED_ICON_BYTES = 512_000;
+const MAX_ICON_SOURCE_BYTES = 5_000_000;
 // Stored assets that passed an earlier accepted ceiling remain readable. New
 // uploads are normalized to MAX_STORED_ICON_BYTES.
 const MAX_STORED_ASSET_ICON_READ_BYTES = 750_000;
@@ -60,12 +60,12 @@ const ICON_OUTPUT_LIMITS = Object.freeze({
   maxDimension: 1_000,
   maxPixels: 1_000_000
 });
-const MAX_TITLE_RESPONSE_BYTES = 256 * 1024;
+const MAX_TITLE_RESPONSE_BYTES = 256_000;
 const MAX_SHORTCUT_TITLE_LENGTH = 48;
 const MAX_SHORTCUT_URL_LENGTH = 2048;
 const MAX_ICON_URL_LENGTH = 2048;
 const MAX_TILE_ICON_DATA_URL_LENGTH = Math.ceil(MAX_STORED_ASSET_ICON_READ_BYTES / 3) * 4 + 64;
-const MAX_BACKGROUND_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_BACKGROUND_UPLOAD_BYTES = 10_000_000;
 const MAX_REMOTE_BACKGROUND_BYTES = MAX_BACKGROUND_UPLOAD_BYTES;
 const BACKGROUND_DIMENSION_LIMITS = Object.freeze({
   // Standard 8K UHD (7680 × 4320) remains comfortably supported. The
@@ -85,12 +85,12 @@ const ICON_FETCH_TIMEOUT_MS = 10_000;
 const EDITOR_ICON_PREVIEW_DEBOUNCE_MS = 200;
 const BACKGROUND_FETCH_TIMEOUT_MS = ICON_FETCH_TIMEOUT_MS;
 const TITLE_FETCH_TIMEOUT_MS = 5_000;
-const MAX_IMPORT_FILE_BYTES = 150 * 1024 * 1024;
+const MAX_IMPORT_FILE_BYTES = 150_000_000;
 const MAX_EXPORT_FILE_BYTES = MAX_IMPORT_FILE_BYTES;
-const MAX_PROFILES_STORAGE_BYTES = 40 * 1024 * 1024;
-const MAX_RECOVERY_BACKUP_BYTES = 8 * 1024 * 1024;
+const MAX_PROFILES_STORAGE_BYTES = 40_000_000;
+const MAX_RECOVERY_BACKUP_BYTES = 8_000_000;
 const MAX_TOTAL_UPLOADED_ASSET_BYTES = 75_000_000;
-const LARGE_TRANSFER_INDICATOR_BYTES = 5 * 1024 * 1024;
+const LARGE_TRANSFER_INDICATOR_BYTES = 5_000_000;
 const DATA_TRANSFER_INDICATOR_DELAY_MS = 500;
 const SHORTCUT_UNDO_TIMEOUT_MS = 5_000;
 const SHORTCUT_UNDO_EXIT_MS = 140;
@@ -7850,7 +7850,7 @@ function hydrateImportedAssets(payload, rawProfiles) {
     totalBytes += byteSize;
     if (totalBytes > MAX_TOTAL_UPLOADED_ASSET_BYTES) {
       throw new Error(
-        `The export contains more than ${formatUploadedAssetLimit()} of uploaded images.`
+        `The export contains more than ${formatByteLimit(MAX_TOTAL_UPLOADED_ASSET_BYTES)} of uploaded images.`
       );
     }
     assets.set(entry.id, entry.dataUrl);
@@ -9041,7 +9041,7 @@ function assertProfileSummariesWithinStorageLimit(summaries) {
   ), 0);
   if (assetBytes <= MAX_TOTAL_UPLOADED_ASSET_BYTES) return;
   const error = new Error(
-    `This change exceeds Lia's ${formatUploadedAssetLimit()} limit for uploaded images. Remove uploaded backgrounds or icons and try again.`
+    `This change exceeds Lia's ${formatByteLimit(MAX_TOTAL_UPLOADED_ASSET_BYTES)} limit for uploaded images. Remove uploaded backgrounds or icons and try again.`
   );
   error.name = "DataLimitError";
   throw error;
@@ -9086,7 +9086,7 @@ function assertEmbeddedImagesWithinStorageLimit(profiles) {
   }
   if (totalBytes <= MAX_TOTAL_UPLOADED_ASSET_BYTES) return;
   const error = new Error(
-    `This change exceeds Lia's ${formatUploadedAssetLimit()} limit for uploaded images. Remove uploaded backgrounds or icons and try again.`
+    `This change exceeds Lia's ${formatByteLimit(MAX_TOTAL_UPLOADED_ASSET_BYTES)} limit for uploaded images. Remove uploaded backgrounds or icons and try again.`
   );
   error.name = "DataLimitError";
   throw error;
@@ -9126,11 +9126,7 @@ function profileMetadataStorageBytes(profiles) {
 }
 
 function formatByteLimit(bytes) {
-  return `${Math.round(bytes / (1024 * 1024))} MiB`;
-}
-
-function formatUploadedAssetLimit() {
-  return "75 MB";
+  return `${Math.round(bytes / 1_000_000)} MB`;
 }
 
 /** Create the first profile when no valid profile storage exists. */
@@ -11359,7 +11355,7 @@ async function persistUploadedIcon(file) {
 async function normalizeUploadedIcon(file) {
   if (!file) return null;
   if (file.size < 1 || file.size > MAX_ICON_SOURCE_BYTES) {
-    throw namedError("ImageResizeError", "Choose an icon image no larger than 5 MiB.");
+    throw namedError("ImageResizeError", `Choose an icon image no larger than ${formatByteLimit(MAX_ICON_SOURCE_BYTES)}.`);
   }
   const contentType = file.type.toLowerCase();
   if (!SUPPORTED_ICON_TYPES.has(contentType)) {

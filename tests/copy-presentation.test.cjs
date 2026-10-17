@@ -87,8 +87,8 @@ test("transfer presentation preserves data-limit and conflict messages", () => {
 test("background network errors get an action while format, size, and HTTP errors retain their details", () => {
   const { policy } = loadFunctions(["backgroundLoadErrorMessage"], {
     Error, TypeError,
-    MAX_REMOTE_BACKGROUND_BYTES: 10 * 1024 * 1024,
-    formatByteLimit: () => "10 MiB"
+    MAX_REMOTE_BACKGROUND_BYTES: 10_000_000,
+    formatByteLimit: () => "10 MB"
   });
   const networkMessage = "Lia could not download this background. Check your connection and the URL, then try again.";
   assert.equal(policy.backgroundLoadErrorMessage(new TypeError("Failed to fetch")), networkMessage);
@@ -100,6 +100,6 @@ test("background network errors get an action while format, size, and HTTP error
   ]) {
     assert.equal(policy.backgroundLoadErrorMessage(new Error(message)), message);
   }
-  assert.equal(policy.backgroundLoadErrorMessage(new Error("background exceeds the size limit")), "The background is larger than 10 MiB.");
+  assert.equal(policy.backgroundLoadErrorMessage(new Error("background exceeds the size limit")), "The background is larger than 10 MB.");
   assert.equal(policy.backgroundLoadErrorMessage(new Error("empty background response")), "The background URL returned an empty response.");
 });
