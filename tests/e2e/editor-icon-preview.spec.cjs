@@ -1,5 +1,69 @@
 const { test, expect } = require("./fixtures.cjs");
 
+test("cached icon refresh follows Online features while retaining the preview", async ({ context, liaPage }, testInfo) => {
+  const image = "https://icons.example/offline-preview.png";
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  let requests = 0;
+  await context.route(image, async route => {
+    requests += 1;
+    await route.fulfill({ contentType: "image/png", body: png });
+  });
+  const openPreview = () => liaPage.evaluate(image => openEditor({ ...state.tiles[0], image }), image);
+  await openPreview();
+  const preview = liaPage.locator("#dialogIconPreview");
+  const action = liaPage.locator("#dialogIconActionButton");
+  await expect.poll(() => preview.evaluate(el => el.style.backgroundImage)).toContain("blob:");
+  // Keep the icon referenced by a saved shortcut when the editor closes.
+  await liaPage.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(liaPage.locator("#tileDialog")).toBeHidden();
+  await openPreview();
+  await expect(action).toBeEnabled();
+  const cachedPreview = await preview.evaluate(el => el.style.backgroundImage);
+  const cachedRequests = requests;
+
+  // Exercise revocation from another tab while the editor remains open.
+  const other = await context.newPage();
+  await other.goto(liaPage.url());
+  const setConsent = consent => other.evaluate(consent => chrome.storage.local.set({
+    "liaConnectedFeaturesConsent:v1": consent
+  }), consent);
+  await setConsent("declined");
+  await expect(action).toBeDisabled();
+  await expect(action).toHaveAttribute("aria-disabled", "true");
+  expect(await preview.evaluate(el => el.style.backgroundImage)).toBe(cachedPreview);
+  await liaPage.evaluate(() => handleEditorIconRefresh());
+  expect(requests).toBe(cachedRequests);
+
+  await liaPage.getByRole("button", { name: "Cancel", exact: true }).click();
+  await openPreview();
+  await expect(action).toBeDisabled();
+  expect(await preview.evaluate(el => el.style.backgroundImage)).toBe(cachedPreview);
+  await liaPage.screenshot({ path: testInfo.outputPath("offline-cached-preview.png") });
+
+  await setConsent("accepted");
+  await expect(action).toBeEnabled();
+  await expect(action).toHaveAttribute("aria-disabled", "false");
+  await action.click();
+  await expect(preview).toHaveAttribute("data-refresh-state", "successful");
+  expect(requests).toBe(cachedRequests + 1);
+});
+
+test("offline favicon retry is disabled while monogram color remains available", async ({ liaPage }) => {
+  await liaPage.locator(".tile").filter({ hasText: "Wikipedia" }).locator(".tile-edit").click();
+  const retry = liaPage.locator("#dialogIconRetryButton");
+  const color = liaPage.getByRole("button", { name: "Change monogram color", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(retry).toBeEnabled();
+  await liaPage.evaluate(() => setConnectedFeaturesConsent("declined"));
+  await expect(retry).toBeDisabled();
+  await expect(retry).toHaveAttribute("aria-disabled", "true");
+  await expect(color).toBeEnabled();
+  await expect(color).toHaveAttribute("aria-disabled", "false");
+  await liaPage.getByRole("radio", { name: "Monogram", exact: true }).click();
+  await expect(retry).toBeHidden();
+  await expect(color).toBeEnabled();
+});
+
 test("shortcut details paints an atlas-backed preview without a fallback frame", async ({ liaPage }, testInfo) => {
   const result = await liaPage.evaluate(async () => {
     const image = "https://icons.example/preview.png";

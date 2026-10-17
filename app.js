@@ -3620,6 +3620,7 @@ function stopConnectedFeatureWork() {
   state.backgroundValidationRequestId += 1;
   state.backgroundFetchController?.abort();
   state.backgroundFetchController = null;
+  syncEditorIconAction();
 }
 
 function refreshConnectedTileIcons() {
@@ -10464,13 +10465,13 @@ function syncEditorIconAction() {
   const usesMonogram = (source === "none" || source === "monogram")
     && fallbackIconElements.has(dialogIconPreview) && !!dialogIconPreview.dataset.fallbackLetter;
   const refreshState = dialogIconPreview.dataset.refreshState;
-  const refreshable = refreshState !== "unavailable";
+  const refreshable = connectedFeaturesEnabled() && refreshState !== "unavailable";
   const busy = refreshState === "loading";
   const feedbackVisible = refreshState === "successful" || refreshState === "failed";
   dialogIconPreview.dataset.iconAction = usesMonogram ? "color" : "refresh";
   dialogIconActionButton.disabled = !usesMonogram && !refreshable;
   dialogIconActionButton.setAttribute("aria-busy", String(!usesMonogram && busy));
-  dialogIconActionButton.setAttribute("aria-disabled", String(!usesMonogram && (busy || feedbackVisible)));
+  dialogIconActionButton.setAttribute("aria-disabled", String(!usesMonogram && (!refreshable || busy || feedbackVisible)));
   const label = usesMonogram ? "Change monogram color" : "Refresh icon";
   dialogIconActionButton.setAttribute("aria-label", label);
   dialogIconActionButton.title = label;
@@ -10481,8 +10482,9 @@ function syncEditorIconAction() {
   const faviconFailed = refreshState === "idle"
     && state.failedIconUrls.has(dialogIconPreview.dataset.editorRemoteIconUrl);
   dialogIconRetryButton.hidden = !(usesMonogram && source === "none" && (busy || feedbackVisible || faviconFailed));
+  dialogIconRetryButton.disabled = !refreshable;
   dialogIconRetryButton.setAttribute("aria-busy", String(busy));
-  dialogIconRetryButton.setAttribute("aria-disabled", String(busy || feedbackVisible));
+  dialogIconRetryButton.setAttribute("aria-disabled", String(!refreshable || busy || feedbackVisible));
   if (retryFocused && dialogIconRetryButton.hidden && !dialogIconActionButton.disabled) {
     dialogIconActionButton.focus({ preventScroll: true });
   }
@@ -10502,6 +10504,7 @@ function requestManualIconRefresh(imageUrl) {
 }
 
 async function handleEditorIconRefresh() {
+  if (!connectedFeaturesEnabled()) return;
   const imageUrl = dialogIconPreview.dataset.editorRemoteIconUrl;
   if (!isHttpUrl(imageUrl) || dialogIconPreview.dataset.refreshState !== "idle") return;
 
