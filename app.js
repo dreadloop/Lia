@@ -5398,7 +5398,7 @@ function handleGridAuxClick(event) {
 function handlePointerDown(event) {
   if (state.dragging || state.searchDragging || state.notesDragging) return;
   const tileElement = event.target.closest(".tile");
-  if (!tileElement || event.button !== 0 || event.target.closest(".tile-edit")) return;
+  if (!tileElement || event.button !== 0) return;
 
   const tile = findTile(tileElement.dataset.id);
   if (!tile) return;

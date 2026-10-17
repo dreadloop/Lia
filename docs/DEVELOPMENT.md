@@ -279,6 +279,9 @@ release:
   together on the first grid render.
 - Add a bare hostname and confirm it becomes HTTPS.
 - Add, edit, duplicate, delete, undo a deletion, move, and swap shortcuts.
+  Move and swap using both the icon and three-dot control. Confirm a click or
+  keyboard activation still opens shortcut details, and Escape cancels a drag
+  without opening details on release.
 - Duplicate a shortcut with an uploaded icon and open the profile in two tabs.
   Delete one copy in each tab, keep the second Undo focused, and dismiss the
   first Undo. Restore the second shortcut and reload; its icon must survive.

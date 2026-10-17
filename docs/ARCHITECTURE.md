@@ -274,8 +274,10 @@ committed position.
 - shortcut nodes are kept in row-major `(y, x)` order so native keyboard
   navigation follows their visual reading order without changing stored order.
 
-A drag starts after a small movement threshold. A valid empty destination moves
-the shortcut; an occupied destination swaps shortcuts; an out-of-grid drop
+Shortcut drags can start on the icon or its three-dot details button after a
+small movement threshold. A click or keyboard activation of the details button
+opens the editor; releasing a drag suppresses that click. A valid empty
+destination moves the shortcut; an occupied destination swaps shortcuts; an out-of-grid drop
 restores the original position. Persistence completes before the final
 rendered state is accepted. Each drag retains its pointer ID and ignores other
 pointers. Escape, window blur, or a profile view commit cancels active drags and

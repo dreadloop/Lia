@@ -70,7 +70,7 @@ opening Lia drains it before older additions are displaced by new ones.
 
 ## Organize the grid
 
-- Drag a shortcut to an empty cell to move it.
+- Drag a shortcut by its icon or three-dot control to an empty cell to move it.
 - Drag it onto another shortcut to swap their positions.
 - Press **Escape** to cancel a shortcut or widget drag.
 - While dragging, Lia reveals the grid and outlines the current landing cell.
