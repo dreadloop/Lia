@@ -22,12 +22,12 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   await engine.selectOption("google");
   await page.locator(".onboarding-segmented label").filter({ hasText: "Dark" }).click();
   await page.locator(".onboarding-segmented label").filter({ hasText: "Glass" }).click();
-  await page.locator(".onboarding-option").filter({ hasText: "Search bar" }).click();
+  await page.locator(".onboarding-option").filter({ hasText: "Search the web" }).click();
   await expect(engine).toBeHidden();
-  await page.locator(".onboarding-option").filter({ hasText: "Search bar" }).click();
+  await page.locator(".onboarding-option").filter({ hasText: "Search the web" }).click();
   await expect(engine).toBeVisible();
   await expect(engine).toHaveValue("google");
-  await page.locator(".onboarding-option").filter({ hasText: "Search bar" }).click();
+  await page.locator(".onboarding-option").filter({ hasText: "Search the web" }).click();
   await page.locator(".onboarding-option").filter({ hasText: "Notes" }).click();
   await page.locator(".onboarding-option").filter({ hasText: "Profiles" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -726,7 +726,7 @@ test("slash safely focuses only the visible search input from the idle page", as
   await liaPage.locator("#settingsButton").click();
   await liaPage.locator("#widgetsButton").click();
   await liaPage.locator(".settings-row")
-    .filter({ hasText: "Search bar" })
+    .filter({ has: liaPage.locator("#showSearchWidgetLabel") })
     .locator("label.switch")
     .click();
   await expect(liaPage.locator("#searchWidget")).toBeHidden();
@@ -738,7 +738,7 @@ test("slash safely focuses only the visible search input from the idle page", as
 test("hidden search starts at the auto-hiding control bar and supports an empty grid", async ({ liaPage }) => {
   await liaPage.locator("#widgetsButton").click();
   await liaPage.locator(".settings-row")
-    .filter({ hasText: "Search bar" })
+    .filter({ has: liaPage.locator("#showSearchWidgetLabel") })
     .locator("label.switch")
     .click();
   await liaPage.locator("#widgetsButton").click();
@@ -942,7 +942,7 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
   await liaPage.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
   await liaPage.locator("#widgetsButton").click();
   await liaPage.locator(".settings-row")
-    .filter({ hasText: "Search bar" })
+    .filter({ has: liaPage.locator("#showSearchWidgetLabel") })
     .locator("label.switch")
     .click();
   await expect(liaPage.locator("#searchWidget")).toBeHidden();
@@ -954,7 +954,7 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
 
   await liaPage.locator("#widgetsButton").click();
   await liaPage.locator(".settings-row")
-    .filter({ hasText: "Search bar" })
+    .filter({ has: liaPage.locator("#showSearchWidgetLabel") })
     .locator("label.switch")
     .click();
   await expect(liaPage.locator("#searchWidget")).toBeVisible();
@@ -1589,7 +1589,7 @@ test("grid dimensions preview without moving live items and commit on release", 
   await expect(grid).toHaveClass(/is-dimension-previewing/);
   await expect(grid).not.toHaveClass(/is-dimension-preview-invalid/);
   await expect(liaPage.locator("#gridDimensionStatus"))
-    .toHaveText("Releasing will move 3 shortcuts and the search bar.");
+    .toHaveText("Releasing will move 3 shortcuts and Search.");
   expect(await grid.boundingBox()).toEqual(gridBefore);
   expect(await searchWidget.boundingBox()).toEqual(searchBefore);
   await expect.poll(() => grid.evaluate((element) => (

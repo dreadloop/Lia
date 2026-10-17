@@ -64,7 +64,7 @@ test("dimension candidates are detached and report shortcut and search relocatio
   assert.equal(candidate.searchMoved, true);
   assert.equal(
     policy.gridDimensionPreviewMessage(candidate),
-    "Releasing will move 1 shortcut and the search bar."
+    "Releasing will move 1 shortcut and Search."
   );
   assert.deepEqual(state.settings, { columns: 6, rows: 4 });
   assert.deepEqual(state.tiles[0], { id: "a", x: 5, y: 3 });
@@ -90,7 +90,7 @@ test("too-narrow and over-capacity candidates are invalid without normalization"
   const tooNarrow = createCandidateHarness();
   const narrowCandidate = tooNarrow.policy.prepareGridDimensionCandidate("columns", 4);
   assert.equal(narrowCandidate.valid, false);
-  assert.equal(narrowCandidate.message, "The search bar needs at least 5 columns.");
+  assert.equal(narrowCandidate.message, "Search needs at least 5 columns.");
 
   const tooSmall = createCandidateHarness({ canFit: false });
   const smallCandidate = tooSmall.policy.prepareGridDimensionCandidate("rows", 1);

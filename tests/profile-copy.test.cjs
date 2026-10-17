@@ -10,8 +10,8 @@ test("profile copy toast uses 3000ms plain-message configuration", () => {
   assert.match(appSource, /const PROFILE_COPY_EXIT_MS\s*=\s*SHORTCUT_UNDO_EXIT_MS;/);
   const showSrc = extractFunction("showProfileCopyNotification");
   // Plain literal, no interpolation with copy name
-  assert.match(showSrc, /profileCopyMessage\.textContent\s*=\s*"Profile successfully duplicated"/);
-  assert.match(showSrc, /profileCopyStatus\.textContent\s*=\s*"Profile successfully duplicated"/);
+  assert.match(showSrc, /profileCopyMessage\.textContent\s*=\s*"Profile duplicated\."/);
+  assert.match(showSrc, /profileCopyStatus\.textContent\s*=\s*"Profile duplicated\."/);
   assert.match(showSrc, /profileCopyNotification\.hidden\s*=\s*false/);
   assert.match(showSrc, /startProfileCopyTimer\(\)/);
   // Must dismiss any existing copy toast immediately before showing

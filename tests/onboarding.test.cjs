@@ -12,7 +12,7 @@ test("onboarding offers setup, configuration restore, defaults, and explicit pri
   assert.match(htmlSource, /id="startOnboardingButton"[^>]*>Set up Lia</);
   assert.match(htmlSource, /class="onboarding-logo" src="icon128\.png"/);
   assert.match(htmlSource, />Welcome to Lia</);
-  assert.match(htmlSource, /id="importOnboardingButton"[^>]*>Import your setup</);
+  assert.match(htmlSource, /id="importOnboardingButton"[^>]*>Import configuration</);
   assert.match(htmlSource, /id="useOnboardingDefaultsButton"[^>]*>Start with defaults</);
   assert.match(htmlSource, /id="localOnboardingButton"[^>]*>Keep Lia local</);
   assert.match(htmlSource, /id="connectedOnboardingButton"[^>]*>Enable online features</);
@@ -49,7 +49,7 @@ test("onboarding polish keeps the flow reversible, concise, and consistent", () 
   assert.match(htmlSource, /id="backReadyOnboardingButton"[^>]*>Back<\/button>/);
   assert.match(htmlSource, /Search the web or prompt a chatbot/);
   assert.match(htmlSource, /A local notepad for this profile/);
-  assert.match(htmlSource, /Create multiple shortcut layouts with different settings\./);
+  assert.match(htmlSource, /Create multiple shortcut layouts with different settings</);
   assert.doesNotMatch(htmlSource, /onboarding-eyebrow|>Quick start<|>All set</);
   assert.match(htmlSource, /You can change these settings later\./);
   assert.match(htmlSource, /class="onboarding-heading onboarding-heading--welcome"/);
@@ -57,7 +57,7 @@ test("onboarding polish keeps the flow reversible, concise, and consistent", () 
   assert.match(stylesSource, /\.onboarding-heading--welcome[\s\S]*text-align: center/);
   assert.match(stylesSource, /\.onboarding-ready-heading[\s\S]*grid-template-columns: minmax\(0, 1fr\) auto/);
   assert.match(htmlSource, /Drag shortcuts to move them\. Move widgets by dragging their three-dot button\./);
-  assert.match(htmlSource, /Customize the background, grid, icons, and labels in Settings\./);
+  assert.match(htmlSource, /Change the background, grid, icons, and labels in Settings\./);
   assert.doesNotMatch(htmlSource, /Add my first shortcut|Your privacy/);
   assert.match(stylesSource, /--accent: #7048c8;/);
   assert.match(stylesSource, /--accent-ink: #fff;/);

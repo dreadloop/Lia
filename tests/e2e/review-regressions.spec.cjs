@@ -22,7 +22,7 @@ test('confirmed configuration replacement works after reload with unopened inact
       return { messages, title: stored.tiles[0].title };
     } finally { globalThis.alert = originalAlert; globalThis.confirm = originalConfirm; }
   }, payload);
-  expect(result).toEqual({ messages: ['Configuration imported successfully.'], title: 'Imported title' });
+  expect(result).toEqual({ messages: ['Configuration imported.'], title: 'Imported title' });
 });
 
 test('onboarding rebases choices on preceding queued shortcut edits', async ({ liaPage }) => {

@@ -12,7 +12,7 @@ restore a full Lia configuration backup. A restored backup supplies profiles,
 shortcuts, appearance, widgets, and uploaded images; the choice about online features
 is installation-local and is always made separately.
 
-Quick setup offers a search engine beneath the enabled Search bar toggle.
+Quick setup offers a search engine beneath the enabled Search toggle.
 DuckDuckGo is preselected. Hiding the search bar retains your choice, and
 importing a setup preserves its saved engine. This choice applies to the
 starting Lia profile; it does not change your browser's search settings.
@@ -138,7 +138,7 @@ Select the active magnifying-glass or AI button again to open its quick
 provider menu. Choosing an item changes that profile's regular provider; it
 does not submit or discard the current draft. The choice is retained after
 reload. A configured custom provider also appears in the corresponding quick
-menu, while creating or editing one remains in search bar settings.
+menu, while creating or editing one remains in Search settings.
 
 Select the search bar's three-dot control to open its settings. The same
 control is its drag handle:
@@ -154,7 +154,7 @@ The search bar occupies five contiguous cells. Shortcuts cannot be placed
 inside it, and a visible search bar requires at least five grid columns. Lia
 rejects a grid size that cannot hold both the bar and every shortcut.
 
-Use **Widgets → Search bar** to hide or restore it. Hiding the bar frees its
+Use **Widgets → Search** to hide or restore it. Hiding the bar frees its
 five cells but retains its mode, both
 providers, and last position. If shortcuts later occupy
 that position, Lia moves them to available cells when the bar is restored.
@@ -206,7 +206,7 @@ Open **Settings**:
   operating system appearance) and **Style** in that order, then pick
   the background type, set icon size, toggle shortcut labels, set label size,
   and choose the label color; the same section also covers grid dimensions.
-  Search visibility is controlled separately under **Widgets → Search bar**.
+  Search visibility is controlled separately under **Widgets → Search**.
   Theme and appearance carry per profile; auto-hide is off by default.
 - Under **System settings**, enable profiles, control Option/Alt + 1–5
   profile switching, toggle control-bar **auto-hide**, place the control bar

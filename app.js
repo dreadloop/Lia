@@ -1585,7 +1585,7 @@ function reportStorageError(error) {
   console.error(error);
   if (storageErrorReported) return;
   storageErrorReported = true;
-  alert("Lia could not access browser storage. Saved data may be unavailable and recent changes may not be saved. Reload the page and try again.");
+  alert("Lia could not access browser storage. Saved data may be unavailable and recent changes may not be saved. Reload this tab and try again.");
 }
 
 function profileRecordKey(profileId) {
@@ -5765,9 +5765,7 @@ async function handleBackgroundUpload() {
       setBackgroundStatus("Lia could not save the selected background. Try again.");
       throw error;
     }
-    const message = error?.message === "Lia could not read this background image. Try a different PNG, JPEG, or WebP."
-      ? "Lia could not read the selected background image. Try another static PNG, JPEG, or WebP."
-      : (error instanceof Error ? error.message : "Lia could not read the selected background image.");
+    const message = error instanceof Error ? error.message : "Lia could not read the selected background image.";
     setBackgroundStatus(message);
     alert(message);
     input.value = "";
@@ -6340,7 +6338,7 @@ async function decodeBackgroundBlob(blob, { deriveColorHint = false } = {}) {
     };
   } catch {
     URL.revokeObjectURL(objectUrl);
-    throw new Error("Lia could not read this background image. Try a different PNG, JPEG, or WebP.");
+    throw new Error("Lia could not read this background image. Try another static PNG, JPEG, or WebP.");
   }
 }
 
@@ -6978,7 +6976,7 @@ function prepareGridDimensionCandidate(dimension, value) {
       dimension,
       requested,
       bounds,
-      message: `The search bar needs at least ${SEARCH_WIDGET_WIDTH} columns.`
+      message: `Search needs at least ${SEARCH_WIDGET_WIDTH} columns.`
     };
   }
   if (state.notesWidget.enabled && (columns < NOTES_WIDGET_WIDTH || rows < NOTES_WIDGET_HEIGHT)) {
@@ -7011,7 +7009,7 @@ function prepareGridDimensionCandidate(dimension, value) {
       dimension,
       requested,
       bounds,
-      message: "The search bar cannot fit in this grid."
+      message: "Search cannot fit in this grid."
     };
   }
   const notesLayout = normalizeNotesLayout(
@@ -7054,7 +7052,7 @@ function gridDimensionPreviewMessage(candidate) {
   if (shortcutCount) {
     parts.push(`${shortcutCount} ${shortcutCount === 1 ? "shortcut" : "shortcuts"}`);
   }
-  if (candidate.searchMoved) parts.push("the search bar");
+  if (candidate.searchMoved) parts.push("Search");
   if (candidate.notesMoved) parts.push("Notes");
   if (!parts.length) return "";
   const moved = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
@@ -7782,7 +7780,7 @@ async function handleImportFile(file) {
         { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
       );
       if (!committed) return;
-      if (!importReturnToOnboarding) alert("Configuration imported successfully.");
+      if (!importReturnToOnboarding) alert("Configuration imported.");
     } else {
       if (state.profiles.length >= MAX_PROFILES) {
         throw new Error(`Lia supports up to ${MAX_PROFILES} profiles. Delete a profile before importing another.`);
@@ -7810,7 +7808,7 @@ async function handleImportFile(file) {
         { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
       );
       renderProfilesMenu();
-      alert(`Profile "${profile.name}" imported successfully.`);
+      alert(`Profile "${profile.name}" imported.`);
     }
     const continueOnboarding = requestedKind === "config" && importReturnToOnboarding;
     importReturnToOnboarding = false;
@@ -7933,7 +7931,7 @@ function sanitizeImportedProfile(raw, trustedAssets, { legacyGlobalTheme = null 
     !importedSearchWidgetMatches(raw.searchWidget, searchWidget)
     || (searchWidget.enabled && !searchPositionFits(searchWidget, bounds))
   )) {
-    throw new Error("The export file contains invalid search-bar settings.");
+    throw new Error("The export file contains invalid Search settings.");
   }
   const capacitySearchWidget = hasSearchWidget
     ? searchWidget
@@ -10755,7 +10753,7 @@ async function captureShortcutUndoAsset(ref) {
     return { ref, dataUrl };
   } catch (error) {
     if (error?.name === "StorageError") throw error;
-    throw namedError("AssetReadError", "Lia could not read this uploaded icon. The shortcut was not deleted. Change the icon or reload Lia, then try again.");
+    throw namedError("AssetReadError", "Lia could not read this uploaded icon. The shortcut was not deleted. Change the icon or reload this tab, then try again.");
   }
 }
 
@@ -10862,8 +10860,8 @@ function showShortcutUndoFailure(message) {
 
 function showProfileCopyNotification() {
   dismissProfileCopyNotification({ immediate: true });
-  profileCopyMessage.textContent = "Profile successfully duplicated";
-  profileCopyStatus.textContent = "Profile successfully duplicated";
+  profileCopyMessage.textContent = "Profile duplicated.";
+  profileCopyStatus.textContent = "Profile duplicated.";
   profileCopyNotification.hidden = false;
   startProfileCopyTimer();
 }
