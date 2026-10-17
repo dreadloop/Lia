@@ -238,7 +238,8 @@ the neutral startup canvas, and atomic profile switches.
 two tabs, durable Undo restoration after cache removal, failed-write retry,
 final dismissal cleanup, both storage-lock orderings, and queued cancellation.
 
-`tests/e2e/search-submit.spec.cjs` checks Cmd/Ctrl+Enter in both modes, background
+`tests/e2e/search-submit.spec.cjs` checks Cmd/Ctrl+Enter in both modes, the
+submit button's visibility, name, plain click, Cmd-click, and middle-click, background
 tab destinations and activity, focus and draft retention, ignored composition
 and repeat events, and tab-creation failure recovery. Windows/Linux platform
 values are simulated; these checks do not replace native OS or IME testing.
@@ -323,6 +324,10 @@ release:
   Windows/Linux. Verify exactly one background tab opens, Lia keeps focus and
   the draft, and ordinary Enter still replaces Lia. Check held-key repeats,
   composition Enter, failed provider saves, and failed tab creation.
+- Type in the search bar and verify the arrow button appears, is named for the
+  active mode and provider, and is hidden again when the input is cleared.
+  Click it, Cmd/Ctrl-click it, and middle-click it; only the plain click
+  replaces Lia.
 - Press `/` from the idle page and verify it focuses visible search without
   entering a character. Verify it remains ordinary text while typing and does
   nothing with a menu/dialog open, during either drag type, or while search is

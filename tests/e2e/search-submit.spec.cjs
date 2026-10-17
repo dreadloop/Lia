@@ -89,3 +89,57 @@ test("failed background-tab creation retains Lia and provides recovery", async (
   expect(liaPage.url()).toBe(url);
   await expect(input).toHaveValue("Keep this draft");
 });
+
+test("the submit button appears with a draft and follows the active mode", async ({ liaPage }) => {
+  const input = liaPage.locator("#searchInput");
+  const submit = liaPage.locator("#searchSubmitButton");
+  await expect(submit).toBeHidden();
+  await input.fill("Disposable draft");
+  await expect(submit).toBeVisible();
+  await expect(submit).toHaveAccessibleName("Search with DuckDuckGo");
+  await liaPage.locator("#chatModeButton").click();
+  await expect(submit).toHaveAccessibleName("Chat with ChatGPT");
+  await expect(input).toHaveValue("Disposable draft");
+  await input.fill("");
+  await expect(submit).toBeHidden();
+});
+
+test("a plain submit-button click opens the destination in the current tab", async ({ liaPage, context }) => {
+  const count = context.pages().length;
+  await liaPage.locator("#searchInput").fill("Disposable draft");
+  const [request] = await Promise.all([
+    liaPage.waitForRequest((request) => request.isNavigationRequest()),
+    liaPage.locator("#searchSubmitButton").click()
+  ]);
+  expect(request.url()).toBe("https://duckduckgo.com/?q=Disposable%20draft");
+  expect(request.frame()).toBe(liaPage.mainFrame());
+  expect(context.pages()).toHaveLength(count);
+});
+
+for (const [name, click] of [
+  ["Cmd-click", (button) => button.click({ modifiers: ["Meta"] })],
+  ["middle-click", (button) => button.click({ button: "middle" })]
+]) {
+  test(`${name} on the submit button opens one background tab and retains Lia`, async ({ liaPage, context }) => {
+    await setPlatform(liaPage, "macOS");
+    await liaPage.locator("#searchConfigButton").click();
+    await liaPage.locator("#searchEngineSelect").selectOption("custom");
+    await liaPage.locator("#customSearchUrl").fill("https://search.example/?q=%s");
+    await liaPage.locator("#customSearchName").fill("Example Search");
+    await liaPage.locator("#saveSearchConfigButton").click();
+    const input = liaPage.locator("#searchInput");
+    await input.fill("Disposable draft");
+    const liaUrl = liaPage.url();
+    const count = context.pages().length;
+    await Promise.all([
+      context.waitForEvent("page"), click(liaPage.locator("#searchSubmitButton"))
+    ]);
+    expect(context.pages()).toHaveLength(count + 1);
+    expect(liaPage.url()).toBe(liaUrl);
+    await expect(input).toHaveValue("Disposable draft");
+    await expect.poll(() => liaPage.evaluate(async (url) => {
+      const tabs = await chrome.tabs.query({ currentWindow: true });
+      return tabs.find((tab) => (tab.url || tab.pendingUrl) === url)?.active;
+    }, "https://search.example/?q=Disposable%20draft")).toBe(false);
+  });
+}

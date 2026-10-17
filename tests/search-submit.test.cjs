@@ -18,7 +18,8 @@ function harness(overrides = {}) {
   const alerts = [];
   let disclosures = 0;
   const context = loadFunctions([
-    "isSearchNewTabShortcut", "handleSearchSubmitKeydown", "handleSearchSubmit"
+    "hasSearchNewTabModifier", "isSearchNewTabShortcut", "handleSearchSubmitKeydown",
+    "handleSearchSubmitClick", "handleSearchSubmit"
   ], {
     navigator: { userAgentData: { platform: "macOS" }, platform: "MacIntel" },
     state: { searchSelectionSaving: false, searchWidget: { mode: "search" } },
@@ -55,6 +56,47 @@ test("the user-agent platform takes precedence over the legacy platform", async 
   });
   await context.policy.handleSearchSubmitKeydown(keyboardEvent({ metaKey: false, ctrlKey: true }));
   assert.equal(created.length, 1);
+});
+
+function clickEvent(overrides = {}) {
+  return keyboardEvent({ key: undefined, type: "click", button: 0, detail: 1, ...overrides });
+}
+
+test("modified and middle clicks on the submit button open one background tab", async () => {
+  for (const overrides of [{}, { type: "auxclick", button: 1, metaKey: false }]) {
+    const { context, created, assigned } = harness();
+    const event = clickEvent(overrides);
+    await context.policy.handleSearchSubmitClick(event);
+    assert.equal(event.defaultPrevented, true);
+    assert.deepEqual(created, [{
+      url: "https://duckduckgo.com/?q=Keep%20%26%20reuse%20this%20draft", active: false
+    }]);
+    assert.deepEqual(assigned, []);
+  }
+});
+
+test("plain, mixed-modifier, and right clicks leave submission to the form", async () => {
+  for (const overrides of [
+    { metaKey: false }, { metaKey: false, ctrlKey: true }, { shiftKey: true },
+    { altKey: true }, { type: "auxclick", button: 2, metaKey: false }
+  ]) {
+    const { context, created, assigned } = harness();
+    const event = clickEvent(overrides);
+    await context.policy.handleSearchSubmitClick(event);
+    assert.equal(event.defaultPrevented, false);
+    assert.equal(created.length, 0);
+    assert.equal(assigned.length, 0);
+  }
+});
+
+test("repeated clicks in a double click open only the first background tab", async () => {
+  const { context, created, assigned } = harness();
+  await context.policy.handleSearchSubmitClick(clickEvent());
+  const second = clickEvent({ detail: 2 });
+  await context.policy.handleSearchSubmitClick(second);
+  assert.equal(second.defaultPrevented, true);
+  assert.equal(created.length, 1);
+  assert.equal(assigned.length, 0);
 });
 
 test("ordinary Enter remains a current-tab form submission", async () => {

@@ -161,9 +161,10 @@ that position, Lia moves them to available cells when the bar is restored.
 ChatGPT without moving, hiding, or erasing either retained custom
 definition.
 
-Press Enter to open a search or prompt in the current tab. Press Cmd+Enter on
-macOS or Ctrl+Enter on Windows/Linux to open it in a background tab and keep
-Lia and your draft available.
+Press Enter or select the arrow button to open a search or prompt in the
+current tab. Press Cmd+Enter on macOS or Ctrl+Enter on Windows/Linux, or
+Cmd/Ctrl-click or middle-click the arrow, to open it in a background tab and
+keep Lia and your draft available. The arrow appears once you type.
 
 Lia does not request suggestions or save search queries. A query is sent only
 when it is submitted, at which point the selected search or chatbot provider

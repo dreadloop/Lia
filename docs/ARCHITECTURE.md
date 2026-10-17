@@ -237,8 +237,11 @@ Cmd+Enter on macOS and Ctrl+Enter on Windows/Linux instead create a background
 tab through `chrome.tabs.create`, with the same destination validation and
 consent checks for online features. The input handles the modifier before implicit form
 submission, ignores the shortcut during composition or held-key repeats, and
-retains the draft after background submission or tab-creation failure. No additional
-permission or stored preference is required.
+retains the draft after background submission or tab-creation failure. The
+arrow submit button, shown only while the input has text, is a native submit
+control; Cmd/Ctrl-click and middle-click take the same background-tab path, and
+the later clicks of a double click are ignored. No additional permission or
+stored preference is required.
 
 `widget-layout-policy.js` supplies the shared rectangular primitives used by the
 fixed 5×1 Search and 3×3 Notes occupants. The widgets are hard peers: neither

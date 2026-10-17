@@ -392,6 +392,7 @@ const showNotesWidgetToggle = document.querySelector("#showNotesWidgetToggle");
 const searchWidgetElement = document.querySelector("#searchWidget");
 const searchForm = document.querySelector("#searchForm");
 const searchInput = document.querySelector("#searchInput");
+const searchSubmitButton = document.querySelector("#searchSubmitButton");
 const searchModeButton = document.querySelector("#searchModeButton");
 const chatModeButton = document.querySelector("#chatModeButton");
 const searchProviderMenu = document.querySelector("#searchProviderMenu");
@@ -609,6 +610,8 @@ async function init() {
   grid.addEventListener("auxclick", handleGridAuxClick);
   searchForm.addEventListener("submit", handleSearchSubmit);
   searchInput.addEventListener("keydown", handleSearchSubmitKeydown);
+  searchSubmitButton.addEventListener("click", handleSearchSubmitClick);
+  searchSubmitButton.addEventListener("auxclick", handleSearchSubmitClick);
   searchModeButton.addEventListener("click", (event) => {
     handleSearchModeClick(event, "search");
   });
@@ -2620,6 +2623,8 @@ function renderSearchWidget() {
   const label = `${action} with ${provider.name}`;
   searchInput.placeholder = label;
   searchInput.setAttribute("aria-label", label);
+  searchSubmitButton.setAttribute("aria-label", label);
+  searchSubmitButton.title = label;
 }
 
 function updateSearchModeButtonLabels(search, chat) {
@@ -3208,14 +3213,17 @@ function stopNotesDrag() {
   state.notesDragging = null;
 }
 
-function isSearchNewTabShortcut(event, platform = globalThis.navigator?.userAgentData?.platform
+function hasSearchNewTabModifier(event, platform = globalThis.navigator?.userAgentData?.platform
     || globalThis.navigator?.platform || "") {
   const isMac = /mac/i.test(platform);
-  return event.key === "Enter"
-    && (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
+  return (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
     && !event.altKey
     && !event.shiftKey
     && !event.getModifierState?.("AltGraph");
+}
+
+function isSearchNewTabShortcut(event, platform) {
+  return event.key === "Enter" && hasSearchNewTabModifier(event, platform);
 }
 
 async function handleSearchSubmitKeydown(event) {
@@ -3223,6 +3231,17 @@ async function handleSearchSubmitKeydown(event) {
   // The modified key must not also trigger the form's current-tab submission.
   event.preventDefault();
   if (event.isComposing || event.keyCode === 229 || event.repeat) return;
+  await handleSearchSubmit(event, { openInNewTab: true });
+}
+
+// Mirrors link conventions: Cmd/Ctrl-click and middle-click open a background
+// tab like Cmd/Ctrl+Enter. A plain click falls through to native submission.
+async function handleSearchSubmitClick(event) {
+  const middleClick = event.type === "auxclick" && event.button === 1;
+  if (event.defaultPrevented || (!middleClick && !hasSearchNewTabModifier(event))) return;
+  event.preventDefault();
+  // A double click must not open the destination twice.
+  if (event.detail > 1) return;
   await handleSearchSubmit(event, { openInNewTab: true });
 }
 

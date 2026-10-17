@@ -1043,7 +1043,7 @@ body.hide-labels .tile-title {
 
 .search-widget-form {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   width: calc(100% - 2 * var(--widget-inline-inset));
   min-height: 54px;
@@ -1214,9 +1214,45 @@ body.hide-labels .tile-title {
   border-color: color-mix(in srgb, var(--ink) 24%, var(--glass-border));
 }
 
-.search-widget-config {
+/* Shown only with a draft, like the clear button, so an empty bar keeps its
+   layout. The track tint mirrors the mode switch so Enter stays the primary
+   path and the button stays quiet. */
+.search-widget-submit {
   display: inline-grid;
   grid-column: 3;
+  grid-row: 1;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-inline: 8px 2px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--control-track);
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+  cursor: pointer;
+  padding: 0;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.search-widget-input:placeholder-shown ~ .search-widget-submit {
+  display: none;
+}
+
+.search-widget-submit:hover {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  color: var(--ink);
+}
+
+.search-widget-submit:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ink) 42%, transparent);
+  outline-offset: 1px;
+}
+
+.search-widget-config {
+  display: inline-grid;
+  grid-column: 4;
   grid-row: 1;
   place-items: center;
   width: 40px;
