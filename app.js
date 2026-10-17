@@ -7254,10 +7254,6 @@ function positionOpenControlFlyouts() {
 
 function setupControlBarAutoHide() {
   const revealMargin = 16;
-  // Returning to a hidden window (for example, switching macOS Spaces) can
-  // deliver pointer events while the window slides under a stationary cursor.
-  // Require one in-page position away from the reveal zone before revealing.
-  let pointerRevealArmed = true;
 
   const revealControlBar = () => {
     // The omnibar takes document focus, but pointer reveal must still work.
@@ -7267,12 +7263,6 @@ function setupControlBarAutoHide() {
 
   document.addEventListener("pointermove", (event) => {
     if (!state.autoHideControlBar || document.hidden) return;
-    // Activation can report a cursor outside the window. One-sided edge tests
-    // would treat any position beyond the selected edge as near it.
-    if (event.clientX < 0 || event.clientY < 0
-      || event.clientX > window.innerWidth || event.clientY > window.innerHeight) {
-      return;
-    }
     const verticalPosition = state.controlBarPosition === "left"
       || state.controlBarPosition === "right";
     // Transforms hide the bar offscreen, but its dimensions still describe
@@ -7295,10 +7285,9 @@ function setupControlBarAutoHide() {
       ? Math.abs(event.clientY - window.innerHeight / 2) <= revealHalfSpan
       : Math.abs(event.clientX - window.innerWidth / 2) <= revealHalfSpan;
     if (nearSelectedEdge && nearEdgeMiddle) {
-      if (pointerRevealArmed) revealControlBar();
-    } else {
-      pointerRevealArmed = true;
-      if (!isControlBarHovered) scheduleControlBarHide();
+      revealControlBar();
+    } else if (!isControlBarHovered) {
+      scheduleControlBarHide();
     }
   });
 
@@ -7332,9 +7321,7 @@ function setupControlBarAutoHide() {
   window.addEventListener("blur", hideInactiveControlBar);
   window.addEventListener("focus", applyControlBarAutoHide);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) return;
-    pointerRevealArmed = false;
-    hideInactiveControlBar();
+    if (document.hidden) hideInactiveControlBar();
   });
 
   controlBar.addEventListener("focusin", () => {
@@ -7502,8 +7489,10 @@ function applyControlBarAutoHide() {
   }
 
   const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden || !widgetsMenu.hidden;
+  // A clicked bar button keeps focus after its menu closes. Only keyboard
+  // focus should hold the bar open when Lia regains window focus.
   const barHasInteraction = isControlBarHovered
-    || controlBar.contains(document.activeElement);
+    || controlBar.querySelector(":focus-visible") !== null;
   controlBar.classList.toggle("is-revealed",
     document.hasFocus() && !document.hidden && (menuIsOpen || barHasInteraction));
 }
