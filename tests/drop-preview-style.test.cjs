@@ -64,6 +64,7 @@ test("notes drag at its origin remains valid even though prepareNotesDrop return
   const state = { notesDragging: { pointerId: 1, pointerX: 0, pointerY: 0, pixelX: 0, pixelY: 0 },
     notesWidget: { x: 0, y: 0 }, tiles: [], searchWidget: {} };
   const { policy } = loadFunctions(["handleNotesPointerMove"], {
+    renderEmptyProfileHint() {},
     state, NOTES_WIDGET_WIDTH: 3, NOTES_WIDGET_HEIGHT: 3,
     notesWidgetElement: { classList: { add() {} }, style: { setProperty() {} } },
     gridMetrics: () => ({ cell: 92, gap: 8 }), gridBounds: () => ({ columns: 11, rows: 7 }),

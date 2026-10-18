@@ -23,8 +23,11 @@ disabling local shortcuts, uploaded assets, profiles, or Notes. The choice can
 be changed later under **Settings → System settings**.
 
 The final setup screen points out Lia's shortcut, widget, organization, and
-appearance controls. Lia also starts with Google, YouTube, Wikipedia, GitHub,
-and Reddit shortcuts below the search bar so you can explore before adding your own.
+appearance controls. The first profile starts without shortcuts. Empty profiles
+show a tip about adding shortcuts with **+** or the website context menu. Select
+**Dismiss tip** to hide it for every profile on this installation. The tip stays
+hidden after reload and is not included in configuration backups. Search or Notes
+may cover the tip's fixed row, which hides the tip until that space is clear.
 
 ## Add shortcuts
 

@@ -9,6 +9,7 @@ const CONTROL_BAR_POSITION_KEY = "liaControlBarPosition:v1";
 const AUTO_HIDE_CONTROL_BAR_KEY = "liaAutoHideControlBar:v1";
 const PROFILE_KEYBOARD_SHORTCUTS_KEY = "liaProfileKeyboardShortcuts:v1";
 const CONNECTED_FEATURES_CONSENT_KEY = "liaConnectedFeaturesConsent:v1";
+const EMPTY_PROFILE_HINT_DISMISSED_KEY = "liaEmptyProfileHintDismissed:v1";
 const ONBOARDING_STATUS_KEY = "liaOnboardingStatus:v1";
 const ONBOARDING_IN_PROGRESS = "in-progress";
 const ONBOARDING_COMPLETED = "completed";
@@ -235,30 +236,6 @@ const BACKGROUND_UPLOAD_TYPES = new Set([
   "image/webp"
 ]);
 
-// Seeded once on a fresh install: one row directly below the default search
-// bar, matching its five-cell width. Custom monogram fills approximate each
-// site's own colors for when its favicon is unavailable.
-const fallbackTiles = [
-  ["Google", "https://www.google.com/", "#1967d2"],
-  ["YouTube", "https://www.youtube.com/", "#e00000"],
-  ["Wikipedia", "https://www.wikipedia.org/", "#ffffff"],
-  ["GitHub", "https://github.com/", "#4a525c"],
-  ["Reddit", "https://www.reddit.com/", "#d93a00"]
-];
-
-function createStarterTiles(settings) {
-  const searchPosition = defaultSearchPosition(settings);
-  return fallbackTiles.map(([title, url, monogramColor], index) => ({
-    id: crypto.randomUUID(),
-    title,
-    url,
-    image: faviconForUrl(new URL(url)),
-    monogramColor,
-    x: searchPosition.x + index,
-    y: searchPosition.y + 1
-  }));
-}
-
 const state = {
   tiles: [],
   settings: createDefaultSettings(),
@@ -293,6 +270,8 @@ const state = {
   profileKeyboardShortcutsEnabled: true,
   connectedFeaturesConsent: null,
   onboardingStatus: null,
+  emptyProfileHintDismissed: false,
+  emptyProfileHintHovered: false,
   shouldShowOnboarding: false,
   profiles: [],
   activeProfileId: null,
@@ -367,6 +346,9 @@ const preferredColorScheme = globalThis.matchMedia?.("(prefers-color-scheme: dar
 const scheduleSettingsSave = debounceSettingsUpdate(saveSettings, 200);
 
 const grid = document.querySelector("#grid");
+const emptyProfileHint = document.querySelector("#emptyProfileHint");
+const emptyProfileHintChip = document.querySelector("#emptyProfileHintChip");
+const dismissEmptyProfileHintButton = document.querySelector("#dismissEmptyProfileHintButton");
 const shortcutList = document.querySelector("#shortcutList");
 const boardWrap = document.querySelector(".board-wrap");
 const template = document.querySelector("#tileTemplate");
@@ -616,6 +598,9 @@ async function init() {
   // Critical: interaction listeners that must respond in the first frame.
   document.addEventListener("keydown", handleProfileKeyboardShortcut);
   document.addEventListener("keydown", handleSearchFocusShortcut);
+  dismissEmptyProfileHintButton.addEventListener("click", dismissEmptyProfileHint);
+  emptyProfileHintChip.addEventListener("pointerenter", () => setEmptyProfileHintHovered(true));
+  emptyProfileHintChip.addEventListener("pointerleave", () => setEmptyProfileHintHovered(false));
   grid.addEventListener("pointerdown", handlePointerDown);
   grid.addEventListener("click", handleGridClick);
   grid.addEventListener("auxclick", handleGridAuxClick);
@@ -936,7 +921,7 @@ function bindSecondaryListeners() {
 
   let panState = null;
   boardWrap.addEventListener("pointerdown", (e) => {
-    if (e.target.closest(".tile, .search-widget, .notes-widget, .control-bar")) return;
+    if (e.target.closest(".tile, .search-widget, .notes-widget, .control-bar, #dismissEmptyProfileHintButton")) return;
     if (e.button !== 0 || panState) return;
     panState = {
       pointerId: e.pointerId,
@@ -1329,6 +1314,11 @@ function retainExternalStorageChanges() {
 }
 
 async function synchronizeExternalStorageChanges(changes) {
+  if (changes[EMPTY_PROFILE_HINT_DISMISSED_KEY]) {
+    state.emptyProfileHintDismissed = changes[EMPTY_PROFILE_HINT_DISMISSED_KEY].newValue === true;
+    renderEmptyProfileHint();
+  }
+
   if (changes[PROFILES_ENABLED_KEY]) {
     state.profilesEnabled = changes[PROFILES_ENABLED_KEY].newValue === true;
     updateProfilesVisibility();
@@ -2357,6 +2347,50 @@ function enqueueActiveProfileSave(save, onSuperseded = () => undefined) {
   return operation;
 }
 
+function shouldShowEmptyProfileHint(settings, tiles, searchWidget, notesWidget, dismissed) {
+  if (dismissed === true || tiles.length) return false;
+  const { x, y } = defaultSearchPosition(settings);
+  const row = y + 1;
+  return ![
+    { ...searchWidget, width: SEARCH_WIDGET_WIDTH, height: SEARCH_WIDGET_HEIGHT },
+    { ...notesWidget, width: NOTES_WIDGET_WIDTH, height: NOTES_WIDGET_HEIGHT }
+  ].some(widget => widget.enabled && widget.y < row + 1 && widget.y + widget.height > row
+    && widget.x < x + SEARCH_WIDGET_WIDTH && widget.x + widget.width > x);
+}
+
+function renderEmptyProfileHint({ searchWidget = state.searchWidget, notesWidget = state.notesWidget } = {}) {
+  emptyProfileHint.hidden = !shouldShowEmptyProfileHint(
+    state.settings, state.tiles, searchWidget, notesWidget, state.emptyProfileHintDismissed
+  );
+  const row = defaultSearchPosition(state.settings).y + 1;
+  emptyProfileHint.style.top = `calc(${row} * (var(--cell) + var(--gap)) + var(--cell) / 2)`;
+  if (emptyProfileHint.hidden && state.emptyProfileHintHovered) setEmptyProfileHintHovered(false);
+}
+
+function setEmptyProfileHintHovered(hovered) {
+  state.emptyProfileHintHovered = hovered;
+  addButton.classList.toggle("is-hint-highlighted", hovered);
+  if (hovered && state.autoHideControlBar && !document.hidden) {
+    controlBar.classList.add("is-revealed");
+  } else if (!hovered) {
+    scheduleControlBarHide();
+  }
+}
+
+async function dismissEmptyProfileHint() {
+  if (dismissEmptyProfileHintButton.disabled) return;
+  dismissEmptyProfileHintButton.disabled = true;
+  try {
+    await storageSet(EMPTY_PROFILE_HINT_DISMISSED_KEY, true);
+    state.emptyProfileHintDismissed = true;
+    renderEmptyProfileHint();
+  } catch (error) {
+    reportStorageChangeError(error);
+  } finally {
+    dismissEmptyProfileHintButton.disabled = false;
+  }
+}
+
 /**
  * Reconciles the grid by tile ID. Existing shortcuts retain their DOM nodes,
  * decoded images, focus state, and event delegation; only changed fields are
@@ -2375,6 +2409,7 @@ function renderTiles() {
 
   for (const tile of state.tiles) renderTile(tile);
   reconcileTileDomOrder();
+  renderEmptyProfileHint();
 }
 
 function compareTileReadingOrder(left, right) {
@@ -2457,6 +2492,7 @@ function renderChangedTiles(tiles) {
     if (element.parentElement !== shortcutList) shortcutList.append(element);
   }
   reconcileTileDomOrder();
+  renderEmptyProfileHint();
 }
 
 function removeRenderedTile(id) {
@@ -2467,6 +2503,7 @@ function removeRenderedTile(id) {
   }
   tileElements.delete(id);
   renderedTileStates.delete(id);
+  renderEmptyProfileHint();
 }
 
 function updateTilePosition(tile, element) {
@@ -2610,6 +2647,7 @@ function updateChatbotLoginNote() {
 }
 
 function renderSearchWidget() {
+  renderEmptyProfileHint();
   const widget = state.searchWidget;
   closeSearchProviderMenu();
   searchWidgetElement.hidden = !widget.enabled;
@@ -2898,6 +2936,7 @@ async function handleSearchVisibilityChange() {
 }
 
 function renderNotesWidget({ syncDraft = false, preserveDraft = false } = {}) {
+  renderEmptyProfileHint();
   const widget = state.notesWidget;
   notesWidgetElement.hidden = !widget.enabled;
   showNotesWidgetToggle.checked = widget.enabled;
@@ -3171,6 +3210,9 @@ function handleNotesPointerMove(event) {
   notesWidgetElement.style.setProperty("--notes-x", `${drag.pixelX + dx}px`);
   notesWidgetElement.style.setProperty("--notes-y", `${drag.pixelY + dy}px`);
   const { cell, gap } = gridMetrics();
+  renderEmptyProfileHint({ notesWidget: {
+    ...state.notesWidget, x: (drag.pixelX + dx) / (cell + gap), y: (drag.pixelY + dy) / (cell + gap)
+  } });
   const target = { x: Math.round((drag.pixelX + dx) / (cell + gap)), y: Math.round((drag.pixelY + dy) / (cell + gap)) };
   const targetKey = `${target.x}:${target.y}`;
   if (drag.previewTargetKey === targetKey) return;
@@ -3878,6 +3920,10 @@ function handleSearchPointerMove(event) {
   if (!drag.moved) return;
   event.preventDefault();
   positionSearchWidgetPixels(searchWidgetElement, drag.pixelX + dx, drag.pixelY + dy);
+  const { cell, gap } = gridMetrics();
+  renderEmptyProfileHint({ searchWidget: {
+    ...state.searchWidget, x: (drag.pixelX + dx) / (cell + gap), y: (drag.pixelY + dy) / (cell + gap)
+  } });
   updateSearchDropPreview(event, drag);
 }
 
@@ -7322,6 +7368,7 @@ function setupControlBarAutoHide() {
   document.addEventListener("pointerout", (event) => {
     if (event.relatedTarget === null) {
       isControlBarHovered = false;
+      setEmptyProfileHintHovered(false);
       scheduleControlBarHide({ force: true });
     }
   });
@@ -7339,6 +7386,7 @@ function setupControlBarAutoHide() {
   // :hover and the active element while the document is unfocused.
   const hideInactiveControlBar = () => {
     isControlBarHovered = false;
+    setEmptyProfileHintHovered(false);
     if (!state.autoHideControlBar) return;
     closeSettingsMenu();
     closeProfilesMenu();
@@ -7525,7 +7573,7 @@ function applyControlBarAutoHide() {
   const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden || !widgetsMenu.hidden;
   // A clicked bar button keeps focus after its menu closes. Only keyboard
   // focus should hold the bar open when Lia regains window focus.
-  const barHasInteraction = isControlBarHovered
+  const barHasInteraction = state.emptyProfileHintHovered || isControlBarHovered
     || controlBar.querySelector(":focus-visible") !== null;
   controlBar.classList.toggle("is-revealed",
     document.hasFocus() && !document.hidden && (menuIsOpen || barHasInteraction));
@@ -7534,7 +7582,7 @@ function applyControlBarAutoHide() {
 function scheduleControlBarHide({ force = false } = {}) {
   if (!state.autoHideControlBar) return;
   const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden || !widgetsMenu.hidden;
-  if ((force || !isControlBarHovered) && !menuIsOpen) {
+  if ((force || (!isControlBarHovered && !state.emptyProfileHintHovered)) && !menuIsOpen) {
     controlBar.classList.remove("is-revealed");
   }
 }
@@ -8302,6 +8350,7 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
     PROFILE_KEYBOARD_SHORTCUTS_KEY,
     CONNECTED_FEATURES_CONSENT_KEY,
     ONBOARDING_STATUS_KEY,
+    EMPTY_PROFILE_HINT_DISMISSED_KEY,
     PROFILES_INDEX_KEY,
     ACTIVE_PROFILE_KEY,
     HOT_PROFILE_RECORD_KEY,
@@ -8314,6 +8363,7 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
         ]
       : [])
   ]);
+  state.emptyProfileHintDismissed = base[EMPTY_PROFILE_HINT_DISMISSED_KEY] === true;
   state.profilesEnabled = base[PROFILES_ENABLED_KEY] === true;
   state.controlBarPosition = sanitizeControlBarPosition(base[CONTROL_BAR_POSITION_KEY]);
   state.profileKeyboardShortcutsEnabled = base[PROFILE_KEYBOARD_SHORTCUTS_KEY] !== false;
@@ -9135,7 +9185,7 @@ async function ensureDefaultProfile() {
   if (state.profiles.length > 0) return;
 
   const existingSettings = createDefaultSettings();
-  const existingTiles = createStarterTiles(existingSettings);
+  const existingTiles = [];
 
   const defaultProfile = {
     id: crypto.randomUUID(),

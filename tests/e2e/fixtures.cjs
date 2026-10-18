@@ -5,7 +5,27 @@ const { test: base, chromium } = require("@playwright/test");
 
 const extensionPath = path.resolve(__dirname, "../..");
 
+async function seedShortcutFixtures(page) {
+  await page.evaluate(async () => {
+    const position = defaultSearchPosition(state.settings);
+    const tiles = [
+      ["Google", "https://www.google.com/", "#1967d2"],
+      ["YouTube", "https://www.youtube.com/", "#e00000"],
+      ["Wikipedia", "https://www.wikipedia.org/", "#ffffff"],
+      ["GitHub", "https://github.com/", "#4a525c"],
+      ["Reddit", "https://www.reddit.com/", "#d93a00"]
+    ].map(([title, url, monogramColor], index) => ({
+      id: crypto.randomUUID(), title, url, monogramColor,
+      image: faviconForUrl(new URL(url)), x: position.x + index, y: position.y + 1
+    }));
+    const profile = sanitizeProfileRecord({ ...state.activeProfile, tiles }, state.activeProfileId);
+    await saveTiles(profile.tiles);
+    renderTiles();
+  });
+}
+
 const test = base.extend({
+  seedShortcuts: [false, { option: true }],
   context: async ({}, use) => {
     const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "lia-e2e-"));
     let context;
@@ -50,7 +70,7 @@ const test = base.extend({
     await use(new URL(serviceWorker.url()).host);
   },
 
-  liaPage: async ({ context, extensionId }, use) => {
+  liaPage: async ({ context, extensionId, seedShortcuts }, use) => {
     const page = context.pages()[0] || await context.newPage();
     await page.goto(`chrome-extension://${extensionId}/newtab.html`);
     await page.locator("#controlBar:not(.is-loading)").waitFor();
@@ -65,11 +85,15 @@ const test = base.extend({
     }));
     await page.reload();
     await page.locator("#controlBar:not(.is-loading)").waitFor();
+    if (seedShortcuts) {
+      await seedShortcutFixtures(page);
+    }
     await use(page);
   }
 });
 
 module.exports = {
+  seedShortcutFixtures,
   expect: test.expect,
   test
 };

@@ -17,6 +17,7 @@ titles and remote images.
 | `liaAutoHideControlBar:v1` | Global control-bar auto-hide preference (`true` or `false`) |
 | `liaProfileKeyboardShortcuts:v1` | Whether Option/Alt + 1–5 profile switching is enabled |
 | `liaConnectedFeaturesConsent:v1` | Installation-local `accepted` or `declined` choice; never exported or imported |
+| `liaEmptyProfileHintDismissed:v1` | Installation-local empty-profile tip dismissal; only `true` dismisses it; never exported or imported |
 | `liaOnboardingStatus:v1` | Installation-local `in-progress` or `completed` setup state; never exported or imported |
 | `liaProfilesIndex:v3` | Ordered profile summaries and asset references |
 | `liaProfile:v2:<profile-id>` | One profile's name, settings, and shortcuts |

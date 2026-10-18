@@ -1,5 +1,8 @@
 const { test, expect } = require("./fixtures.cjs");
 
+// These scenarios require saved shortcuts rather than a fresh empty profile.
+test.use({ seedShortcuts: true });
+
 async function artwork(page) {
   return page.locator("#backgroundImageLayer").evaluate(element => ({
     base: getComputedStyle(element).backgroundColor,

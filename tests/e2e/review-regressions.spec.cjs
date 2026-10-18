@@ -1,5 +1,8 @@
 const { test, expect } = require('./fixtures.cjs');
 
+// These scenarios require saved shortcuts rather than a fresh empty profile.
+test.use({ seedShortcuts: true });
+
 test('confirmed configuration replacement works after reload with unopened inactive profiles', async ({ liaPage }) => {
   const payload = await liaPage.evaluate(async () => {
     await handleAddProfile();

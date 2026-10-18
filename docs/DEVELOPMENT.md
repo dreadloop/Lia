@@ -180,6 +180,7 @@ The fast suite covers:
 | `data-url-blob.test.cjs` | `dataUrlToBlob` decoding and malformed-data rejection |
 | `state-transaction.test.cjs` | Persist-before-commit behavior |
 | `glass-policy.test.cjs` | Glass-mode sanitation and the frozen policy surface |
+| `empty-profile-hint.test.cjs` | Empty-profile visibility, strict dismissal sanitation, fixed row, and widget overlap |
 | `fallback-icon-policy.test.cjs` | Fallback monogram letters, stable hostname colors, and palette contrast |
 | `theme-policy.test.cjs` | Theme sanitation and effective Auto/Light/Dark resolution |
 | `label-color-policy.test.cjs` | Label-color sanitation and background-contrast selection |
@@ -229,6 +230,12 @@ uploads, transparency, durable originals, legacy cache replacement and retry,
 rejected-file cleanup, cached remote provenance, oversized JPEG copies, and
 profile switches during encoding.
 
+`tests/e2e/empty-profile-hint.spec.cjs` checks empty startup, atomic hint rendering,
+shortcut add/delete/Undo, widget overlap during moves and fixed positioning, installation-local
+and cross-tab dismissal, failed-write retry, keyboard dismissal, and plus hover
+with auto-hidden controls. Existing scenarios opt into explicit shortcut fixtures
+when they need saved shortcuts.
+
 `tests/e2e/default-background.spec.cjs` checks the default gradients across
 Auto/Light/Dark, contrasting labels, independent Default/Solid color pattern
 selections (including reload and failed-save rollback), solid/upload transitions,
@@ -269,9 +276,14 @@ accessibility, real-network, service-worker lifecycle, or installed-browser
 checks. Run the relevant subset after every change and the whole list before
 release:
 
-- Fresh install creates one **Default** profile with Google, YouTube, Wikipedia,
-  GitHub, and Reddit shortcuts in that order, in the row below the search bar
-  and spanning its width.
+- Fresh install creates one **Default** profile without shortcuts. The empty-profile
+  tip appears with the initial grid. Add and delete a shortcut, then Undo; the tip
+  follows whether the profile is empty. Move Search off its default row and confirm
+  the tip stays fixed. Move Search or Notes over its central cells to hide it.
+  Hover the inline plus to highlight Add shortcut and reveal auto-hidden controls.
+  Dismiss the tip with the pointer and keyboard, then check reload, another profile,
+  and another tab. A failed dismissal write must keep the tip and allow retry.
+  Check light/dark themes, Glass/Opaque, wallpapers, and narrow grids.
 - In quick setup, choose a search engine, toggle Search off and on, and go Back
   and forward. Confirm the choice survives, saves on Continue, and remains after
   reload. Check both themes and keyboard access. Local-only setup must retain

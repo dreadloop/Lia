@@ -30,6 +30,26 @@ Existing installations therefore do not receive an upgrade-time interruption.
 An `in-progress` flow resumes after reload, while configuration imports never
 carry either onboarding status or consent for online features.
 
+The first profile starts with no shortcuts; existing profile records stay unchanged.
+The empty-profile tip uses the installation-local `liaEmptyProfileHintDismissed:v1`
+key. Only literal `true` counts as dismissed. Startup reads it in the profile
+preference batch before the first render. Dismissal disables its button while
+saving, then hides the tip only after the write succeeds. Storage failures retain
+the tip and use the existing storage error message. Other tabs apply the key's
+changes through the storage listener. Profiles and configuration transfers never
+include this key.
+
+The tip is an overlay, not a grid occupant. It spans the grid width and is centered
+in row `defaultSearchPosition(settings).y + 1`, regardless of Search's current
+position. It appears only with zero shortcuts and no dismissal. A visible Search
+or Notes footprint crossing that row's central five columns hides it. Tile and
+widget rendering re-evaluate it in the same task, including the atomic initial
+render and profile-switch commit. It reserves no cells and never moves widgets
+or shortcuts. Dragging widgets use their current position for the same overlap
+check. Only its visual plus chip and dismiss button receive pointer events;
+the chip has no action or keyboard focus. Hovering it highlights Add shortcut and
+holds an auto-hidden control bar open without changing the bar's hover state.
+
 Quick setup keeps the search engine in its profile draft alongside widget
 visibility. Its selector uses the built-in engine catalog and retains an
 existing custom engine when resuming setup. Hiding Search retains the selection.

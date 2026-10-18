@@ -127,7 +127,10 @@ Offer onboarding only when no profile index existed before Lia created the
 default profile, or when the installation-local onboarding state is explicitly
 in progress. Do not interrupt existing installations merely because they lack
 the newer onboarding key. Configuration imports may replace the setup data but
-must not import or bypass the connected-features decision or onboarding state.
+must not import or bypass the connected-features decision, onboarding state, or
+installation-local empty-profile tip dismissal. The first profile starts without
+shortcuts. Its tip is an overlay that reserves no cells, yields to visible widgets
+on its fixed central row, and joins atomic grid commits.
 Quick-setup choices follow the same persist-before-commit rule as the settings
 they configure.
 
@@ -262,7 +265,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 
 | If changing… | Verify… |
 | --- | --- |
-| Startup or rendering | One atomic initial grid render; cached and uploaded images present |
+| Startup or rendering | One atomic initial grid render; cached and uploaded images present; empty-profile tip reflects shortcut count, widget overlap, and installation-local dismissal |
 | Profile switching | Rapid switches cannot commit stale work; destination commits atomically |
 | Storage writes | Failed writes do not mutate committed live state |
 | Shortcut drag | Invalid drops revert; occupied cells swap; persistence failure reverts |

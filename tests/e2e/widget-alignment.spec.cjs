@@ -1,5 +1,8 @@
 const { test, expect } = require("./fixtures.cjs");
 
+// These scenarios require saved shortcuts rather than a fresh empty profile.
+test.use({ seedShortcuts: true });
+
 test("widget edges align with shortcut icons across grid and icon sizes", async ({ liaPage }) => {
   await liaPage.evaluate(async () => {
     await persistWidgetLayout(profile => ({

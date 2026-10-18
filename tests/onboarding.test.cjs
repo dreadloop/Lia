@@ -66,22 +66,32 @@ test("onboarding polish keeps the flow reversible, concise, and consistent", () 
   assert.match(stylesSource, /button:focus-visible[\s\S]*outline: 2px solid var\(--accent\)/);
 });
 
-test("starter shortcuts use five sites with site-colored monograms below the search bar", () => {
-  const source = appSource.slice(appSource.indexOf("const fallbackTiles"), appSource.indexOf("const state"));
-  const expected = [
-    ["Google", "https://www.google.com/", "#1967d2"],
-    ["YouTube", "https://www.youtube.com/", "#e00000"],
-    ["Wikipedia", "https://www.wikipedia.org/", "#ffffff"],
-    ["GitHub", "https://github.com/", "#4a525c"],
-    ["Reddit", "https://www.reddit.com/", "#d93a00"]
-  ];
-  for (const [title, url, color] of expected) {
-    assert.ok(source.includes(`["${title}", "${url}", "${color}"]`));
-  }
-  assert.doesNotMatch(source, /Amazon/);
-  assert.match(source, /image: faviconForUrl\(new URL\(url\)\)/);
-  assert.match(source, /x: searchPosition\.x \+ index,[\s\S]*y: searchPosition\.y \+ 1/);
-  assert.doesNotMatch(source, /Chromium|MDN/);
+test("a fresh default profile has no shortcuts", async () => {
+  const vm = require("node:vm");
+  const start = appSource.indexOf("async function ensureDefaultProfile()");
+  const end = appSource.indexOf("function updateProfilesVisibility", start);
+  let saved;
+  let writes = 0;
+  const state = { profiles: [] };
+  const context = vm.createContext({
+    state, crypto: { randomUUID: () => "default-profile" },
+    createDefaultSettings: () => ({ columns: 11, rows: 7 }),
+    createDefaultSearchWidget: () => ({ enabled: true }),
+    createDefaultNotesWidget: () => ({ enabled: false, text: "" }),
+    saveAllProfileRecords: async records => { writes += 1; saved = records; },
+    normalizeTilePositions: tiles => tiles,
+    renderProfilesMenu() {}
+  });
+  await vm.runInContext(appSource.slice(start, end) + "ensureDefaultProfile()", context);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].tiles.length, 0);
+  assert.equal(state.tiles.length, 0);
+  const existingTiles = [{ id: "existing-shortcut" }];
+  state.profiles = [{ id: "existing" }];
+  state.tiles = existingTiles;
+  await vm.runInContext("ensureDefaultProfile()", context);
+  assert.equal(writes, 1);
+  assert.equal(state.tiles, existingTiles);
 });
 
 test("setup previews remain draft-only until the atomic persistence succeeds", () => {

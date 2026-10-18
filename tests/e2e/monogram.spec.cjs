@@ -1,5 +1,10 @@
 const fs = require("node:fs");
+
 const { test, expect } = require("./fixtures.cjs");
+
+// These scenarios require saved shortcuts rather than a fresh empty profile.
+test.use({ seedShortcuts: true });
+
 
 const PNG_1PX = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",

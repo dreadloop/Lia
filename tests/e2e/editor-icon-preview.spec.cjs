@@ -1,5 +1,8 @@
 const { test, expect } = require("./fixtures.cjs");
 
+// These scenarios require saved shortcuts rather than a fresh empty profile.
+test.use({ seedShortcuts: true });
+
 test("cached icon refresh follows Online features while retaining the preview", async ({ context, liaPage }, testInfo) => {
   const image = "https://icons.example/offline-preview.png";
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");

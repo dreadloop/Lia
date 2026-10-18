@@ -1,5 +1,8 @@
 const { test, expect } = require("./fixtures.cjs");
 
+// These scenarios require saved shortcuts rather than a fresh empty profile.
+test.use({ seedShortcuts: true });
+
 async function pressDetails(page, tile) {
   await tile.hover();
   const box = await tile.locator(".tile-edit").boundingBox();

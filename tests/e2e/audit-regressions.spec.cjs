@@ -1,5 +1,8 @@
 const { test, expect } = require('./fixtures.cjs');
 
+// These scenarios require saved shortcuts rather than a fresh empty profile.
+test.use({ seedShortcuts: true });
+
 test('resize followed by a failed theme save preserves committed settings', async ({ liaPage }) => {
   const result = await liaPage.evaluate(async () => {
     await setTheme('light');

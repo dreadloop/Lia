@@ -1,4 +1,7 @@
-const { test, expect } = require("./fixtures.cjs");
+const { test, expect, seedShortcutFixtures } = require("./fixtures.cjs");
+
+// These scenarios require saved shortcuts rather than a fresh empty profile.
+test.use({ seedShortcuts: true });
 
 test("fresh-install onboarding supports quick setup, privacy choice, and a clean return", async ({ context, extensionId }) => {
   const page = context.pages()[0] || await context.newPage();
@@ -101,7 +104,7 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   expect((await readActiveProfile(page)).searchWidget.engine).toBe("google");
 });
 
-test("starter icons wait for connected-feature acceptance", async ({ context, extensionId }) => {
+test("saved shortcut icons wait for online-feature acceptance", async ({ context, extensionId }) => {
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
     "base64"
@@ -116,6 +119,7 @@ test("starter icons wait for connected-feature acceptance", async ({ context, ex
   await page.goto(`chrome-extension://${extensionId}/newtab.html`);
   await page.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(page.locator("#onboardingDialog")).toBeVisible();
+  await seedShortcutFixtures(page);
   // An absence assertion needs time to observe deferred icon work after the
   // startup sentinel. A zero-valued poll would pass before that work could run.
   await page.waitForTimeout(500);
@@ -363,59 +367,60 @@ async function expectKeyboardLandmarksInOrder(page) {
   })).toBe(true);
 }
 
-test("a fresh install renders the complete default profile", async ({ liaPage }) => {
-  await expect(liaPage.locator(".tile")).toHaveCount(5);
-  await expect(liaPage.locator(".tile-title")).toHaveText([
-    "Google", "YouTube", "Wikipedia", "GitHub", "Reddit"
-  ]);
-  await expect(liaPage.locator("#searchWidget")).toBeVisible();
-  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
-    "placeholder",
-    "Search with DuckDuckGo"
-  );
-  await expect(liaPage.locator("#searchModeButton")).toHaveAttribute("aria-pressed", "true");
-  await expect(liaPage.locator("#chatModeButton")).toHaveAttribute("aria-pressed", "false");
-  await expect(liaPage.locator("#showSearchWidgetToggle")).toBeChecked();
-  await expect(liaPage.locator("#showNotesWidgetToggle")).not.toBeChecked();
-  await expect(liaPage.locator("#notesWidget")).toBeHidden();
-  await expect(liaPage.locator("#profilesContainer")).toBeHidden();
-  await expect(liaPage.locator("#autoHideControlBarToggle")).not.toBeChecked();
-  await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).toBeChecked();
-  await expect(liaPage.locator("#controlBar")).not.toHaveClass(/is-auto-hiding/);
-  await expect(liaPage.locator("#controlBar")).toHaveAttribute("data-position", "right");
-  await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "opaque");
-  await liaPage.locator("#settingsButton").click();
-  await expect(liaPage.getByRole("heading", { name: "Profile settings" })).toBeVisible();
-  await expect(liaPage.getByRole("heading", { name: "System settings" })).toBeVisible();
-  await expect(liaPage.getByRole("heading", { name: "Appearance" })).toBeVisible();
-  await expect(liaPage.getByRole("heading", { name: "Layout" })).toBeVisible();
-  await expect(liaPage.locator("#labelColorModeSelect")).toHaveValue("auto");
-  await expect(liaPage.locator("#labelCustomColorOptions")).toBeHidden();
-  await expect(liaPage.locator("#settingsMenu").getByText("Customize Lia", { exact: true })).toHaveCount(0);
-  await expect(liaPage.locator(".theme-options")).toBeVisible();
-  await expect(liaPage.locator(".glass-mode-options")).toBeVisible();
-  await expect(liaPage.locator(".control-bar-position-options")).toBeVisible();
-  const inlineGeometry = await liaPage.evaluate(() => [
-    ".theme",
-    ".glass-mode",
-    ".control-bar-position"
-  ].map((selector) => {
-    const group = document.querySelector(selector);
-    const label = group.querySelector(".settings-segmented-label").getBoundingClientRect();
-    const options = group.querySelector(".settings-segmented > div").getBoundingClientRect();
-    return {
-      label: { left: label.left, right: label.right, top: label.top, bottom: label.bottom },
-      options: { left: options.left, right: options.right, top: options.top, bottom: options.bottom }
-    };
-  }));
-  for (const { label, options } of inlineGeometry) {
-    expect(label.right).toBeLessThanOrEqual(options.left);
-    expect(Math.abs(label.top - options.top)).toBeLessThan(34);
-  }
-  await expect(liaPage.getByRole("radio", { name: "Right" })).toBeChecked();
-  await expect(liaPage.getByRole("radio", { name: "Opaque", exact: true })).toBeChecked();
-  await expect(liaPage.getByRole("radio", { name: "Auto", exact: true })).toBeChecked();
-  await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "auto");
+test.describe("fresh installation", () => {
+  test.use({ seedShortcuts: false });
+  test("a fresh install renders the complete default profile", async ({ liaPage }) => {
+    await expect(liaPage.locator(".tile")).toHaveCount(0);
+    await expect(liaPage.locator("#searchWidget")).toBeVisible();
+    await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+      "placeholder",
+      "Search with DuckDuckGo"
+    );
+    await expect(liaPage.locator("#searchModeButton")).toHaveAttribute("aria-pressed", "true");
+    await expect(liaPage.locator("#chatModeButton")).toHaveAttribute("aria-pressed", "false");
+    await expect(liaPage.locator("#showSearchWidgetToggle")).toBeChecked();
+    await expect(liaPage.locator("#showNotesWidgetToggle")).not.toBeChecked();
+    await expect(liaPage.locator("#notesWidget")).toBeHidden();
+    await expect(liaPage.locator("#profilesContainer")).toBeHidden();
+    await expect(liaPage.locator("#autoHideControlBarToggle")).not.toBeChecked();
+    await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).toBeChecked();
+    await expect(liaPage.locator("#controlBar")).not.toHaveClass(/is-auto-hiding/);
+    await expect(liaPage.locator("#controlBar")).toHaveAttribute("data-position", "right");
+    await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "opaque");
+    await liaPage.locator("#settingsButton").click();
+    await expect(liaPage.getByRole("heading", { name: "Profile settings" })).toBeVisible();
+    await expect(liaPage.getByRole("heading", { name: "System settings" })).toBeVisible();
+    await expect(liaPage.getByRole("heading", { name: "Appearance" })).toBeVisible();
+    await expect(liaPage.getByRole("heading", { name: "Layout" })).toBeVisible();
+    await expect(liaPage.locator("#labelColorModeSelect")).toHaveValue("auto");
+    await expect(liaPage.locator("#labelCustomColorOptions")).toBeHidden();
+    await expect(liaPage.locator("#settingsMenu").getByText("Customize Lia", { exact: true })).toHaveCount(0);
+    await expect(liaPage.locator(".theme-options")).toBeVisible();
+    await expect(liaPage.locator(".glass-mode-options")).toBeVisible();
+    await expect(liaPage.locator(".control-bar-position-options")).toBeVisible();
+    const inlineGeometry = await liaPage.evaluate(() => [
+      ".theme",
+      ".glass-mode",
+      ".control-bar-position"
+    ].map((selector) => {
+      const group = document.querySelector(selector);
+      const label = group.querySelector(".settings-segmented-label").getBoundingClientRect();
+      const options = group.querySelector(".settings-segmented > div").getBoundingClientRect();
+      return {
+        label: { left: label.left, right: label.right, top: label.top, bottom: label.bottom },
+        options: { left: options.left, right: options.right, top: options.top, bottom: options.bottom }
+      };
+    }));
+    for (const { label, options } of inlineGeometry) {
+      expect(label.right).toBeLessThanOrEqual(options.left);
+      expect(Math.abs(label.top - options.top)).toBeLessThan(34);
+    }
+    await expect(liaPage.getByRole("radio", { name: "Right" })).toBeChecked();
+    await expect(liaPage.getByRole("radio", { name: "Opaque", exact: true })).toBeChecked();
+    await expect(liaPage.getByRole("radio", { name: "Auto", exact: true })).toBeChecked();
+    await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "auto");
+  });
+
 });
 
 test("Notes enables from Widgets, autosaves locally, and retains reversible colors", async ({ liaPage }) => {

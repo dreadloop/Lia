@@ -1,5 +1,8 @@
 const { test, expect } = require("./fixtures.cjs");
 
+// These scenarios require saved shortcuts rather than a fresh empty profile.
+test.use({ seedShortcuts: true });
+
 test("URL prompt padding stays open after required-field validation", async ({ liaPage }) => {
   await liaPage.evaluate(() => openUrlPrompt());
   const modal = liaPage.locator("#urlPromptDialog");

@@ -874,6 +874,68 @@ dialog .segmented span {
   padding: 0;
 }
 
+.empty-profile-hint {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--tile-label-color);
+  text-shadow: var(--tile-label-shadow, none);
+  pointer-events: none;
+}
+
+.empty-profile-hint-text {
+  /* Quiet the words with color, not opacity, so the inline + keeps the solid
+     look of the real button. */
+  color: color-mix(in srgb, var(--tile-label-color) 85%, transparent);
+}
+
+.empty-profile-hint-chip,
+.empty-profile-hint-dismiss {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  border-radius: 50%;
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+
+.empty-profile-hint-chip {
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.empty-profile-hint-dismiss {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-shadow: inherit;
+  opacity: .6;
+  cursor: pointer;
+}
+
+.empty-profile-hint-dismiss:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+#addTileButton.is-hint-highlighted {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
 .shortcut-list {
   display: contents;
 }
