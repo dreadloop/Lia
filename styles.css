@@ -57,8 +57,12 @@
   --tile-label-color: var(--ink);
   --accent: #7048c8;
   --accent-ink: #fff;
-  --danger: #9f1726;
-  --error: #9f1726;
+  /* Both themes use one red hue. The filled button is a mid red under white
+     text; --danger is the same hue for text, tints, and error messages,
+     darkened for light and lightened for dark until it reaches 4.5:1 on the
+     surface. */
+  --danger: #b8232e;
+  --danger-fill: #c42b35;
   /* Drag previews sit directly over arbitrary user backgrounds, so their
      contrast cannot depend on the active theme or accent alone. */
   --drop-preview-veil: rgba(12, 18, 26, 0.1);
@@ -118,8 +122,8 @@
     --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b0b0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     --accent: #9a7be8;
     --accent-ink: #101010;
-    --danger: #ff858e;
-    --error: #ff858e;
+    --danger: #f36161;
+    --danger-fill: #c52f38;
   }
 
   /* Dark Opaque is fully solid: a lifted charcoal reads as a raised surface
@@ -166,8 +170,8 @@
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b0b0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --accent: #9a7be8;
   --accent-ink: #101010;
-  --danger: #ff858e;
-  --error: #ff858e;
+  --danger: #f36161;
+  --danger-fill: #c52f38;
 }
 
 :root[data-theme="dark"][data-glass="opaque"] {
@@ -779,13 +783,13 @@ dialog .segmented span {
 
 .text-button.danger {
   border-color: transparent;
-  background: var(--danger);
-  color: var(--accent-ink);
+  background: var(--danger-fill);
+  color: #fff;
 }
 
 .text-button.danger:hover {
   border-color: transparent;
-  background: color-mix(in srgb, var(--danger) 88%, var(--ink));
+  background: color-mix(in srgb, var(--danger-fill) 88%, var(--ink));
 }
 
 .text-button.ghost {
@@ -2578,7 +2582,7 @@ input[type="file"]::file-selector-button:hover {
 
 .settings-background-status {
   margin: 4px 0 0 12px;
-  color: var(--error);
+  color: var(--danger);
   font-size: 12px;
   line-height: 1.35;
 }
@@ -2599,7 +2603,7 @@ input[type="file"]::file-selector-button:hover {
 }
 
 .grid-dimension-status[data-tone="invalid"] {
-  color: var(--error);
+  color: var(--danger);
 }
 
 /* Compact fields for the settings flyout */

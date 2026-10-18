@@ -87,7 +87,7 @@ test("buttons respond to hover with a fill change and never move", () => {
 test("destructive confirmation is filled while the editor's delete stays quiet", () => {
   assert.match(htmlSource, /class="text-button danger" id="confirmProfileDeleteButton"/);
   assert.match(htmlSource, /class="text-button ghost danger" id="deleteTileButton"/);
-  assert.match(ruleBody(".text-button.danger {"), /background:\s*var\(--danger\);/);
+  assert.match(ruleBody(".text-button.danger {"), /background:\s*var\(--danger-fill\);/);
   assert.match(ruleBody(".text-button.ghost.danger {"), /color:\s*var\(--danger\);/);
 });
 
