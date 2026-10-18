@@ -5551,7 +5551,7 @@ function handleGridClick(event) {
   const tile = findTile(editButton.closest(".tile")?.dataset.id);
   if (tile) {
     editorTriggerButton = editButton;
-    openEditor(tile);
+    openEditor(tile, { focusTitle: event.detail === 0 });
   }
 }
 
@@ -10424,7 +10424,7 @@ function clearDropPreview() {
   updateRelocationPreviews([]);
 }
 
-function openEditor(tile = null) {
+function openEditor(tile = null, { focusTitle = true } = {}) {
   editorSessionId += 1;
   editorMonogramColor = sanitizeMonogramColor(tile?.monogramColor);
   setTileEditorSaving(false);
@@ -10465,7 +10465,10 @@ function openEditor(tile = null) {
   updateFaviconPreview();
 
   openDialog();
-  fields.title.focus();
+  // A pointer-opened editor focuses the dialog so no field looks selected
+  // before the user picks one; keyboard and Add flows start in Name.
+  if (focusTitle) fields.title.focus();
+  else dialog.focus({ preventScroll: true });
 }
 
 // ── URL Prompt (two-step add shortcut) ────────────────────────────────────
@@ -11280,6 +11283,14 @@ function closeEditor() {
 
   document.body.classList.remove("modal-open");
 }
+
+// A pointer-opened editor starts focused on the dialog itself. Send the first
+// forward Tab to Name rather than through the header and icon controls.
+dialog.addEventListener("keydown", (event) => {
+  if (event.key !== "Tab" || event.shiftKey || event.target !== dialog) return;
+  event.preventDefault();
+  fields.title.focus();
+});
 
 // Native dialogs can be dismissed with Escape, which does not invoke the
 // button handlers above. Keep the page state in sync for every close path.

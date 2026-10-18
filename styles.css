@@ -1908,6 +1908,11 @@ body.hide-labels .tile-title {
   width: min(440px, calc(100vw - 28px));
 }
 
+/* Pointer-opened editors focus the dialog itself; it is not a control. */
+.tile-dialog:focus {
+  outline: none;
+}
+
 .search-config-dialog {
   max-height: min(720px, calc(100vh - 28px));
   overflow-y: auto;

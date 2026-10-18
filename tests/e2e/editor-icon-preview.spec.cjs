@@ -67,6 +67,25 @@ test("offline favicon retry is disabled while monogram color remains available",
   await expect(color).toBeEnabled();
 });
 
+test("shortcut details focuses Name only when opened from the keyboard", async ({ liaPage }) => {
+  const editButton = liaPage.locator(".tile").filter({ hasText: "Wikipedia" }).locator(".tile-edit");
+  const dialog = liaPage.locator("#tileDialog");
+  const title = liaPage.locator("#tileTitle");
+
+  await editButton.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toBeFocused();
+  await liaPage.keyboard.press("Tab");
+  await expect(title).toBeFocused();
+  await liaPage.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await editButton.focus();
+  await liaPage.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(title).toBeFocused();
+});
+
 test("shortcut details paints an atlas-backed preview without a fallback frame", async ({ liaPage }, testInfo) => {
   const result = await liaPage.evaluate(async () => {
     const image = "https://icons.example/preview.png";
