@@ -219,6 +219,7 @@ The fast suite covers:
 | `shortcut-delete.test.cjs` | Deletion, undo, and undo-collision persist-before-render behavior |
 | `shortcut-undo-assets.test.cjs` | Bounded icon snapshots, deletion cancellation, and atomic original restoration |
 | `tile-drag.test.cjs` | Move, swap, invalid-drop, and failed-persistence rollback |
+| `link-drop-policy.test.cjs` | Link URL extraction, HTTP(S) validation, and target occupancy |
 
 Some tests execute pure modules. Others assert against production source to
 protect orchestration that is not yet separated from the DOM. When refactoring,
@@ -235,6 +236,10 @@ shortcut add/delete/Undo, widget overlap during moves and fixed positioning, ins
 and cross-tab dismissal, failed-write retry, keyboard dismissal, and plus hover
 with auto-hidden controls. Existing scenarios opt into explicit shortcut fixtures
 when they need saved shortcuts.
+
+`tests/e2e/link-drop.spec.cjs` checks page-link title and URL handling, persistence,
+invalid links, occupied and widget targets, text-field drops, preview cleanup, and
+failed writes.
 
 `tests/e2e/default-background.spec.cjs` checks the default gradients across
 Auto/Light/Dark, contrasting labels, independent Default/Solid color pattern
@@ -314,6 +319,8 @@ release:
   both themes, and confirm a visible favicon still offers refresh.
 - Try an unsupported scheme and a drop outside the grid; both are rejected
   without corrupting the current state.
+- Drag a page link, bookmark, and address-bar site icon onto empty, occupied,
+  Search, Notes, and outside-grid targets. Only an empty cell accepts the link.
 - Add multiple shortcuts with valid and invalid URLs and fill a grid to its limit.
 - Change every appearance and layout control, reload, and confirm persistence.
   For labels, verify Automatic against light and dark solid backgrounds, then

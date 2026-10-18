@@ -179,6 +179,16 @@ custom chatbot only when it supports a standalone HTTPS prompt-passthrough URL.
 Lia does not use provider APIs, API keys, automatic account access, or
 provider-specific automation.
 
+Add a shortcut by dragging a link from a web page, the bookmarks bar, or the
+address bar's site icon onto an empty grid cell. The outlined cell shows where
+it will land. The shortcut appears right away, titled with the link text or the
+site's hostname. With Online features on, Lia then replaces that with the page's
+title, the same title it suggests when you add a shortcut with **+**, unless you
+rename the shortcut first. Drops on shortcuts, Search, Notes, outside the grid, and links
+that are not HTTP(S) are ignored, and so is plain dragged text unless it is a
+web address. Dropping into a text field keeps its normal
+text-drop behavior.
+
 ## Notes
 
 Open **Widgets** from the control bar and enable **Notes** to add a 3×3 plain-text

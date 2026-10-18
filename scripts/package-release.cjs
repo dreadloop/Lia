@@ -21,6 +21,7 @@ const RUNTIME_FILES = Object.freeze([
   'icon128.png',
   'image-policy.js',
   'label-color-policy.js',
+  'link-drop-policy.js',
   'LICENSE',
   'manifest.json',
   'newtab.html',

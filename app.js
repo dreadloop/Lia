@@ -661,6 +661,7 @@ async function init() {
 }
 
 function bindSecondaryListeners() {
+  bindLinkDropListeners();
   addButton.addEventListener("click", openUrlPrompt);
   form.addEventListener("submit", handleSave);
   bindDialogBackdropDismiss(dialog, closeEditor);
@@ -953,6 +954,111 @@ function bindSecondaryListeners() {
   } else if (!state.connectedFeaturesConsent) {
     showConnectedFeaturesDialog();
   }
+}
+
+function bindLinkDropListeners() {
+  // Native fields and dialogs keep their own drop behavior.
+  const isExcludedDropTarget = (target) => target instanceof Element && Boolean(target.closest(
+    "input, textarea, [contenteditable], dialog, #controlBar"
+  ));
+  // Only types are readable before the drop; the data is validated on drop.
+  const isLinkDrag = (event) => {
+    const types = Array.from(event.dataTransfer?.types || []);
+    return types.includes("text/uri-list") || (types.includes("text/plain") && !types.includes("Files"));
+  };
+  const evaluateTarget = (event) => LiaLinkDropPolicy.evaluateLinkDropTarget(
+    event.clientX, event.clientY, grid.getBoundingClientRect(),
+    gridMetrics().cell, gridMetrics().gap, state.settings.columns, state.settings.rows,
+    occupiedGridPositions()
+  );
+  const handleDragOver = (event) => {
+    if (!isLinkDrag(event)) return;
+    if (isExcludedDropTarget(event.target)) {
+      clearDropPreview();
+      return;
+    }
+    event.preventDefault();
+    if (!state.dropPreviewKey) closeFlyoutsForDrag();
+    const result = evaluateTarget(event);
+    showDropPreview(result);
+    event.dataTransfer.dropEffect = result.valid ? "copy" : "none";
+  };
+  document.addEventListener("dragenter", handleDragOver);
+  document.addEventListener("dragover", handleDragOver);
+  // Moving between child elements reports the entered element as
+  // relatedTarget; only leaving the window, including an Escape-cancelled
+  // drag, reports none.
+  document.addEventListener("dragleave", (event) => {
+    if (event.relatedTarget === null) clearDropPreview();
+  });
+  document.addEventListener("drop", (event) => {
+    if (!isLinkDrag(event) || isExcludedDropTarget(event.target)) return;
+    event.preventDefault();
+    const { target, valid } = evaluateTarget(event);
+    clearDropPreview();
+    const url = LiaLinkDropPolicy.extractLinkUrl(event.dataTransfer, normalizeUrl, isSupportedShortcutUrl);
+    if (!url || !target || !valid) return;
+    const title = titleFromDroppedLink(event.dataTransfer) || titleFromUrl(new URL(url));
+    void persistDroppedShortcut(url, title, target).catch(reportStorageChangeError);
+  });
+  document.addEventListener("dragend", clearDropPreview);
+  addEventListener("blur", clearDropPreview);
+}
+
+function titleFromDroppedLink(dataTransfer) {
+  const html = dataTransfer?.getData?.("text/html") || "";
+  if (!html) return "";
+  const parsed = new DOMParser().parseFromString(html, "text/html");
+  const title = parsed.querySelector("a")?.textContent?.replace(/\s+/g, " ").trim() || "";
+  return truncateCodePoints(title, MAX_SHORTCUT_TITLE_LENGTH);
+}
+
+async function persistDroppedShortcut(url, title, position) {
+  const profileId = state.activeProfileId;
+  const parsedUrl = parseUrl(url);
+  if (!parsedUrl || !isSupportedShortcutUrl(url)) return null;
+  const tile = { ...createTileFromUrl(parsedUrl, position), title: title || titleFromUrl(parsedUrl) };
+  const saved = await saveTiles([...state.tiles, tile]);
+  if (saved === false || state.activeProfileId !== profileId) return null;
+  const committed = findTile(tile.id);
+  if (committed) {
+    renderChangedTiles([committed]);
+    void refineDroppedShortcutTitle(committed.id, committed.url, committed.title)
+      .catch(reportStorageChangeError);
+  }
+  return committed || null;
+}
+
+/**
+ * A drop appears immediately with its link text or hostname. With Online
+ * features on, it then takes the page title, the same title the editor's
+ * autofill would suggest, unless the shortcut was renamed, changed, or removed
+ * in the meantime.
+ */
+async function refineDroppedShortcutTitle(id, url, provisionalTitle) {
+  if (!connectedFeaturesEnabled()) return;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), TITLE_FETCH_TIMEOUT_MS);
+  let title = "";
+  try {
+    title = await fetchPageTitle(url, controller.signal);
+  } catch (error) {
+    if (error.name !== "AbortError") console.warn("Dropped link title lookup failed", error);
+    return;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+  const unchanged = () => {
+    const tile = findTile(id);
+    return Boolean(tile) && tile.url === url && tile.title === provisionalTitle;
+  };
+  if (!title || title === provisionalTitle || !connectedFeaturesEnabled() || !unchanged()) return;
+  const saved = await saveTiles(
+    state.tiles.map((tile) => (tile.id === id ? { ...tile, title } : tile)),
+    { retainIf: unchanged }
+  );
+  const updated = saved === false ? null : findTile(id);
+  if (updated) renderChangedTiles([updated]);
 }
 
 async function loadStartupPrerequisites() {
@@ -11213,14 +11319,7 @@ async function startTitleAutofill(url, parsedUrl) {
     titleFetchController = controller;
     const timeoutId = setTimeout(() => controller.abort(), TITLE_FETCH_TIMEOUT_MS);
     try {
-      if (!connectedFeaturesEnabled()) throw new DOMException("Online features disabled", "AbortError");
-      const response = await fetch(url, {
-        headers: { Accept: "text/html,application/xhtml+xml" },
-        signal: controller.signal
-      });
-      if (!response.ok) throw new Error(`Title lookup failed with status ${response.status}`);
-      if (!isHtmlResponse(response)) throw new Error("Title lookup did not return HTML");
-      const title = await readTitleFromResponse(response, MAX_TITLE_RESPONSE_BYTES);
+      const title = await fetchPageTitle(url, controller.signal);
       if (connectedFeaturesEnabled() && title && titleAutofillCanApply(
         requestId,
         url,
@@ -11241,6 +11340,18 @@ async function startTitleAutofill(url, parsedUrl) {
     setTitleAutofillLoading(false);
     updateFaviconPreview();
   }
+}
+
+// Shared by editor autofill and link drops so both derive the same title.
+async function fetchPageTitle(url, signal) {
+  if (!connectedFeaturesEnabled()) throw new DOMException("Online features disabled", "AbortError");
+  const response = await fetch(url, {
+    headers: { Accept: "text/html,application/xhtml+xml" },
+    signal
+  });
+  if (!response.ok) throw new Error(`Title lookup failed with status ${response.status}`);
+  if (!isHtmlResponse(response)) throw new Error("Title lookup did not return HTML");
+  return readTitleFromResponse(response, MAX_TITLE_RESPONSE_BYTES);
 }
 
 function titleRequestIsCurrent(requestId, url) {

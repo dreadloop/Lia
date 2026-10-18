@@ -14,13 +14,19 @@ test("the manifest requests only the required API and HTTP(S) host permissions",
   assert.equal(manifest.permissions.includes("activeTab"), false);
 });
 
-test("title autofill uses only the bounded requested-page fetch", () => {
-  const source = extractFunction("startTitleAutofill");
+test("title lookups use only the bounded requested-page fetch", () => {
+  const fetchSource = extractFunction("fetchPageTitle");
+  assert.match(fetchSource, /connectedFeaturesEnabled\(\)/);
+  assert.match(fetchSource, /fetch\(url,/);
+  assert.match(fetchSource, /readTitleFromResponse\(response, MAX_TITLE_RESPONSE_BYTES\)/);
 
-  assert.match(source, /fetch\(url,/);
-  assert.match(source, /TITLE_FETCH_TIMEOUT_MS/);
-  assert.match(source, /readTitleFromResponse\(response, MAX_TITLE_RESPONSE_BYTES\)/);
-  assert.match(source, /titleAutofillCanApply/);
-  assert.doesNotMatch(source, /chrome\.tabs|findExactOpenTabTitle/);
+  // Editor autofill and link drops share that fetch and its timeout.
+  for (const caller of ["startTitleAutofill", "refineDroppedShortcutTitle"]) {
+    const source = extractFunction(caller);
+    assert.match(source, /fetchPageTitle\(url, controller\.signal\)/, caller);
+    assert.match(source, /TITLE_FETCH_TIMEOUT_MS/, caller);
+    assert.doesNotMatch(source, /fetch\(url,|chrome\.tabs|findExactOpenTabTitle/, caller);
+  }
+  assert.match(extractFunction("startTitleAutofill"), /titleAutofillCanApply/);
   assert.doesNotMatch(fs.readFileSync(path.join(repositoryRoot, "app.js"), "utf8"), /chrome\.tabs\.query/);
 });

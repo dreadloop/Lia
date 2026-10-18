@@ -35,6 +35,7 @@ test('release metadata and every packaged runtime reference are valid', () => {
     'fallback-icon-policy.js',
     'state-transaction.js',
     'connected-features-policy.js',
+    'link-drop-policy.js',
     'app.js'
   ]);
 });

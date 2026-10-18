@@ -269,6 +269,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Profile switching | Rapid switches cannot commit stale work; destination commits atomically |
 | Storage writes | Failed writes do not mutate committed live state |
 | Shortcut drag | Invalid drops revert; occupied cells swap; persistence failure reverts |
+| Link drop | Only HTTP(S) links add to empty cells; text fields keep native drops; preview clears on exit and drop |
 | Search widget | Fixed 5×1 occupancy; covered shortcuts move into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
 | Notes widget | Fixed 3×3 occupancy; defaults off; local text autosaves; theme/custom color, position, and text persist; never overlaps Search |
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup; atlas fallback, invalidation, profile-switch guards, and shared cache budget |

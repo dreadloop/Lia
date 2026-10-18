@@ -312,6 +312,24 @@ its 3×3 footprint.
 The grid lattice is CSS-generated, so pointer movement does not create or
 rebuild per-cell DOM nodes.
 
+Page-level link drops inspect `DataTransfer.types` during dragover and read data
+only on drop. `link-drop-policy.js` takes the first non-comment `text/uri-list`
+entry, then tries `text/plain`, normalizes through the shortcut URL policy, and
+accepts only HTTP(S). Plain text must be a single token that is an explicit
+HTTP(S) address or a dotted host name, so a dragged word is never treated as a
+link. Anchor text comes from a parsed `text/html` document and
+is reduced to trimmed text before use. The target evaluator checks grid bounds
+and the current shortcut, Search, and Notes occupancy, and maps the pointer to
+the cell that contains it. The preview clears when a drag leaves the window
+(`dragleave` with no `relatedTarget`), on drop, drag end, and window blur, and
+while the pointer is over a native text field. The preview uses the
+shared grid classes; a valid target is persisted through the active-profile
+save queue and rendered as one changed tile after the write succeeds. With
+Online features on, a dropped shortcut then takes its page title through the
+same `fetchPageTitle` lookup the editor uses. The upgrade is saved only if the
+shortcut still has its provisional title and URL when the save runs, so a
+rename, edit, or deletion in the meantime wins.
+
 The search input and search/chat mode buttons are never drag surfaces. The
 three-dot settings button is the only pointer drag handle; ordinary activation
 opens a self-contained modal. Pointer activation of the inactive mode button

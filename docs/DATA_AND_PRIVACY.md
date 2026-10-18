@@ -209,7 +209,8 @@ Lia can contact:
 - the selected chatbot provider after the user submits a prompt: ChatGPT,
   Claude, Grok, Perplexity, or the profile's custom HTTPS chatbot URL;
 - `https://www.google.com/s2/favicons` for default shortcut favicons;
-- a shortcut URL to suggest its page title after the user starts adding it;
+- a shortcut URL to suggest its page title after the user starts adding it,
+  or to title a link the user just dropped onto the grid;
 - an HTTP(S) custom icon URL supplied by the user;
 - an HTTP(S) background URL supplied by the user;
 - the destination site when the user opens a shortcut.
