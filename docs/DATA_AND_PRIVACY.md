@@ -287,7 +287,7 @@ privacy change, not a drop-in replacement for the choice about online features.
 | Remote background cache and display derivatives | 5 remote sources and 50 MB combined |
 | Concurrent remote icon fetches | 4 |
 | Icon/background request timeout | 10 seconds |
-| Page-title request | 5 seconds and 256 KB of response body |
+| Page-title request | 5 seconds and 2 MB of response body |
 
 MB and KB denote 1,000,000 and 1,000 bytes respectively.
 

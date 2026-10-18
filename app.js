@@ -61,7 +61,10 @@ const ICON_OUTPUT_LIMITS = Object.freeze({
   maxDimension: 1_000,
   maxPixels: 1_000_000
 });
-const MAX_TITLE_RESPONSE_BYTES = 256_000;
+// Script-heavy pages such as YouTube place <title> after roughly 800 KB of
+// inline scripts. Reading stops at </title> or </head>, so ordinary pages
+// still download only their first few KB.
+const MAX_TITLE_RESPONSE_BYTES = 2_000_000;
 const MAX_SHORTCUT_TITLE_LENGTH = 48;
 const MAX_SHORTCUT_URL_LENGTH = 2048;
 const MAX_ICON_URL_LENGTH = 2048;

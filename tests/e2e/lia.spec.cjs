@@ -486,6 +486,38 @@ test("shortcut title autofill reads the bounded user-requested page", async ({ l
   ]);
 });
 
+test("shortcut title autofill reads a title behind large inline scripts", async ({ liaPage }) => {
+  const url = "https://late-title-autofill.test/page";
+  const scripts = `<script>${"x".repeat(1_000_000)}</script>`;
+  await liaPage.route(url, (route) => route.fulfill({
+    status: 200,
+    contentType: "text/html; charset=utf-8",
+    body: `<!doctype html><head>${scripts}<title>Late page title</title></head>`
+  }));
+
+  await openShortcutEditor(liaPage, url);
+  await expect(liaPage.locator("#tileTitle")).toHaveValue("Late page title");
+});
+
+test("shortcut title autofill stops reading at the response limit", async ({ liaPage }) => {
+  const url = "https://oversized-title-autofill.test/page";
+  const scripts = `<script>${"x".repeat(2_100_000)}</script>`;
+  let served = false;
+  await liaPage.route(url, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      body: `<!doctype html><head>${scripts}<title>Unreachable title</title></head>`
+    });
+    served = true;
+  });
+
+  await openShortcutEditor(liaPage, url);
+  await expect.poll(() => served).toBe(true);
+  await expect(liaPage.locator("#titleAutofillStatus")).toBeHidden();
+  await expect(liaPage.locator("#tileTitle")).not.toHaveValue("Unreachable title");
+});
+
 test("shortcut title autofill never overwrites a user edit", async ({ liaPage }) => {
   const url = "https://slow-title-autofill.test/page";
   let releaseFetch;
