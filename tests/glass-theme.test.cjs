@@ -255,3 +255,30 @@ test("an open flyout's control-bar button is tinted with a readable icon", () =>
     }
   }
 });
+
+test("selected segments stand off their recessed track in every theme and style", () => {
+  for (const selector of [".segmented input:checked + span {", '.search-widget-mode[aria-pressed="true"] {']) {
+    assert.match(ruleBody(selector), /background:\s*var\(--selected-fill\);/);
+  }
+  // Light's track is an ink veil written as color-mix; dark's is a black rgba.
+  const track = (body) => {
+    const veil = body.match(/--control-track:\s*color-mix\(in srgb, var\(--ink\) (\d+)%, transparent\);/);
+    return veil ? token(body, "--ink").slice(0, 3).concat(Number(veil[1]) / 100) : token(body, "--control-track");
+  };
+  const lift = (base, style) => {
+    const surface = style === base
+      ? over(token(base, "--glass-surface-strong"), token(base, "--default-bg-base"))
+      : token(style, "--glass-surface-strong");
+    const trackFill = over(track(base), surface);
+    return contrast(over(token(style, "--selected-fill"), trackFill), trackFill);
+  };
+  const minimum = { light: 1.25, dark: 1.4 };
+  for (const [theme, { base, opaque }] of Object.entries(palettes)) {
+    const [glassLift, opaqueLift] = [lift(base, base), lift(base, opaque)];
+    for (const [style, value] of [["Glass", glassLift], ["Opaque", opaqueLift]]) {
+      assert.ok(value >= minimum[theme], `${theme} ${style} selected lift is ${value.toFixed(3)}`);
+    }
+    assert.ok(Math.abs(glassLift - opaqueLift) <= 0.05,
+      `${theme} Glass selected lift ${glassLift.toFixed(3)} should match Opaque ${opaqueLift.toFixed(3)}`);
+  }
+});

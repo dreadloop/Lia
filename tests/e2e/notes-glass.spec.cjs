@@ -295,13 +295,20 @@ test("raised controls sit above their track in every theme and style", async ({ 
     light: { Glass: "rgba(255, 255, 255, 0.6)", Opaque: "rgb(250, 251, 252)" },
     dark: { Glass: "rgba(255, 255, 255, 0.06)", Opaque: "rgb(44, 44, 44)" }
   };
+  // A selected segment lifts further than a button, most of all in dark.
+  const selectedFill = {
+    light: { Glass: "rgba(255, 255, 255, 0.75)", Opaque: "rgb(250, 251, 252)" },
+    dark: { Glass: "rgba(255, 255, 255, 0.12)", Opaque: "rgb(53, 53, 53)" }
+  };
   for (const colorScheme of ["light", "dark"]) {
     await liaPage.emulateMedia({ colorScheme });
     for (const style of ["Glass", "Opaque"]) {
       await selectStyle(liaPage, style);
       await expect(liaPage.locator("#settingsButton")).toHaveCSS("background-color", expected[colorScheme][style]);
       const selected = liaPage.locator(".search-widget-mode[aria-pressed=\"true\"]");
-      await expect(selected).toHaveCSS("background-color", expected[colorScheme][style]);
+      await expect(selected).toHaveCSS("background-color", selectedFill[colorScheme][style]);
+      await expect(liaPage.locator('#settingsMenu input[name="glassMode"]:checked + span'))
+        .toHaveCSS("background-color", selectedFill[colorScheme][style]);
       expect(await selected.evaluate(node => getComputedStyle(node).boxShadow)).not.toContain("inset");
       // The editor's icon buttons sit over artwork, so they stay solid in Glass too.
       await expect(liaPage.locator("#dialogIconActionButton")).toHaveCSS("background-color",

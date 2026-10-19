@@ -16,6 +16,10 @@
      drawn over artwork instead of a surface always use the solid fill, which
      matches the Opaque control color. */
   --panel: rgba(255, 255, 255, 0.6);
+  /* A selected segment needs more lift off its recessed track than a button
+     needs off the bar, so it has its own fill. Glass matches Opaque's lift in
+     light; dark lifts further, because its shadow barely shows on charcoal. */
+  --selected-fill: rgba(255, 255, 255, 0.75);
   --panel-solid: #fafbfc;
   --panel-soft: #dfe4ea;
   --line: rgba(49, 58, 70, 0.2);
@@ -91,6 +95,7 @@
    controls (buttons and selected segments) are lighter again, as in dark. */
 :root[data-glass="opaque"] {
   --panel: #fafbfc;
+  --selected-fill: #fafbfc;
   --glass-surface: #eef1f4;
   --glass-surface-strong: #eef1f4;
   --glass-blur: none;
@@ -108,6 +113,7 @@
     --ink: #ededed;
     --muted: #b0b0b0;
     --panel: rgba(255, 255, 255, 0.06);
+    --selected-fill: rgba(255, 255, 255, 0.12);
     --panel-solid: #2c2c2c;
     --selected-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.25);
     --panel-soft: #2d2d2d;
@@ -137,6 +143,7 @@
      Raised controls are pinned solid, as in light Opaque. */
   :root:not([data-theme="light"])[data-glass="opaque"] {
     --panel: #2c2c2c;
+    --selected-fill: #353535;
     --glass-surface: #202020;
     --glass-surface-strong: #202020;
     --glass-blur: none;
@@ -156,6 +163,7 @@
   --ink: #ededed;
   --muted: #b0b0b0;
   --panel: rgba(255, 255, 255, 0.06);
+  --selected-fill: rgba(255, 255, 255, 0.12);
   --panel-solid: #2c2c2c;
   --selected-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.25);
   --panel-soft: #2d2d2d;
@@ -182,6 +190,7 @@
 
 :root[data-theme="dark"][data-glass="opaque"] {
   --panel: #2c2c2c;
+  --selected-fill: #353535;
   --glass-surface: #202020;
   --glass-surface-strong: #202020;
   --glass-blur: none;
@@ -585,7 +594,7 @@ dialog .segmented span {
 }
 
 .segmented input:checked + span {
-  background: var(--panel);
+  background: var(--selected-fill);
   color: var(--ink);
   box-shadow: var(--selected-shadow);
 }
@@ -1307,7 +1316,7 @@ body.hide-labels .tile-title {
 }
 
 .search-widget-mode[aria-pressed="true"] {
-  background: var(--panel);
+  background: var(--selected-fill);
   color: var(--ink);
   box-shadow: var(--selected-shadow);
 }

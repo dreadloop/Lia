@@ -592,8 +592,12 @@ lighter again: `#fafbfc` in light Opaque and `#2c2c2c` in dark Opaque. Glass use
 translucent white for them instead: 60% in light and 6% in dark, chosen so
 controls rise about as far above the Glass surface as they do in Opaque.
 `tests/glass-theme.test.cjs` checks that match. Segmented tracks sit below the
-surface (an ink veil in light, a black veil in dark), and selected items use a
-shadow without an outline. Settings fields, mostly selects beside segmented
+surface (an ink veil in light, a black veil in dark). Selected segments use
+their own `--selected-fill` and a shadow without an outline, because a segment
+needs more lift off its track than a button needs off the bar: 75% white in
+light Glass, 12% in dark Glass, `#353535` in dark Opaque, and the button fill in
+light Opaque. Dark gets the larger lift because its shadow barely shows on
+charcoal; the same test file checks those minimums and the Glass/Opaque match. Settings fields, mostly selects beside segmented
 choices, share the recessed track fill and radius with a hairline edge in
 `--ink` at 14%, because the fill alone barely shows in dark. Dialog fields stay
 framed (a solid fill and a `--line` border) so a text field looks different
