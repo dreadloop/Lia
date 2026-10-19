@@ -2346,6 +2346,18 @@ input[type="file"]::file-selector-button:hover {
   line-height: 1.45;
 }
 
+/* A hint sits as close under its field as a label's own gap, instead of the
+   form's wider gap between fields. */
+.field-hint {
+  margin-top: -7px;
+}
+
+/* The hint under the URL box takes its height from the box, so the dialog and
+   its buttons keep the size they had when the hint shared the actions row. */
+.bulk-dialog textarea {
+  height: 172px;
+}
+
 .custom-provider-fields {
   display: grid;
   gap: 12px;

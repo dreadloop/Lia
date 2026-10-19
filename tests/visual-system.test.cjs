@@ -143,3 +143,10 @@ test("settings fields share the segmented track instead of the framed dialog fie
   // Dialog fields keep their framed fill.
   assert.match(ruleBody("input,\ntextarea,\nselect {\n  width: 100%;"), /background:\s*var\(--panel-soft\);/);
 });
+
+test("the bulk-add hint describes the URL field and sits under it, not beside the buttons", () => {
+  assert.match(htmlSource, /<textarea id="bulkUrlsInput"[^>]*aria-describedby="bulkUrlsHint"/);
+  const bulk = htmlSource.slice(htmlSource.indexOf('id="bulkAddForm"'), htmlSource.indexOf("</form>", htmlSource.indexOf('id="bulkAddForm"')));
+  assert.ok(bulk.indexOf('id="bulkUrlsHint"') < bulk.indexOf('class="dialog-actions"'));
+  assert.doesNotMatch(bulk.slice(bulk.indexOf('class="dialog-actions"')), /dialog-note/);
+});
