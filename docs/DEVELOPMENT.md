@@ -384,7 +384,9 @@ release:
   Custom keeps its chosen color. Both stay solid in either style, and a failed
   Style save restores Notes too. Auto Notes must match Search in every combination.
   Verify Glass and Opaque have matching outlines and shadows on the control
-  bar, Search, Auto Notes, menus, and dialogs.
+  bar, Search, Auto Notes, menus, and dialogs. Control-bar buttons should stand
+  out from the bar by about the same amount in either Style, and the button for
+  an open flyout should keep its accent tint after the pointer leaves it.
   Check placeholder, settings handle, focus, and **Not saved** / **Retry** contrast.
 - In a disposable profile, pause image processing and verify repeated shortcut
   Save submissions produce one shortcut; closing the editor cancels pending

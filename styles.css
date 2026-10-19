@@ -10,26 +10,32 @@
   /* Secondary text keeps 4.5:1 even over the darkest wallpaper that shows
      through light Glass. */
   --muted: #505a66;
-  /* Raised controls stay slightly translucent in Glass; Opaque pins them solid.
-     Controls drawn over artwork instead of a surface always use the solid fill,
-     which matches the Opaque control color. */
-  --panel: rgba(255, 255, 255, 0.85);
+  /* Raised controls stay translucent in Glass; Opaque pins them solid. Each
+     theme's Glass alpha gives roughly the same lift above the surface as its
+     Opaque pair, so switching Style keeps the controls' separation. Controls
+     drawn over artwork instead of a surface always use the solid fill, which
+     matches the Opaque control color. */
+  --panel: rgba(255, 255, 255, 0.6);
   --panel-solid: #fafbfc;
   --panel-soft: #dfe4ea;
   --line: rgba(49, 58, 70, 0.2);
   --glass-shadow-quiet: rgba(39, 48, 61, 0.1);
   --glass-shadow-modal: rgba(39, 48, 61, 0.18);
   /* These translucent values apply to Glass. Opaque is the default
-     treatment; [data-glass="opaque"] supplies its denser fills below. */
-  --glass-surface: rgba(233, 237, 241, 0.84);
-  --glass-surface-strong: rgba(233, 237, 241, 0.88);
+     treatment; [data-glass="opaque"] supplies its denser fills below. The fill
+     is as thin as light secondary text allows: below about 75% it falls under
+     4.5:1 over a mid-gray wallpaper. */
+  --glass-surface: rgba(233, 237, 241, 0.76);
+  --glass-surface-strong: rgba(233, 237, 241, 0.8);
   --glass-border: rgba(39, 48, 61, 0.11);
   --glass-highlight: rgba(255, 255, 255, 0.34);
   --modal-backdrop: rgba(28, 35, 45, 0.48);
   --switch-knob: #f7f8fa;
-  /* A wide blur turns busy wallpapers into soft color fields behind text; the
-     saturation boost keeps that heavy blur from going gray. */
-  --glass-blur: blur(40px) saturate(1.2);
+  /* A wide blur turns busy wallpapers into soft color fields behind text. Only
+     a fifth of the backdrop shows through the fill, so the saturation boost is
+     strong enough to keep that color visible; much higher and vivid wallpapers
+     tint the glass. */
+  --glass-blur: blur(40px) saturate(1.5);
   --glass-shadow-surface: 0 12px 28px -18px rgba(0, 0, 0, 0.4);
   --glass-shadow-menu: 0 16px 32px -16px rgba(0, 0, 0, 0.3);
   --notes-yellow-background: #f2e4b8;
@@ -101,7 +107,7 @@
     --default-bg-cloud-4: #283455;
     --ink: #ededed;
     --muted: #b0b0b0;
-    --panel: rgba(255, 255, 255, 0.12);
+    --panel: rgba(255, 255, 255, 0.06);
     --panel-solid: #2c2c2c;
     --selected-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.25);
     --panel-soft: #2d2d2d;
@@ -112,11 +118,11 @@
     --line: rgba(255, 255, 255, 0.08);
     --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
     --glass-shadow-modal: rgba(0, 0, 0, 0.4);
-    --glass-surface: rgba(24, 24, 24, 0.84);
-    --glass-surface-strong: rgba(28, 28, 28, 0.88);
+    --glass-surface: rgba(24, 24, 24, 0.76);
+    --glass-surface-strong: rgba(28, 28, 28, 0.8);
     --glass-border: rgba(255, 255, 255, 0.07);
     --glass-highlight: rgba(255, 255, 255, 0.03);
-    --glass-blur: blur(40px) saturate(1.1);
+    --glass-blur: blur(40px) saturate(1.5);
     --modal-backdrop: rgba(0, 0, 0, 0.58);
     --switch-knob: #f5f5f5;
     --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b0b0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -149,7 +155,7 @@
   --default-bg-cloud-4: #283455;
   --ink: #ededed;
   --muted: #b0b0b0;
-  --panel: rgba(255, 255, 255, 0.12);
+  --panel: rgba(255, 255, 255, 0.06);
   --panel-solid: #2c2c2c;
   --selected-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.25);
   --panel-soft: #2d2d2d;
@@ -160,11 +166,11 @@
   --line: rgba(255, 255, 255, 0.08);
   --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
   --glass-shadow-modal: rgba(0, 0, 0, 0.4);
-  --glass-surface: rgba(24, 24, 24, 0.84);
-  --glass-surface-strong: rgba(28, 28, 28, 0.88);
+  --glass-surface: rgba(24, 24, 24, 0.76);
+  --glass-surface-strong: rgba(28, 28, 28, 0.8);
   --glass-border: rgba(255, 255, 255, 0.07);
   --glass-highlight: rgba(255, 255, 255, 0.03);
-  --glass-blur: blur(40px) saturate(1.1);
+  --glass-blur: blur(40px) saturate(1.5);
   --modal-backdrop: rgba(0, 0, 0, 0.58);
   --switch-knob: #f5f5f5;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b0b0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -721,11 +727,24 @@ dialog .segmented span {
 .add-shortcut-button:hover,
 .profile-switcher:hover,
 .text-button:hover,
-.settings-action:hover,
-.icon-button[aria-expanded="true"],
-.profile-switcher[aria-expanded="true"] {
+.settings-action:hover {
   border-color: color-mix(in srgb, var(--ink) 22%, transparent);
   background: color-mix(in srgb, var(--ink) 6%, var(--panel));
+}
+
+/* A control-bar button whose flyout is open takes an accent tint, matching the
+   active profile row. Hover alone cannot mark it, since the pointer is still
+   on the button when the flyout opens. The tint mixes into the solid control
+   color so it looks the same in Glass and Opaque. Mixing the icon 40% toward
+   --ink keeps it at 4.5:1 on the tint, including on hover, in both themes. */
+.control-bar :is(.icon-button, .profile-switcher)[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--panel-solid));
+  color: color-mix(in srgb, var(--accent) 60%, var(--ink));
+}
+
+.control-bar :is(.icon-button, .profile-switcher)[aria-expanded="true"]:hover {
+  background: color-mix(in srgb, var(--accent) 26%, var(--panel-solid));
 }
 
 .icon-button,

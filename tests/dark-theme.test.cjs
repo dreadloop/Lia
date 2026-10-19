@@ -62,14 +62,14 @@ test("dark mode uses a layered neutral charcoal palette instead of translucent b
   const root = darkRootBlock();
 
   assert.match(root, /--bg:\s*#101010;/);
-  assert.match(root, /--panel:\s*rgba\(255, 255, 255, 0\.12\);/);
+  assert.match(root, /--panel:\s*rgba\(255, 255, 255, 0\.06\);/);
   // The track must sit below raised controls, so dark uses a black veil.
   assert.match(root, /--control-track:\s*rgba\(0, 0, 0, 0\.18\);/);
   assert.match(root, /--panel-soft:\s*#2d2d2d;/);
   assert.match(root, /--ink:\s*#ededed;/);
   assert.match(root, /--muted:\s*#b0b0b0;/);
-  assert.match(root, /--glass-surface:\s*rgba\(24, 24, 24, 0\.84\);/);
-  assert.match(root, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.88\);/);
+  assert.match(root, /--glass-surface:\s*rgba\(24, 24, 24, 0\.76\);/);
+  assert.match(root, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.8\);/);
   assert.doesNotMatch(root, /--glass-surface(?:-strong)?:\s*rgba\(0, 0, 0,/);
 });
 

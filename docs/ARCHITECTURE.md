@@ -580,16 +580,22 @@ fails when a rule leaves them.
 Glass surfaces share theme-specific tint, blur, saturation, and edge tokens in
 `styles.css`. Search, Auto Notes, and the control bar share a surface shadow;
 menus and dialogs use separate elevation tokens. Glass and Opaque share border,
-highlight, and shadow tokens. Glass fills are 84% opaque with a 40px blur and a
-small saturation boost, so busy wallpapers become soft color fields behind text.
-Light mode's secondary text (`#505a66`) is dark enough to keep 4.5:1 over that
-frosted fill. Opaque is solid with no blur: `#eef1f4` in light
-and `#202020` in dark, each lighter than that theme's wallpaper so surfaces
-read as raised. Buttons and selected segments sit lighter again: `#fafbfc` in light
-Opaque and `#2c2c2c` in dark Opaque. Glass uses translucent white for them instead:
-85% in light and 12% in dark. Segmented tracks sit below the surface (an ink veil
-in light, a black veil in dark), and selected items use a shadow without an
-outline. Dark
+highlight, and shadow tokens. Glass fills are 76% opaque (80% for the control
+bar, Search, and menus) with a 40px blur and a 1.5× saturation boost in both themes. The
+blur removes wallpaper shapes, and the fill and boost let their color through. Light
+mode's secondary text (`#505a66`) keeps 4.5:1 over that fill even above a
+mid-gray wallpaper; a fill much below 75% would break that. Opaque is solid with
+no blur: `#eef1f4` in light and `#202020` in dark, each lighter than that
+theme's wallpaper so surfaces read as raised. Buttons and selected segments sit
+lighter again: `#fafbfc` in light Opaque and `#2c2c2c` in dark Opaque. Glass uses
+translucent white for them instead: 60% in light and 6% in dark, chosen so
+controls rise about as far above the Glass surface as they do in Opaque.
+`tests/glass-theme.test.cjs` checks that match. Segmented tracks sit below the
+surface (an ink veil in light, a black veil in dark), and selected items use a
+shadow without an outline. A control-bar button whose flyout is open takes a 20%
+accent tint over the solid control color, with its icon mixed 40% toward
+`--ink` to keep 4.5:1. Hover alone cannot show that state, because the pointer
+is still on the button when the flyout opens. Dark
 mode uses neutral charcoal fills and gray text; the purple accent and semantic error colors remain separate from those neutrals.
 The startup backdrop in `app.js` matches the dark canvas to avoid a color flash.
 

@@ -30,8 +30,8 @@ function ruleBody(selectorPrefix) {
 
 test("light glass is the default surface treatment in :root", () => {
   const root = ruleBody(":root {");
-  assert.match(root, /--glass-surface:\s*rgba\(233, 237, 241, 0\.84\);/);
-  assert.match(root, /--glass-surface-strong:\s*rgba\(233, 237, 241, 0\.88\);/);
+  assert.match(root, /--glass-surface:\s*rgba\(233, 237, 241, 0\.76\);/);
+  assert.match(root, /--glass-surface-strong:\s*rgba\(233, 237, 241, 0\.8\);/);
 });
 
 test("light opaque is a solid surface without blur for :root[data-glass=\"opaque\"]", () => {
@@ -52,8 +52,8 @@ test("auto-dark glass keeps the neutral charcoal palette in the media query", ()
   const inner = mediaBlock.indexOf(":root:not([data-theme=" + '"light"' + "])");
   assert.notEqual(inner, -1, "expected the auto-dark selector");
   const body = extractBraceBody(mediaBlock, inner);
-  assert.match(body, /--glass-surface:\s*rgba\(24, 24, 24, 0\.84\);/);
-  assert.match(body, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.88\);/);
+  assert.match(body, /--glass-surface:\s*rgba\(24, 24, 24, 0\.76\);/);
+  assert.match(body, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.8\);/);
 });
 
 test("auto-dark opaque is a solid charcoal without blur within the media query", () => {
@@ -69,8 +69,8 @@ test("auto-dark opaque is a solid charcoal without blur within the media query",
 
 test("explicit dark glass mirrors the auto-dark glass surface", () => {
   const body = ruleBody(':root[data-theme="dark"] {');
-  assert.match(body, /--glass-surface:\s*rgba\(24, 24, 24, 0\.84\);/);
-  assert.match(body, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.88\);/);
+  assert.match(body, /--glass-surface:\s*rgba\(24, 24, 24, 0\.76\);/);
+  assert.match(body, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.8\);/);
 });
 
 test("explicit dark opaque is a solid charcoal without blur", () => {
@@ -185,4 +185,73 @@ test("the glass policy is loaded before app.js in the script order", () => {
   const appIndex = html.indexOf('src="app.js"');
   assert.notEqual(glassIndex, -1, "expected glass-policy.js in newtab.html");
   assert.ok(glassIndex < appIndex, "glass-policy.js must load before app.js");
+});
+
+// Color helpers for the contrast checks below. Mixing follows CSS
+// color-mix(in srgb) and alpha compositing over an opaque backdrop.
+function parseColor(value) {
+  const hex = value.match(/^#([\da-f]{6})$/i);
+  if (hex) return [0, 2, 4].map((index) => parseInt(hex[1].slice(index, index + 2), 16)).concat(1);
+  const rgba = value.match(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/);
+  assert.ok(rgba, `unsupported color ${value}`);
+  return rgba.slice(1).map(Number);
+}
+
+function token(body, name) {
+  const match = body.match(new RegExp(`${name}:\\s*([^;]+);`));
+  assert.ok(match, `expected ${name}`);
+  return parseColor(match[1].trim());
+}
+
+function over([r, g, b, alpha], backdrop) {
+  return [r, g, b].map((value, index) => value * alpha + backdrop[index] * (1 - alpha));
+}
+
+function mixRgb(a, percent, b) {
+  return a.slice(0, 3).map((value, index) => value * percent + b[index] * (1 - percent));
+}
+
+function contrast(a, b) {
+  const channel = (value) => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+const palettes = {
+  light: { base: ruleBody(":root {"), opaque: ruleBody(':root[data-glass="opaque"] {') },
+  dark: { base: ruleBody(':root[data-theme="dark"] {'), opaque: ruleBody(':root[data-theme="dark"][data-glass="opaque"] {') }
+};
+
+test("Glass controls lift off the bar about as much as Opaque controls", () => {
+  for (const [theme, { base, opaque }] of Object.entries(palettes)) {
+    // The theme's default wallpaper base stands in for what shows through.
+    const wallpaper = token(base, "--default-bg-base");
+    const glassSurface = over(token(base, "--glass-surface-strong"), wallpaper);
+    const glassLift = contrast(over(token(base, "--panel"), glassSurface), glassSurface);
+    const opaqueLift = contrast(token(opaque, "--panel"), token(opaque, "--glass-surface-strong"));
+    assert.ok(Math.abs(glassLift - opaqueLift) <= 0.05,
+      `${theme} Glass lift ${glassLift.toFixed(3)} should match Opaque ${opaqueLift.toFixed(3)}`);
+  }
+});
+
+test("an open flyout's control-bar button is tinted with a readable icon", () => {
+  const selector = '.control-bar :is(.icon-button, .profile-switcher)[aria-expanded="true"] {';
+  const body = ruleBody(selector);
+  assert.match(body, /background:\s*color-mix\(in srgb, var\(--accent\) 20%, var\(--panel-solid\)\);/);
+  assert.match(body, /color:\s*color-mix\(in srgb, var\(--accent\) 60%, var\(--ink\)\);/);
+  const hover = ruleBody(selector.replace(" {", ":hover {"));
+  assert.match(hover, /background:\s*color-mix\(in srgb, var\(--accent\) 26%, var\(--panel-solid\)\);/);
+  for (const [theme, { base }] of Object.entries(palettes)) {
+    const accent = token(base, "--accent");
+    const solid = token(base, "--panel-solid");
+    const icon = mixRgb(accent, 0.6, token(base, "--ink"));
+    for (const tint of [0.2, 0.26]) {
+      const ratio = contrast(icon, mixRgb(accent, tint, solid));
+      assert.ok(ratio >= 4.5, `${theme} icon on a ${tint * 100}% tint is ${ratio.toFixed(2)}:1`);
+    }
+  }
 });
