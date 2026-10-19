@@ -136,7 +136,7 @@ test("import and export are grouped by scope with accessible names that say whic
 });
 
 test("settings fields share the segmented track instead of the framed dialog field", () => {
-  const fields = ruleBody(".settings-select,\n.settings-text-input {");
+  const fields = ruleBody(".settings-select,\n.settings-text-field {");
   const track = ruleBody(".segmented {");
   // A hairline marks the edge where the recessed fill barely shows, as in dark.
   assert.match(fields, /border-color:\s*color-mix\(in srgb, var\(--ink\) 14%, transparent\);/);

@@ -136,7 +136,9 @@
                       <div class="settings-background-options" id="bgUrlOptions" hidden>
                         <div class="settings-config-field">
                           <label for="bgUrlInput">Image URL</label>
-                          <input id="bgUrlInput" type="url" maxlength="2048" placeholder="https://example.com/bg.jpg" class="settings-text-input">
+                          <span class="settings-text-field text-field">
+                            <input id="bgUrlInput" type="url" maxlength="2048" placeholder="https://example.com/bg.jpg">
+                          </span>
                         </div>
                       </div>
                       <div class="settings-background-options" id="bgUploadOptions" hidden>
@@ -361,8 +363,10 @@
         </div>
         <label>
           <span>Website URL</span>
-          <input id="urlPromptInput" name="url" type="text" autocomplete="url" maxlength="2048"
-                 placeholder="example.com" required>
+          <span class="text-field">
+            <input id="urlPromptInput" name="url" type="text" autocomplete="url" maxlength="2048"
+                   placeholder="example.com" required>
+          </span>
         </label>
         <menu class="dialog-actions">
           <button class="text-button bulk-add-button" id="bulkAddButton" type="button" aria-label="Add multiple shortcuts" title="Add multiple shortcuts">
@@ -454,7 +458,9 @@
 
         <label>
           <span>Link</span>
-          <input id="tileUrl" name="url" autocomplete="url" maxlength="2048" placeholder="https://example.com" required>
+          <span class="text-field">
+            <input id="tileUrl" name="url" autocomplete="url" maxlength="2048" placeholder="https://example.com" required>
+          </span>
         </label>
 
         <fieldset class="field-group">
@@ -482,7 +488,9 @@
         <div id="imageInputUrlContainer" hidden>
           <label>
             <span>Image URL</span>
-            <input id="tileImage" name="image" autocomplete="off" maxlength="2048" placeholder="https://example.com/icon.png">
+            <span class="text-field">
+              <input id="tileImage" name="image" autocomplete="off" maxlength="2048" placeholder="https://example.com/icon.png">
+            </span>
           </label>
         </div>
 
@@ -616,9 +624,11 @@
           </label>
           <label>
             <span>Search URL</span>
-            <input id="customSearchUrl" type="text" maxlength="2048"
-                   inputmode="url" autocomplete="off" spellcheck="false"
-                   placeholder="https://example.com/search?q=%s">
+            <span class="text-field">
+              <input id="customSearchUrl" type="text" maxlength="2048"
+                     inputmode="url" autocomplete="off" spellcheck="false"
+                     placeholder="https://example.com/search?q=%s">
+            </span>
           </label>
           <span class="dialog-note">
             Use <code>%s</code> where the search text should appear. HTTPS only.
@@ -638,9 +648,11 @@
           </label>
           <label>
             <span>Chat URL</span>
-            <input id="customChatbotUrl" type="text" maxlength="2048"
-                   inputmode="url" autocomplete="off" spellcheck="false"
-                   placeholder="https://example.com/chat?q=%s">
+            <span class="text-field">
+              <input id="customChatbotUrl" type="text" maxlength="2048"
+                     inputmode="url" autocomplete="off" spellcheck="false"
+                     placeholder="https://example.com/chat?q=%s">
+            </span>
           </label>
           <span class="dialog-note">
             Use <code>%s</code> for the prompt. The site may require sign-in. HTTPS only.

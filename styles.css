@@ -2259,6 +2259,76 @@ select:focus {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
+/* URL fields fade whichever edge hides scrolled text, so a long URL shows it
+   continues. A mask on the input would also fade its fill, so the wrapper
+   draws the frame and the bare input inside fades only its text. The input
+   keeps its padding so clicks anywhere in the frame reach it. */
+.text-field {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-soft);
+}
+
+.text-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.text-field > input,
+.text-field > input:focus {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+@property --scroll-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* An input's text scroller drives scroll(self inline) in Chromium. Without
+   overflow the timeline is inactive and both fades stay at 0. */
+@supports (animation-timeline: scroll()) {
+  .text-field > input {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--scroll-fade-start),
+      #000 calc(100% - var(--scroll-fade-end)),
+      transparent
+    );
+    mask-origin: content-box;
+    mask-repeat: no-repeat;
+    animation: text-field-fade-start linear both, text-field-fade-end linear both;
+    animation-timeline: scroll(self inline), scroll(self inline);
+    animation-range: 0 24px, calc(100% - 24px) 100%;
+  }
+}
+
+@keyframes text-field-fade-start {
+  from { --scroll-fade-start: 0px; }
+  to { --scroll-fade-start: 24px; }
+}
+
+@keyframes text-field-fade-end {
+  from { --scroll-fade-end: 24px; }
+  to { --scroll-fade-end: 0px; }
+}
+
 select {
   -webkit-appearance: none;
   appearance: none;
@@ -2670,7 +2740,7 @@ input[type="file"]::file-selector-button:hover {
    darkens a near-black surface, so a hairline in the text color marks the
    edge in every theme; focus swaps it for the accent border and ring. */
 .settings-select,
-.settings-text-input {
+.settings-text-field {
   height: 32px;
   min-height: 0;
   border-color: color-mix(in srgb, var(--ink) 14%, transparent);
@@ -2688,8 +2758,9 @@ input[type="file"]::file-selector-button:hover {
   padding-left: 10px;
 }
 
-.settings-text-input {
-  padding-inline: 10px;
+.settings-text-field > input {
+  padding: 0 10px;
+  font-size: 13px;
 }
 
 .settings-select:disabled {

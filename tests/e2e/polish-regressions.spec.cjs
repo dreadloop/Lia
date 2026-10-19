@@ -15,6 +15,22 @@ test("URL prompt padding stays open after required-field validation", async ({ l
   await expect(modal).toBeHidden();
 });
 
+test("URL fields fade the edge that hides scrolled text", async ({ liaPage }) => {
+  await liaPage.evaluate(() => openUrlPrompt());
+  const input = liaPage.locator("#urlPromptInput");
+  const fades = () => input.evaluate(element => {
+    const style = getComputedStyle(element);
+    return [style.getPropertyValue("--scroll-fade-start"), style.getPropertyValue("--scroll-fade-end")];
+  });
+  await input.fill("short.example");
+  await expect.poll(fades).toEqual(["0px", "0px"]);
+  // Typing leaves the caret at the end, so the hidden text is at the start.
+  await input.fill(`https://example.com/${"long-path-segment/".repeat(6)}icon.png`);
+  await expect.poll(fades).toEqual(["24px", "0px"]);
+  await input.press("Home");
+  await expect.poll(fades).toEqual(["0px", "24px"]);
+});
+
 test("a same-profile refresh restores and cancels an active shortcut drag", async ({ liaPage }) => {
   const tile = liaPage.locator(".tile").first();
   const original = await tile.boundingBox();
