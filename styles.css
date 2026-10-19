@@ -2259,8 +2259,8 @@ select:focus {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
-/* URL fields fade whichever edge hides scrolled text, so a long URL shows it
-   continues. A mask on the input would also fade its fill, so the wrapper
+/* Single-line fields fade whichever edge hides scrolled text, so long text
+   shows it continues. A mask on the input would also fade its fill, so the wrapper
    draws the frame and the bare input inside fades only its text. The input
    keeps its padding so clicks anywhere in the frame reach it. */
 .text-field {
@@ -2301,21 +2301,32 @@ select:focus {
 }
 
 /* An input's text scroller drives scroll(self inline) in Chromium. Without
-   overflow the timeline is inactive and both fades stay at 0. */
+   overflow the timeline is inactive and both fades stay at 0. The search
+   bar's input paints its own frameless field, so it fades directly. Its clear
+   button sits inside the masked box, so the end fade stops short of it. */
 @supports (animation-timeline: scroll()) {
-  .text-field > input {
+  .text-field > input,
+  .search-widget-input {
+    --fade-inset-end: 0px;
     mask-image: linear-gradient(
       to right,
       transparent,
       #000 var(--scroll-fade-start),
-      #000 calc(100% - var(--scroll-fade-end)),
-      transparent
+      #000 calc(100% - var(--fade-inset-end) - var(--scroll-fade-end)),
+      transparent calc(100% - var(--fade-inset-end)),
+      #000 calc(100% - var(--fade-inset-end))
     );
     mask-origin: content-box;
     mask-repeat: no-repeat;
     animation: text-field-fade-start linear both, text-field-fade-end linear both;
     animation-timeline: scroll(self inline), scroll(self inline);
     animation-range: 0 24px, calc(100% - 24px) 100%;
+  }
+
+  /* With a draft, Chrome reserves the clear button's 16px and 10px margin
+     even while it is hidden, so text never reaches the box edge. */
+  .search-widget-input:not(:placeholder-shown) {
+    --fade-inset-end: 26px;
   }
 }
 
@@ -3029,16 +3040,19 @@ input.settings-file-input {
 }
 
 /* Inline rename editor */
-.profile-rename-input {
+.profile-rename-field {
   flex: 1;
   min-width: 0;
   height: 28px;
   min-height: 0;
   border-color: var(--accent);
   border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.profile-rename-field > input {
   padding: 2px 6px;
   font-weight: 500;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 /* Profile limit badge */

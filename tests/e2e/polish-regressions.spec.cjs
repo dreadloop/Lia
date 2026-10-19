@@ -31,6 +31,20 @@ test("URL fields fade the edge that hides scrolled text", async ({ liaPage }) =>
   await expect.poll(fades).toEqual(["0px", "24px"]);
 });
 
+test("the search bar's end fade stops short of its clear button", async ({ liaPage }) => {
+  const input = liaPage.locator("#searchInput");
+  const inset = () => input.evaluate(element => getComputedStyle(element).getPropertyValue("--fade-inset-end"));
+  const fadeEnd = () => input.evaluate(element => getComputedStyle(element).getPropertyValue("--scroll-fade-end"));
+  await input.fill(`a long draft ${"that keeps going ".repeat(6)}`);
+  await input.press("Home");
+  await input.blur();
+  // Chrome keeps the hidden clear button's space while a draft exists.
+  await expect.poll(inset).toBe("26px");
+  await expect.poll(fadeEnd).toBe("24px");
+  await input.fill("");
+  await expect.poll(inset).toBe("0px");
+});
+
 test("a same-profile refresh restores and cancels an active shortcut drag", async ({ liaPage }) => {
   const tile = liaPage.locator(".tile").first();
   const original = await tile.boundingBox();

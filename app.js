@@ -9411,7 +9411,7 @@ function handleProfilesListClick(event) {
   const row = event.target.closest(".profile-row");
   if (!row) return;
   if (event.target.closest(".profile-row-actions")) return;
-  if (event.target.closest(".profile-rename-input")) return;
+  if (event.target.closest(".profile-rename-field")) return;
   const profileId = row.dataset.profileId;
   if (profileId && profileId !== state.activeProfileId) {
     void switchProfile(profileId).catch(reportStorageChangeError);
@@ -9591,6 +9591,9 @@ function startInlineRename(row, profile) {
   input.value = profile.name;
   input.maxLength = 32;
   input.setAttribute("aria-label", "Profile name");
+  const field = document.createElement("span");
+  field.className = "text-field profile-rename-field";
+  field.append(input);
 
   // Replace name button actions with save/cancel
   const actions = row.querySelector(".profile-row-actions");
@@ -9629,7 +9632,7 @@ function startInlineRename(row, profile) {
   });
 
   actions.append(saveBtn, cancelBtn);
-  nameBtn.replaceWith(input);
+  nameBtn.replaceWith(field);
   positionControlFlyout(profilesMenu);
   input.focus();
   input.select();

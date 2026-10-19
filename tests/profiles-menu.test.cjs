@@ -70,7 +70,7 @@ test("handleProfilesListClick dispatches delete via delegated handler", () => {
 test("handleProfilesListClick switches profile on row click outside actions", () => {
   const source = extractFunction("handleProfilesListClick");
   assert.match(source, /closest\("\.profile-row-actions"\)/);
-  assert.match(source, /closest\("\.profile-rename-input"\)/);
+  assert.match(source, /closest\("\.profile-rename-field"\)/);
   assert.match(source, /void switchProfile\(profileId\)\.catch\(reportStorageChangeError\)/);
 });
 
@@ -127,9 +127,9 @@ test("renderProfilesMenu re-anchors the flyout after DOM mutations so it stays a
   assert.match(source, /positionControlFlyout\(profilesMenu\)/);
 });
 
-test("startInlineRename re-anchors the flyout after replacing the name button with the input", () => {
+test("startInlineRename re-anchors the flyout after replacing the name button with the rename field", () => {
   const source = extractFunction("startInlineRename");
-  assert.match(source, /nameBtn\.replaceWith\(input\)[\s\S]*positionControlFlyout\(profilesMenu\)/);
+  assert.match(source, /nameBtn\.replaceWith\(field\)[\s\S]*positionControlFlyout\(profilesMenu\)/);
   // Focus must occur after repositioning so measurement uses the expanded width.
   assert.match(source, /positionControlFlyout\(profilesMenu\)[\s\S]*input\.focus\(\)/);
 });
