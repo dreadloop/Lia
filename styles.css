@@ -2691,6 +2691,13 @@ input.settings-file-input {
   color: var(--ink);
 }
 
+/* Shrink the caption to its text so clicking the empty space beside it does
+   not focus the control. */
+.settings-config-field > label {
+  justify-self: start;
+  color: inherit;
+}
+
 /* Range sliders sit on one line with their label. */
 .settings-slider-group {
   display: flex;

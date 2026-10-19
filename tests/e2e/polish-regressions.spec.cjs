@@ -239,3 +239,32 @@ test("search and chat provider menus open at the same place under the mode switc
   expect(searchLeft).toBeCloseTo(switchLeft, 1);
   expect(chatLeft).toBeCloseTo(searchLeft, 1);
 });
+
+test("background field captions only activate their control over the caption text", async ({ liaPage }) => {
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  const caption = liaPage.locator("label[for=bgUrlInput]");
+  const input = liaPage.locator("#bgUrlInput");
+  await expect(liaPage.getByRole("textbox", { name: "Image URL", exact: true })).toBeVisible();
+
+  const captionBox = await caption.boundingBox();
+  const inputBox = await input.boundingBox();
+  expect(captionBox.width).toBeLessThan(inputBox.width / 2);
+
+  await liaPage.mouse.click(inputBox.x + inputBox.width - 8, captionBox.y + captionBox.height / 2);
+  await expect(input).not.toBeFocused();
+
+  await caption.click();
+  await expect(input).toBeFocused();
+
+  await liaPage.locator("#bgTypeSelect").selectOption("upload");
+  const uploadCaption = liaPage.locator("label[for=bgUploadInput]");
+  await expect(uploadCaption).toHaveText("Image file");
+  const uploadBox = await uploadCaption.boundingBox();
+  const textWidth = await uploadCaption.evaluate(label => {
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    return range.getBoundingClientRect().width;
+  });
+  expect(uploadBox.width).toBeLessThanOrEqual(textWidth + 1);
+});
