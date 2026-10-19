@@ -153,3 +153,11 @@ test("the bulk-add hint describes the URL field and sits under it, not beside th
   assert.ok(bulk.indexOf('id="bulkUrlsHint"') < bulk.indexOf('class="dialog-actions"'));
   assert.doesNotMatch(bulk.slice(bulk.indexOf('class="dialog-actions"')), /dialog-note/);
 });
+
+test("Import or export uses the raised control fill at a lighter weight", () => {
+  const body = ruleBody("#importExportButton {");
+  assert.match(body, /background:\s*var\(--panel\);/);
+  assert.match(body, /font-weight:\s*500;/);
+  assert.match(ruleBody("#importExportButton:hover {"), /background:\s*color-mix\(in srgb, var\(--ink\) 6%, var\(--panel\)\);/);
+  assert.match(htmlSource, /class="settings-action" id="importExportButton"/);
+});

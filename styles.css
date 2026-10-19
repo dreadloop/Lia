@@ -874,6 +874,18 @@ dialog .segmented span {
   background: var(--panel-soft);
 }
 
+/* Import or export closes the Settings flyout. A solid gray bar there was the
+   loudest thing in the flyout, so it takes the raised control fill like other
+   buttons and a lighter weight that keeps it from reading as the main action. */
+#importExportButton {
+  background: var(--panel);
+  font-weight: 500;
+}
+
+#importExportButton:hover {
+  background: color-mix(in srgb, var(--ink) 6%, var(--panel));
+}
+
 .board-wrap {
   display: flex;
   border: 0;
