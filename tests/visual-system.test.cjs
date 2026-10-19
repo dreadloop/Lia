@@ -131,3 +131,15 @@ test("import and export are grouped by scope with accessible names that say whic
   assert.match(htmlSource, /id="importProfileButton"[^>]*aria-label="Import a profile">Import</);
   assert.match(htmlSource, /id="exportProfileButton"[^>]*aria-label="Export the current profile">Export</);
 });
+
+test("settings fields share the segmented track instead of the framed dialog field", () => {
+  const fields = ruleBody(".settings-select,\n.settings-text-input {");
+  const track = ruleBody(".segmented {");
+  // A hairline marks the edge where the recessed fill barely shows, as in dark.
+  assert.match(fields, /border-color:\s*color-mix\(in srgb, var\(--ink\) 14%, transparent\);/);
+  assert.match(fields, /background-color:\s*var\(--control-track\);/);
+  assert.match(track, /background:\s*var\(--control-track\);/);
+  assert.equal(fields.match(/border-radius:\s*([^;]+);/)[1], track.match(/border-radius:\s*([^;]+);/)[1]);
+  // Dialog fields keep their framed fill.
+  assert.match(ruleBody("input,\ntextarea,\nselect {\n  width: 100%;"), /background:\s*var\(--panel-soft\);/);
+});

@@ -592,7 +592,11 @@ translucent white for them instead: 60% in light and 6% in dark, chosen so
 controls rise about as far above the Glass surface as they do in Opaque.
 `tests/glass-theme.test.cjs` checks that match. Segmented tracks sit below the
 surface (an ink veil in light, a black veil in dark), and selected items use a
-shadow without an outline. A control-bar button whose flyout is open takes a 20%
+shadow without an outline. Settings fields, mostly selects beside segmented
+choices, share the recessed track fill and radius with a hairline edge in
+`--ink` at 14%, because the fill alone barely shows in dark. Dialog fields stay
+framed (a solid fill and a `--line` border) so a text field looks different
+from the choice controls below it. A control-bar button whose flyout is open takes a 20%
 accent tint over the solid control color, with its icon mixed 40% toward
 `--ink` to keep 4.5:1. Hover alone cannot show that state, because the pointer
 is still on the button when the flyout opens. Dark

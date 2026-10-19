@@ -2630,11 +2630,19 @@ input[type="file"]::file-selector-button:hover {
   color: var(--danger);
 }
 
-/* Compact fields for the settings flyout */
+/* Compact fields for the settings flyout. They are mostly selects beside
+   segmented choices, so they share the recessed track fill and radius. Dialog
+   fields stay framed on purpose: there a text field sits above choice
+   controls and should look different from them. A recessed fill barely
+   darkens a near-black surface, so a hairline in the text color marks the
+   edge in every theme; focus swaps it for the accent border and ring. */
 .settings-select,
 .settings-text-input {
   height: 32px;
   min-height: 0;
+  border-color: color-mix(in srgb, var(--ink) 14%, transparent);
+  border-radius: var(--radius-md);
+  background-color: var(--control-track);
   padding-block: 0;
   font-size: 13px;
 }
