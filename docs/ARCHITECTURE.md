@@ -335,8 +335,9 @@ three-dot settings button is the only pointer drag handle; ordinary activation
 opens a self-contained modal. Pointer activation of the inactive mode button
 returns focus to the search input so typing can continue without another
 click. Activating the already-selected mode opens its keyboard-navigable
-provider menu; selecting a provider preserves the draft and returns focus to
-the input.
+provider menu. The menu aligns with the left edge of the whole mode switch, not
+the pressed button, so it opens in the same place in both modes. Selecting a
+provider preserves the draft and returns focus to the input.
 If the form is submitted while a mode or provider change is still being
 persisted, submission waits and proceeds only after the candidate commits. The
 mode, both selected providers, optional custom names and templates, position,

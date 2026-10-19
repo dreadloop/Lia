@@ -390,6 +390,7 @@ const searchInput = document.querySelector("#searchInput");
 const searchSubmitButton = document.querySelector("#searchSubmitButton");
 const searchModeButton = document.querySelector("#searchModeButton");
 const chatModeButton = document.querySelector("#chatModeButton");
+const searchModeSwitch = document.querySelector(".search-widget-mode-switch");
 const searchProviderMenu = document.querySelector("#searchProviderMenu");
 const searchConfigButton = document.querySelector("#searchConfigButton");
 const notesWidgetElement = document.querySelector("#notesWidget");
@@ -2862,19 +2863,20 @@ function renderSearchProviderMenu(mode) {
 
 function positionSearchProviderMenu() {
   if (searchProviderMenu.hidden) return;
-  const trigger = searchProviderMenu.dataset.mode === "chat" ? chatModeButton : searchModeButton;
-  const triggerRect = trigger.getBoundingClientRect();
+  // Anchor to the whole Search/Chat switch rather than the pressed button, so
+  // the menu opens in the same place in both modes.
+  const anchorRect = searchModeSwitch.getBoundingClientRect();
   const menuRect = searchProviderMenu.getBoundingClientRect();
   const margin = 12;
   const gap = 8;
   const left = Math.min(
     window.innerWidth - menuRect.width - margin,
-    Math.max(margin, triggerRect.left)
+    Math.max(margin, anchorRect.left)
   );
-  const below = triggerRect.bottom + gap;
+  const below = anchorRect.bottom + gap;
   const top = below + menuRect.height <= window.innerHeight - margin
     ? below
-    : Math.max(margin, triggerRect.top - menuRect.height - gap);
+    : Math.max(margin, anchorRect.top - menuRect.height - gap);
   searchProviderMenu.style.left = `${left}px`;
   searchProviderMenu.style.top = `${top}px`;
 }

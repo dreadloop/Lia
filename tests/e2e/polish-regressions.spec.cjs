@@ -217,3 +217,25 @@ test("pressing an open Settings or Notes color picker again dismisses it", async
   await liaPage.locator("#notesConfigDialog").getByRole("radio", { name: "Custom", exact: true }).check();
   await expectColorInputToggles(liaPage.locator("#notesCustomColorInput"));
 });
+
+test("search and chat provider menus open at the same place under the mode switch", async ({ liaPage }) => {
+  const menu = liaPage.locator("#searchProviderMenu");
+  const menuLeft = () => menu.evaluate((element) => parseFloat(element.style.left));
+  const switchLeft = await liaPage.locator(".search-widget-mode-switch")
+    .evaluate((element) => element.getBoundingClientRect().left);
+
+  await liaPage.locator("#searchModeButton").click();
+  await expect(menu).toBeVisible();
+  const searchLeft = await menuLeft();
+  await liaPage.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+
+  await liaPage.locator("#chatModeButton").click();
+  await expect(liaPage.locator("#chatModeButton")).toHaveAttribute("aria-pressed", "true");
+  await liaPage.locator("#chatModeButton").click();
+  await expect(menu).toBeVisible();
+  const chatLeft = await menuLeft();
+
+  expect(searchLeft).toBeCloseTo(switchLeft, 1);
+  expect(chatLeft).toBeCloseTo(searchLeft, 1);
+});
