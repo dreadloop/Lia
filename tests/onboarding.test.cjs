@@ -59,10 +59,15 @@ test("onboarding polish keeps the flow reversible, concise, and consistent", () 
   assert.match(htmlSource, /Drag shortcuts to move them\. Drag widgets by their three-dot button\./);
   assert.match(htmlSource, /Change the background, grid, icons, and labels in Settings\./);
   assert.doesNotMatch(htmlSource, /Add my first shortcut|Your privacy/);
-  assert.match(stylesSource, /--accent: #7048c8;/);
-  assert.match(stylesSource, /--accent-ink: #fff;/);
-  assert.match(stylesSource, /--accent: #9a7be8;[\s\S]*--accent-ink: #101010;/);
-  assert.match(stylesSource, /color: var\(--accent-ink\)/);
+  assert.match(stylesSource, /--accent: #7f3bfe;/);
+  assert.match(stylesSource, /--accent-fill: #7f3bfe;/);
+  assert.equal(stylesSource.match(/--accent-fill:/g).length, 1, "both themes share one fill");
+  assert.equal(stylesSource.match(/--accent: #9d82fe;/g).length, 2);
+  assert.match(stylesSource, /\.text-button\.primary \{[^}]*background: var\(--accent-fill\);[^}]*color: #fff;/);
+  assert.match(stylesSource, /\.switch input:checked \+ \.slider \{[^}]*var\(--accent-fill\)/);
+  for (const thumb of ["-webkit-slider-thumb", "-moz-range-thumb"]) {
+    assert.match(stylesSource, new RegExp(`\\.settings-range::${thumb} \\{[^}]*background: var\\(--accent-fill\\);`));
+  }
   assert.match(stylesSource, /button:focus-visible[\s\S]*outline: 2px solid var\(--accent\)/);
 });
 

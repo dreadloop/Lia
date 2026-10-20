@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <title>Lia</title>
-  <circle cx="64" cy="64" r="59" fill="#6744c4"/>
+  <circle cx="64" cy="64" r="59" fill="#7f3bfe"/>
   <!-- Balance the asymmetric ink rather than only the path's bounding box. -->
   <g transform="translate(64 64) scale(0.90) translate(-64 -64)">
     <path transform="translate(1.83 -4.09)" fill="#fff" stroke="#fff" stroke-width="3.75" stroke-linejoin="round" d="

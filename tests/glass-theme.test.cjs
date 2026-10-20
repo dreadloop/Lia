@@ -256,6 +256,41 @@ test("an open flyout's control-bar button is tinted with a readable icon", () =>
   }
 });
 
+test("filled buttons keep white text readable at rest and on hover", () => {
+  const white = [255, 255, 255];
+  for (const [fill, selector] of [["--accent-fill", ".text-button.primary:hover {"], ["--danger-fill", ".text-button.danger:hover {"]]) {
+    const percent = Number(ruleBody(selector).match(new RegExp(`color-mix\\(in srgb, var\\(${fill}\\) (\\d+)%, var\\(--ink\\)\\)`))[1]) / 100;
+    for (const [theme, { base }] of Object.entries(palettes)) {
+      // The accent fill is shared, so dark inherits it from :root.
+      const color = base.includes(`${fill}:`) ? token(base, fill) : token(palettes.light.base, fill);
+      for (const [state, value] of [["rest", color], ["hover", mixRgb(color, percent, token(base, "--ink"))]]) {
+        const ratio = contrast(white, value);
+        assert.ok(ratio >= 4.5, `${theme} ${fill} ${state} is ${ratio.toFixed(2)}:1`);
+      }
+    }
+  }
+});
+
+test("the shared accent fill stands off the dark Opaque surface", () => {
+  const surface = token(palettes.dark.opaque, "--glass-surface-strong");
+  const ratio = contrast(token(palettes.light.base, "--accent-fill"), surface);
+  assert.ok(ratio >= 3, `accent fill on dark Opaque is ${ratio.toFixed(2)}:1`);
+});
+
+test("Undo text stays readable on its button at rest and on hover", () => {
+  assert.match(ruleBody(".shortcut-undo-button {"), /background:\s*color-mix\(in srgb, var\(--panel\) 72%, transparent\);[^}]*color:\s*var\(--accent\);/);
+  assert.match(ruleBody(".shortcut-undo-button:hover {"), /background:\s*var\(--panel\);/);
+  for (const [theme, { base, opaque }] of Object.entries(palettes)) {
+    // Opaque is the measurable case; Glass depends on the wallpaper.
+    const accent = token(base, "--accent");
+    const panel = token(opaque, "--panel");
+    for (const [state, backdrop] of [["rest", mixRgb(panel, 0.72, token(opaque, "--glass-surface-strong"))], ["hover", panel]]) {
+      const ratio = contrast(accent, backdrop);
+      assert.ok(ratio >= 4.5, `${theme} Undo ${state} is ${ratio.toFixed(2)}:1`);
+    }
+  }
+});
+
 test("selected segments stand off their recessed track in every theme and style", () => {
   for (const selector of [".segmented input:checked + span {", '.search-widget-mode[aria-pressed="true"] {']) {
     assert.match(ruleBody(selector), /background:\s*var\(--selected-fill\);/);

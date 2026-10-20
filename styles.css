@@ -65,8 +65,12 @@
   --search-width: 522px;
   --label-size: 14px;
   --tile-label-color: var(--ink);
-  --accent: #7048c8;
-  --accent-ink: #fff;
+  /* --accent-fill is the brand purple for solid shapes in both themes:
+     filled buttons under white text, switch tracks, and slider thumbs.
+     --accent covers focus rings, text, and tints. Dark lightens it only until
+     Undo text and the open-flyout button's accent-mixed icon keep 4.5:1. */
+  --accent: #7f3bfe;
+  --accent-fill: #7f3bfe;
   /* Both themes use one red hue. The filled button is a mid red under white
      text; --danger is the same hue for text, tints, and error messages,
      darkened for light and lightened for dark until it reaches 4.5:1 on the
@@ -132,8 +136,7 @@
     --modal-backdrop: rgba(0, 0, 0, 0.58);
     --switch-knob: #f5f5f5;
     --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b0b0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-    --accent: #9a7be8;
-    --accent-ink: #101010;
+    --accent: #9d82fe;
     --danger: #f36161;
     --danger-fill: #c52f38;
   }
@@ -182,8 +185,7 @@
   --modal-backdrop: rgba(0, 0, 0, 0.58);
   --switch-knob: #f5f5f5;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b0b0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --accent: #9a7be8;
-  --accent-ink: #101010;
+  --accent: #9d82fe;
   --danger: #f36161;
   --danger-fill: #c52f38;
 }
@@ -690,7 +692,7 @@ dialog .segmented span {
 }
 
 .switch input:checked + .slider {
-  background-color: var(--accent);
+  background-color: var(--accent-fill);
 }
 
 .switch input:focus-visible + .slider {
@@ -800,13 +802,16 @@ dialog .segmented span {
 
 .text-button.primary {
   border-color: transparent;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-fill);
+  color: #fff;
 }
 
+/* Filled-button hovers share one 10% mix toward --ink: darker in light,
+   lighter in dark. Lightening lowers white-text contrast, and a stronger
+   mix leaves the dark primary hover at the 4.5:1 limit. */
 .text-button.primary:hover {
   border-color: transparent;
-  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+  background: color-mix(in srgb, var(--accent-fill) 90%, var(--ink));
 }
 
 .text-button.danger {
@@ -817,7 +822,7 @@ dialog .segmented span {
 
 .text-button.danger:hover {
   border-color: transparent;
-  background: color-mix(in srgb, var(--danger-fill) 88%, var(--ink));
+  background: color-mix(in srgb, var(--danger-fill) 90%, var(--ink));
 }
 
 .text-button.ghost {
@@ -1751,7 +1756,7 @@ body.hide-labels .tile-title {
   width: 50%;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--accent-fill);
 }
 
 #onboardingConnectedProgress .onboarding-progress-track > span {
@@ -2832,15 +2837,15 @@ input.settings-file-input {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-fill);
   cursor: pointer;
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--accent-fill) 35%, transparent);
   transition: transform 120ms ease, box-shadow 120ms ease;
 }
 
 .settings-range::-webkit-slider-thumb:hover {
   transform: scale(1.15);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent-fill) 45%, transparent);
 }
 
 .settings-range:focus-visible::-webkit-slider-thumb {
@@ -2852,9 +2857,9 @@ input.settings-file-input {
   height: 16px;
   border: none;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-fill);
   cursor: pointer;
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--accent-fill) 35%, transparent);
 }
 
 .settings-range::-moz-range-track {
