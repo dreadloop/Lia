@@ -413,8 +413,10 @@ release:
   remain within the viewport, leave their bar buttons clickable, and scroll
   to their final controls. Resize with a menu open and check its layout again.
 - Enable control-bar auto-hide at each edge. Reveal it with the pointer, then
-  switch windows without moving the pointer. The bar and any open control-bar
-  menu must hide. Return to Lia and check pointer reveal and keyboard access.
+  switch windows without moving the pointer. The bar must hide. Open a
+  control-bar menu and switch windows or macOS Spaces; the menu and bar must
+  stay visible and the menu must close normally on return. Return to Lia and
+  check pointer reveal and keyboard access.
   Check that the reveal zone covers the full revealed bar with a 16 px
   margin and extends to the screen edge. Check both ends and the inner edge,
   with Profiles on and off and in a narrow window. Hovering the revealed bar

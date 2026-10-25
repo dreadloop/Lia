@@ -7554,15 +7554,13 @@ function setupControlBarAutoHide() {
     scheduleControlBarHide();
   });
   // Switching windows need not send pointerleave, and browsers can retain
-  // :hover and the active element while the document is unfocused.
+  // :hover and the active element while the document is unfocused. An open
+  // menu stays open, since its fields are often filled from another window,
+  // and keeps the bar revealed with it.
   const hideInactiveControlBar = () => {
     isControlBarHovered = false;
     setEmptyProfileHintHovered(false);
-    if (!state.autoHideControlBar) return;
-    closeSettingsMenu();
-    closeProfilesMenu();
-    closeWidgetsMenu();
-    controlBar.classList.remove("is-revealed");
+    scheduleControlBarHide({ force: true });
   };
   window.addEventListener("blur", hideInactiveControlBar);
   window.addEventListener("focus", applyControlBarAutoHide);
@@ -7749,8 +7747,8 @@ function applyControlBarAutoHide() {
   // focus should hold the bar open when Lia regains window focus.
   const barHasInteraction = state.emptyProfileHintHovered || isControlBarHovered
     || controlBar.querySelector(":focus-visible") !== null;
-  controlBar.classList.toggle("is-revealed",
-    document.hasFocus() && !document.hidden && (menuIsOpen || barHasInteraction));
+  controlBar.classList.toggle("is-revealed", menuIsOpen
+    || (document.hasFocus() && !document.hidden && barHasInteraction));
 }
 
 function scheduleControlBarHide({ force = false } = {}) {

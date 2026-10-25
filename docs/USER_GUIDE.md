@@ -231,7 +231,7 @@ Open **Settings**:
 Control-bar menus fit beside the bar in narrow or zoomed windows. Settings
 options stack when the menu narrows, and long menus scroll. Select the menu's
 control-bar button again or press Escape to close it. With auto-hide enabled,
-the bar and its menus hide when Lia loses window focus. Moving the pointer
+the bar hides when Lia loses window focus unless one of its menus is open. Moving the pointer
 near the bar's position reveals it even while the browser address bar has focus.
 Hovering the bar keeps it open. The bar stays hidden while you drag a shortcut
 or widget.

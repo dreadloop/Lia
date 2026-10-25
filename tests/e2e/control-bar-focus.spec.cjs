@@ -35,7 +35,7 @@ for (const position of ['right', 'left', 'top', 'bottom']) {
   });
 }
 
-test('auto-hide closes flyouts on blur and restores keyboard access on focus', async ({ liaPage }) => {
+test('auto-hide keeps open flyouts and the bar through blur and focus', async ({ liaPage }) => {
   await liaPage.evaluate(async () => {
     await storageSet(PROFILES_ENABLED_KEY, true);
     state.profilesEnabled = true;
@@ -46,12 +46,19 @@ test('auto-hide closes flyouts on blur and restores keyboard access on focus', a
     await liaPage.evaluate((id) => document.getElementById(id).focus(), button);
     await liaPage.keyboard.press('Enter');
     await expect(liaPage.locator(`#${menu}`)).toBeVisible();
-    await liaPage.evaluate(() => window.dispatchEvent(new Event('blur')));
-    await expect(liaPage.locator(`#${menu}`)).toBeHidden();
-    await expect(liaPage.locator(`#${button}`)).toHaveAttribute('aria-expanded', 'false');
-    await expect.poll(() => barIsOffscreen(liaPage)).toBe(true);
-    await liaPage.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await liaPage.evaluate(() => {
+      window.dispatchEvent(new Event('blur'));
+      // Settings can reapply auto-hide while Lia is unfocused.
+      applyControlBarAutoHide();
+    });
+    await expect(liaPage.locator(`#${menu}`)).toBeVisible();
+    await expect(liaPage.locator(`#${button}`)).toHaveAttribute('aria-expanded', 'true');
     await expect(liaPage.locator('#controlBar')).toHaveClass(/is-revealed/);
+    await liaPage.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(liaPage.locator(`#${menu}`)).toBeVisible();
+    await expect(liaPage.locator('#controlBar')).toHaveClass(/is-revealed/);
+    await liaPage.keyboard.press('Escape');
+    await expect(liaPage.locator(`#${menu}`)).toBeHidden();
   }
 });
 
@@ -235,7 +242,7 @@ test('a clicked bar button does not reveal the bar when Lia regains focus', asyn
   await expect(bar).not.toHaveClass(/is-revealed/);
 });
 
-test('a flyout closed by a window switch does not reveal the bar on return', async ({ liaPage }) => {
+test('a flyout left open through a window switch closes normally on return', async ({ liaPage }) => {
   await liaPage.evaluate(() => setAutoHideControlBarEnabled(true));
   const viewport = liaPage.viewportSize();
   const bar = liaPage.locator('#controlBar');
@@ -246,12 +253,17 @@ test('a flyout closed by a window switch does not reveal the bar on return', asy
     window.dispatchEvent(new Event('blur'));
     document.activeElement.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
   });
-  await expect(liaPage.locator('#settingsMenu')).toBeHidden();
-  await expect(bar).not.toHaveClass(/is-revealed/);
+  await expect(liaPage.locator('#settingsMenu')).toBeVisible();
+  await expect(bar).toHaveClass(/is-revealed/);
   await liaPage.evaluate(() => {
     window.dispatchEvent(new Event('focus'));
     document.activeElement.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   });
+  await expect(bar).toHaveClass(/is-revealed/);
+  await liaPage.mouse.move(viewport.width / 2, viewport.height / 2);
+  await liaPage.locator('#settingsButton').click();
+  await expect(liaPage.locator('#settingsMenu')).toBeHidden();
+  await liaPage.mouse.move(viewport.width / 2 + 10, viewport.height / 2);
   await expect(bar).not.toHaveClass(/is-revealed/);
 });
 
