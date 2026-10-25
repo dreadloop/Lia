@@ -225,11 +225,47 @@ test('a clicked bar button does not reveal the bar when Lia regains focus', asyn
   await liaPage.mouse.move(viewport.width / 2, viewport.height / 2);
   await expect(bar).not.toHaveClass(/is-revealed/);
   expect(await liaPage.evaluate(() => document.activeElement === settingsButton)).toBe(true);
+  // Chromium refocuses the active element when its window regains focus, so
+  // a real return also delivers focusin to the bar button.
   await liaPage.evaluate(() => {
     window.dispatchEvent(new Event('blur'));
     window.dispatchEvent(new Event('focus'));
+    settingsButton.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   });
   await expect(bar).not.toHaveClass(/is-revealed/);
+});
+
+test('a flyout closed by a window switch does not reveal the bar on return', async ({ liaPage }) => {
+  await liaPage.evaluate(() => setAutoHideControlBarEnabled(true));
+  const viewport = liaPage.viewportSize();
+  const bar = liaPage.locator('#controlBar');
+  await liaPage.mouse.move(viewport.width - 1, viewport.height / 2);
+  await liaPage.locator('#settingsButton').click();
+  await expect(liaPage.locator('#settingsMenu')).toBeVisible();
+  await liaPage.evaluate(() => {
+    window.dispatchEvent(new Event('blur'));
+    document.activeElement.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+  });
+  await expect(liaPage.locator('#settingsMenu')).toBeHidden();
+  await expect(bar).not.toHaveClass(/is-revealed/);
+  await liaPage.evaluate(() => {
+    window.dispatchEvent(new Event('focus'));
+    document.activeElement.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  });
+  await expect(bar).not.toHaveClass(/is-revealed/);
+});
+
+test('keyboard focus still reveals the auto-hidden bar', async ({ liaPage }) => {
+  await liaPage.evaluate(() => setAutoHideControlBarEnabled(true));
+  const bar = liaPage.locator('#controlBar');
+  await expect(bar).not.toHaveClass(/is-revealed/);
+  await liaPage.evaluate(() => document.activeElement?.blur());
+  for (let i = 0; i < 40; i += 1) {
+    await liaPage.keyboard.press('Tab');
+    if (await liaPage.evaluate(() => controlBar.contains(document.activeElement))) break;
+  }
+  expect(await liaPage.evaluate(() => controlBar.contains(document.activeElement))).toBe(true);
+  await expect(bar).toHaveClass(/is-revealed/);
 });
 
 for (const position of ['right', 'left', 'top', 'bottom']) {

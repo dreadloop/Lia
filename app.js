@@ -7570,8 +7570,11 @@ function setupControlBarAutoHide() {
     if (document.hidden) hideInactiveControlBar();
   });
 
-  controlBar.addEventListener("focusin", () => {
-    if (document.hasFocus()) revealControlBar();
+  // Chromium refocuses a clicked bar button when the window regains focus,
+  // which delivers focusin with the pointer anywhere. Like the window focus
+  // check, only keyboard focus reveals the bar; pointer use reveals by hover.
+  controlBar.addEventListener("focusin", (event) => {
+    if (document.hasFocus() && event.target.matches(":focus-visible")) revealControlBar();
   });
   controlBar.addEventListener("focusout", scheduleControlBarHide);
   controlBar.addEventListener("transitionend", (event) => {
