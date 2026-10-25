@@ -614,7 +614,10 @@ The startup backdrop in `app.js` matches the dark canvas to avoid a color flash.
   26px and weights 400, 500, and 600. Shortcut labels are the exception; their
   size comes from the profile's label-size setting.
 - **Corners.** Rules use `--radius-sm` (6px), `--radius` (8px), `--radius-md`
-  (10px), and `--radius-lg` (16px), plus full pills and circles.
+  (10px), and `--radius-lg` (16px), plus full pills and circles. Shortcut
+  icons and the editor preview are the exception: their corner radius is
+  16/90 (about 18%) of the icon's side, so the shape stays the same at every
+  icon size.
 - **Icons.** Controls use inline SVGs drawn on a 24px grid with a 2px round
   stroke. Text characters are not used as icons because their shape and
   baseline change with the operating system's fonts.

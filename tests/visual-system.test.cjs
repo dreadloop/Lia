@@ -34,7 +34,7 @@ test("text stays on the shared size and weight scale", () => {
   // icon instead of joining the text scale.
   assert.deepEqual(declaredValues("font-size"), [
     "12px", "13px", "14px", "16px", "18px", "26px",
-    "calc(var(--fallback-icon-size) * 0.54)", "var(--label-size)"
+    "calc(var(--icon-art-size) * 0.54)", "var(--label-size)"
   ]);
   assert.deepEqual(declaredValues("font-weight"), ["400", "500", "600"]);
 });
@@ -43,10 +43,20 @@ test("corner radii come from the shared tokens", () => {
   const allowed = new Set([
     "0", "50%", "999px", "inherit",
     "var(--radius-sm)", "var(--radius)", "var(--radius-md)", "var(--radius-lg)",
-    "calc(var(--radius-md) - 3px)"
+    "calc(var(--radius-md) - 3px)", "calc(var(--icon-art-size) * 16 / 90)"
   ]);
   for (const value of declaredValues("border-radius")) {
     assert.ok(allowed.has(value), `unexpected border-radius ${value}`);
+  }
+});
+
+test("shortcut icon corners scale with the icon instead of a fixed radius", () => {
+  // A fixed radius makes small icons look round and large ones square.
+  assert.match(ruleBody(".icon-art,\n.dialog-icon-preview {"), /border-radius:\s*calc\(var\(--icon-art-size\) \* 16 \/ 90\);/);
+  assert.match(ruleBody("\n.icon-art {"), /--icon-art-size:\s*var\(--icon\);/);
+  assert.match(ruleBody("}\n\n.dialog-icon-preview {"), /width:\s*var\(--icon-art-size\);/);
+  for (const selector of ["\n.icon-art {", "}\n\n.dialog-icon-preview {"]) {
+    assert.doesNotMatch(ruleBody(selector), /border-radius/);
   }
 });
 

@@ -1134,13 +1134,21 @@ dialog .segmented span {
   padding-top: 4px;
 }
 
+/* Shortcut artwork keeps one shape at every size: the corner radius keeps the
+   proportion the old fixed 16px radius had on a 90px icon. A fixed radius
+   would turn small icons nearly round and large ones nearly square. The
+   monogram letter scales from the same size. */
+.icon-art,
+.dialog-icon-preview {
+  border-radius: calc(var(--icon-art-size) * 16 / 90);
+}
+
 .icon-art {
-  --fallback-icon-size: var(--icon);
+  --icon-art-size: var(--icon);
   display: grid;
   place-items: center;
   width: var(--icon);
   height: var(--icon);
-  border-radius: var(--radius-lg);
   background-position: center;
   background-size: contain;
   background-repeat: no-repeat;
@@ -1152,7 +1160,7 @@ dialog .segmented span {
 .dialog-icon-preview[data-fallback-letter]::before {
   content: attr(data-fallback-letter);
   color: var(--monogram-text-color, #fff);
-  font-size: calc(var(--fallback-icon-size) * 0.54);
+  font-size: calc(var(--icon-art-size) * 0.54);
   font-weight: 600;
   line-height: 1;
   letter-spacing: -0.01em;
@@ -2079,13 +2087,12 @@ body.hide-labels .tile-title {
 }
 
 .dialog-icon-preview {
-  --fallback-icon-size: 84px;
+  --icon-art-size: 84px;
   position: relative;
   display: grid;
   place-items: center;
-  width: 84px;
-  height: 84px;
-  border-radius: var(--radius-lg);
+  width: var(--icon-art-size);
+  height: var(--icon-art-size);
   background-position: center;
   background-size: contain;
   background-repeat: no-repeat;
