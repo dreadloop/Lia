@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { appSource, extractFunction, loadFunctions } = require("./app-source-helper.cjs");
 const { resolveEffectiveTheme } = require("../theme-policy.js");
+const { gradientBaseColor } = require("../gradient-policy.js");
 
 test("background refreshes revalidate with the origin instead of forcing a download", () => {
   const source = extractFunction("refreshBackgroundCache");
@@ -20,6 +21,7 @@ test("startup colors use exact solid values and sanitized image hints", () => {
   ], {
     document,
     resolveEffectiveTheme,
+    gradientBaseColor,
     preferredColorScheme: { matches: false },
     STARTUP_BACKGROUND_LIGHT: "#dce2e9",
     STARTUP_BACKGROUND_DARK: "#101010"
@@ -47,29 +49,28 @@ test("startup colors use exact solid values and sanitized image hints", () => {
   assert.equal(document.body.style.backgroundColor, "#dce2e9");
 });
 
-test("default backgrounds use the effective theme's neutral startup color", () => {
+test("gradient backgrounds start on their preset's base for the effective theme", () => {
+  const preferredColorScheme = { matches: false };
   const harness = loadFunctions([
     "isHexColor",
     "startupBackgroundColor"
   ], {
     resolveEffectiveTheme,
-    preferredColorScheme: { matches: false },
+    gradientBaseColor,
+    preferredColorScheme,
     STARTUP_BACKGROUND_LIGHT: "#dce2e9",
     STARTUP_BACKGROUND_DARK: "#101010"
   });
+  const color = (settings) => harness.policy.startupBackgroundColor({ bgType: "default", ...settings });
 
-  assert.equal(
-    harness.policy.startupBackgroundColor({ bgType: "default", theme: "auto" }),
-    "#dce2e9"
-  );
-  assert.equal(
-    harness.policy.startupBackgroundColor({ bgType: "default", theme: "light" }),
-    "#dce2e9"
-  );
-  assert.equal(
-    harness.policy.startupBackgroundColor({ bgType: "default", theme: "dark" }),
-    "#101010"
-  );
+  assert.equal(color({ bgVal: "", theme: "auto" }), "#e6e8ed");
+  assert.equal(color({ bgVal: "", theme: "dark" }), "#141820");
+  assert.equal(color({ bgVal: "ocean", theme: "light" }), "#e2ebf0");
+  assert.equal(color({ bgVal: "ocean", theme: "dark" }), "#0c151c");
+  assert.equal(color({ bgVal: "unknown", theme: "light" }), "#e6e8ed");
+  preferredColorScheme.matches = true;
+  assert.equal(color({ bgVal: "ember", theme: "auto" }), "#1c1210");
+  assert.equal(color({ bgVal: "ember", theme: "light" }), "#f1e7e0");
 });
 
 test("the JS startup neutrals mirror the styles.css theme --bg values", () => {

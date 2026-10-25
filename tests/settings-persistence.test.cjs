@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadFunctions } = require("./app-source-helper.cjs");
 const themePolicy = require("../theme-policy.js");
+const gradientPolicy = require("../gradient-policy.js");
 const glassPolicy = require("../glass-policy.js");
 const labelPolicy = require("../label-color-policy.js");
 const { DEFAULT_THEME } = themePolicy;
@@ -21,6 +22,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   glassMode: "opaque",
   lastSolidColor: "",
   lastBgUrl: "",
+  lastGradient: "",
   labelColorMode: "auto",
   labelCustomColor: "",
   labelCustomColorSet: false
@@ -57,7 +59,7 @@ function createHarness({ write, validate = () => {}, enqueue } = {}) {
     DEFAULT_SETTINGS,
     state,
     URL,
-    ...themePolicy, ...glassPolicy, ...labelPolicy,
+    ...themePolicy, ...gradientPolicy, ...glassPolicy, ...labelPolicy,
     ICON_SIZE_MIN: 50, ICON_SIZE_MAX: 200,
     MAX_SHORTCUT_URL_LENGTH: 2048,
     BACKGROUND_TYPES: new Set(["default", "solid", "url", "upload"]),

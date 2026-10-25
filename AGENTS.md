@@ -30,9 +30,9 @@ instead of tiles or icons popping in individually.
 
 While that restore is in progress, the otherwise-empty page uses the active
 profile's solid background color or a sanitized representative color stored
-when its image background was validated. Default backgrounds and image
-backgrounds without a usable hint use the effective theme's neutral color
-instead. This startup color is only a backdrop; it must not make tiles,
+when its image background was validated. Gradient backgrounds use their
+preset's base color for the effective theme. Image backgrounds without a usable
+hint use the effective theme's neutral color instead. This startup color is only a backdrop; it must not make tiles,
 controls, or a partially restored image visible early. During the preload
 barrier, uploaded icon references are decode-warmed alongside cached remote
 icons so uploaded icons paint in the same frame as the rest of the grid. The
@@ -197,6 +197,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `widget-layout-policy.js` | Shared rectangular widget placement, Notes sanitation and relocation |
 | `label-color-policy.js` | Label-color sanitation and background contrast selection |
 | `theme-policy.js` | Theme sanitation and effective (Auto/Light/Dark) resolution |
+| `gradient-policy.js` | Gradient background presets, preset ID sanitation, and per-theme colors |
 | `glass-policy.js` | Glass-effect sanitation and the Glass/Opaque surface treatment |
 | `fallback-icon-policy.js` | Fallback monogram letter and fixed hostname color |
 | `image-policy.js` | Header-level raster dimension parsing and limits |
@@ -273,7 +274,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Search widget | Fixed 5×1 occupancy; covered shortcuts move into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
 | Notes widget | Fixed 3×3 occupancy; defaults off; local text autosaves; theme/custom color, position, and text persist; never overlaps Search |
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup; atlas fallback, invalidation, profile-switch guards, and shared cache budget |
-| Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup |
+| Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup; gradient presets follow the effective theme, keep their own pattern, and survive reload, profile switch, and failed saves |
 | Label colors | Automatic solid/image contrast; White, Black, and retained Custom values |
 | Theme | Auto follows the OS scheme; per-profile Light/Dark override persists before commit and survives import and profile switch; label colors track the effective theme |
 | Glass effect | Glass/Opaque persists per profile before commit; both themes honor the setting; survives import and profile switch |

@@ -96,8 +96,8 @@ before `app.js`.
    create the default profile when no valid profile exists.
 3. Sanitize the active profile's settings and shortcuts, then paint the empty
    startup canvas with its solid background color, sanitized representative
-   image color, or the effective theme's neutral color for default backgrounds
-   and images without a usable hint.
+   image color, gradient preset base color for the effective theme, or the
+   effective theme's neutral color for images without a usable hint.
 4. After profile recovery completes, sanitize the cache metadata
    and begin cache maintenance with the complete profile state available.
 5. Restore the active profile's icon and background assets.
@@ -110,8 +110,8 @@ not loaded during normal startup. The representative color is derived from a
 bounded 32x32 center-crop sample when an image is already being validated, then
 stored with the profile so startup does not reanalyze that image on every tab.
 Automatic label color compares Lia's near-white and near-black colors against
-the exact solid background or this representative image color. Default
-backgrounds and images without a usable hint fall back to system appearance.
+the exact solid background or this representative image color. Gradient
+backgrounds and images without a usable hint follow the effective theme.
 Before the profile read resolves, CSS paints the effective system-theme neutral
 so a delayed storage read cannot expose the browser's white canvas. The startup
 color is then applied inline to `body` from settings via
@@ -520,18 +520,26 @@ a missing copy falls back to the original.
 Request IDs and abort controllers prevent an outdated background request from
 applying. Only the current decoded background object URL remains retained.
 
-The default background uses local CSS gradients with broad blurred color patches,
-with a light lavender/blue/peach palette and a dark indigo/teal/rose palette.
-The `bg-default` body class activates it only when `renderBackground` commits the
-complete view. The preload barrier retains its neutral startup backdrop. Theme
-changes update the gradient through CSS, including Auto changes from the OS.
-No background bytes are fetched, decoded, cached, or stored for this artwork.
+Gradient backgrounds use local CSS gradients: a base color under four broad,
+blurred color patches. `gradient-policy.js` defines seven presets, each with a
+light and a dark variant. The original lavender/blue/peach artwork is the
+Default preset. For compatibility with existing profiles and exports, the
+Gradient type is stored as `bgType: "default"`, and `bgVal` holds the preset ID
+(empty for Default). `renderBackground` sets both variants as custom properties
+on the background layer, and the `bg-gradient` body class activates the artwork
+only when the complete view commits. styles.css picks the variant with the same
+selectors that resolve the theme, so theme changes, including Auto changes from
+the OS, need no script. The settings swatches use the same properties. The
+preload barrier paints the preset's base color for the effective theme. Every
+light variant suits dark labels and every dark variant suits light labels, so
+Automatic label color follows the effective theme. No background bytes are
+fetched, decoded, cached, or stored for this artwork.
 
 The cover image paints on a dedicated `position: fixed; inset: 0; z-index: -2;
 pointer-events: none` layer (`#backgroundImageLayer`) rather than as a
 `background-attachment: fixed` image on `body`. This matches the visual
 (background stays put while the grid pans) while keeping the image on a
-compositor-friendly layer. The default gradient uses this same layer, with
+compositor-friendly layer. Gradient backgrounds use this same layer, with
 overscan to hide blur edges. Solid colors stay on `body` so the atomic-startup
 backdrop reads through, and the existing texture overlay (`body::before` at
 `z-index: -1`) continues to paint above the image.

@@ -184,11 +184,12 @@ The fast suite covers:
 | `fallback-icon-policy.test.cjs` | Fallback monogram letters, stable hostname colors, and palette contrast |
 | `theme-policy.test.cjs` | Theme sanitation and effective Auto/Light/Dark resolution |
 | `label-color-policy.test.cjs` | Label-color sanitation and background-contrast selection |
+| `gradient-policy.test.cjs` | Gradient preset IDs, sanitation, per-theme colors, and label contrast |
 | `icon-work.test.cjs` | Cancellation, generations, timeouts, object URL lifetime, and startup decode-warming |
 | `icon-index.test.cjs` | Remote-icon URL indexing and object URL preserve/revoke lifecycle |
 | `icon-pipeline.test.cjs` | Shared ceilings and cache-maintenance protections |
 | `manual-icon-refresh.test.cjs` | Refresh bypassing failed-URL backoff, queue dedupe, and cancel pruning |
-| `background-startup.test.cjs` | Startup canvas colors, image hints, and theme-neutral defaults |
+| `background-startup.test.cjs` | Startup canvas colors, image hints, gradient bases, and theme-neutral fallbacks |
 | `background-derivative.test.cjs` | Source-aware formats, paint scheduling, cancellation, reconciliation, and cache eviction |
 | `startup-benchmark.test.cjs` | Missing-mark diagnostics, observer failures, CPU-session cleanup, and generated-cache resets |
 | `glass-theme.test.cjs` | Glass/Opaque surfaces across light, auto-dark, and explicit-dark palettes |
@@ -241,10 +242,11 @@ when they need saved shortcuts.
 invalid links, occupied and widget targets, text-field drops, preview cleanup, and
 failed writes.
 
-`tests/e2e/default-background.spec.cjs` checks the default gradients across
-Auto/Light/Dark, contrasting labels, independent Default/Solid color pattern
-selections (including reload and failed-save rollback), solid/upload transitions,
-the neutral startup canvas, and atomic profile switches.
+`tests/e2e/default-background.spec.cjs` checks the gradient presets across
+Auto/Light/Dark, contrasting labels, preset choice by pointer and arrow keys,
+independent Gradient/Solid color pattern selections (including reload and
+failed-save rollback), solid/upload transitions, the startup canvas, and atomic
+profile switches.
 
 `tests/e2e/shortcut-undo-regressions.spec.cjs` checks shared uploaded icons across
 two tabs, durable Undo restoration after cache removal, failed-write retry,
@@ -325,10 +327,11 @@ release:
 - Change every appearance and layout control, reload, and confirm persistence.
   For labels, verify Automatic against light and dark solid backgrounds, then
   verify White, Black, and retained Custom colors.
-- Exercise default, solid/pattern, remote, and uploaded backgrounds. Check the
-  default's blurred color patches in Light, Dark, and Auto, including OS scheme
-  changes, texture overlays, grid panning, and switching back from an image.
-  Confirm the loading canvas stays neutral until the complete view appears.
+- Exercise gradient, solid/pattern, remote, and uploaded backgrounds. Check each
+  gradient preset's blurred color patches and its swatch in Light, Dark, and
+  Auto, including OS scheme changes, texture overlays, grid panning, arrow-key
+  swatch selection, and switching back from an image. Confirm the loading
+  canvas shows only the preset's base color until the complete view appears.
 - Enable profiles; add, rename, reorder, duplicate, rapidly switch, and delete.
 - Edit the same profile in two tabs concurrently; a stale save must report a
   conflict and refresh without discarding the other tab's change. Retry the edit.

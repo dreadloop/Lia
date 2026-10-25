@@ -107,7 +107,8 @@ A current profile record is conceptually:
     "labelCustomColor": "",
     "labelCustomColorSet": false,
     "lastSolidColor": "",
-    "lastBgUrl": ""
+    "lastBgUrl": "",
+    "lastGradient": ""
   },
   "searchWidget": {
     "enabled": true,
@@ -143,18 +144,26 @@ mode stores an empty image and makes no icon request. A chosen color remains
 stored when another icon source is selected. Both fields survive profile copies
 and version 2 exports and imports; no new storage keys are needed.
 
-Default and Solid color retain separate pattern selections per profile.
-`defaultBgTexture` belongs to Default; `bgTexture` belongs to Solid color.
+The Gradient background type is stored as `bgType: "default"`, the value used
+before gradient presets existed. Its `bgVal` is a preset ID (`berry`, `ocean`,
+`ember`, `forest`, `sorbet`, or `slate`), or an empty string for the
+original Default artwork. Unknown IDs sanitize to the empty string, so older
+records keep their appearance, and an older Lia version shows Default for an
+imported preset. `lastGradient` remembers the preset to restore after another
+background type was selected. No storage migration is needed.
+
+Gradient and Solid color retain separate pattern selections per profile.
+`defaultBgTexture` belongs to Gradient; `bgTexture` belongs to Solid color.
 Older records without `defaultBgTexture` inherit their existing `bgTexture`
-for Default once during sanitation, preserving their appearance. Both fields
+for Gradient once during sanitation, preserving their appearance. Both fields
 remain in configuration export version 2. Removed Plaid selections sanitize to
 None for either background type.
 
 For URL and uploaded image backgrounds, `bgColorHint` may contain a six-digit
 representative color derived locally from a 32x32 image sample. Lia uses it to
 color the otherwise-empty startup canvas while restoring the complete profile
-(default backgrounds and images without a hint use the effective theme's
-neutral color) and to choose the higher-contrast near-white or near-black label
+(gradients use their preset's base color for the effective theme, and images
+without a hint use the effective theme's neutral color) and to choose the higher-contrast near-white or near-black label
 color in Automatic mode. It contains no image bytes, is sanitized on read and
 import, and is exported as part of the profile's settings. Once chosen,
 `labelCustomColor` is also a sanitized six-digit color and remains stored when

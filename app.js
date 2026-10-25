@@ -191,6 +191,12 @@ const {
   resolveLabelColor
 } = globalThis.LiaLabelColorPolicy;
 const {
+  GRADIENT_PRESETS,
+  sanitizeGradientId,
+  gradientBaseColor,
+  gradientCustomProperties
+} = globalThis.LiaGradientPolicy;
+const {
   DEFAULT_THEME,
   sanitizeTheme,
   resolveEffectiveTheme
@@ -219,11 +225,12 @@ const DEFAULT_SETTINGS = Object.freeze({
   labelCustomColor: DEFAULT_LABEL_CUSTOM_COLOR,
   labelCustomColorSet: false,
   lastSolidColor: "",
-  lastBgUrl: ""
+  lastBgUrl: "",
+  lastGradient: ""
 });
 const DEFAULT_SOLID_BACKGROUND_COLOR = "#808080";
-// The theme-neutral startup backdrop for default backgrounds and image
-// backgrounds without a validated hint. Kept in sync with the --bg values in
+// The theme-neutral startup backdrop for image backgrounds without a
+// validated hint. Kept in sync with the --bg values in
 // styles.css so the loading canvas matches the effective theme exactly.
 const STARTUP_BACKGROUND_LIGHT = "#dce2e9";
 const STARTUP_BACKGROUND_DARK = "#101010";
@@ -1126,7 +1133,10 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
     : DEFAULT_SETTINGS.bgTexture;
   let bgVal = "";
 
-  if (bgType === "solid" && isHexColor(source.bgVal)) {
+  if (bgType === "default") {
+    // The "default" type is Gradient; bgVal is its preset ID.
+    bgVal = sanitizeGradientId(source.bgVal);
+  } else if (bgType === "solid" && isHexColor(source.bgVal)) {
     bgVal = source.bgVal.toLowerCase();
   } else if (bgType === "url"
       && typeof source.bgVal === "string"
@@ -1180,7 +1190,10 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
         && source.lastBgUrl.length <= MAX_SHORTCUT_URL_LENGTH
         && isHttpUrl(source.lastBgUrl)
       ? new URL(source.lastBgUrl).href
-      : (bgType === "url" && bgVal ? bgVal : "")
+      : (bgType === "url" && bgVal ? bgVal : ""),
+    lastGradient: typeof source.lastGradient === "string"
+      ? sanitizeGradientId(source.lastGradient)
+      : (bgType === "default" ? bgVal : "")
   };
   return result;
 }
@@ -5761,6 +5774,7 @@ function applySettings() {
   bgUrlInput.value = state.settings.bgType === "url"
     ? (state.settings.bgVal || state.settings.lastBgUrl || "")
     : (state.settings.lastBgUrl || "");
+  renderGradientSwatches();
 
   // Show/Hide relevant options & Apply current background
   updateBackgroundSettingsUI();
@@ -5794,7 +5808,7 @@ function applySettings() {
         ? state.settings.bgVal
         : "";
     } else {
-      state.settings.bgVal = "";
+      state.settings.bgVal = state.settings.lastGradient;
     }
     if (val !== previousBackgroundType || state.settings.bgVal !== previousBackground) {
       state.settings.bgColorHint = "";
@@ -5821,6 +5835,14 @@ function applySettings() {
   bgColorInput.addEventListener("input", scheduleSolidBackgroundUpdate);
   bgColorInput.addEventListener("change", () => scheduleSolidBackgroundUpdate.flush());
   bgColorInput.addEventListener("blur", () => scheduleSolidBackgroundUpdate.flush());
+
+  document.getElementById("bgGradientSwatches").addEventListener("change", async (event) => {
+    if (state.settings.bgType !== "default" || event.target.name !== "bgGradient") return;
+    state.settings.bgVal = sanitizeGradientId(event.target.value);
+    state.settings.lastGradient = state.settings.bgVal;
+    renderBackground();
+    await saveSettings();
+  });
 
   // Texture change
   bgTextureSelect.addEventListener("change", async () => {
@@ -5944,6 +5966,39 @@ function updateBackgroundSettingsUI() {
   document.getElementById("bgSolidOptions").hidden = type !== "solid";
   document.getElementById("bgUrlOptions").hidden = type !== "url";
   document.getElementById("bgUploadOptions").hidden = type !== "upload";
+  document.getElementById("bgGradientOptions").hidden = type !== "default";
+  syncGradientSwatches();
+}
+
+// Each swatch carries its preset's light and dark colors, so styles.css shows
+// the variant for the effective theme, as it does for the page artwork.
+function renderGradientSwatches() {
+  const container = document.getElementById("bgGradientSwatches");
+  container.replaceChildren(...GRADIENT_PRESETS.map((preset) => {
+    const label = document.createElement("label");
+    label.title = preset.name;
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "bgGradient";
+    input.value = preset.id;
+    input.setAttribute("aria-label", preset.name);
+    const swatch = document.createElement("span");
+    swatch.className = "gradient-swatch";
+    swatch.setAttribute("aria-hidden", "true");
+    for (const [name, color] of Object.entries(gradientCustomProperties(preset.id))) {
+      swatch.style.setProperty(name, color);
+    }
+    label.append(input, swatch);
+    return label;
+  }));
+  syncGradientSwatches();
+}
+
+function syncGradientSwatches() {
+  const selected = state.settings.bgType === "default" ? state.settings.bgVal : state.settings.lastGradient;
+  for (const input of document.querySelectorAll('#bgGradientSwatches input[name="bgGradient"]')) {
+    input.checked = input.value === selected;
+  }
 }
 
 function updateLabelColorSettingsUI() {
@@ -5981,13 +6036,13 @@ function startupBackgroundColor(settings) {
       && isHexColor(settings.bgColorHint)) {
     return settings.bgColorHint.toLowerCase();
   }
-  // Default backgrounds and image backgrounds without a usable hint fall back
-  // to the effective theme's neutral color, mirroring the --bg value that
-  // previously came from CSS. See styles.css for the matching palette.
   const effective = resolveEffectiveTheme(
     settings.theme,
     preferredColorScheme?.matches === true
   );
+  if (settings.bgType === "default") return gradientBaseColor(settings.bgVal, effective);
+  // Image backgrounds without a usable hint fall back to the effective theme's
+  // neutral color, matching --bg in styles.css.
   return effective === "dark" ? STARTUP_BACKGROUND_DARK : STARTUP_BACKGROUND_LIGHT;
 }
 
@@ -5998,7 +6053,12 @@ function applyStartupBackgroundColor(settings) {
 function renderBackground() {
   const { bgType, bgVal } = state.settings;
   const bgTexture = bgType === "default" ? state.settings.defaultBgTexture : state.settings.bgTexture;
-  document.body.classList.toggle("bg-default", bgType === "default");
+  document.body.classList.toggle("bg-gradient", bgType === "default");
+  if (bgType === "default" && backgroundImageLayer) {
+    for (const [name, color] of Object.entries(gradientCustomProperties(bgVal))) {
+      backgroundImageLayer.style.setProperty(name, color);
+    }
+  }
   applyLabelColor({ backgroundColorHint: preloadedBackgroundColorHint() });
   const backgroundRequestId = ++state.backgroundValidationRequestId;
   state.backgroundFetchController?.abort();
@@ -7604,7 +7664,7 @@ function applyTheme() {
   document.documentElement.dataset.theme = state.settings.theme;
   syncThemeToUI();
   applyLabelColor();
-  // The theme determines the neutral backdrop for default backgrounds and
+  // The theme selects a gradient's base color and the neutral backdrop for
   // images without a validated hint, so re-derive it whenever the theme or OS
   // scheme changes. Solid and hinted backgrounds resolve to their own colors.
   applyStartupBackgroundColor(state.settings);

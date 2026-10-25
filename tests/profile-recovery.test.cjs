@@ -6,6 +6,7 @@ const widgetLayoutPolicy = require("../widget-layout-policy.js");
 const labelColorPolicy = require("../label-color-policy.js");
 const glassPolicy = require("../glass-policy.js");
 const themePolicy = require("../theme-policy.js");
+const gradientPolicy = require("../gradient-policy.js");
 const { sanitizeTileMonogram } = require("../fallback-icon-policy.js");
 const { loadFunctions } = require("./app-source-helper.cjs");
 
@@ -67,6 +68,7 @@ function createHarness() {
     DEFAULT_THEME: themePolicy.DEFAULT_THEME,
     sanitizeTheme: themePolicy.sanitizeTheme,
     sanitizeGlassMode: glassPolicy.sanitizeGlassMode,
+    sanitizeGradientId: gradientPolicy.sanitizeGradientId,
     ICON_SIZE_MIN: 50,
     ICON_SIZE_MAX: 200,
     MAX_SHORTCUT_URL_LENGTH: 2048,
@@ -509,6 +511,32 @@ test("background patterns remain independent and legacy records retain their app
   assert.equal(policy.sanitizeSettings({ bgTexture: "dots", defaultBgTexture: "invalid" }).defaultBgTexture, "none");
   assert.equal(policy.sanitizeSettings({ bgTexture: "invalid" }).bgTexture, "none");
   assert.equal(policy.sanitizeSettings({}).defaultBgTexture, "none");
+});
+
+
+test("gradient presets persist on the original type and remember the last choice", () => {
+  const { policy } = createHarness();
+  // Records from before presets keep the original artwork.
+  const legacy = policy.sanitizeSettings({ bgType: "default", bgVal: "" });
+  assert.equal(legacy.bgVal, "");
+  assert.equal(legacy.lastGradient, "");
+
+  const preset = policy.sanitizeSettings({ bgType: "default", bgVal: "sorbet" });
+  assert.equal(preset.bgVal, "sorbet");
+  assert.equal(preset.lastGradient, "sorbet");
+  assert.equal(policy.sanitizeSettings(preset).bgVal, "sorbet");
+
+  for (const bgVal of ["unknown", "#123456", "https://example.com/bg.jpg", 7]) {
+    assert.equal(policy.sanitizeSettings({ bgType: "default", bgVal }).bgVal, "");
+  }
+
+  const solid = policy.sanitizeSettings({ bgType: "solid", bgVal: "#123456", lastGradient: "ember" });
+  assert.equal(solid.bgVal, "#123456");
+  assert.equal(solid.lastGradient, "ember");
+  assert.equal(policy.sanitizeSettings({ bgType: "solid", bgVal: "#123456" }).lastGradient, "");
+  assert.equal(policy.sanitizeSettings({ bgType: "url", lastGradient: "bogus" }).lastGradient, "");
+  // A preset ID is not a valid value for any other background type.
+  assert.equal(policy.sanitizeSettings({ bgType: "solid", bgVal: "ocean" }).bgVal, "");
 });
 
 

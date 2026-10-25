@@ -108,13 +108,19 @@
                     <div class="settings-row">
                       <span id="bgTypeLabel">Background type</span>
                       <select id="bgTypeSelect" class="settings-select" aria-labelledby="bgTypeLabel">
-                        <option value="default">Default</option>
+                        <option value="default">Gradient</option>
                         <option value="solid">Solid color</option>
                         <option value="url">Image URL</option>
                         <option value="upload">Upload image</option>
                       </select>
                     </div>
                     <div class="settings-background-config" id="bgConfig">
+                      <div class="settings-background-options" id="bgGradientOptions" hidden>
+                        <div class="settings-row">
+                          <span id="bgGradientLabel">Colors</span>
+                          <div class="gradient-swatches" id="bgGradientSwatches" role="radiogroup" aria-labelledby="bgGradientLabel"></div>
+                        </div>
+                      </div>
                       <div class="settings-background-options" id="bgSolidOptions" hidden>
                         <div class="settings-row">
                           <span id="bgColorLabel">Color</span>
@@ -875,6 +881,7 @@
     <script src="widget-layout-policy.js" defer></script>
     <script src="search-policy.js" defer></script>
     <script src="label-color-policy.js" defer></script>
+    <script src="gradient-policy.js" defer></script>
     <script src="theme-policy.js" defer></script>
     <script src="glass-policy.js" defer></script>
     <script src="fallback-icon-policy.js" defer></script>

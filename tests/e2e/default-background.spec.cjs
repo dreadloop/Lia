@@ -54,7 +54,7 @@ test("default artwork clears for solid and uploaded backgrounds and retains patt
 
   await liaPage.locator("#bgTypeSelect").selectOption("solid");
   await liaPage.locator("#bgColorInput").fill("#123456");
-  await expect(liaPage.locator("body")).not.toHaveClass(/bg-default/);
+  await expect(liaPage.locator("body")).not.toHaveClass(/bg-gradient/);
   await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(18, 52, 86)");
   expect((await artwork(liaPage)).content).toBe("none");
   expect((await artwork(liaPage)).base).toBe("rgba(0, 0, 0, 0)");
@@ -70,20 +70,20 @@ test("default artwork clears for solid and uploaded backgrounds and retains patt
   await expect(liaPage.locator("body")).not.toHaveClass(/bg-texture-dots/);
 
   await liaPage.locator("#bgTypeSelect").selectOption("default");
-  await expect(liaPage.locator("body")).toHaveClass(/bg-default/);
+  await expect(liaPage.locator("body")).toHaveClass(/bg-gradient/);
   await expect(liaPage.locator("body")).toHaveClass(/bg-texture-dots/);
   expect(await artwork(liaPage)).toEqual(original);
   await expect(liaPage.locator("#backgroundImageLayer")).toHaveCSS("background-image", "none");
 });
 
-test("default artwork joins the first complete grid render after the neutral loading canvas", async ({ liaPage }) => {
+test("gradient artwork joins the first complete grid render after the startup canvas", async ({ liaPage }) => {
   await liaPage.addInitScript(() => {
     globalThis.backgroundStartupObservations = [];
     new MutationObserver(() => {
       const body = document.body;
       const controls = document.querySelector("#controlBar");
       if (!body || !controls) return;
-      const ready = body.classList.contains("bg-default");
+      const ready = body.classList.contains("bg-gradient");
       if (backgroundStartupObservations.some(entry => entry.ready === ready)) return;
       backgroundStartupObservations.push({
         ready,
@@ -124,19 +124,19 @@ test("switching profiles keeps the source background until the destination gradi
     return { source, destination };
   });
   await liaPage.waitForFunction(() => globalThis.backgroundPreloadStarted);
-  await expect(liaPage.locator("body")).not.toHaveClass(/bg-default/);
+  await expect(liaPage.locator("body")).not.toHaveClass(/bg-gradient/);
   await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(18, 52, 86)");
   expect((await artwork(liaPage)).content).toBe("none");
   await liaPage.evaluate(async () => { releaseBackgroundPreload(); await backgroundSwitch; });
-  await expect(liaPage.locator("body")).toHaveClass(/bg-default/);
+  await expect(liaPage.locator("body")).toHaveClass(/bg-gradient/);
   expect((await artwork(liaPage)).base).toBe("rgb(20, 24, 32)");
   expect(await liaPage.evaluate(() => state.activeProfileId)).toBe(ids.destination);
   await liaPage.evaluate(id => switchProfile(id), ids.source);
-  await expect(liaPage.locator("body")).not.toHaveClass(/bg-default/);
+  await expect(liaPage.locator("body")).not.toHaveClass(/bg-gradient/);
   await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(18, 52, 86)");
 });
 
-test("Default and Solid color retain their own patterns across reload and save failure", async ({ liaPage }) => {
+test("Gradient and Solid color retain their own patterns across reload and save failure", async ({ liaPage }) => {
   const pattern = liaPage.getByRole("combobox", { name: "Pattern", exact: true });
   const type = liaPage.locator("#bgTypeSelect");
   await liaPage.locator("#settingsButton").click();
@@ -183,4 +183,94 @@ test("Default and Solid color retain their own patterns across reload and save f
   await expect(pattern).toBeHidden();
   await type.selectOption("url");
   await expect(pattern).toBeHidden();
+});
+
+function swatch(page, name) {
+  return page.locator(`#bgGradientSwatches label[title="${name}"]`);
+}
+
+test("gradient presets preview in both themes, persist, and return after another type", async ({ liaPage }) => {
+  await liaPage.emulateMedia({ colorScheme: "light" });
+  await liaPage.locator("#settingsButton").click();
+  await expect(liaPage.locator("#bgTypeSelect option:checked")).toHaveText("Gradient");
+  const radios = liaPage.locator("#bgGradientSwatches").getByRole("radio");
+  await expect(radios).toHaveCount(7);
+  expect(await radios.evaluateAll(inputs => inputs.map(input => input.getAttribute("aria-label")))).toEqual([
+    "Default", "Berry", "Ocean", "Ember", "Forest", "Sorbet", "Slate"
+  ]);
+  await expect(liaPage.getByRole("radio", { name: "Default" })).toBeChecked();
+
+  await swatch(liaPage, "Ocean").click();
+  await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgVal)).toBe("ocean");
+  await expect(liaPage.getByRole("radio", { name: "Ocean" })).toBeChecked();
+  expect((await artwork(liaPage)).base).toBe("rgb(226, 235, 240)");
+  await expect(swatch(liaPage, "Ocean").locator(".gradient-swatch")).toHaveCSS("background-color", "rgb(226, 235, 240)");
+  await expect(liaPage.locator(".tile-title").first()).toHaveCSS("color", "rgb(37, 43, 52)");
+
+  await liaPage.emulateMedia({ colorScheme: "dark" });
+  expect((await artwork(liaPage)).base).toBe("rgb(12, 21, 28)");
+  await expect(swatch(liaPage, "Ocean").locator(".gradient-swatch")).toHaveCSS("background-color", "rgb(12, 21, 28)");
+  await expect(liaPage.locator(".tile-title").first()).toHaveCSS("color", "rgb(242, 242, 242)");
+
+  await liaPage.getByRole("combobox", { name: "Pattern", exact: true }).selectOption("grid");
+  await expect(liaPage.locator("body")).toHaveClass(/bg-texture-grid/);
+  expect((await artwork(liaPage)).base).toBe("rgb(12, 21, 28)");
+
+  await liaPage.locator("#bgTypeSelect").selectOption("solid");
+  await expect(liaPage.locator("#bgGradientOptions")).toBeHidden();
+  await liaPage.locator("#bgTypeSelect").selectOption("default");
+  await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgVal)).toBe("ocean");
+  await expect(liaPage.getByRole("radio", { name: "Ocean" })).toBeChecked();
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  expect((await artwork(liaPage)).base).toBe("rgb(12, 21, 28)");
+  await expect(liaPage.locator("body")).toHaveClass(/bg-texture-grid/);
+  await liaPage.locator("#settingsButton").click();
+  await expect(liaPage.getByRole("radio", { name: "Ocean" })).toBeChecked();
+});
+
+test("arrow keys choose gradient presets and a failed save restores the committed one", async ({ liaPage }) => {
+  await liaPage.emulateMedia({ colorScheme: "dark" });
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.getByRole("radio", { name: "Default" }).focus();
+  await liaPage.keyboard.press("ArrowRight");
+  await expect(liaPage.getByRole("radio", { name: "Berry" })).toBeFocused();
+  await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgVal)).toBe("berry");
+  expect((await artwork(liaPage)).base).toBe("rgb(22, 15, 28)");
+
+  await liaPage.evaluate(() => {
+    globalThis.originalGradientSave = saveProfileRecord;
+    storageErrorReported = false;
+    saveProfileRecord = async () => { throw namedError("StorageError", "Synthetic gradient save failure"); };
+  });
+  liaPage.once("dialog", dialog => dialog.accept());
+  await swatch(liaPage, "Ember").click();
+  await expect(liaPage.getByRole("radio", { name: "Berry" })).toBeChecked();
+  await expect.poll(async () => (await artwork(liaPage)).base).toBe("rgb(22, 15, 28)");
+  expect(await liaPage.evaluate(() => ({
+    live: state.settings.bgVal,
+    committed: state.activeProfile.settings.bgVal,
+    last: state.activeProfile.settings.lastGradient
+  }))).toEqual({ live: "berry", committed: "berry", last: "berry" });
+  await liaPage.evaluate(() => { saveProfileRecord = originalGradientSave; });
+});
+
+test("a profile switch commits the destination's gradient preset with its grid", async ({ liaPage }) => {
+  await liaPage.emulateMedia({ colorScheme: "dark" });
+  const ids = await liaPage.evaluate(async () => {
+    const source = state.activeProfileId;
+    await handleAddProfile();
+    const destination = state.activeProfileId;
+    state.settings.bgVal = "forest";
+    state.settings.lastGradient = "forest";
+    await saveSettings();
+    await switchProfile(source);
+    return { source, destination };
+  });
+  expect((await artwork(liaPage)).base).toBe("rgb(20, 24, 32)");
+  await liaPage.evaluate(id => switchProfile(id), ids.destination);
+  expect((await artwork(liaPage)).base).toBe("rgb(10, 23, 22)");
+  await liaPage.locator("#settingsButton").click();
+  await expect(liaPage.getByRole("radio", { name: "Forest" })).toBeChecked();
 });

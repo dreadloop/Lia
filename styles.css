@@ -1,11 +1,6 @@
 :root {
   color-scheme: light dark;
   --bg: #dce2e9;
-  --default-bg-base: #e6e8ed;
-  --default-bg-cloud-1: #b1a5df;
-  --default-bg-cloud-2: #eeb8a6;
-  --default-bg-cloud-3: #a6c8df;
-  --default-bg-cloud-4: #c2cfe6;
   --ink: #252b34;
   /* Secondary text keeps 4.5:1 even over the darkest wallpaper that shows
      through light Glass. */
@@ -109,11 +104,6 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #101010;
-    --default-bg-base: #141820;
-    --default-bg-cloud-1: #3c355e;
-    --default-bg-cloud-2: #55383e;
-    --default-bg-cloud-3: #254c56;
-    --default-bg-cloud-4: #283455;
     --ink: #ededed;
     --muted: #b0b0b0;
     --panel: rgba(255, 255, 255, 0.06);
@@ -158,11 +148,6 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #101010;
-  --default-bg-base: #141820;
-  --default-bg-cloud-1: #3c355e;
-  --default-bg-cloud-2: #55383e;
-  --default-bg-cloud-3: #254c56;
-  --default-bg-cloud-4: #283455;
   --ink: #ededed;
   --muted: #b0b0b0;
   --panel: rgba(255, 255, 255, 0.06);
@@ -2730,6 +2715,75 @@ input[type="file"]::file-selector-button:hover {
   padding-left: 24px;
 }
 
+/* Gradient presets fill the control column as small previews of the page
+   artwork. Each swatch draws the same four clouds at a size where unblurred
+   radial falloff reads like the page's blur. */
+.gradient-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 28px);
+  justify-content: end;
+  gap: 6px;
+  width: var(--settings-control-width);
+}
+
+.gradient-swatches label {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.gradient-swatches input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  opacity: 0;
+}
+
+.gradient-swatch {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius);
+  background-color: var(--gradient-base);
+  background-image:
+    radial-gradient(circle at 12% 18%, var(--gradient-cloud-1) 0%, transparent 70%),
+    radial-gradient(circle at 85% 75%, var(--gradient-cloud-2) 0%, transparent 65%),
+    radial-gradient(circle at 82% 6%, var(--gradient-cloud-3) 0%, transparent 65%),
+    radial-gradient(circle at 8% 100%, var(--gradient-cloud-4) 0%, transparent 70%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+  transition: box-shadow 140ms ease, transform 140ms ease;
+}
+
+.gradient-swatches label:hover .gradient-swatch {
+  transform: scale(1.06);
+}
+
+/* The ring sits outside a transparent gap, like a selected wallpaper, so it
+   reads against light and dark swatches alike. Arrow keys move focus and
+   selection together, so a focused selection only thickens its ring. */
+.gradient-swatches input:checked + .gradient-swatch {
+  outline: 2px solid var(--accent-fill);
+  outline-offset: 2px;
+}
+
+.gradient-swatches input:focus-visible + .gradient-swatch {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.gradient-swatches input:checked:focus-visible + .gradient-swatch {
+  outline: 3px solid var(--accent);
+}
+
+.gradient-swatches input:disabled + .gradient-swatch {
+  cursor: wait;
+  opacity: 0.62;
+}
+
 .settings-background-status {
   margin: 4px 0 0 12px;
   color: var(--danger);
@@ -3100,24 +3154,54 @@ input.settings-file-input {
   background-repeat: no-repeat;
 }
 
-/* The default artwork joins the atomic view commit through renderBackground.
-   Overscan keeps the blurred patches from exposing edges while the grid pans. */
-body.bg-default .background-image-layer {
-  overflow: hidden;
-  background-color: var(--default-bg-base);
+/* Gradient artwork joins the atomic view commit through renderBackground,
+   which sets each preset's light and dark colors on the layer. The theme
+   selectors below choose a variant, so the artwork follows theme changes
+   without script. Overscan keeps the blurred patches from exposing edges
+   while the grid pans. */
+.background-image-layer,
+.gradient-swatch {
+  --gradient-base: var(--gradient-light-base);
+  --gradient-cloud-1: var(--gradient-light-cloud-1);
+  --gradient-cloud-2: var(--gradient-light-cloud-2);
+  --gradient-cloud-3: var(--gradient-light-cloud-3);
+  --gradient-cloud-4: var(--gradient-light-cloud-4);
 }
 
-body.bg-default .background-image-layer::before {
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.background-image-layer, .gradient-swatch) {
+    --gradient-base: var(--gradient-dark-base);
+    --gradient-cloud-1: var(--gradient-dark-cloud-1);
+    --gradient-cloud-2: var(--gradient-dark-cloud-2);
+    --gradient-cloud-3: var(--gradient-dark-cloud-3);
+    --gradient-cloud-4: var(--gradient-dark-cloud-4);
+  }
+}
+
+:root[data-theme="dark"] :is(.background-image-layer, .gradient-swatch) {
+  --gradient-base: var(--gradient-dark-base);
+  --gradient-cloud-1: var(--gradient-dark-cloud-1);
+  --gradient-cloud-2: var(--gradient-dark-cloud-2);
+  --gradient-cloud-3: var(--gradient-dark-cloud-3);
+  --gradient-cloud-4: var(--gradient-dark-cloud-4);
+}
+
+body.bg-gradient .background-image-layer {
+  overflow: hidden;
+  background-color: var(--gradient-base);
+}
+
+body.bg-gradient .background-image-layer::before {
   content: "";
   position: absolute;
   inset: -18%;
   transform: scale(1.06);
   filter: blur(36px);
   background-image:
-    radial-gradient(ellipse at 12% 18%, var(--default-bg-cloud-1) 0%, transparent 45%),
-    radial-gradient(ellipse at 85% 75%, var(--default-bg-cloud-2) 0%, transparent 42%),
-    radial-gradient(ellipse at 82% 6%, var(--default-bg-cloud-3) 0%, transparent 43%),
-    radial-gradient(ellipse at 8% 100%, var(--default-bg-cloud-4) 0%, transparent 45%);
+    radial-gradient(ellipse at 12% 18%, var(--gradient-cloud-1) 0%, transparent 45%),
+    radial-gradient(ellipse at 85% 75%, var(--gradient-cloud-2) 0%, transparent 42%),
+    radial-gradient(ellipse at 82% 6%, var(--gradient-cloud-3) 0%, transparent 43%),
+    radial-gradient(ellipse at 8% 100%, var(--gradient-cloud-4) 0%, transparent 45%);
 }
 
 /* Background Texture Overlays */

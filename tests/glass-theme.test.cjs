@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { appSource } = require("./app-source-helper.cjs");
+const { gradientBaseColor } = require("../gradient-policy.js");
 
 const stylesSource = fs.readFileSync(path.join(__dirname, "../styles.css"), "utf8");
 
@@ -229,7 +230,7 @@ const palettes = {
 test("Glass controls lift off the bar about as much as Opaque controls", () => {
   for (const [theme, { base, opaque }] of Object.entries(palettes)) {
     // The theme's default wallpaper base stands in for what shows through.
-    const wallpaper = token(base, "--default-bg-base");
+    const wallpaper = parseColor(gradientBaseColor("", theme));
     const glassSurface = over(token(base, "--glass-surface-strong"), wallpaper);
     const glassLift = contrast(over(token(base, "--panel"), glassSurface), glassSurface);
     const opaqueLift = contrast(token(opaque, "--panel"), token(opaque, "--glass-surface-strong"));
@@ -300,16 +301,16 @@ test("selected segments stand off their recessed track in every theme and style"
     const veil = body.match(/--control-track:\s*color-mix\(in srgb, var\(--ink\) (\d+)%, transparent\);/);
     return veil ? token(body, "--ink").slice(0, 3).concat(Number(veil[1]) / 100) : token(body, "--control-track");
   };
-  const lift = (base, style) => {
+  const lift = (theme, base, style) => {
     const surface = style === base
-      ? over(token(base, "--glass-surface-strong"), token(base, "--default-bg-base"))
+      ? over(token(base, "--glass-surface-strong"), parseColor(gradientBaseColor("", theme)))
       : token(style, "--glass-surface-strong");
     const trackFill = over(track(base), surface);
     return contrast(over(token(style, "--selected-fill"), trackFill), trackFill);
   };
   const minimum = { light: 1.25, dark: 1.4 };
   for (const [theme, { base, opaque }] of Object.entries(palettes)) {
-    const [glassLift, opaqueLift] = [lift(base, base), lift(base, opaque)];
+    const [glassLift, opaqueLift] = [lift(theme, base, base), lift(theme, base, opaque)];
     for (const [style, value] of [["Glass", glassLift], ["Opaque", opaqueLift]]) {
       assert.ok(value >= minimum[theme], `${theme} ${style} selected lift is ${value.toFixed(3)}`);
     }

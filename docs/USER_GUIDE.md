@@ -250,7 +250,7 @@ profile, one profile can stay light for daytime work while another defaults to
 dark. The theme is exported and imported with each profile.
 
 **Label color** is stored per profile. **Automatic** uses Lia's normal
-system-matched text color on the default background. For a solid background it
+system-matched text color on gradient backgrounds. For a solid background it
 chooses whichever of Lia's near-white and near-black label colors has greater
 contrast. For an image it makes the same choice from the representative color
 Lia derives locally from the image. Because an image can contain both light and
@@ -259,7 +259,11 @@ overrides. Lia retains the custom color when another mode is selected.
 The first time **Custom** is selected, it starts with the label color currently
 on screen instead of changing the label unexpectedly.
 
-Default and Solid color each have a **Pattern** setting. Each background type
+**Gradient** offers seven color presets under **Colors**. Each preset has a
+light and a dark version that follows the profile's theme. **Default** is
+Lia's original gradient.
+
+Gradient and Solid color each have a **Pattern** setting. Each background type
 remembers its own selection within the profile. Choose **None** to remove it.
 Available patterns are Grid, Dots, Horizontal stripes, and Vertical stripes.
 Image backgrounds do not use patterns.

@@ -30,6 +30,7 @@ test('release metadata and every packaged runtime reference are valid', () => {
     'widget-layout-policy.js',
     'search-policy.js',
     'label-color-policy.js',
+    'gradient-policy.js',
     'theme-policy.js',
     'glass-policy.js',
     'fallback-icon-policy.js',

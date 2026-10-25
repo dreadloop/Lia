@@ -847,8 +847,9 @@ test("an incomplete v3 index is recovered into the current baseline", async ({
 
 test("light mode renders the low-glare canvas and slate surfaces", async ({ liaPage }) => {
   await liaPage.emulateMedia({ colorScheme: "light" });
+  // The body carries the Default gradient's base for the effective theme.
 
-  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(220, 226, 233)");
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(230, 232, 237)");
   await expect(liaPage.locator("#settingsButton")).toHaveCSS(
     "background-color",
     "rgb(250, 251, 252)"
@@ -863,7 +864,7 @@ test("light mode renders the low-glare canvas and slate surfaces", async ({ liaP
 test("dark mode renders distinct neutral charcoal canvas and elevated glass", async ({ liaPage }) => {
   await liaPage.emulateMedia({ colorScheme: "dark" });
 
-  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(16, 16, 16)");
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(20, 24, 32)");
   await expect(liaPage.locator("#settingsButton")).toHaveCSS(
     "background-color",
     "rgb(44, 44, 44)"
@@ -2462,29 +2463,29 @@ test("a configuration export round-trips multiple profiles and widget state", as
 
 test("the theme override forces a palette that survives reload and returns to Auto", async ({ liaPage }) => {
   await liaPage.emulateMedia({ colorScheme: "light" });
-  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(220, 226, 233)");
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(230, 232, 237)");
 
   await liaPage.locator("#settingsButton").click();
   await liaPage.getByRole("radio", { name: "Dark", exact: true }).check();
   await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(16, 16, 16)");
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(20, 24, 32)");
 
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(16, 16, 16)");
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(20, 24, 32)");
 
   await liaPage.locator("#settingsButton").click();
   await liaPage.getByRole("radio", { name: "Auto", exact: true }).check();
   await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "auto");
-  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(220, 226, 233)");
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(230, 232, 237)");
 
   await liaPage.emulateMedia({ colorScheme: "dark" });
-  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(16, 16, 16)");
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(20, 24, 32)");
   await liaPage.getByRole("radio", { name: "Dark", exact: true }).check();
   await liaPage.getByRole("radio", { name: "Light", exact: true }).check();
   await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(220, 226, 233)");
+  await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(230, 232, 237)");
 });
 
 test("the glass effect toggle persists per profile and survives reload", async ({ liaPage }) => {
