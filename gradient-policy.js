@@ -78,8 +78,8 @@
   }
 
   // Both variants are exposed as custom properties, and styles.css picks one
-  // with the same selectors that resolve the theme, so a theme change needs
-  // no script.
+  // with the same selectors that resolve the theme, so the CSS fallback and
+  // the swatches follow a theme change without script.
   function gradientCustomProperties(id) {
     const preset = gradientPreset(id);
     const properties = {};

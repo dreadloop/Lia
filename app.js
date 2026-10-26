@@ -193,9 +193,11 @@ const {
 const {
   GRADIENT_PRESETS,
   sanitizeGradientId,
+  gradientPreset,
   gradientBaseColor,
   gradientCustomProperties
 } = globalThis.LiaGradientPolicy;
+const { createGradientRenderer } = globalThis.LiaGradientRenderer;
 const {
   DEFAULT_THEME,
   sanitizeTheme,
@@ -363,6 +365,9 @@ const shortcutList = document.querySelector("#shortcutList");
 const boardWrap = document.querySelector(".board-wrap");
 const template = document.querySelector("#tileTemplate");
 const backgroundImageLayer = document.querySelector("#backgroundImageLayer");
+const gradientCanvas = document.querySelector("#gradientCanvas");
+// Created on the first gradient draw; false once WebGL proved unavailable.
+let gradientRenderer = null;
 const tileElements = new Map();
 const renderedTileStates = new Map();
 const tileChildRefs = new WeakMap();
@@ -871,6 +876,7 @@ function bindSecondaryListeners() {
     addEventListener("resize", positionOpenControlFlyouts);
   }
   monitorBackgroundResolution();
+  addEventListener("resize", drawGradientBackground);
 
   // Profiles toggle
   enableProfilesToggle.checked = state.profilesEnabled;
@@ -6046,6 +6052,29 @@ function startupBackgroundColor(settings) {
   return effective === "dark" ? STARTUP_BACKGROUND_DARK : STARTUP_BACKGROUND_LIGHT;
 }
 
+// Draws synchronously, so the canvas presents in the same frame as the rest
+// of an atomic view commit. Without WebGL, or while its context is lost, the
+// layer keeps the CSS gradient.
+function drawGradientBackground() {
+  if (!backgroundImageLayer || !gradientCanvas) return;
+  if (state.settings.bgType !== "default") {
+    if (gradientRenderer) gradientRenderer.release();
+    backgroundImageLayer.classList.remove("has-gradient-canvas");
+    return;
+  }
+  if (gradientRenderer === null) {
+    gradientRenderer = createGradientRenderer(gradientCanvas, drawGradientBackground) || false;
+  }
+  const preset = gradientPreset(state.settings.bgVal);
+  const scale = globalThis.devicePixelRatio || 1;
+  const drawn = gradientRenderer !== false && gradientRenderer.draw(
+    effectiveThemeIsDark() ? preset.dark : preset.light,
+    Math.round(innerWidth * scale),
+    Math.round(innerHeight * scale)
+  );
+  backgroundImageLayer.classList.toggle("has-gradient-canvas", drawn);
+}
+
 function applyStartupBackgroundColor(settings) {
   document.body.style.backgroundColor = startupBackgroundColor(settings);
 }
@@ -6059,6 +6088,7 @@ function renderBackground() {
       backgroundImageLayer.style.setProperty(name, color);
     }
   }
+  drawGradientBackground();
   applyLabelColor({ backgroundColorHint: preloadedBackgroundColorHint() });
   const backgroundRequestId = ++state.backgroundValidationRequestId;
   state.backgroundFetchController?.abort();
@@ -7160,6 +7190,7 @@ function monitorBackgroundResolution() {
     state.backgroundResolutionQuery = matchMedia(`(resolution: ${globalThis.devicePixelRatio || 1}dppx)`);
     state.backgroundResolutionQuery.addEventListener?.("change", rebind, { once: true });
     scheduleActiveBackgroundDerivativeUpgrade();
+    drawGradientBackground();
   };
   rebind();
 }
@@ -7669,6 +7700,7 @@ function applyTheme() {
   // images without a validated hint, so re-derive it whenever the theme or OS
   // scheme changes. Solid and hinted backgrounds resolve to their own colors.
   applyStartupBackgroundColor(state.settings);
+  drawGradientBackground();
   renderNotesWidget();
 }
 

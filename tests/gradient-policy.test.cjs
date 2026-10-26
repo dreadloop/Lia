@@ -80,3 +80,12 @@ test("the policy and its presets are immutable", () => {
     assert.ok(Object.isFrozen(preset) && Object.isFrozen(preset.light) && Object.isFrozen(preset.dark));
   }
 });
+
+test("the page gradient fades through color stops instead of a banding blur filter", () => {
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "../styles.css"), "utf8");
+  const rule = css.match(/body\.bg-gradient \.background-image-layer::before \{[^}]*\}/)?.[0];
+  assert.ok(rule, "the gradient cloud rule exists");
+  // Chrome dithers directly painted gradients but not a filter's 8-bit output.
+  assert.doesNotMatch(rule, /filter\s*:/);
+  for (const index of [1, 2, 3, 4]) assert.match(rule, new RegExp(`--gradient-cloud-${index}\\) 0%`));
+});

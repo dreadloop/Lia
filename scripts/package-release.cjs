@@ -16,6 +16,7 @@ const RUNTIME_FILES = Object.freeze([
   'fallback-icon-policy.js',
   'glass-policy.js',
   'gradient-policy.js',
+  'gradient-renderer.js',
   'icon16.png',
   'icon32.png',
   'icon48.png',

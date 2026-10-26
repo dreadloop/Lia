@@ -73,6 +73,7 @@ online features.
 | `label-color-policy.js` | Pure label-color sanitation and contrast selection |
 | `theme-policy.js` | Pure theme sanitation and effective-theme resolution |
 | `glass-policy.js` | Pure glass-effect (Glass/Opaque) surface-treatment sanitation |
+| `gradient-renderer.js` | WebGL drawing of dithered gradient backgrounds and their cloud geometry |
 | `fallback-icon-policy.js` | Pure fallback-monogram letter and hostname color selection |
 | `image-policy.js` | Pure PNG/JPEG/WebP/ICO dimension parsing |
 | `cache-policy.js` | Pure asset-reference and icon-eviction selection |
@@ -520,17 +521,32 @@ a missing copy falls back to the original.
 Request IDs and abort controllers prevent an outdated background request from
 applying. Only the current decoded background object URL remains retained.
 
-Gradient backgrounds use local CSS gradients: a base color under four broad,
-blurred color patches. `gradient-policy.js` defines seven presets, each with a
-light and a dark variant. The original lavender/blue/peach artwork is the
-Default preset. For compatibility with existing profiles and exports, the
-Gradient type is stored as `bgType: "default"`, and `bgVal` holds the preset ID
-(empty for Default). `renderBackground` sets both variants as custom properties
-on the background layer, and the `bg-gradient` body class activates the artwork
-only when the complete view commits. styles.css picks the variant with the same
-selectors that resolve the theme, so theme changes, including Auto changes from
-the OS, need no script. The settings swatches use the same properties. The
-preload barrier paints the preset's base color for the effective theme. Every
+Gradient backgrounds are a base color under four broad, soft color patches,
+drawn locally. `gradient-policy.js` defines seven presets, each with a light and
+a dark variant. The original lavender/blue/peach artwork is the Default preset.
+For compatibility with existing profiles and exports, the Gradient type is
+stored as `bgType: "default"`, and `bgVal` holds the preset ID (empty for
+Default). The `bg-gradient` body class activates the artwork only when the
+complete view commits.
+
+`gradient-renderer.js` draws the artwork with a WebGL fragment shader on
+`#gradientCanvas` inside the background layer. It computes each pixel in
+floating point and adds about one level of triangular noise before the 8-bit
+output, because CSS gradients band visibly in dark themes on GPUs that add
+little dithering of their own. `renderBackground` draws synchronously, so the
+canvas presents in the same frame as the rest of an atomic view commit. Theme
+changes (including Auto changes from the OS), window resizes, and
+device-pixel-ratio changes redraw it. Other background types shrink the canvas
+to release its buffer. The canvas matches the viewport in device pixels, capped
+by the GPU's maximum viewport size.
+
+When WebGL is unavailable or its context is lost, the layer falls back to CSS
+radial gradients in `styles.css` with the same cloud positions. Each fades
+through eased color stops rather than a `filter: blur()`, which would render
+them into an undithered 8-bit texture. `renderBackground` sets both theme
+variants as custom properties on the layer, and styles.css picks one with the
+same selectors that resolve the theme. The settings swatches use the same
+properties and stay CSS, since they are too small to band. The preload barrier paints the preset's base color for the effective theme. Every
 light variant suits dark labels and every dark variant suits light labels, so
 Automatic label color follows the effective theme. No background bytes are
 fetched, decoded, cached, or stored for this artwork.
@@ -539,9 +555,8 @@ The cover image paints on a dedicated `position: fixed; inset: 0; z-index: -2;
 pointer-events: none` layer (`#backgroundImageLayer`) rather than as a
 `background-attachment: fixed` image on `body`. This matches the visual
 (background stays put while the grid pans) while keeping the image on a
-compositor-friendly layer. Gradient backgrounds use this same layer, with
-overscan to hide blur edges. Solid colors stay on `body` so the atomic-startup
-backdrop reads through, and the existing texture overlay (`body::before` at
+compositor-friendly layer. Gradient backgrounds use this same layer. Solid
+colors stay on `body` so the atomic-startup backdrop reads through, and the existing texture overlay (`body::before` at
 `z-index: -1`) continues to paint above the image.
 
 ## Upload ownership

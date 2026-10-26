@@ -198,6 +198,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `label-color-policy.js` | Label-color sanitation and background contrast selection |
 | `theme-policy.js` | Theme sanitation and effective (Auto/Light/Dark) resolution |
 | `gradient-policy.js` | Gradient background presets, preset ID sanitation, and per-theme colors |
+| `gradient-renderer.js` | Dithered WebGL drawing of gradient backgrounds; CSS gradients remain the fallback |
 | `glass-policy.js` | Glass-effect sanitation and the Glass/Opaque surface treatment |
 | `fallback-icon-policy.js` | Fallback monogram letter and fixed hostname color |
 | `image-policy.js` | Header-level raster dimension parsing and limits |
@@ -274,7 +275,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Search widget | Fixed 5×1 occupancy; covered shortcuts move into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
 | Notes widget | Fixed 3×3 occupancy; defaults off; local text autosaves; theme/custom color, position, and text persist; never overlaps Search |
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup; atlas fallback, invalidation, profile-switch guards, and shared cache budget |
-| Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup; gradient presets follow the effective theme, keep their own pattern, and survive reload, profile switch, and failed saves |
+| Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup; gradient presets follow the effective theme, keep their own pattern, and survive reload, profile switch, and failed saves; the WebGL drawing stays dithered and falls back to CSS without WebGL |
 | Label colors | Automatic solid/image contrast; White, Black, and retained Custom values |
 | Theme | Auto follows the OS scheme; per-profile Light/Dark override persists before commit and survives import and profile switch; label colors track the effective theme |
 | Glass effect | Glass/Opaque persists per profile before commit; both themes honor the setting; survives import and profile switch |

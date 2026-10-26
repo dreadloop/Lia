@@ -9,7 +9,8 @@
   <body>
     <noscript><p class="fatal-startup-notice">Lia requires JavaScript to display your new tab page.</p></noscript>
     <p class="fatal-startup-notice" id="fatalStartupNotice" role="alert" hidden></p>
-    <div class="background-image-layer" id="backgroundImageLayer" aria-hidden="true"></div>
+    <div class="background-image-layer" id="backgroundImageLayer" aria-hidden="true"><canvas
+         class="gradient-canvas" id="gradientCanvas"></canvas></div>
     <main class="page-shell">
       <nav class="control-bar is-loading" id="controlBar" aria-label="New tab controls">
           <button class="add-shortcut-button" id="addTileButton" type="button" aria-label="Add shortcut" title="Add shortcut">
@@ -344,7 +345,7 @@
                 class="empty-profile-hint-chip" id="emptyProfileHintChip" aria-hidden="true"><svg
                 width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span
-                class="visually-hidden">the Add shortcut button</span> or by right-clicking any website.</span>
+                class="visually-hidden">the Add shortcut button</span> or by right-clicking any webpage.</span>
             <button class="empty-profile-hint-dismiss" id="dismissEmptyProfileHintButton"
                     type="button" aria-label="Dismiss tip" title="Dismiss tip">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -882,6 +883,7 @@
     <script src="search-policy.js" defer></script>
     <script src="label-color-policy.js" defer></script>
     <script src="gradient-policy.js" defer></script>
+    <script src="gradient-renderer.js" defer></script>
     <script src="theme-policy.js" defer></script>
     <script src="glass-policy.js" defer></script>
     <script src="fallback-icon-policy.js" defer></script>

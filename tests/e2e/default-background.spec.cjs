@@ -274,3 +274,79 @@ test("a profile switch commits the destination's gradient preset with its grid",
   await liaPage.locator("#settingsButton").click();
   await expect(liaPage.getByRole("radio", { name: "Forest" })).toBeChecked();
 });
+
+async function averageCornerColor(page) {
+  const png = await page.screenshot({ clip: { x: 0, y: 0, width: 24, height: 24 } });
+  return page.evaluate(async (base64) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+    context.drawImage(bitmap, 0, 0);
+    const data = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    const sum = [0, 0, 0];
+    for (let index = 0; index < data.length; index += 4) {
+      for (let channel = 0; channel < 3; channel += 1) sum[channel] += data[index + channel];
+    }
+    return sum.map((value) => Math.round(value / (data.length / 4)));
+  }, png.toString("base64"));
+}
+
+test("WebGL paints the dithered gradient for the effective theme and releases it for other types", async ({ liaPage }) => {
+  const layer = liaPage.locator("#backgroundImageLayer");
+  const canvasSize = () => liaPage.evaluate(() => ({
+    width: gradientCanvas.width,
+    height: gradientCanvas.height,
+    expected: [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)]
+  }));
+  const hideContent = await liaPage.addStyleTag({ content: ".page-shell, .control-bar { visibility: hidden !important; }" });
+
+  await liaPage.emulateMedia({ colorScheme: "light" });
+  await expect(layer).toHaveClass(/has-gradient-canvas/);
+  await expect(liaPage.locator("#gradientCanvas")).toBeVisible();
+  let size = await canvasSize();
+  expect([size.width, size.height]).toEqual(size.expected);
+  // The top-left corner sits inside the first cloud: lavender in light, violet in dark.
+  const light = await averageCornerColor(liaPage);
+  expect(Math.min(...light)).toBeGreaterThan(150);
+  expect(light[2]).toBeGreaterThan(light[1]);
+
+  await liaPage.emulateMedia({ colorScheme: "dark" });
+  const dark = await averageCornerColor(liaPage);
+  expect(Math.max(...dark)).toBeLessThan(100);
+  expect(dark[2]).toBeGreaterThan(dark[1]);
+
+  await liaPage.setViewportSize({ width: 900, height: 700 });
+  await expect.poll(async () => {
+    const resized = await canvasSize();
+    return [resized.width, resized.height].join("x") === resized.expected.join("x");
+  }).toBe(true);
+
+  await hideContent.evaluate((element) => element.remove());
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#bgTypeSelect").selectOption("solid");
+  await expect(layer).not.toHaveClass(/has-gradient-canvas/);
+  await expect(liaPage.locator("#gradientCanvas")).toBeHidden();
+  size = await canvasSize();
+  expect([size.width, size.height]).toEqual([0, 0]);
+
+  await liaPage.locator("#bgTypeSelect").selectOption("default");
+  await expect(layer).toHaveClass(/has-gradient-canvas/);
+  size = await canvasSize();
+  expect([size.width, size.height]).toEqual(size.expected);
+});
+
+test("the CSS gradient remains when WebGL is unavailable", async ({ context, extensionId }) => {
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return type === "webgl" ? null : getContext.call(this, type, ...rest);
+    };
+  });
+  await page.goto(`chrome-extension://${extensionId}/newtab.html`);
+  await page.locator("#controlBar:not(.is-loading)").waitFor();
+  const layer = page.locator("#backgroundImageLayer");
+  await expect(page.locator("body")).toHaveClass(/bg-gradient/);
+  await expect(layer).not.toHaveClass(/has-gradient-canvas/);
+  await expect(page.locator("#gradientCanvas")).toBeHidden();
+  expect(await layer.evaluate((element) => getComputedStyle(element, "::before").display)).toBe("block");
+});

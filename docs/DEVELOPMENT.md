@@ -185,6 +185,7 @@ The fast suite covers:
 | `theme-policy.test.cjs` | Theme sanitation and effective Auto/Light/Dark resolution |
 | `label-color-policy.test.cjs` | Label-color sanitation and background-contrast selection |
 | `gradient-policy.test.cjs` | Gradient preset IDs, sanitation, per-theme colors, and label contrast |
+| `gradient-renderer.test.cjs` | WebGL cloud geometry kept in step with the CSS fallback, and the no-WebGL path |
 | `icon-work.test.cjs` | Cancellation, generations, timeouts, object URL lifetime, and startup decode-warming |
 | `icon-index.test.cjs` | Remote-icon URL indexing and object URL preserve/revoke lifecycle |
 | `icon-pipeline.test.cjs` | Shared ceilings and cache-maintenance protections |
@@ -328,10 +329,11 @@ release:
   For labels, verify Automatic against light and dark solid backgrounds, then
   verify White, Black, and retained Custom colors.
 - Exercise gradient, solid/pattern, remote, and uploaded backgrounds. Check each
-  gradient preset's blurred color patches and its swatch in Light, Dark, and
-  Auto, including OS scheme changes, texture overlays, grid panning, arrow-key
-  swatch selection, and switching back from an image. Confirm the loading
-  canvas shows only the preset's base color until the complete view appears.
+  gradient preset's soft color patches for visible banding and its swatch in
+  Light, Dark, and Auto, including OS scheme changes, texture overlays, grid
+  panning, window resizing, moving between displays, arrow-key swatch
+  selection, and switching back from an image. Confirm the loading canvas shows
+  only the preset's base color until the complete view appears.
 - Enable profiles; add, rename, reorder, duplicate, rapidly switch, and delete.
 - Edit the same profile in two tabs concurrently; a stale save must report a
   conflict and refresh without discarding the other tab's change. Retry the edit.

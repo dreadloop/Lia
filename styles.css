@@ -3157,8 +3157,9 @@ input.settings-file-input {
 /* Gradient artwork joins the atomic view commit through renderBackground,
    which sets each preset's light and dark colors on the layer. The theme
    selectors below choose a variant, so the artwork follows theme changes
-   without script. Overscan keeps the blurred patches from exposing edges
-   while the grid pans. */
+   without script. The clouds fade through eased stops rather than a blur
+   filter, which would render them into an undithered 8-bit texture that
+   bands visibly in dark themes. */
 .background-image-layer,
 .gradient-swatch {
   --gradient-base: var(--gradient-light-base);
@@ -3196,12 +3197,62 @@ body.bg-gradient .background-image-layer::before {
   position: absolute;
   inset: -18%;
   transform: scale(1.06);
-  filter: blur(36px);
   background-image:
-    radial-gradient(ellipse at 12% 18%, var(--gradient-cloud-1) 0%, transparent 45%),
-    radial-gradient(ellipse at 85% 75%, var(--gradient-cloud-2) 0%, transparent 42%),
-    radial-gradient(ellipse at 82% 6%, var(--gradient-cloud-3) 0%, transparent 43%),
-    radial-gradient(ellipse at 8% 100%, var(--gradient-cloud-4) 0%, transparent 45%);
+    radial-gradient(
+      ellipse at 12% 18%,
+      var(--gradient-cloud-1) 0%,
+      color-mix(in srgb, var(--gradient-cloud-1) 90%, transparent) 10%,
+      color-mix(in srgb, var(--gradient-cloud-1) 65%, transparent) 20%,
+      color-mix(in srgb, var(--gradient-cloud-1) 35%, transparent) 30%,
+      color-mix(in srgb, var(--gradient-cloud-1) 10%, transparent) 40%,
+      transparent 50%
+    ),
+    radial-gradient(
+      ellipse at 85% 75%,
+      var(--gradient-cloud-2) 0%,
+      color-mix(in srgb, var(--gradient-cloud-2) 90%, transparent) 9%,
+      color-mix(in srgb, var(--gradient-cloud-2) 65%, transparent) 19%,
+      color-mix(in srgb, var(--gradient-cloud-2) 35%, transparent) 28%,
+      color-mix(in srgb, var(--gradient-cloud-2) 10%, transparent) 38%,
+      transparent 47%
+    ),
+    radial-gradient(
+      ellipse at 82% 6%,
+      var(--gradient-cloud-3) 0%,
+      color-mix(in srgb, var(--gradient-cloud-3) 90%, transparent) 10%,
+      color-mix(in srgb, var(--gradient-cloud-3) 65%, transparent) 19%,
+      color-mix(in srgb, var(--gradient-cloud-3) 35%, transparent) 29%,
+      color-mix(in srgb, var(--gradient-cloud-3) 10%, transparent) 38%,
+      transparent 48%
+    ),
+    radial-gradient(
+      ellipse at 8% 100%,
+      var(--gradient-cloud-4) 0%,
+      color-mix(in srgb, var(--gradient-cloud-4) 90%, transparent) 10%,
+      color-mix(in srgb, var(--gradient-cloud-4) 65%, transparent) 20%,
+      color-mix(in srgb, var(--gradient-cloud-4) 35%, transparent) 30%,
+      color-mix(in srgb, var(--gradient-cloud-4) 10%, transparent) 40%,
+      transparent 50%
+    );
+}
+
+/* gradient-renderer.js paints a dithered copy of the same clouds when WebGL
+   is available, because the CSS gradients still band on GPUs that add little
+   dithering. The CSS clouds above remain the fallback. */
+.gradient-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+}
+
+body.bg-gradient .background-image-layer.has-gradient-canvas .gradient-canvas {
+  display: block;
+}
+
+body.bg-gradient .background-image-layer.has-gradient-canvas::before {
+  display: none;
 }
 
 /* Background Texture Overlays */
