@@ -79,7 +79,7 @@ test("theme is committed only after the active profile settings write succeeds",
   // record does not reflect the change until its storage write resolves.
   assert.equal(state.settings.theme, "dark");
   assert.equal(state.activeProfile.settings.theme, "auto");
-  assert.equal(inputs.every((input) => input.disabled), true);
+  assert.equal(inputs.every((input) => !input.disabled), true);
   assert.equal(applied(), 1);
   assert.equal(writes.length, 1);
   assert.equal(writes[0].settings.theme, "dark");

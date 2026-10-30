@@ -238,3 +238,35 @@ test('pointer-opened dialogs still blur their opener so the auto-hidden bar and 
   await settleFrames(liaPage);
   expect(await liaPage.evaluate(() => document.activeElement === document.body)).toBe(true);
 });
+
+// Control bar position and auto-hide stay disabled while their value saves,
+// and disabling the focused control drops focus to <body>. Theme stays enabled.
+test('arrow keys in saved Settings controls keep keyboard focus', async ({ liaPage }) => {
+  const focusedValue = (name) => liaPage.evaluate((group) => {
+    const active = document.activeElement;
+    return active?.name === group ? active.value : null;
+  }, name);
+
+  await liaPage.locator('#settingsButton').focus();
+  await liaPage.keyboard.press('Enter');
+  await expect(liaPage.locator('#settingsMenu')).toBeVisible();
+
+  await liaPage.locator('input[name="theme"]:checked').focus();
+  await liaPage.keyboard.press('ArrowRight');
+  await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.theme)).toBe('light');
+  await expect.poll(() => focusedValue('theme')).toBe('light');
+  await liaPage.keyboard.press('ArrowRight');
+  await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.theme)).toBe('dark');
+  await expect.poll(() => focusedValue('theme')).toBe('dark');
+
+  await liaPage.locator('input[name="controlBarPosition"]:checked').focus();
+  await liaPage.keyboard.press('ArrowRight');
+  await expect.poll(() => liaPage.evaluate(() => state.controlBarPosition)).toBe('bottom');
+  await expect.poll(() => focusedValue('controlBarPosition')).toBe('bottom');
+
+  await liaPage.locator('#autoHideControlBarToggle').focus();
+  await liaPage.keyboard.press('Space');
+  await expect.poll(() => liaPage.evaluate(() => state.autoHideControlBar)).toBe(true);
+  await expect.poll(() => focusedIs(liaPage, 'autoHideControlBarToggle')).toBe(true);
+  await expect(liaPage.locator('#settingsMenu')).toBeVisible();
+});

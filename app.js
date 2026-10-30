@@ -7720,6 +7720,24 @@ function syncAutoHideControlBarToUI() {
   if (autoHideControlBarToggle) autoHideControlBarToggle.checked = state.autoHideControlBar;
 }
 
+// Disabling a focused control drops focus to the page, which strands keyboard
+// users mid-way through a radio group or toggle. When the controls held focus
+// and nothing else claimed it during the task, refocus the selected control.
+async function withControlsDisabled(controls, task) {
+  const hadFocus = controls.includes(document.activeElement);
+  for (const control of controls) control.disabled = true;
+  try {
+    return await task();
+  } finally {
+    for (const control of controls) control.disabled = false;
+    const focusLost = !document.activeElement || document.activeElement === document.body;
+    if (hadFocus && focusLost) {
+      (controls.find((control) => control.checked && control.type === "radio") ?? controls[0])
+        .focus({ preventScroll: true });
+    }
+  }
+}
+
 async function setAutoHideControlBarEnabled(value) {
   const candidate = sanitizeAutoHideControlBar(value);
   if (candidate === state.autoHideControlBar) {
@@ -7727,22 +7745,21 @@ async function setAutoHideControlBarEnabled(value) {
     return;
   }
 
-  autoHideControlBarToggle.disabled = true;
-  const previous = state.autoHideControlBar;
-  state.autoHideControlBar = candidate;
-  applyControlBarAutoHide();
-  try {
-    await storageSet(AUTO_HIDE_CONTROL_BAR_KEY, candidate);
-  } catch (error) {
-    if (state.autoHideControlBar === candidate) {
-      state.autoHideControlBar = previous;
-      applyControlBarAutoHide();
+  await withControlsDisabled([autoHideControlBarToggle], async () => {
+    const previous = state.autoHideControlBar;
+    state.autoHideControlBar = candidate;
+    applyControlBarAutoHide();
+    try {
+      await storageSet(AUTO_HIDE_CONTROL_BAR_KEY, candidate);
+    } catch (error) {
+      if (state.autoHideControlBar === candidate) {
+        state.autoHideControlBar = previous;
+        applyControlBarAutoHide();
+      }
+      syncAutoHideControlBarToUI();
+      throw error;
     }
-    syncAutoHideControlBarToUI();
-    throw error;
-  } finally {
-    autoHideControlBarToggle.disabled = false;
-  }
+  });
 }
 
 function syncControlBarPositionToUI() {
@@ -7766,17 +7783,16 @@ async function setControlBarPosition(value) {
     return;
   }
 
-  for (const input of controlBarPositionInputs) input.disabled = true;
-  try {
-    await storageSet(CONTROL_BAR_POSITION_KEY, candidate);
-    state.controlBarPosition = candidate;
-    applyControlBarPosition();
-  } catch (error) {
-    syncControlBarPositionToUI();
-    throw error;
-  } finally {
-    for (const input of controlBarPositionInputs) input.disabled = false;
-  }
+  await withControlsDisabled(controlBarPositionInputs, async () => {
+    try {
+      await storageSet(CONTROL_BAR_POSITION_KEY, candidate);
+      state.controlBarPosition = candidate;
+      applyControlBarPosition();
+    } catch (error) {
+      syncControlBarPositionToUI();
+      throw error;
+    }
+  });
 }
 
 function effectiveThemeIsDark() {
@@ -7820,21 +7836,11 @@ async function setTheme(value) {
     return;
   }
 
-  for (const input of themeInputs) input.disabled = true;
-  const previousTheme = state.settings.theme;
+  // Like the other appearance controls, the radios stay enabled: saveSettings
+  // queues writes in order and restores the committed theme if this one fails.
   state.settings.theme = candidate;
   applyTheme();
-  try {
-    await saveSettings();
-  } catch (error) {
-    if (state.settings.theme === candidate) {
-      state.settings.theme = previousTheme;
-      applyTheme();
-    }
-    throw error;
-  } finally {
-    for (const input of themeInputs) input.disabled = false;
-  }
+  await saveSettings();
 }
 
 async function setProfileKeyboardShortcutsEnabled(value) {

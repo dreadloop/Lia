@@ -149,9 +149,11 @@ valid records can recover. Preview write errors retain their original cause,
 including quota errors that must surface without a silent Notes retry.
 
 State-changing paths prepare a candidate and commit authoritative state only
-after the storage write succeeds. Theme and control-bar auto-hide preview their
-effect optimistically with the control disabled and roll back when the write
-fails. Appearance controls also preview through `state.settings`; their
+after the storage write succeeds. Control-bar auto-hide previews its effect
+optimistically with the control disabled and rolls back when the write fails;
+`withControlsDisabled` returns keyboard focus to a control that lost it while
+disabled. Appearance controls, including Theme, stay enabled and preview
+through `state.settings`; their
 committed record remains `state.activeProfile.settings`. Failed writes and
 size-limit checks restore only the still-current failed preview. Settings
 sanitation returns a fresh value because these preview inputs are mutable.

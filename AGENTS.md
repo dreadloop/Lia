@@ -96,11 +96,13 @@ Failed moves restore the committed position without resetting the draft.
 
 User changes must never remain committed in memory when their browser-storage
 write failed. The authoritative committed record (such as the active profile's
-settings) is updated only after its storage write succeeds. Theme and
-control-bar auto-hide deliberately preview their effect optimistically with the
-control disabled and roll back to the last committed value when the write fails;
-appearance controls also retain their existing live previews in `state.settings`,
-while `state.activeProfile.settings` remains the committed record. Uploaded
+settings) is updated only after its storage write succeeds. Control-bar
+auto-hide deliberately previews its effect optimistically with the control
+disabled and rolls back to the last committed value when the write fails;
+appearance controls, including Theme, stay enabled and retain their live
+previews in `state.settings`, while `state.activeProfile.settings` remains the
+committed record. A control disabled during a save returns keyboard focus to
+itself afterward. Uploaded
 backgrounds finish preparation and persist before replacing the visible image,
 so stale processing cannot preview into another profile. A failed write or
 size-limit check restores the current failed preview without replacing newer

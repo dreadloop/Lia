@@ -484,9 +484,9 @@ Use disposable browser-profile data for destructive import and recovery tests.
 - Treat storage, imported JSON, response headers, and remote bytes as untrusted.
 - Bound network reads before decoding and clean up abort controllers, readers,
   timers, image bitmaps, and object URLs.
-- Do not mutate committed state before persistence succeeds. Theme and
-  control-bar auto-hide previews disable their controls while saving. Appearance
-  previews retain live interaction and restore the current failed preview after
+- Do not mutate committed state before persistence succeeds. The control-bar
+  auto-hide preview disables its control while saving. Appearance previews,
+  including Theme, retain live interaction and restore the current failed preview after
   a write or size-limit failure without overwriting newer edits.
 - Preserve active-profile lazy loading and atomic view commits.
 - Update existing tile DOM nodes instead of rebuilding the grid for ordinary

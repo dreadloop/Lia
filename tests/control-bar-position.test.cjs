@@ -26,8 +26,10 @@ function createPositionHarness(write) {
   const harness = loadFunctions([
     "sanitizeControlBarPosition",
     "syncControlBarPositionToUI",
-    "setControlBarPosition"
+    "setControlBarPosition",
+    "withControlsDisabled"
   ], {
+    document: { activeElement: null, body: {} },
     CONTROL_BAR_POSITIONS,
     DEFAULT_CONTROL_BAR_POSITION,
     CONTROL_BAR_POSITION_KEY: "liaControlBarPosition:v1",
@@ -108,8 +110,10 @@ function createAutoHideHarness(write) {
   const harness = loadFunctions([
     "sanitizeAutoHideControlBar",
     "syncAutoHideControlBarToUI",
-    "setAutoHideControlBarEnabled"
+    "setAutoHideControlBarEnabled",
+    "withControlsDisabled"
   ], {
+    document: { activeElement: null, body: {} },
     AUTO_HIDE_CONTROL_BAR_KEY: "liaAutoHideControlBar:v1",
     state,
     autoHideControlBarToggle: toggle,
