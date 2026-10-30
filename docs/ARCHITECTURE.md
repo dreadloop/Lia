@@ -325,7 +325,10 @@ is reduced to trimmed text before use. The target evaluator checks grid bounds
 and the current shortcut, Search, and Notes occupancy, and maps the pointer to
 the cell that contains it. The preview clears when a drag leaves the window
 (`dragleave` with no `relatedTarget`), on drop, drag end, and window blur, and
-while the pointer is over a native text field. The preview uses the
+while the pointer is over a native text field. Drags that start in the control
+bar or one of its flyouts, such as text selected in the background URL field or
+a profile reorder, are never link drops, so they cannot close their own flyout
+or add a shortcut. The preview uses the
 shared grid classes; a valid target is persisted through the active-profile
 save queue and rendered as one changed tile after the write succeeds. With
 Online features on, a dropped shortcut then takes its page title through the

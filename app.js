@@ -980,8 +980,21 @@ function bindLinkDropListeners() {
   const isExcludedDropTarget = (target) => target instanceof Element && Boolean(target.closest(
     "input, textarea, [contenteditable], dialog, #controlBar"
   ));
+  // Text selected in a flyout field and profile reorders are plain-text drags
+  // too. They must not close their own flyout or add a shortcut. The flyouts
+  // live outside #controlBar, so each is checked.
+  let dragStartedInControls = false;
+  document.addEventListener("dragstart", (event) => {
+    const source = event.target instanceof Node ? event.target : null;
+    dragStartedInControls = Boolean(source) && [controlBar, settingsMenu, profilesMenu, widgetsMenu]
+      .some((container) => container.contains(source));
+    // Listen on the source itself: a source detached mid-drag still receives
+    // dragend, but it no longer bubbles to the document.
+    source?.addEventListener("dragend", () => { dragStartedInControls = false; }, { once: true });
+  }, true);
   // Only types are readable before the drop; the data is validated on drop.
   const isLinkDrag = (event) => {
+    if (dragStartedInControls) return false;
     const types = Array.from(event.dataTransfer?.types || []);
     return types.includes("text/uri-list") || (types.includes("text/plain") && !types.includes("Files"));
   };

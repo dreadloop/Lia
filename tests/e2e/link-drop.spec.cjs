@@ -102,6 +102,29 @@ test("occupied and widget cells reject link drops and text fields keep native dr
   await expect(liaPage.locator(".tile")).toHaveCount(1);
 });
 
+test("text dragged from a settings field keeps its flyout open and adds nothing", async ({ liaPage }) => {
+  await liaPage.locator("#settingsButton").click();
+  await expect(liaPage.locator("#settingsMenu")).toBeVisible();
+  const point = await pointFor(liaPage);
+  await liaPage.evaluate(({ point }) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/plain", "https://dragged-from-field.example/");
+    bgUrlInput.dispatchEvent(new DragEvent("dragstart", { dataTransfer, bubbles: true, cancelable: true }));
+    for (const type of ["dragenter", "dragover", "drop"]) {
+      grid.dispatchEvent(new DragEvent(type, { dataTransfer, clientX: point.x, clientY: point.y, bubbles: true, cancelable: true }));
+    }
+    bgUrlInput.dispatchEvent(new DragEvent("dragend", { dataTransfer, bubbles: true }));
+  }, { point });
+  await expect(liaPage.locator("#settingsMenu")).toBeVisible();
+  await expect(liaPage.locator("#grid")).not.toHaveClass(/is-drop-previewing/);
+  await expect(liaPage.locator(".tile")).toHaveCount(0);
+
+  // Once that drag ends, a link dragged in from elsewhere behaves as before.
+  await dispatchDrop(liaPage, { "text/uri-list": "https://after-field-drag.example/" }, point);
+  await expect(liaPage.locator("#settingsMenu")).toBeHidden();
+  await expect(liaPage.locator(".tile")).toHaveCount(1);
+});
+
 test("a failed profile write does not add the dropped shortcut", async ({ liaPage }) => {
   const point = await pointFor(liaPage);
   await liaPage.evaluate(() => { window.originalSaveProfileRecord = saveProfileRecord; saveProfileRecord = async () => { throw namedError("StorageError", "Synthetic storage failure"); }; });

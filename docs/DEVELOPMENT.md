@@ -240,8 +240,8 @@ with auto-hidden controls. Existing scenarios opt into explicit shortcut fixture
 when they need saved shortcuts.
 
 `tests/e2e/link-drop.spec.cjs` checks page-link title and URL handling, persistence,
-invalid links, occupied and widget targets, text-field drops, preview cleanup, and
-failed writes.
+invalid links, occupied and widget targets, text-field drops, drags that start in a
+flyout, preview cleanup, and failed writes.
 
 `tests/e2e/default-background.spec.cjs` checks the gradient presets across
 Auto/Light/Dark, contrasting labels, preset choice by pointer and arrow keys,
