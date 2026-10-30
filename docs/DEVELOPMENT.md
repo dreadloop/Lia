@@ -176,6 +176,7 @@ The fast suite covers:
 | `background-context-menu.test.cjs` | Menu scope and pending request validation |
 | `image-policy.test.cjs` | Header parsing and pre-decode dimension limits |
 | `cache-policy.test.cjs` | Reference cleanup and priority-aware eviction |
+| `profile-asset-cleanup.test.cjs` | Uploaded-asset cleanup under the storage lock, and the persisted candidate list (bounded recording, untrusted values, pending-Undo retention, retry after an incomplete read, non-fatal write failure) |
 | `transfer-policy.test.cjs` | Decoded Base64 byte accounting |
 | `data-url-blob.test.cjs` | `dataUrlToBlob` decoding and malformed-data rejection |
 | `state-transaction.test.cjs` | Persist-before-commit behavior |
@@ -272,6 +273,11 @@ profile switches.
 `tests/e2e/shortcut-undo-regressions.spec.cjs` checks shared uploaded icons across
 two tabs, durable Undo restoration after cache removal, failed-write retry,
 final dismissal cleanup, both storage-lock orderings, and queued cancellation.
+
+`tests/e2e/profile-asset-cleanup.spec.cjs` deletes shortcuts with uploaded icons,
+closes the page before idle cleanup can run, and checks that the next startup
+removes the unused upload and clears the cleanup list while referenced uploads
+survive.
 
 `tests/e2e/search-submit.spec.cjs` checks Cmd/Ctrl+Enter in both modes, the
 submit button's visibility, name, plain click, Cmd-click, and middle-click, background

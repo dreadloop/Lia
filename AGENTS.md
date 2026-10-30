@@ -173,6 +173,10 @@ Uploaded-asset cleanup uses the profile writers' cross-tab storage lock. Shortcu
 Undo retains bounded, validated icon bytes and restores the existing asset ID
 with the shortcut in the same storage batch, because another tab cannot see a
 page's pending Undo. Cancellation before that write must leave both untouched.
+Cleanup candidates also persist in the installation-local
+`liaProfileAssetCleanup:v1` list, which later loads process. No code may sweep
+unreferenced asset keys blindly, because another tab can hold an uploaded asset
+that no profile references yet.
 
 Remote icon and background bytes are caches. Keep them bounded and recoverable.
 Remote icons use stale-while-revalidate behavior: retain the last valid icon

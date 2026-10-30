@@ -497,6 +497,29 @@ original atomically with the shortcut if cleanup reclaimed it. A failed restore
 keeps the snapshot available for retry. Dismissing a queued Undo cancels it
 before the storage write; a write already issued can complete.
 
+`scheduleProfileAssetCleanup` also records its candidates in the
+installation-local `liaProfileAssetCleanup:v1` list (at most 512 refs, oldest
+dropped first). The write starts immediately under the same storage lock, because
+a new-tab page usually closes before its `requestIdleCallback` cleanup runs.
+Recording is disposable maintenance: a failure is logged and never reaches
+`reportStorageError` or the user's action. After the first frame, each page
+schedules one idle pass over the persisted list. That pass and the in-memory
+pass use the same reference check, and each removes the refs it handled
+(deleted or found referenced) from the list inside the same locked section. If
+the index or a profile record is incomplete, the check throws and the list is
+kept. A ref held only by the page's pending Undo stays listed, so closing the
+page before Undo still cleans up on the next startup. Configuration replacement
+and import neither read nor wipe the list, and exports omit it.
+
+A blind sweep of unreferenced `liaProfileAsset:v1:*` keys is unsafe. Another tab
+can have stored an upload that no profile references yet, and asset values have
+no timestamp that would allow a grace period, so only refs that a page discarded
+are candidates. Asset IDs are random UUIDs rather than content hashes, so a
+discarded ref cannot equal another tab's fresh upload of the same image. The
+remaining exposure is a tab that closes between storing an upload and saving or
+discarding it. That upload is never listed and stays until a future change
+finds a safe way to claim it.
+
 ## Remote-icon pipeline
 
 Every remote icon, background, and title request goes through `fetchRemote`,

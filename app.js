@@ -17,6 +17,11 @@ const PROFILES_INDEX_KEY = "liaProfilesIndex:v3";
 const PROFILE_RECORD_KEY_PREFIX = "liaProfile:v2:";
 const PROFILE_ASSET_REF_PREFIX = "lia-asset:v1:";
 const PROFILE_ASSET_FALLBACK_KEY_PREFIX = "liaProfileAsset:v1:";
+const PROFILE_ASSET_CLEANUP_KEY = "liaProfileAssetCleanup:v1";
+// Each stored ref is about 60 bytes, so a full list rewrites in about 30 KB.
+// A profile deletion or configuration replacement can queue a few hundred refs
+// at once. Overflow drops the oldest entries, which can only leak bytes.
+const MAX_PROFILE_ASSET_CLEANUP_CANDIDATES = 512;
 const PROFILE_ASSET_CACHE_NAME = "lia-profile-assets-v1";
 const PROFILE_ASSET_CACHE_URL_PREFIX = "https://lia-profile-assets.invalid/v1/";
 const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
@@ -676,6 +681,7 @@ async function init() {
     performance.mark("lia:first-frame");
     bindSecondaryListeners();
     scheduleActiveIconAtlasBuild();
+    schedulePersistedProfileAssetCleanup();
     performance.mark("lia:secondary-listeners-bound");
   });
 }
@@ -2134,9 +2140,13 @@ async function materializeProfileAssetsForExport(profile, context) {
 
 function scheduleProfileAssetCleanup(candidateRefs) {
   const candidates = typeof candidateRefs === "string" ? [candidateRefs] : candidateRefs;
-  for (const ref of candidates || []) {
-    if (isProfileAssetRef(ref)) state.profileAssetCleanupCandidates.add(ref);
-  }
+  const validRefs = [...new Set((candidates || []).filter(isProfileAssetRef))];
+  for (const ref of validRefs) state.profileAssetCleanupCandidates.add(ref);
+  // The idle callback below never runs when the page closes first, which is
+  // common on a new-tab page. Persist the candidates immediately, so the next
+  // startup can finish the cleanup. Pagehide reaches this through Undo
+  // dismissal, so it records through the same path.
+  if (validRefs.length) void recordProfileAssetCleanupCandidates(validRefs);
   if (!state.profileAssetCleanupCandidates.size) return;
   if (state.profileAssetCleanupScheduled) return;
   state.profileAssetCleanupScheduled = true;
@@ -2145,6 +2155,65 @@ function scheduleProfileAssetCleanup(candidateRefs) {
     const pendingCandidates = [...state.profileAssetCleanupCandidates];
     state.profileAssetCleanupCandidates.clear();
     void cleanupProfileAssets(pendingCandidates).catch((error) => {
+      console.warn("Unable to clean up unused uploaded images", error);
+    });
+  };
+  if (globalThis.requestIdleCallback) requestIdleCallback(run, { timeout: 5_000 });
+  else setTimeout(run, 1_000);
+}
+
+function sanitizeProfileAssetCleanupList(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter(isProfileAssetRef))]
+    .slice(-MAX_PROFILE_ASSET_CLEANUP_CANDIDATES);
+}
+
+// The persisted cleanup list holds refs that this or another tab discarded.
+// It is installation-local, never exported or imported, and only a hint: every
+// deletion is still decided by referencedProfileAssetRefs. Do not replace it
+// with a sweep of unreferenced asset keys. Another tab can hold an uploaded
+// image in storage that no profile references yet, and asset values carry no
+// timestamp to allow a grace period. Asset IDs are random UUIDs, not content
+// hashes, so a discarded ref cannot equal another tab's fresh upload of the
+// same image. Callers must hold the profile storage lock.
+async function updateProfileAssetCleanupList(update) {
+  const stored = await storageGet(PROFILE_ASSET_CLEANUP_KEY);
+  const next = sanitizeProfileAssetCleanupList(update(sanitizeProfileAssetCleanupList(stored)));
+  if (JSON.stringify(next) === JSON.stringify(stored ?? [])) return;
+  if (next.length) await storageSet(PROFILE_ASSET_CLEANUP_KEY, next);
+  else await storageRemove(PROFILE_ASSET_CLEANUP_KEY);
+}
+
+// Disposable maintenance: a failure is logged, never reported through
+// reportStorageError, and never fails the action that discarded the asset.
+function recordProfileAssetCleanupCandidates(refs) {
+  return withProfileStorageLock(() => updateProfileAssetCleanupList(
+    list => [...list.filter(ref => !refs.includes(ref)), ...refs]
+  )).catch((error) => {
+    console.warn("Unable to record uploaded images for later cleanup", error);
+  });
+}
+
+function forgetProfileAssetCleanupCandidates(handledRefs) {
+  // A ref held only by this page's pending Undo stays listed. If the page
+  // closes before Undo, the next startup removes it. A restored ref is dropped
+  // by a later pass, which finds it referenced.
+  const undoImage = pendingShortcutDeletion?.tile?.image;
+  return updateProfileAssetCleanupList(
+    list => list.filter(ref => ref === undoImage || !handledRefs.includes(ref))
+  );
+}
+
+// Runs once after startup. The list is read before taking the lock so an empty
+// list costs no lock contention.
+async function processPersistedProfileAssetCleanup() {
+  const stored = sanitizeProfileAssetCleanupList(await storageGet(PROFILE_ASSET_CLEANUP_KEY));
+  if (stored.length) await cleanupProfileAssets();
+}
+
+function schedulePersistedProfileAssetCleanup() {
+  const run = () => {
+    processPersistedProfileAssetCleanup().catch((error) => {
       console.warn("Unable to clean up unused uploaded images", error);
     });
   };
@@ -2183,46 +2252,57 @@ async function referencedProfileAssetRefs() {
   return refs;
 }
 
-async function cleanupProfileAssets(candidateRefs) {
+// Without candidates, processes the persisted cleanup list. Handled refs,
+// whether deleted or found still referenced, leave the list in the same locked
+// section. If the reference check throws, the list stays for a later load.
+async function cleanupProfileAssets(candidateRefs = null) {
   return withProfileStorageLock(async () => {
-    // Use the writers' lock through deletion, so a restored committed
-    // reference cannot appear between this check and removing its original.
-    const referencedRefs = await referencedProfileAssetRefs();
-    const confirmedRefs = selectUnreferencedAssetRefs(candidateRefs, referencedRefs);
-    if (!confirmedRefs.length) return;
-    const cache = await getProfileAssetCache();
-    if (cache) {
-      await Promise.allSettled(confirmedRefs.map((ref) => (
-        cache.delete(profileAssetRequestUrl(profileAssetId(ref)))
-      )));
-    }
-    // Current-page owners can change while the cache operation is pending.
-    const removableRefs = selectUnreferencedAssetRefs(
-      confirmedRefs, await referencedProfileAssetRefs()
-    );
-    if (!removableRefs.length) return;
-    await storageRemoveItems(removableRefs.map((ref) => profileAssetStorageKey(profileAssetId(ref))));
-
-    const derivativeKeys = [];
-    for (const ref of removableRefs) {
-      const sourceIdentity = `asset:${ref}`;
-      const derivative = state.backgroundDerivatives[sourceIdentity];
-      if (!derivative) continue;
-      derivativeKeys.push(derivative.cacheKey);
-      delete state.backgroundDerivatives[sourceIdentity];
-    }
-    if (derivativeKeys.length) {
-      await deleteBackgroundResponses(derivativeKeys);
-      scheduleBackgroundDerivativeSave();
-    }
-
-    for (const ref of removableRefs) {
-      const objectUrl = state.profileAssetObjectUrls.get(ref);
-      if (!objectUrl) continue;
-      URL.revokeObjectURL(objectUrl);
-      state.profileAssetObjectUrls.delete(ref);
-    }
+    const refs = candidateRefs
+      ?? sanitizeProfileAssetCleanupList(await storageGet(PROFILE_ASSET_CLEANUP_KEY));
+    if (!refs.length) return;
+    await removeUnreferencedProfileAssets(refs);
+    await forgetProfileAssetCleanupCandidates(refs);
   });
+}
+
+async function removeUnreferencedProfileAssets(candidateRefs) {
+  // Called under the writers' lock through deletion, so a restored committed
+  // reference cannot appear between this check and removing its original.
+  const referencedRefs = await referencedProfileAssetRefs();
+  const confirmedRefs = selectUnreferencedAssetRefs(candidateRefs, referencedRefs);
+  if (!confirmedRefs.length) return;
+  const cache = await getProfileAssetCache();
+  if (cache) {
+    await Promise.allSettled(confirmedRefs.map((ref) => (
+      cache.delete(profileAssetRequestUrl(profileAssetId(ref)))
+    )));
+  }
+  // Current-page owners can change while the cache operation is pending.
+  const removableRefs = selectUnreferencedAssetRefs(
+    confirmedRefs, await referencedProfileAssetRefs()
+  );
+  if (!removableRefs.length) return;
+  await storageRemoveItems(removableRefs.map((ref) => profileAssetStorageKey(profileAssetId(ref))));
+
+  const derivativeKeys = [];
+  for (const ref of removableRefs) {
+    const sourceIdentity = `asset:${ref}`;
+    const derivative = state.backgroundDerivatives[sourceIdentity];
+    if (!derivative) continue;
+    derivativeKeys.push(derivative.cacheKey);
+    delete state.backgroundDerivatives[sourceIdentity];
+  }
+  if (derivativeKeys.length) {
+    await deleteBackgroundResponses(derivativeKeys);
+    scheduleBackgroundDerivativeSave();
+  }
+
+  for (const ref of removableRefs) {
+    const objectUrl = state.profileAssetObjectUrls.get(ref);
+    if (!objectUrl) continue;
+    URL.revokeObjectURL(objectUrl);
+    state.profileAssetObjectUrls.delete(ref);
+  }
 }
 
 addEventListener("pagehide", (event) => {

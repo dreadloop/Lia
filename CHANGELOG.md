@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Remove uploaded icons and backgrounds that nothing uses even when the page was closed before cleanup ran. Lia now saves a local list of images to clean up and finishes the job on the next new tab.
 - Shrinking the grid now moves only the shortcuts that no longer fit. Shortcuts still inside the new grid stay put, and the "Releasing will move" count matches.
 - Shortcuts covered by a moved or newly shown Search or Notes keep their on-screen order in the cells they move to.
 - When Search or Notes cannot be shown or fit after a resize because the other widget is in the way, the message names that widget and says to move it. A grid that is simply too small now says to increase its size instead of suggesting removing shortcuts.

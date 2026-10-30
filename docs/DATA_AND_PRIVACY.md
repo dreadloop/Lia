@@ -24,6 +24,7 @@ titles and remote images.
 | `liaActiveProfileId:v1` | Active profile ID |
 | `liaHotProfileRecord:v1` | Mirror of the active profile's full record, kept in sync on active-profile saves and switches so a fresh tab builds the initial view from the same storage read that loads the index |
 | `liaProfileAsset:v1:<asset-id>` | Durable uploaded icon/background bytes as a data URL |
+| `liaProfileAssetCleanup:v1` | Installation-local list of uploaded-image IDs awaiting cleanup, capped at 512; never exported or imported |
 | `liaIconCacheMetadata:v2` | Remote icon cache metadata |
 | `liaBackgroundCacheMetadata:v2` | Remote background cache metadata |
 | `liaBackgroundDerivativeMetadata:v1` | Disposable display-sized background-copy metadata |
@@ -320,6 +321,13 @@ disposable remote copies.
 
 Deleting a shortcut or profile schedules cleanup only for explicitly affected
 uploaded-asset references, and cleanup rechecks references across all profiles.
+Lia also saves those references to `liaProfileAssetCleanup:v1` right away, because
+a new-tab page is often closed before idle-time cleanup runs. The next page that
+loads removes every listed upload that no stored profile, and nothing in that
+page's own view or pending Undo, still references, then clears the list. If a
+profile record cannot be read in full, nothing is deleted and the list is kept
+for a later load. Lia never deletes an upload merely because nothing references
+it, since another tab may have saved it a moment before it can be referenced.
 Cleanup and profile writes share a cross-tab storage lock. While shortcut Undo
 is available, Lia retains its uploaded icon bytes in that page's memory. Undo
 restores those bytes with the shortcut in one storage write, even if another
