@@ -327,3 +327,23 @@ for (const position of ['right', 'left', 'top', 'bottom']) {
     }
   });
 }
+
+test('a text selection released outside a flyout keeps it open', async ({ liaPage }) => {
+  await liaPage.locator('#settingsButton').click();
+  await liaPage.locator('#bgTypeSelect').selectOption('url');
+  const input = liaPage.locator('#bgUrlInput');
+  await input.fill('https://example.com/selected-background.jpg');
+  const field = await input.boundingBox();
+  const menu = await liaPage.locator('#settingsMenu').boundingBox();
+  // Release well left of the flyout, over the page.
+  const outsideX = Math.max(4, menu.x - 80);
+  await liaPage.mouse.move(field.x + field.width - 4, field.y + field.height / 2);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(outsideX, field.y + field.height / 2, { steps: 8 });
+  await liaPage.mouse.up();
+  await expect(liaPage.locator('#settingsMenu')).toBeVisible();
+  expect(await liaPage.evaluate(() => bgUrlInput.selectionEnd - bgUrlInput.selectionStart)).toBeGreaterThan(0);
+
+  await liaPage.mouse.click(outsideX, field.y + field.height / 2);
+  await expect(liaPage.locator('#settingsMenu')).toBeHidden();
+});

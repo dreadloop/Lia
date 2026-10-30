@@ -681,6 +681,8 @@ function bindSecondaryListeners() {
   addButton.addEventListener("click", openUrlPrompt);
   form.addEventListener("submit", handleSave);
   bindDialogBackdropDismiss(dialog, closeEditor);
+  // Capture so a press handler that stops propagation still records it.
+  document.addEventListener("pointerdown", (event) => { documentPressTarget = event.target; }, true);
   document.addEventListener("click", handleDocumentClick);
   document.addEventListener("keydown", handleControlFlyoutEscape);
   setupControlBarAutoHide();
@@ -10281,24 +10283,27 @@ function closeFlyoutsForDrag() {
   closeWidgetsMenu();
 }
 
+// A text selection that starts in a flyout field and ends outside it sends
+// its click to their common ancestor. Like dialog backdrops, a flyout closes
+// only when the press also started outside it.
+let documentPressTarget = null;
+
 function handleDocumentClick(event) {
-  if (
-    !searchProviderMenu.hidden
-    && !searchProviderMenu.contains(event.target)
-    && !searchModeButton.contains(event.target)
-    && !chatModeButton.contains(event.target)
-  ) {
+  const pressTarget = documentPressTarget;
+  documentPressTarget = null;
+  const isOutside = (...elements) => elements.every((element) => (
+    !element.contains(event.target) && !(pressTarget instanceof Node && element.contains(pressTarget))
+  ));
+  if (!searchProviderMenu.hidden && isOutside(searchProviderMenu, searchModeButton, chatModeButton)) {
     closeSearchProviderMenu();
   }
-  // Close settings menu if click is outside settings container
-  if (!settingsMenu.hidden && !settingsMenu.contains(event.target) && !settingsButton.contains(event.target)) {
+  if (!settingsMenu.hidden && isOutside(settingsMenu, settingsButton)) {
     closeSettingsMenu();
   }
-  // Close profiles menu if click is outside profiles container
-  if (!profilesMenu.hidden && !profilesMenu.contains(event.target) && !profilesButton.contains(event.target)) {
+  if (!profilesMenu.hidden && isOutside(profilesMenu, profilesButton)) {
     closeProfilesMenu();
   }
-  if (!widgetsMenu.hidden && !widgetsMenu.contains(event.target) && !widgetsButton.contains(event.target)) {
+  if (!widgetsMenu.hidden && isOutside(widgetsMenu, widgetsButton)) {
     closeWidgetsMenu();
   }
 }
