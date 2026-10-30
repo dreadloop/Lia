@@ -282,6 +282,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Control bar auto-hide | Global on/off toggle (formerly per-profile); persists before commit, survives import and profile switch, and applies from cross-tab storage changes |
 | Imports/exports | v2 shape, shared-asset deduplication, limits, destructive confirmation |
 | Profiles | Maximum five; cannot delete the last; inactive records stay lazily loaded |
+| Profiles menu | Dragging a row's handle keeps the menu open and persists the new order; rename ignores IME-composing and repeated keys, Escape cancels only the rename, and focus returns to the row's rename button; Option/Alt + number shortcuts are ignored (and not default-prevented) while profiles are off |
 | Context menu | Only HTTP(S); request is queued for the profile active at click time |
 | Permissions | `manifest.json`, README, and data/privacy documentation agree |
 

@@ -2286,6 +2286,7 @@ test("an external active-profile preload cannot mix profile identity and content
     const activeKey = "liaActiveProfileId:v1";
     const indexKey = "liaProfilesIndex:v3";
     const hotKey = "liaHotProfileRecord:v1";
+    const enabledKey = "liaProfilesEnabled:v1";
     const stored = await chrome.storage.local.get([activeKey, indexKey]);
     const activeId = stored[activeKey];
     const activeRecordKey = `liaProfile:v2:${activeId}`;
@@ -2311,6 +2312,7 @@ test("an external active-profile preload cannot mix profile identity and content
     await chrome.storage.local.set({
       [indexKey]: [summary(activeRecord), summary(profileB), summary(profileC)],
       [activeKey]: activeId,
+      [enabledKey]: true,
       [hotKey]: activeRecord,
       [`liaProfile:v2:${profileB.id}`]: profileB,
       [`liaProfile:v2:${profileC.id}`]: profileC

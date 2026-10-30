@@ -1,0 +1,94 @@
+const { test, expect } = require("./fixtures.cjs");
+
+async function openProfilesMenuWith(page, profileCount) {
+  await page.evaluate(async () => {
+    await storageSet(PROFILES_ENABLED_KEY, true);
+    state.profilesEnabled = true;
+    updateProfilesVisibility();
+  });
+  // Adding a profile switches to it, and the switch closes the menu.
+  for (let count = 1; count < profileCount; count += 1) {
+    await page.locator("#profilesButton").click();
+    await page.locator("#addProfileButton").click();
+    await expect.poll(() => page.evaluate(() => state.profiles.length)).toBe(count + 1);
+    await expect(page.locator("#profilesMenu")).toBeHidden();
+  }
+  await page.locator("#profilesButton").click();
+  await expect(page.locator("#profilesMenu")).toBeVisible();
+  await expect(page.locator(".profile-row")).toHaveCount(profileCount);
+}
+
+const rowNames = (page) => page.locator(".profile-row .profile-row-name").allTextContents();
+const storedProfileOrder = (page) => page.evaluate(async () => {
+  const values = await chrome.storage.local.get(PROFILES_INDEX_KEY);
+  return values[PROFILES_INDEX_KEY].map((summary) => summary.id);
+});
+const renderedProfileOrder = (page) => page.locator(".profile-row")
+  .evaluateAll((rows) => rows.map((row) => row.dataset.profileId));
+
+async function startRename(page, rowIndex) {
+  const row = page.locator(".profile-row").nth(rowIndex);
+  await row.locator('[data-profile-action="rename"]').click();
+  const input = row.locator(".profile-rename-input");
+  await expect(input).toBeFocused();
+  return { row, input };
+}
+
+test("Escape cancels a profile rename, keeps the menu open, and returns focus to the row", async ({ liaPage }) => {
+  await openProfilesMenuWith(liaPage, 2);
+  const namesBefore = await rowNames(liaPage);
+  const { row, input } = await startRename(liaPage, 1);
+  await input.fill("Discarded name");
+  await liaPage.keyboard.press("Escape");
+
+  await expect(liaPage.locator("#profilesMenu")).toBeVisible();
+  await expect(liaPage.locator(".profile-rename-input")).toHaveCount(0);
+  expect(await rowNames(liaPage)).toEqual(namesBefore);
+  await expect(liaPage.locator(".profile-row").nth(1).locator('[data-profile-action="rename"]')).toBeFocused();
+
+  // With no rename in progress, Escape closes the menu as before.
+  await liaPage.keyboard.press("Escape");
+  await expect(liaPage.locator("#profilesMenu")).toBeHidden();
+});
+
+test("a composing Enter does not save a profile rename, and a real Enter does", async ({ liaPage }) => {
+  await openProfilesMenuWith(liaPage, 2);
+  const { input } = await startRename(liaPage, 1);
+  await input.fill("Composed name");
+
+  await input.evaluate((element) => {
+    element.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Enter", isComposing: true, keyCode: 229, bubbles: true, cancelable: true
+    }));
+  });
+  await expect(input).toBeVisible();
+  await expect(input).toHaveValue("Composed name");
+  expect(await rowNames(liaPage)).not.toContain("Composed name");
+
+  await liaPage.keyboard.press("Enter");
+  await expect(liaPage.locator(".profile-rename-input")).toHaveCount(0);
+  await expect(liaPage.locator(".profile-row").nth(1).locator(".profile-row-name")).toHaveText("Composed name");
+  await expect(liaPage.locator("#profilesMenu")).toBeVisible();
+  await expect(liaPage.locator(".profile-row").nth(1).locator('[data-profile-action="rename"]')).toBeFocused();
+  const storedNames = await liaPage.evaluate(async () => {
+    const values = await chrome.storage.local.get(PROFILES_INDEX_KEY);
+    return values[PROFILES_INDEX_KEY].map((summary) => summary.name);
+  });
+  expect(storedNames[1]).toBe("Composed name");
+});
+
+test("dragging a profile row's handle reorders profiles and keeps the menu open", async ({ liaPage }) => {
+  await openProfilesMenuWith(liaPage, 3);
+  const storedBefore = await storedProfileOrder(liaPage);
+  const renderedBefore = await renderedProfileOrder(liaPage);
+  expect(renderedBefore).toEqual(storedBefore);
+
+  await liaPage.locator(".profile-row").nth(0).locator(".profile-drag-handle")
+    .dragTo(liaPage.locator(".profile-row").nth(2));
+
+  await expect(liaPage.locator("#profilesMenu")).toBeVisible();
+  const expected = [storedBefore[1], storedBefore[2], storedBefore[0]];
+  await expect.poll(() => storedProfileOrder(liaPage)).toEqual(expected);
+  await expect.poll(() => renderedProfileOrder(liaPage)).toEqual(expected);
+  await expect(liaPage.locator("#profilesMenu")).toBeVisible();
+});

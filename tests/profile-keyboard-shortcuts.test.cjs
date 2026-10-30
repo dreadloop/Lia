@@ -172,3 +172,44 @@ test("full configuration transfer includes the global profile shortcut preferenc
     /profileKeyboardShortcutsEnabled: payload\.profileKeyboardShortcutsEnabled !== false/
   );
 });
+
+function createHandlerHarness(stateOverrides = {}) {
+  const calls = { switched: [], prevented: 0 };
+  const state = {
+    profilesEnabled: true,
+    profileKeyboardShortcutsEnabled: true,
+    profiles: [{ id: "profile-1" }, { id: "profile-2" }],
+    activeProfileId: "profile-1",
+    dragging: false,
+    searchDragging: false,
+    notesDragging: false,
+    ...stateOverrides
+  };
+  const harness = loadFunctions([
+    "isEditableKeyboardTarget",
+    "profileIdForKeyboardShortcut",
+    "handleProfileKeyboardShortcut"
+  ], {
+    state,
+    document: { querySelector: () => null },
+    switchProfile: async (profileId) => { calls.switched.push(profileId); return true; },
+    reportStorageChangeError: () => {}
+  });
+  const press = () => harness.policy.handleProfileKeyboardShortcut(
+    keyboardEvent({ preventDefault: () => { calls.prevented += 1; } })
+  );
+  return { calls, state, press };
+}
+
+test("Alt plus a number switches profiles only while profiles are on", () => {
+  const on = createHandlerHarness();
+  on.press();
+  assert.deepEqual(on.calls.switched, ["profile-2"]);
+  assert.equal(on.calls.prevented, 1);
+
+  // Option plus a digit types a character on macOS, so the key must stay unclaimed.
+  const off = createHandlerHarness({ profilesEnabled: false });
+  off.press();
+  assert.deepEqual(off.calls.switched, []);
+  assert.equal(off.calls.prevented, 0);
+});

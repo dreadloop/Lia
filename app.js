@@ -7797,8 +7797,8 @@ async function setProfileKeyboardShortcutsEnabled(value) {
   }
 }
 
-// The shortcuts keep their saved value while profiles are off; they simply
-// have nothing to switch between.
+// The shortcuts keep their saved value while profiles are off. The keyboard
+// handler ignores them until profiles are turned back on.
 function syncProfileKeyboardShortcutsAvailability() {
   profileKeyboardShortcutsToggle.disabled = !state.profilesEnabled;
   profileKeyboardShortcutsRow.classList.toggle("is-unavailable", !state.profilesEnabled);
@@ -9754,11 +9754,35 @@ function startInlineRename(row, profile) {
 
   const cancelRename = () => renderProfilesMenu();
 
+  // Re-rendering removes the focused input. Keyboard users land on the row's
+  // rename button, or on the first menu control if the profile is gone.
+  const restoreFocusAfterRename = () => {
+    if (input.isConnected) return; // The save failed and the input is still editable.
+    const rows = Array.from(profilesList.querySelectorAll(".profile-row"));
+    const renameButton = rows.find((item) => item.dataset.profileId === profile.id)
+      ?.querySelector('[data-profile-action="rename"]');
+    (renameButton || profilesList.querySelector("button") || addProfileButton)
+      .focus({ preventScroll: true });
+  };
+
   saveBtn.addEventListener("click", (e) => { e.stopPropagation(); commitRename(); });
   cancelBtn.addEventListener("click", (e) => { e.stopPropagation(); cancelRename(); });
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); commitRename(); }
-    if (e.key === "Escape") cancelRename();
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (e.repeat) return;
+      void commitRename()
+        .catch(reportStorageChangeError)
+        .finally(restoreFocusAfterRename);
+    } else if (e.key === "Escape") {
+      // Cancel only the rename. The document handler would close the menu.
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      cancelRename();
+      restoreFocusAfterRename();
+    }
   });
 
   actions.append(saveBtn, cancelBtn);
@@ -10225,8 +10249,8 @@ function profileIdForKeyboardShortcut(event, profiles) {
 }
 
 function handleProfileKeyboardShortcut(event) {
-  if (!state.profileKeyboardShortcutsEnabled || document.querySelector("dialog[open]")
-      || state.dragging || state.searchDragging || state.notesDragging) return;
+  if (!state.profilesEnabled || !state.profileKeyboardShortcutsEnabled
+      || document.querySelector("dialog[open]") || state.dragging || state.searchDragging || state.notesDragging) return;
   const profileId = profileIdForKeyboardShortcut(event, state.profiles);
   if (!profileId) return;
 

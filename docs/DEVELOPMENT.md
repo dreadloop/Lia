@@ -209,7 +209,7 @@ The fast suite covers:
 | `profile-delete.test.cjs` | Active-profile deletion switching, supersession, and record-removal ordering |
 | `profile-recovery.test.cjs` | Conservative repair, sanitization, and profile bounds |
 | `profile-batch-load.test.cjs` | Inactive records batched into a single storage read |
-| `profile-keyboard-shortcuts.test.cjs` | Option/Alt + number profile selection and the persisted global shortcut toggle |
+| `profile-keyboard-shortcuts.test.cjs` | Option/Alt + number profile selection, being ignored while profiles are off, and the persisted global shortcut toggle |
 | `profiles-menu.test.cjs` | Delegated profiles-list events and batched menu DOM inserts |
 | `startup-orchestration.test.cjs` | Concurrent startup reads, ordering, and failure isolation |
 | `search-policy.test.cjs` | Search/chat providers, encoding, sanitation, and rectangular occupancy |
@@ -242,6 +242,11 @@ when they need saved shortcuts.
 `tests/e2e/link-drop.spec.cjs` checks page-link title and URL handling, persistence,
 invalid links, occupied and widget targets, text-field drops, drags that start in a
 flyout, preview cleanup, and failed writes.
+
+`tests/e2e/profiles-menu.spec.cjs` checks profile row drag-reorder (menu stays open,
+stored and rendered order change) and keyboard rename: Escape cancels without closing
+the menu, composing Enter is ignored, Enter saves, and focus returns to the rename
+button. IME composition is simulated with synthetic key events.
 
 `tests/e2e/default-background.spec.cjs` checks the gradient presets across
 Auto/Light/Dark, contrasting labels, preset choice by pointer and arrow keys,
@@ -342,7 +347,8 @@ release:
 - Confirm the fifth profile is the maximum and the final profile cannot be
   deleted.
 - Enable Option/Alt + 1–5 profile switching; verify ordered selection, reload
-  persistence, and suppression while typing or while a dialog is open.
+  persistence, and suppression while typing, while a dialog is open, and while
+  profiles are turned off.
 - Add a page through the context menu, including while another profile was
   active.
 - Open each active mode's quick-provider menu by selecting its icon again;
