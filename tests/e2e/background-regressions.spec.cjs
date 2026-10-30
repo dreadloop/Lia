@@ -415,3 +415,23 @@ test("a profile switch during JPEG replacement discards the pending derivative w
   expect(result.sourceAsset).toBe(source.assetRef);
   expect(result.sourceData).toBe(source.sourceData);
 });
+
+test("a blocked remote background tells the user to upload it instead of retrying", async ({ liaPage, context }) => {
+  const url = "https://background-fixture.invalid/challenged.jpg";
+  // Mirrors a bot-protection challenge: an HTML 403 page instead of the image.
+  await context.route(url, route => route.fulfill({
+    status: 403,
+    contentType: "text/html",
+    headers: { "access-control-allow-origin": "*" },
+    body: "<!doctype html><title>Just a moment...</title>"
+  }));
+  await openBackgroundSettings(liaPage);
+  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgType)).toBe("url");
+  await liaPage.locator("#bgUrlInput").fill(url);
+  await liaPage.locator("#bgUrlInput").blur();
+  await expect(liaPage.locator("#bgStatus")).toHaveText(
+    "The site blocked Lia from downloading this image (HTTP 403). Save the image, then set Background type to Upload image."
+  );
+  await expect(liaPage.locator("#bgStatus")).toBeVisible();
+});

@@ -6398,7 +6398,7 @@ async function refreshBackgroundCache(imageUrl, cacheKey, requestId) {
   try {
     if (!connectedFeaturesEnabled()) throw new DOMException("Online features disabled", "AbortError");
     const response = await fetch(imageUrl, { cache: "no-cache", signal: controller.signal });
-    if (!response.ok) throw new Error(`The background could not load (HTTP ${response.status}). Check the URL and try again.`);
+    if (!response.ok) throw new Error(backgroundHttpErrorMessage(response.status));
 
     const contentLength = Number(response.headers.get("content-length"));
     if (Number.isFinite(contentLength) && contentLength > MAX_REMOTE_BACKGROUND_BYTES) {
@@ -6660,6 +6660,19 @@ function releaseBackgroundObjectUrl() {
   if (state.backgroundObjectUrl) URL.revokeObjectURL(state.backgroundObjectUrl);
   state.backgroundObjectUrl = "";
   state.displayedBackgroundDerivative = null;
+}
+
+// Bot challenges (such as Cloudflare's) answer 403 even after the user passes
+// them in a tab: Lia's cross-site fetch does not send that tab's clearance
+// cookie, so retrying cannot succeed. Uploading the saved file always works.
+function backgroundHttpErrorMessage(status) {
+  if (status === 401 || status === 403) {
+    return `The site blocked Lia from downloading this image (HTTP ${status}). Save the image, then set Background type to Upload image.`;
+  }
+  if (status === 429) {
+    return "The site is limiting downloads (HTTP 429). Try again later, or save the image and set Background type to Upload image.";
+  }
+  return `The background could not load (HTTP ${status}). Check the URL and try again.`;
 }
 
 function backgroundLoadErrorMessage(error) {

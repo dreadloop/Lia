@@ -84,6 +84,24 @@ test("transfer presentation preserves data-limit and conflict messages", () => {
   assert.equal(policy.dataTransferErrorMessage(null, "Fallback"), "Fallback");
 });
 
+test("blocked background downloads point to uploading instead of retrying the URL", () => {
+  const { policy } = loadFunctions(["backgroundHttpErrorMessage"]);
+  for (const status of [401, 403]) {
+    assert.equal(
+      policy.backgroundHttpErrorMessage(status),
+      `The site blocked Lia from downloading this image (HTTP ${status}). Save the image, then set Background type to Upload image.`
+    );
+  }
+  assert.equal(
+    policy.backgroundHttpErrorMessage(429),
+    "The site is limiting downloads (HTTP 429). Try again later, or save the image and set Background type to Upload image."
+  );
+  assert.equal(
+    policy.backgroundHttpErrorMessage(404),
+    "The background could not load (HTTP 404). Check the URL and try again."
+  );
+});
+
 test("background network errors get an action while format, size, and HTTP errors retain their details", () => {
   const { policy } = loadFunctions(["backgroundLoadErrorMessage"], {
     Error, TypeError,
