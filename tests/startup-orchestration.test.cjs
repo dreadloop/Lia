@@ -128,3 +128,82 @@ test("startup timing preserves the first atomic-view commit", () => {
   assert.match(source, /markStartupOnce\("lia:atomic-view-committed"\)/);
   assert.doesNotMatch(source, /performance\.mark\("lia:atomic-view-committed"\)/);
 });
+
+function createStartupStateHarness({ hot, record, indexName }) {
+  const profile = { id: "b", name: "Renamed", tiles: [], settings: {} };
+  const bytes = (value) => Buffer.byteLength(JSON.stringify(value));
+  const writes = [];
+  const reads = [];
+  const stored = {
+    "index": [
+      { id: "a", name: "Default", metadataBytes: 10, assetRefs: [] },
+      { id: "b", name: indexName, metadataBytes: bytes(profile), assetRefs: [] }
+    ],
+    "active": "b",
+    "profile:b": record || profile
+  };
+  if (hot) stored.hot = hot;
+  const state = { profiles: [], activeProfile: null };
+  const harness = loadFunctions([
+    "loadProfilesState", "normalizeProfilesIndex", "profilesIndexIsComplete", "profileSummariesMatch",
+    "profileSummaryFromRecord", "profileIndexFingerprint", "profileStorageFingerprint",
+    "storageValueFingerprint", "profileIndexValue"
+  ], {
+    state, writes, reads, stored,
+    ICON_CACHE_KEY: "icons", FAILED_ICON_URLS_KEY: "failed", BACKGROUND_CACHE_KEY: "bg",
+    BACKGROUND_DERIVATIVE_CACHE_KEY: "bgd",
+    PROFILES_ENABLED_KEY: "enabled", CONTROL_BAR_POSITION_KEY: "pos", AUTO_HIDE_CONTROL_BAR_KEY: "hide",
+    PROFILE_KEYBOARD_SHORTCUTS_KEY: "kbd", CONNECTED_FEATURES_CONSENT_KEY: "consent",
+    ONBOARDING_STATUS_KEY: "onboarding", EMPTY_PROFILE_HINT_DISMISSED_KEY: "hint",
+    PROFILES_INDEX_KEY: "index", ACTIVE_PROFILE_KEY: "active", HOT_PROFILE_RECORD_KEY: "hot",
+    ONBOARDING_IN_PROGRESS: "in-progress", ONBOARDING_COMPLETED: "completed",
+    MAX_STORED_ID_LENGTH: 128, MAX_PROFILES: 5, MAX_PROFILES_STORAGE_BYTES: 1_000_000,
+    sanitizeControlBarPosition: (value) => value, sanitizeConnectedFeaturesConsent: (value) => value,
+    sanitizeAutoHideControlBar: (value) => value,
+    profileRecordKey: (id) => `profile:${id}`,
+    isProfileAssetRef: () => false,
+    utf8ByteLength: (value) => Buffer.byteLength(value),
+    extractCacheState: () => ({}),
+    storageGetItems: async (keys) => { reads.push(keys); return Object.fromEntries(keys.map((key) => [key, stored[key]])); },
+    storageGet: async (key) => { reads.push([key]); return stored[key]; },
+    sanitizeProfileRecord: (raw, id) => ({ ...structuredClone(raw), id }),
+    profilesContainInlineAssets: () => false,
+    saveProfilesIndex: async () => { writes.push(structuredClone(state.profiles)); },
+    saveProfileRecord: async () => { throw new Error("unexpected record save"); },
+    externalizeProfilesAssets: async () => {},
+    recoverCurrentIndexedProfiles: async () => { throw new Error("unexpected recovery"); }
+  });
+  return Object.assign(harness, { profile });
+}
+
+test("startup trusts a hot mirror that agrees with the index with a single read", async () => {
+  const h = createStartupStateHarness({
+    hot: { id: "b", name: "Renamed", tiles: [], settings: {} }, indexName: "Renamed"
+  });
+  await h.policy.loadProfilesState({ includeCacheState: true });
+  assert.equal(h.state.activeProfile.name, "Renamed");
+  assert.equal(h.reads.length, 1);
+  assert.equal(h.writes.length, 0);
+});
+
+test("startup ignores a stale hot mirror and rewrites the mirror, not the index, from the record", async () => {
+  const h = createStartupStateHarness({
+    hot: { id: "b", name: "Profile 2", tiles: [], settings: {} },
+    indexName: "Renamed"
+  });
+  await h.policy.loadProfilesState({ includeCacheState: true });
+  assert.equal(h.state.activeProfile.name, "Renamed");
+  assert.equal(h.state.profiles[1].name, "Renamed");
+  assert.deepEqual(h.reads[1], ["profile:b"]);
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.writes[0][1].name, "Renamed");
+});
+
+test("startup reads the full record when the mirror belongs to another profile", async () => {
+  const h = createStartupStateHarness({
+    hot: { id: "a", name: "Default", tiles: [], settings: {} }, indexName: "Renamed"
+  });
+  await h.policy.loadProfilesState({ includeCacheState: true });
+  assert.equal(h.state.activeProfile.id, "b");
+  assert.deepEqual(h.reads[1], ["profile:b"]);
+});

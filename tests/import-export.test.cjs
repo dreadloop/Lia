@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const { dataUrlDecodedByteSize } = require("../transfer-policy.js");
 
-const { appSource, extractFunction } = require("./app-source-helper.cjs");
+const { appSource, extractFunction, loadFunctions } = require("./app-source-helper.cjs");
 
 test("shared uploaded assets are materialized only once", async () => {
   let reads = 0;
@@ -180,4 +180,17 @@ test("declining destructive configuration import leaves existing data untouched"
   assert.equal(applications, 0);
   assert.equal(alerts, 0);
   assert.equal(context.importFileInput.value, "");
+});
+
+test("export warnings name unreadable profiles with correct plurals and keep the image copy", () => {
+  const alerts = [];
+  const { policy } = loadFunctions(["reportExportWarnings"], { alert: (message) => alerts.push(message) });
+  policy.reportExportWarnings([], 0);
+  policy.reportExportWarnings([], 1);
+  policy.reportExportWarnings([], 2);
+  policy.reportExportWarnings(['Background in profile "A"'], 1);
+  assert.equal(alerts[0], "1 profile could not be read and is not in this backup.");
+  assert.equal(alerts[1], "2 profiles could not be read and are not in this backup.");
+  assert.equal(alerts.length, 3);
+  assert.match(alerts[2], /^1 profile could not be read and is not in this backup\.\n\nExport created with one missing uploaded image\./);
 });

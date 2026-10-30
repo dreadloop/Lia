@@ -93,8 +93,12 @@ before `app.js`.
 1. Begin opening the remote-image Cache Storage buckets, then issue one batched
    browser-local read for global preferences, the profile index, active ID,
    hot active-profile mirror, and remote-cache metadata. Cache opening overlaps
-   the profile read. When the mirror matches the active ID, a fresh tab does
-   not wait on a second browser-local read for the active profile.
+   the profile read. When the mirror matches the active ID and its summary
+   (name, size, and uploaded-asset references) agrees with the index entry, a
+   fresh tab does not wait on a second browser-local read for the active
+   profile. A mirror with another ID or a disagreeing summary is stale. Startup
+   then reads the canonical record, never rewrites the index from the mirror,
+   and rewrites the mirror with the active write.
 2. Conservatively recover damaged current profile storage, or
    create the default profile when no valid profile exists.
 3. Sanitize the active profile's settings and shortcuts, then paint the empty
@@ -159,7 +163,12 @@ size-limit checks restore only the still-current failed preview. Settings
 sanitation returns a fresh value because these preview inputs are mutable.
 Other paths stay persist-first. Active-profile saves and switches are serialized.
 Expected storage-change events from the same page are matched by their canonical
-serialized values and ignored within a bounded expiry window. External changes from another new tab reload and atomically commit the
+serialized values and ignored within a bounded expiry window. Chrome emits no
+event for an unchanged value, so profile writes omit index, selection, record,
+and mirror keys whose stored value already equals the new one. An identical write
+registers no expectation that could swallow a later external change back to that
+value, and a save with nothing to change skips the storage call but still
+advances the index baseline. External changes from another new tab reload and atomically commit the
 affected profile view. A refresh captures the committed profile, summaries,
 settings, and Notes draft before loading; its animation-frame guard rejects
 stale candidates and rereads storage when a local edit wins during the wait.
@@ -220,7 +229,10 @@ profile. A hot-record mirror is rewritten alongside active-profile saves and
 active-ID switches so startup can build the initial view from one batch read.
 A switch writes the already-loaded destination to the mirror without
 unnecessarily rewriting its canonical record; both contain the same profile
-data.
+data. The mirror follows the stored-active profile rather than the profile this
+tab shows: inside the lock, a write that carries the stored-active profile's
+record also writes it as the mirror, so renaming that profile from a tab whose
+refresh is deferred cannot leave an older copy behind.
 
 See [data and privacy](DATA_AND_PRIVACY.md) for exact keys and record shapes.
 
@@ -690,7 +702,8 @@ affected profile records, and asks the worker to acknowledge completed IDs.
 The drain captures no profile snapshot before entering the save sequence, so it
 also runs in its serialized slot when an import supersedes its original store
 generation. It rereads the durable queue and current profiles, using the current
-active profile when the requested profile no longer exists.
+active profile when the requested profile no longer exists or its record cannot
+be read.
 Each request builds on the accumulated candidate for its destination, including
 the active profile. Queue and stored-shortcut title limits use Unicode code
 points consistently.
@@ -776,7 +789,11 @@ all valid v2 exports remain importable even when newer optional fields are absen
 Future public storage changes require an explicit compatibility and release plan.
 
 Exports flush Notes drafts and await queued profile writes before capturing
-records. A failed Notes save cancels the export and retains the draft. Duplicating
+records. A failed Notes save cancels the export and retains the draft. A
+configuration export still downloads when an inactive profile record is missing
+or unreadable, since it may be the only backup, but it reports how many indexed
+profiles are absent from the file. Selecting such a profile shows a message and
+keeps the current one. Duplicating
 the active profile follows the same flush rule. Imported uploaded assets are
 validated by at most four concurrent workers; all validation completes before
 durable writes and profile-reference replacement.

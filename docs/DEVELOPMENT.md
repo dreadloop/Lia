@@ -204,15 +204,15 @@ The fast suite covers:
 | `render-cache.test.cjs` | WeakMap tile-child refs, shared media queries, and cached settings lookups |
 | `import-export.test.cjs` | v2 asset deduplication, hydration, and transfer limits |
 | `settings-persistence.test.cjs` | Settings persist-before-commit and failed-write rollback |
-| `storage-sync.test.cjs` | Same-page notification filtering and external-change retention |
+| `storage-sync.test.cjs` | Same-page notification filtering, external-change retention, and identical writes registering no expectation |
 | `control-bar-position.test.cjs` | Control-bar position and auto-hide persist-before-commit and rollback |
-| `profile-switch.test.cjs` | Failed and superseded switches, re-selecting the visible profile during a pending switch, and atomic view commit |
+| `profile-switch.test.cjs` | Failed and superseded switches, an unreadable destination record, re-selecting the visible profile during a pending switch, and atomic view commit |
 | `profile-delete.test.cjs` | Active-profile deletion switching, supersession, and record-removal ordering |
 | `profile-recovery.test.cjs` | Conservative repair, sanitization, and profile bounds |
 | `profile-batch-load.test.cjs` | Inactive records batched into a single storage read |
 | `profile-keyboard-shortcuts.test.cjs` | Option/Alt + number profile selection, being ignored while profiles are off, and the persisted global shortcut toggle |
 | `profiles-menu.test.cjs` | Delegated profiles-list events and batched menu DOM inserts |
-| `startup-orchestration.test.cjs` | Concurrent startup reads, ordering, and failure isolation |
+| `startup-orchestration.test.cjs` | Concurrent startup reads, ordering, failure isolation, and the stale hot-mirror fallback |
 | `grid-dimension-preview.test.cjs` | Detached dimension candidates, overflow-only shortcut moves on shrink, and widget-blocker refusal messages |
 | `search-policy.test.cjs` | Search/chat providers, encoding, sanitation, rectangular occupancy, and on-screen order of covered shortcuts |
 | `widget-layout-policy.test.cjs` | Notes sanitation, peer widget boundaries, rectangular relocation order, and widget placement blockers |
@@ -255,6 +255,11 @@ button. IME composition is simulated with synthetic key events.
 and after it wrote the stored selection but before its view commit. It asserts the
 view, stored active ID, hot record, and the reloaded page all name the visible
 profile, and that re-selecting with no pending switch writes nothing.
+
+`tests/e2e/profile-storage-integrity.spec.cjs` checks that renaming the stored-active
+profile from a tab with a deferred refresh survives a fresh load (index, record, and
+hot mirror agree), that startup ignores a stale mirror, and that a damaged inactive
+record is reported by configuration export and by selecting it.
 
 `tests/e2e/control-bar-menus.spec.cjs` checks that Tab enters each open flyout (Settings,
 Profiles with profiles on, Widgets) from its button and leaves to the next bar control

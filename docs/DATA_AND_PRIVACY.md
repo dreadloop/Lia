@@ -335,6 +335,11 @@ tab cleaned up the original. Dismissing Undo releases the retained copy.
 Deleting a remote cache entry does not delete the shortcut that refers to its
 URL.
 
+If an inactive profile's record is missing or damaged, a configuration export
+still downloads and says how many profiles it left out. Lia does not repair or
+delete that record on its own, and selecting the profile shows a message instead
+of opening it. Queued context-menu additions for it go to the active profile.
+
 Deleting the extension or clearing its site/extension data can remove all local
 Lia data. Export a configuration before doing either. Lia does not provide a
 server-side recovery mechanism.

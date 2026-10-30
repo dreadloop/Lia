@@ -45,7 +45,11 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     clearGridDimensionPreview() {}, loadExternalProfileStateCandidate: async () => controls.refreshCandidateId
       ? { activeProfile: records.get(controls.refreshCandidateId) } : null,
     reportStorageChangeError: (error) => errors.push(error),
-    storageGet: async key => key.startsWith('profile:') ? records.get(key.slice('profile:'.length)) : queue,
+    storageGet: async key => {
+      if (!key.startsWith('profile:')) return queue;
+      const id = key.slice('profile:'.length);
+      return controls.unreadable?.has(id) ? undefined : records.get(id);
+    },
     storageSet: async () => {},
     storageGetItems: async () => ({ profilesIndex: [...records.keys()].map(id => ({ id })), activeProfile: controls.storedActiveId }),
     loadProfileRecord: async (id) => records.get(id),
@@ -168,6 +172,26 @@ test('a removed destination falls back to the stored active profile without resu
   h.records.delete('a');
   await h.policy.processExternalStorageChanges({ activeProfile: { newValue: 'b' }, pendingAdds: { newValue: h.queue } });
   assert.equal(h.records.has('a'), false);
+  assert.equal(h.records.get('b').tiles.length, 1);
+  assert.equal(h.queue.length, 0);
+});
+
+test('an unreadable destination record falls back to the stored active profile instead of dropping the request', async () => {
+  const h = createHarness();
+  h.queue[0].profileId = 'b';
+  h.queue.push({ ...h.queue[0], id: 'request-2' });
+  h.controls.unreadable = new Set(['b']);
+  await h.policy.processPendingAddRequests();
+  assert.equal(h.records.get('a').tiles.length, 2);
+  assert.equal(h.records.get('b').tiles.length, 0);
+  assert.equal(h.queue.length, 0);
+});
+
+test('an unreadable stored active record still leaves the other destinations unaffected', async () => {
+  const h = createHarness();
+  h.queue[0].profileId = 'b';
+  h.controls.unreadable = new Set(['a']);
+  await h.policy.processPendingAddRequests();
   assert.equal(h.records.get('b').tiles.length, 1);
   assert.equal(h.queue.length, 0);
 });

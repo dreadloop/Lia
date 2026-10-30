@@ -25,6 +25,7 @@ function createSwitchHarness({ loadProfileRecord, saveProfileRecords, storedActi
   const saves = [];
   let menuRenders = 0;
   const clearedTokens = [];
+  const alerts = [];
   const state = {
     activeProfileId: "A",
     activeProfile: profile("A"),
@@ -34,6 +35,7 @@ function createSwitchHarness({ loadProfileRecord, saveProfileRecords, storedActi
   };
   const context = {
     state,
+    alert: (message) => alerts.push(message),
     releaseIconAtlas() {},
     clearGridDimensionPreview: () => {},
     dismissShortcutUndoNotification: () => {},
@@ -75,7 +77,7 @@ function createSwitchHarness({ loadProfileRecord, saveProfileRecords, storedActi
     extractFunction("switchProfile"),
     "this.switchProfile = switchProfile;"
   ].join("\n"), context);
-  return { context, state, commits, clearedTokens, saves, menuRenders: () => menuRenders };
+  return { context, state, commits, clearedTokens, saves, alerts, menuRenders: () => menuRenders };
 }
 
 test("a failed profile-switch write leaves the rendered profile unchanged", async () => {
@@ -90,6 +92,39 @@ test("a failed profile-switch write leaves the rendered profile unchanged", asyn
   assert.equal(state.activeProfileId, "A");
   assert.deepEqual(commits, []);
   assert.equal(clearedTokens.length, 2);
+});
+
+test("an unreadable destination record is reported and leaves the visible profile in place", async () => {
+  const { context, state, commits, saves, alerts } = createSwitchHarness({
+    loadProfileRecord: async () => null
+  });
+
+  assert.equal(await context.switchProfile("B"), false);
+  assert.deepEqual(alerts, ["Lia could not open this profile. Its saved data may be damaged."]);
+  assert.equal(state.activeProfileId, "A");
+  assert.deepEqual(commits, []);
+  assert.deepEqual(saves, []);
+});
+
+test("a superseded switch stays silent even when its destination record is unreadable", async () => {
+  const slowB = deferred();
+  const { context, alerts } = createSwitchHarness({
+    loadProfileRecord: (id) => id === "B" ? slowB.promise : Promise.resolve(profile(id))
+  });
+
+  const switchToB = context.switchProfile("B");
+  await Promise.resolve();
+  await context.switchProfile("C");
+  slowB.resolve(null);
+  assert.equal(await switchToB, false);
+  assert.deepEqual(alerts, []);
+});
+
+test("a failed Notes flush stays silent", async () => {
+  const { context, alerts } = createSwitchHarness({ loadProfileRecord: async () => null });
+  context.flushNotesDraft = async () => false;
+  assert.equal(await context.switchProfile("B"), false);
+  assert.deepEqual(alerts, []);
 });
 
 test("a slow superseded profile load cannot overwrite a newer switch", async () => {

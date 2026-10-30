@@ -96,8 +96,54 @@ test('replacement also guards original records that it will remove', async () =>
 test('ordinary saves cannot replace the hot mirror of a newer stored selection', async () => {
   const h = createHarness();
   h.stored.active = 'b';
-  await h.policy.persistProfileStorage({ index: h.index, 'profile:a': h.active, hot: h.active });
+  const edited = { ...h.active, tiles: [{ id: 't' }] };
+  await h.policy.persistProfileStorage({ index: h.index, 'profile:a': edited, hot: edited });
   assert.equal(Object.hasOwn(h.writes[0], 'hot'), false);
+  assert.equal(h.stored.hot, undefined);
+});
+
+test('a save from a lagging tab mirrors the stored-active profile record', async () => {
+  const h = createHarness();
+  h.stored.active = 'b';
+  h.stored.hot = h.inactive;
+  const renamed = { ...h.inactive, name: 'Renamed' };
+  const index = [h.index[0], { ...h.index[1], name: 'Renamed' }];
+  await h.policy.persistProfileStorage({ index, 'profile:b': renamed }, { baselineProfiles: [h.inactive] });
+  assert.deepEqual(h.stored.hot, renamed);
+  assert.equal(h.stored['profile:b'].name, 'Renamed');
+});
+
+test('a save of a non-active profile leaves the stored mirror alone', async () => {
+  const h = createHarness();
+  h.stored.hot = h.active;
+  const renamed = { ...h.inactive, name: 'Renamed' };
+  const index = [h.index[0], { ...h.index[1], name: 'Renamed' }];
+  await h.policy.persistProfileStorage({ index, 'profile:b': renamed }, { baselineProfiles: [h.inactive] });
+  assert.deepEqual(h.stored.hot, h.active);
+  assert.equal(Object.hasOwn(h.writes[0], 'hot'), false);
+});
+
+test('unchanged keys are not written and an all-unchanged save still commits its baseline', async () => {
+  const h = createHarness();
+  h.stored.hot = h.active;
+  const baselineIndex = h.policy.profileIndexFingerprint(h.index);
+  h.state.profileIndexBaseline = 'stale';
+  await h.policy.persistProfileStorage(
+    { index: structuredClone(h.index), active: 'a', hot: structuredClone(h.active), 'profile:a': structuredClone(h.active) },
+    { baselineIndex }
+  );
+  assert.equal(h.writes.length, 0);
+  assert.equal(h.state.profileIndexBaseline, baselineIndex);
+});
+
+test('only changed keys are written and the caller keeps its items', async () => {
+  const h = createHarness();
+  h.stored.hot = h.active;
+  const edited = { ...h.active, tiles: [{ id: 't' }] };
+  const items = { index: structuredClone(h.index), hot: edited, 'profile:a': edited };
+  await h.policy.persistProfileStorage(items);
+  assert.deepEqual(Object.keys(h.writes[0]).sort(), ['hot', 'profile:a']);
+  assert.deepEqual(Object.keys(items).sort(), ['hot', 'index', 'profile:a']);
 });
 
 test('index fingerprints treat uploaded-asset references as an unordered set', () => {

@@ -2366,6 +2366,20 @@ async function drainPendingAddRequestsUnlocked() {
     const changedProfiles = new Map();
     const loadedProfiles = new Map();
     const baselineProfiles = new Map();
+    const unreadableProfileIds = new Set();
+    const loadRoutedProfile = async (profileId) => {
+      const known = changedProfiles.get(profileId) || loadedProfiles.get(profileId);
+      if (known || !profileId || unreadableProfileIds.has(profileId)) return known || null;
+      const rawProfile = await storageGet(profileRecordKey(profileId));
+      const loaded = rawProfile ? sanitizeProfileRecord(rawProfile, profileId, profiles) : null;
+      if (!loaded) {
+        unreadableProfileIds.add(profileId);
+        return null;
+      }
+      loadedProfiles.set(profileId, loaded);
+      baselineProfiles.set(profileId, loaded);
+      return loaded;
+    };
 
     for (const request of requests) {
       if (!isPendingAddRequest(request)) continue;
@@ -2374,14 +2388,11 @@ async function drainPendingAddRequestsUnlocked() {
       const requestedProfileId = profiles.some((candidate) => candidate.id === request.profileId)
         ? request.profileId
         : activeProfileId;
-      let profile = changedProfiles.get(requestedProfileId) || loadedProfiles.get(requestedProfileId);
-      if (!profile && requestedProfileId) {
-        const rawProfile = await storageGet(profileRecordKey(requestedProfileId));
-        profile = rawProfile ? sanitizeProfileRecord(rawProfile, requestedProfileId, profiles) : null;
-        if (profile) {
-          loadedProfiles.set(requestedProfileId, profile);
-          baselineProfiles.set(requestedProfileId, profile);
-        }
+      let profile = await loadRoutedProfile(requestedProfileId);
+      // An unreadable record must not swallow a request that was already
+      // acknowledged, so it goes to the stored active profile like a deleted one.
+      if (!profile && requestedProfileId !== activeProfileId) {
+        profile = await loadRoutedProfile(activeProfileId);
       }
       const url = normalizeUrl(request.url);
       const parsedUrl = parseUrl(url);
@@ -8088,12 +8099,14 @@ function dataTransferErrorMessage(error, fallback) {
 async function exportConfig() {
   try {
     const context = createExportAssetContext();
+    let unreadableProfiles = 0;
     await runDataTransfer(
       "Preparing configuration export…",
       async () => {
         if (!await flushNotesDraft()) throw new Error("Notes could not be saved. Use Retry in Notes before exporting the configuration.");
         await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
         const storedProfiles = await loadAllProfileRecords();
+        unreadableProfiles = state.profiles.length - storedProfiles.length;
         const profiles = await Promise.all(storedProfiles.map((profile) => (
           materializeProfileAssetsForExport(profile, context)
         )));
@@ -8114,7 +8127,7 @@ async function exportConfig() {
       { showImmediately: estimatedExportAssetBytes(state.profiles) > LARGE_TRANSFER_INDICATOR_BYTES }
     );
     closeDataDialog();
-    reportExportWarnings(context.warnings);
+    reportExportWarnings(context.warnings, unreadableProfiles);
   } catch (error) {
     alert(dataTransferErrorMessage(error, "Lia could not create the configuration export."));
   }
@@ -8180,14 +8193,22 @@ function estimatedExportAssetBytes(summaries) {
   return [...refs].reduce((total, ref) => total + profileAssetByteSize(ref), 0);
 }
 
-function reportExportWarnings(warnings) {
-  if (!warnings.length) return;
-  const shown = warnings.slice(0, 5).map((warning) => `• ${warning}`).join("\n");
-  const remainder = warnings.length > 5 ? `\n• …and ${warnings.length - 5} more` : "";
-  alert(
-    `Export created with ${warnings.length === 1 ? "one missing uploaded image" : `${warnings.length} missing uploaded images`}. `
-    + `The exported file uses default icons or backgrounds for:\n\n${shown}${remainder}`
-  );
+function reportExportWarnings(warnings, unreadableProfileCount = 0) {
+  const sections = [];
+  if (unreadableProfileCount) {
+    sections.push(unreadableProfileCount === 1
+      ? "1 profile could not be read and is not in this backup."
+      : `${unreadableProfileCount} profiles could not be read and are not in this backup.`);
+  }
+  if (warnings.length) {
+    const shown = warnings.slice(0, 5).map((warning) => `• ${warning}`).join("\n");
+    const remainder = warnings.length > 5 ? `\n• …and ${warnings.length - 5} more` : "";
+    sections.push(
+      `Export created with ${warnings.length === 1 ? "one missing uploaded image" : `${warnings.length} missing uploaded images`}. `
+      + `The exported file uses default icons or backgrounds for:\n\n${shown}${remainder}`
+    );
+  }
+  if (sections.length) alert(sections.join("\n\n"));
 }
 
 async function runDataTransfer(message, operation, { showImmediately = false } = {}) {
@@ -8836,13 +8857,30 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
       : index[0].id;
 
     let cacheState;
+    let mirroredSummary = null;
+    let mirrorRejected = false;
     if (includeCacheState) {
       cacheState = extractCacheState(base);
       const hotRecord = base[HOT_PROFILE_RECORD_KEY];
       if (hotRecord?.id === state.activeProfileId) {
-        state.activeProfile = sanitizeProfileRecord(hotRecord, state.activeProfileId);
-      } else {
+        // The mirror can lag the record when another tab saved the stored-active
+        // profile. Trust it only while its summary agrees with the index, so a
+        // stale mirror never rewrites the index below.
+        const mirrored = sanitizeProfileRecord(hotRecord, state.activeProfileId);
+        if (mirrored) {
+          mirroredSummary = profileSummaryFromRecord(mirrored);
+          if (profileSummariesMatch(
+            state.profiles.find((entry) => entry.id === state.activeProfileId),
+            mirroredSummary
+          )) {
+            state.activeProfile = mirrored;
+          }
+        }
+      }
+      if (!state.activeProfile) {
         const record = await storageGet(profileRecordKey(state.activeProfileId));
+        mirrorRejected = Boolean(hotRecord);
+        mirroredSummary = null;
         state.activeProfile = record
           ? sanitizeProfileRecord(record, state.activeProfileId)
           : null;
@@ -8860,10 +8898,13 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
     }
     // Leave view preparation to the caller so storage restoration does not
     // mutate rendered settings, tiles, or search state.
-    const activeSummary = profileSummaryFromRecord(state.activeProfile);
+    const activeSummary = mirroredSummary || profileSummaryFromRecord(state.activeProfile);
     const summaryIndex = state.profiles.findIndex((entry) => entry.id === state.activeProfileId);
+    // A rejected mirror is rewritten with the active write, so later loads can
+    // use the single-read fast path again.
     const indexChanged = !profileSummariesMatch(state.profiles[summaryIndex], activeSummary)
-      || state.activeProfileId !== rawActiveProfileId;
+      || state.activeProfileId !== rawActiveProfileId
+      || mirrorRejected;
     state.profiles[summaryIndex] = activeSummary;
     if (profilesContainInlineAssets([state.activeProfile])) {
       await externalizeProfilesAssets([state.activeProfile]);
@@ -9298,13 +9339,16 @@ function profileRecordMatchesCommitted(raw, profile, summaries = state.profiles)
   return profileStorageFingerprint(sanitized) === profileStorageFingerprint(baseline);
 }
 
-async function persistProfileStorage(items, {
+async function persistProfileStorage(requestedItems, {
   baselineSummaries = null, baselineIndex = state.profileIndexBaseline, baselineProfiles = [],
   baselineRecords = new Map(), replaceAll = false, retainIf = () => true
 } = {}) {
-  if (!Array.isArray(items[PROFILES_INDEX_KEY])) {
+  if (!Array.isArray(requestedItems[PROFILES_INDEX_KEY])) {
     throw new Error("Profile storage writes require a profile index.");
   }
+  // The locked section drops unchanged keys and adjusts the mirror, so it must
+  // not alter the caller's object.
+  const items = { ...requestedItems };
   if (!retainIf()) throw namedError("AbortError", "The prepared change was canceled.");
   if (state.profileStorageInitializing) {
     await storageSetItems(items);
@@ -9318,6 +9362,7 @@ async function persistProfileStorage(items, {
   const expectedActiveProfile = state.activeProfile;
   const explicitBaselines = new Map(baselineProfiles.map(profile => [profile.id, profile]));
   const expectedRecords = new Map(baselineRecords);
+  const indexBaseline = profileIndexFingerprint(items[PROFILES_INDEX_KEY]);
   return withProfileStorageLock(async () => {
     if (!retainIf()) throw namedError("AbortError", "The prepared change was canceled.");
     if (state.profileStorageReady) {
@@ -9325,7 +9370,9 @@ async function persistProfileStorage(items, {
       recordKeys.push(...[...expectedRecords.keys()].map(profileRecordKey));
       const hotRecord = items[HOT_PROFILE_RECORD_KEY];
       if (hotRecord) recordKeys.push(profileRecordKey(hotRecord.id));
-      const stored = await storageGetItems([PROFILES_INDEX_KEY, ACTIVE_PROFILE_KEY, ...new Set(recordKeys)]);
+      const stored = await storageGetItems([
+        PROFILES_INDEX_KEY, ACTIVE_PROFILE_KEY, HOT_PROFILE_RECORD_KEY, ...new Set(recordKeys)
+      ]);
       let conflict = profileIndexFingerprint(stored[PROFILES_INDEX_KEY])
         !== expectedIndexFingerprint;
       for (const key of recordKeys) {
@@ -9356,10 +9403,29 @@ async function persistProfileStorage(items, {
       // switched. Saving that profile must not replace the new selection's mirror.
       if (!Object.prototype.hasOwnProperty.call(items, ACTIVE_PROFILE_KEY)
           && hotRecord?.id !== stored[ACTIVE_PROFILE_KEY]) delete items[HOT_PROFILE_RECORD_KEY];
+      // The mirror must follow the stored-active profile's record even when this
+      // tab shows another profile (for example a rename from a lagging tab).
+      const storedActiveId = Object.prototype.hasOwnProperty.call(items, ACTIVE_PROFILE_KEY)
+        ? items[ACTIVE_PROFILE_KEY] : stored[ACTIVE_PROFILE_KEY];
+      const activeRecord = typeof storedActiveId === "string"
+        ? items[profileRecordKey(storedActiveId)] : null;
+      if (activeRecord && !Object.prototype.hasOwnProperty.call(items, HOT_PROFILE_RECORD_KEY)) {
+        items[HOT_PROFILE_RECORD_KEY] = activeRecord;
+      }
+      // Chrome emits no change event for an unchanged value, so an identical
+      // write would leave an expectation that could swallow a later external
+      // change back to this value. Storage already holds these values.
+      for (const key of [PROFILES_INDEX_KEY, ACTIVE_PROFILE_KEY, HOT_PROFILE_RECORD_KEY, ...recordKeys]) {
+        if (Object.prototype.hasOwnProperty.call(items, key)
+            && stored[key] !== undefined
+            && profileStorageFingerprint(stored[key]) === profileStorageFingerprint(items[key])) {
+          delete items[key];
+        }
+      }
     }
     if (!retainIf()) throw namedError("AbortError", "The prepared change was canceled.");
-    await storageSetItems(items);
-    state.profileIndexBaseline = profileIndexFingerprint(items[PROFILES_INDEX_KEY]);
+    if (Object.keys(items).length) await storageSetItems(items);
+    state.profileIndexBaseline = indexBaseline;
   });
 }
 
@@ -10068,7 +10134,13 @@ async function switchProfile(profileId, {
     // passed in directly so they do not need a storage round-trip.
     const newProfile = persistProfiles.find((profile) => profile.id === profileId)
       || await loadProfileRecord(profileId);
-    if (!newProfile || switchRequestId !== profileSwitchRequestId) return false;
+    if (switchRequestId !== profileSwitchRequestId) return false;
+    if (!newProfile) {
+      // A direct alert, not reportStorageError: its single-shot latch would
+      // silence a later real storage failure, and this is specific to one profile.
+      alert("Lia could not open this profile. Its saved data may be damaged.");
+      return false;
+    }
     const destination = prepareProfileView(newProfile);
     stageToken = stageIconView(destination.tiles);
 

@@ -614,3 +614,51 @@ test('same-page notifications ignore nested object key order but retain array or
   h.policy.trackExpectedLocalStorageChange('record', { tiles: ['a', 'b'] });
   assert.equal(Object.keys(h.policy.filterExpectedLocalStorageChanges({ record: { newValue: { tiles: ['b', 'a'] } } })).length, 1);
 });
+
+test("an identical profile write registers no expectation, so an external A to B to A change reaches the page", async () => {
+  const index = (name) => [{ id: "a", name, metadataBytes: 10, assetRefs: [] }];
+  const active = { id: "a", name: "Default", tiles: [], settings: {} };
+  const stored = { index: index("Default"), active: "a", hot: active, "profile:a": active };
+  const state = {
+    activeProfile: active, profiles: index("Default"), profileStorageReady: true,
+    profileStorageInitializing: false, profileIndexBaseline: null
+  };
+  const harness = loadFunctions([
+    "persistProfileStorage", "profileRecordMatchesCommitted", "storageValueFingerprint",
+    "sanitizeProfileRecord", "profileStorageFingerprint", "profileIndexFingerprint",
+    "trackExpectedLocalStorageChanges", "trackExpectedLocalStorageChange",
+    "filterExpectedLocalStorageChanges", "storageChangeFingerprint"
+  ], {
+    state, PROFILES_INDEX_KEY: "index", ACTIVE_PROFILE_KEY: "active", HOT_PROFILE_RECORD_KEY: "hot",
+    PROFILE_RECORD_KEY_PREFIX: "profile:", MAX_TOTAL_UPLOADED_ASSET_BYTES: 75_000_000,
+    expectedLocalStorageChanges: new Map(), LOCAL_STORAGE_CHANGE_TTL_MS: 10_000,
+    profileRecordKey: (id) => `profile:${id}`, profileIndexValue: (value) => value,
+    normalizeProfilesIndex: (value) => value || [], withProfileStorageLock: (operation) => operation(),
+    sanitizeStoredProfile: (value) => value && structuredClone(value),
+    storageGetItems: async (keys) => Object.fromEntries(keys.map((key) => [key, stored[key]])),
+    // Mirrors storageSetItems: every written key registers an expectation.
+    storageSetItems: async (items) => {
+      harness.policy.trackExpectedLocalStorageChanges(items);
+      Object.assign(stored, structuredClone(items));
+    },
+    storageChangeProcessing: Promise.resolve(), processExternalStorageChanges: async () => {},
+    reportStorageChangeError() {}, namedError: (name, message) => Object.assign(new Error(message), { name })
+  });
+  state.profileIndexBaseline = harness.policy.profileIndexFingerprint(state.profiles);
+
+  // Storage already holds the index and the record: nothing is written or expected.
+  await harness.policy.persistProfileStorage({
+    index: index("Default"), "profile:a": structuredClone(active)
+  });
+  assert.equal(harness.expectedLocalStorageChanges.size, 0);
+
+  // Another tab renames the profile and renames it back.
+  const forward = harness.policy.filterExpectedLocalStorageChanges({
+    index: { oldValue: index("Default"), newValue: index("Other") }
+  });
+  const back = harness.policy.filterExpectedLocalStorageChanges({
+    index: { oldValue: index("Other"), newValue: index("Default") }
+  });
+  assert.deepEqual(Object.keys(forward), ["index"]);
+  assert.deepEqual(Object.keys(back), ["index"]);
+});

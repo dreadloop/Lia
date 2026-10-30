@@ -279,7 +279,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | --- | --- |
 | Startup or rendering | One atomic initial grid render; cached and uploaded images present; empty-profile tip reflects shortcut count, widget overlap, and installation-local dismissal |
 | Profile switching | Rapid switches cannot commit stale work; destination commits atomically; re-selecting the visible profile cancels a pending switch, including after its storage write |
-| Storage writes | Failed writes do not mutate committed live state |
+| Storage writes | Failed writes do not mutate committed live state; the hot record follows the stored-active profile; identical keys are skipped, not rewritten |
 | Shortcut drag | Invalid drops revert; occupied cells swap; persistence failure reverts |
 | Link drop | Only HTTP(S) links add to empty cells; text fields keep native drops; preview clears on exit and drop |
 | Search widget | Fixed 5×1 occupancy; covered shortcuts move into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
@@ -291,7 +291,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Glass effect | Glass/Opaque persists per profile before commit; both themes honor the setting; survives import and profile switch |
 | Control bar auto-hide | Global on/off toggle (formerly per-profile); persists before commit, survives import and profile switch, and applies from cross-tab storage changes |
 | Imports/exports | v2 shape, shared-asset deduplication, limits, destructive confirmation |
-| Profiles | Maximum five; cannot delete the last; inactive records stay lazily loaded |
+| Profiles | Maximum five; cannot delete the last; inactive records stay lazily loaded; unreadable records are reported by export and switching, not dropped |
 | Profiles menu | Dragging a row's handle keeps the menu open and persists the new order; rename ignores IME-composing and repeated keys, Escape cancels only the rename, and focus returns to the row's rename button; Option/Alt + number shortcuts are ignored (and not default-prevented) while profiles are off |
 | Control-bar menus | Tab enters an open flyout from its button and leaves to the next bar control; closing a keyboard-opened dialog returns focus to its opener or that flyout's button; pointer opens don't pin the auto-hidden bar |
 | Context menu | Only HTTP(S); request is queued for the profile active at click time |
