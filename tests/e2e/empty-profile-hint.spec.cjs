@@ -224,12 +224,101 @@ test("the tip remains readable across themes, styles, and narrow grids", async (
   await liaPage.screenshot({ animations: "disabled", path: testInfo.outputPath("narrow.png") });
 });
 
-test("a widget drag hides the hint while crossing its row and cancellation restores it", async ({ liaPage }) => {
+test("a widget drag follows the snapped drop target and cancellation restores the hint", async ({ liaPage }) => {
   const handle = await liaPage.locator("#searchConfigButton").boundingBox();
   const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
-  await liaPage.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  const x = handle.x + handle.width / 2;
+  const y = handle.y + handle.height / 2;
+  await liaPage.mouse.move(x, y);
   await liaPage.mouse.down();
-  await liaPage.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 + stride, { steps: 8 });
+  await liaPage.mouse.move(x, y + stride * 0.2, { steps: 8 });
+  await expect(hint(liaPage)).toBeVisible();
+  await liaPage.mouse.move(x, y + stride * 0.6, { steps: 8 });
+  await expect(hint(liaPage)).toBeHidden();
+  await liaPage.mouse.move(x, y + stride * 1.6, { steps: 8 });
+  await expect(hint(liaPage)).toBeVisible();
+  await liaPage.keyboard.press("Escape");
+  await liaPage.mouse.up();
+  await expect(hint(liaPage)).toBeVisible();
+});
+
+test("an invalid widget drop keeps the hint on the committed position", async ({ liaPage }) => {
+  const position = await liaPage.evaluate(() => defaultSearchPosition(state.settings));
+  await layout(liaPage, { searchWidget: { enabled: true, x: position.x, y: position.y + 1 } });
+  await layout(liaPage, { notesWidget: { enabled: true, x: 0, y: 0 } });
+  await expect(hint(liaPage)).toBeHidden();
+
+  const handle = liaPage.locator("#searchConfigButton");
+  await handle.hover();
+  const box = await handle.boundingBox();
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await liaPage.mouse.move(x, y);
+  await liaPage.mouse.down();
+  // Target (0, 1) overlaps the Notes footprint, so the drop is invalid.
+  await liaPage.mouse.move(x - position.x * stride, y - position.y * stride, { steps: 8 });
+  await expect(liaPage.locator("#grid")).toHaveClass(/has-invalid-drop-target/);
+  expect(await liaPage.evaluate(() => state.searchDragging?.dropTarget)).toBe(null);
+  await expect(hint(liaPage)).toBeHidden();
+  await liaPage.keyboard.press("Escape");
+  await liaPage.mouse.up();
+  await expect(hint(liaPage)).toBeHidden();
+});
+
+test("a completed widget drop keeps the hint consistent with the committed position", async ({ liaPage }) => {
+  const position = await liaPage.evaluate(() => defaultSearchPosition(state.settings));
+  const handle = liaPage.locator("#searchConfigButton");
+  await handle.hover();
+  const box = await handle.boundingBox();
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await expect(hint(liaPage)).toBeVisible();
+  await liaPage.mouse.move(x, y);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(x, y + stride, { steps: 8 });
+  await expect(hint(liaPage)).toBeHidden();
+  expect(await liaPage.evaluate(() => state.searchDragging?.dropTarget))
+    .toEqual({ x: position.x, y: position.y + 1 });
+  await liaPage.mouse.up();
+  await expect.poll(() => liaPage.evaluate(() => state.searchWidget.y)).toBe(position.y + 1);
+  await expect(hint(liaPage)).toBeHidden();
+  await expect(liaPage.locator("#grid")).not.toHaveClass(/is-drop-previewing/);
+});
+
+test("a Notes drag follows its snapped drop target", async ({ liaPage }) => {
+  const geometry = await liaPage.evaluate(() => {
+    const position = defaultSearchPosition(state.settings);
+    const hintRow = position.y + 1;
+    return {
+      x: position.x,
+      startY: 0,
+      overlapY: hintRow - NOTES_WIDGET_HEIGHT + 1,
+      height: NOTES_WIDGET_HEIGHT,
+      rows: gridBounds().rows,
+      startClearsHintRow: NOTES_WIDGET_HEIGHT <= hintRow
+    };
+  });
+  expect(geometry.startClearsHintRow).toBe(true);
+  expect(geometry.overlapY).toBeGreaterThan(0);
+  expect(geometry.overlapY + geometry.height).toBeLessThanOrEqual(geometry.rows);
+
+  await layout(liaPage, { searchWidget: { enabled: false } });
+  await layout(liaPage, { notesWidget: { enabled: true, x: geometry.x, y: geometry.startY } });
+  await expect(hint(liaPage)).toBeVisible();
+
+  const handle = liaPage.locator("#notesConfigButton");
+  await handle.hover();
+  const box = await handle.boundingBox();
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await liaPage.mouse.move(x, y);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(x, y + stride * 0.2, { steps: 8 });
+  await expect(hint(liaPage)).toBeVisible();
+  await liaPage.mouse.move(x, y + stride * (geometry.overlapY - geometry.startY), { steps: 8 });
   await expect(hint(liaPage)).toBeHidden();
   await liaPage.keyboard.press("Escape");
   await liaPage.mouse.up();

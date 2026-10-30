@@ -40,3 +40,43 @@ test("hint follows grid size rather than the Search position", () => {
     assert.equal(policy.shouldShowEmptyProfileHint(bounds, [], { enabled: true, x, y: y + 1 }, {}, false), false);
   }
 });
+
+test("hint uses a dragged widget's snapped target and falls back to the committed position", () => {
+  const calls = [];
+  const state = {
+    settings,
+    tiles: [],
+    searchWidget: { enabled: true, x: 3, y: 2 },
+    notesWidget: { enabled: false, x: 0, y: 0 },
+    emptyProfileHintDismissed: false,
+    emptyProfileHintHovered: false,
+    searchDragging: null,
+    notesDragging: null
+  };
+  const emptyProfileHint = { hidden: false, style: { top: "" } };
+  const { policy: hintPolicy } = loadFunctions(["renderEmptyProfileHint"], {
+    state,
+    emptyProfileHint,
+    defaultSearchPosition,
+    shouldShowEmptyProfileHint(...args) { calls.push(args); return true; },
+    setEmptyProfileHintHovered() {}
+  });
+
+  hintPolicy.renderEmptyProfileHint();
+  assert.equal(calls.at(-1)[2], state.searchWidget);
+  assert.equal(calls.at(-1)[3], state.notesWidget);
+
+  state.searchDragging = { dropTarget: { x: 4, y: 3 } };
+  hintPolicy.renderEmptyProfileHint();
+  assert.deepEqual({ ...calls.at(-1)[2] }, { enabled: true, x: 4, y: 3 });
+  assert.equal(calls.at(-1)[3], state.notesWidget);
+
+  state.searchDragging.dropTarget = null;
+  hintPolicy.renderEmptyProfileHint();
+  assert.equal(calls.at(-1)[2], state.searchWidget);
+
+  state.notesDragging = { dropTarget: { x: 5, y: 4 } };
+  hintPolicy.renderEmptyProfileHint();
+  assert.equal(calls.at(-1)[2], state.searchWidget);
+  assert.deepEqual({ ...calls.at(-1)[3] }, { enabled: false, x: 5, y: 4 });
+});

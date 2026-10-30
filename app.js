@@ -2487,7 +2487,15 @@ function shouldShowEmptyProfileHint(settings, tiles, searchWidget, notesWidget, 
     && widget.x < x + SEARCH_WIDGET_WIDTH && widget.x + widget.width > x);
 }
 
-function renderEmptyProfileHint({ searchWidget = state.searchWidget, notesWidget = state.notesWidget } = {}) {
+function renderEmptyProfileHint() {
+  // A dragged widget reports the snapped drop target, so the tip yields to what
+  // the preview will commit instead of disappearing on the first pointer pixel.
+  const searchWidget = state.searchDragging?.dropTarget
+    ? { ...state.searchWidget, ...state.searchDragging.dropTarget }
+    : state.searchWidget;
+  const notesWidget = state.notesDragging?.dropTarget
+    ? { ...state.notesWidget, ...state.notesDragging.dropTarget }
+    : state.notesWidget;
   emptyProfileHint.hidden = !shouldShowEmptyProfileHint(
     state.settings, state.tiles, searchWidget, notesWidget, state.emptyProfileHintDismissed
   );
@@ -3319,7 +3327,8 @@ function handleNotesPointerDown(event) {
     pointerY: event.clientY,
     pixelX: state.notesWidget.x * (cell + gap),
     pixelY: state.notesWidget.y * (cell + gap),
-    moved: false
+    moved: false,
+    dropTarget: null
   };
   document.addEventListener("pointermove", handleNotesPointerMove, { passive: true });
   document.addEventListener("pointerup", handleNotesPointerUp);
@@ -3340,9 +3349,6 @@ function handleNotesPointerMove(event) {
   notesWidgetElement.style.setProperty("--notes-x", `${drag.pixelX + dx}px`);
   notesWidgetElement.style.setProperty("--notes-y", `${drag.pixelY + dy}px`);
   const { cell, gap } = gridMetrics();
-  renderEmptyProfileHint({ notesWidget: {
-    ...state.notesWidget, x: (drag.pixelX + dx) / (cell + gap), y: (drag.pixelY + dy) / (cell + gap)
-  } });
   const target = { x: Math.round((drag.pixelX + dx) / (cell + gap)), y: Math.round((drag.pixelY + dy) / (cell + gap)) };
   const targetKey = `${target.x}:${target.y}`;
   if (drag.previewTargetKey === targetKey) return;
@@ -3354,7 +3360,10 @@ function handleNotesPointerMove(event) {
   const drop = fits
     ? prepareNotesDrop(state.tiles, state.notesWidget, searchCellKeys(state.searchWidget), target, bounds)
     : null;
-  showDropPreview({ target: fits ? target : null, width: NOTES_WIDGET_WIDTH, height: NOTES_WIDGET_HEIGHT, valid: Boolean(drop) || (target.x === state.notesWidget.x && target.y === state.notesWidget.y) });
+  const valid = Boolean(drop) || (target.x === state.notesWidget.x && target.y === state.notesWidget.y);
+  drag.dropTarget = valid ? target : null;
+  renderEmptyProfileHint();
+  showDropPreview({ target: fits ? target : null, width: NOTES_WIDGET_WIDTH, height: NOTES_WIDGET_HEIGHT, valid });
   updateRelocationPreviews(drop?.changedTiles || []);
 }
 
@@ -4030,7 +4039,8 @@ function handleSearchPointerDown(event) {
     pointerY: event.clientY,
     pixelX: state.searchWidget.x * (cell + gap),
     pixelY: state.searchWidget.y * (cell + gap),
-    moved: false
+    moved: false,
+    dropTarget: null
   };
   document.addEventListener("pointermove", handleSearchPointerMove);
   document.addEventListener("pointerup", handleSearchPointerUp);
@@ -4050,10 +4060,6 @@ function handleSearchPointerMove(event) {
   if (!drag.moved) return;
   event.preventDefault();
   positionSearchWidgetPixels(searchWidgetElement, drag.pixelX + dx, drag.pixelY + dy);
-  const { cell, gap } = gridMetrics();
-  renderEmptyProfileHint({ searchWidget: {
-    ...state.searchWidget, x: (drag.pixelX + dx) / (cell + gap), y: (drag.pixelY + dy) / (cell + gap)
-  } });
   updateSearchDropPreview(event, drag);
 }
 
@@ -4132,12 +4138,15 @@ function updateSearchDropPreview(event, drag) {
       bounds
     )
     : null;
+  const valid = Boolean(drop)
+    || (target.x === state.searchWidget.x && target.y === state.searchWidget.y);
+  drag.dropTarget = valid ? target : null;
+  renderEmptyProfileHint();
   showDropPreview({
     target: fits ? target : null,
     width: SEARCH_WIDGET_WIDTH,
     height: SEARCH_WIDGET_HEIGHT,
-    valid: Boolean(drop)
-      || (target.x === state.searchWidget.x && target.y === state.searchWidget.y)
+    valid
   });
   updateRelocationPreviews(drop?.changedTiles || []);
 }
