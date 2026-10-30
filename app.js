@@ -519,7 +519,6 @@ let onboardingUsedSetup = false;
 let onboardingDraft = null;
 let onboardingConnectedBackStep = "welcome";
 let dataTransferInProgress = false;
-let editorTriggerButton = null;
 let editorSessionId = 0;
 let pendingAddProcessing = null;
 let profileSwitchRequestId = 0;
@@ -689,6 +688,7 @@ function bindSecondaryListeners() {
   document.addEventListener("pointerdown", (event) => { documentPressTarget = event.target; }, true);
   document.addEventListener("click", handleDocumentClick);
   document.addEventListener("keydown", handleControlFlyoutEscape);
+  document.addEventListener("keydown", handleControlFlyoutTab);
   setupControlBarAutoHide();
   document.querySelectorAll("dialog").forEach((modal) => {
     modal.addEventListener("close", hideControlBarAfterModal);
@@ -3269,7 +3269,8 @@ async function handleNotesVisibilityChange() {
   }
 }
 
-function openNotesConfigDialog() {
+function openNotesConfigDialog(event) {
+  rememberDialogOpener(notesConfigDialog, event, notesConfigButton, { fallback: () => notesInput });
   syncNotesConfigForm();
   notesConfigDialog.showModal();
 }
@@ -3287,7 +3288,7 @@ function handleNotesConfigClick(event) {
     event.preventDefault();
     return;
   }
-  openNotesConfigDialog();
+  openNotesConfigDialog(event);
 }
 
 function updateNotesConfigFields() {
@@ -3960,7 +3961,8 @@ async function handleSearchProviderChange(mode, providerId) {
   }
 }
 
-function openSearchConfigDialog() {
+function openSearchConfigDialog(event) {
+  rememberDialogOpener(searchConfigDialog, event, searchConfigButton, { fallback: () => searchInput });
   if (!state.searchProviderOptionsPopulated) {
     populateSearchProviderOptions();
     state.searchProviderOptionsPopulated = true;
@@ -3989,7 +3991,7 @@ function handleSearchConfigClick(event) {
     event.preventDefault();
     return;
   }
-  openSearchConfigDialog();
+  openSearchConfigDialog(event);
 }
 
 function closeSearchConfigDialog() {
@@ -5613,7 +5615,10 @@ function handleGridClick(event) {
   event.preventDefault();
   const tile = findTile(editButton.closest(".tile")?.dataset.id);
   if (tile) {
-    editorTriggerButton = editButton;
+    rememberDialogOpener(dialog, event, editButton, {
+      blurOnPointerClose: true,
+      fallback: () => grid.querySelector(".tile-link") || addButton
+    });
     openEditor(tile, { focusTitle: event.detail === 0 });
   }
 }
@@ -7846,23 +7851,76 @@ function scheduleControlBarHide({ force = false } = {}) {
   }
 }
 
-function hideControlBarAfterModal() {
+// How each modal was opened, so closing it can send keyboard focus back.
+// Keyed by dialog; an entry exists only for dialogs opened by a click.
+const dialogOpeners = new WeakMap();
+
+// Record the opener from a click handler. A click with detail 0 came from the
+// keyboard (or a script); a pointer click always reports at least 1. Do not
+// read :focus-visible at close time, since it reflects the closing input
+// rather than the opener. Openers inside a flyout also record the flyout's
+// control-bar button, because closing a dialog closes the flyout.
+function rememberDialogOpener(modal, event, opener, { blurOnPointerClose = false, fallback = null } = {}) {
+  dialogOpeners.set(modal, {
+    keyboard: event?.detail === 0,
+    opener,
+    flyoutButton: controlFlyouts().find(({ menu }) => menu.contains(opener))?.button || null,
+    blurOnPointerClose,
+    fallback
+  });
+}
+
+// Chained dialogs (Add, then the editor; data, then import) keep one opener.
+function inheritDialogOpener(modal, from) {
+  const record = dialogOpeners.get(from);
+  if (record) dialogOpeners.set(modal, record);
+}
+
+function hideControlBarAfterModal(event) {
+  const modal = event.currentTarget;
+  const record = dialogOpeners.get(modal);
+  dialogOpeners.delete(modal);
   // Native dialogs restore focus to their opener after firing close. Wait one
-  // frame, then clear a control-bar opener so focus does not pin it onscreen.
+  // frame, then clear a pointer-opened opener so focus does not pin the
+  // control bar or a hover-only edit button onscreen.
   requestAnimationFrame(() => {
-    if (controlBar.contains(document.activeElement)) {
-      document.activeElement.blur();
-    }
     closeSettingsMenu();
     closeProfilesMenu();
     closeWidgetsMenu();
     controlBar.classList.remove("is-revealed");
+    // A chained dialog is already open and owns focus.
+    if (document.querySelector("dialog[open]")) return;
+    if (record?.keyboard) {
+      restoreFocusAfterModal(record);
+      return;
+    }
+    if (controlBar.contains(document.activeElement)) document.activeElement.blur();
+    if (record?.blurOnPointerClose && document.activeElement === record.opener) record.opener.blur();
   });
+}
+
+function restoreFocusAfterModal({ opener, flyoutButton, fallback }) {
+  const active = document.activeElement;
+  // A flyout button that just hid can still be the active element until the
+  // browser runs focus fixup, so count an unfocusable active element as lost.
+  const focusWasLost = !active || active === document.body || active === document.documentElement
+    || !isFocusableNow(active);
+  if (focusWasLost) {
+    // Closing a flyout hides its controls, so the opener may no longer be
+    // focusable. Prefer the flyout's own button, then the caller's fallback.
+    const target = [opener, flyoutButton, fallback?.()].find((candidate) => (
+      candidate && isFocusableNow(candidate)
+    ));
+    target?.focus({ preventScroll: true });
+  }
+  // A keyboard-focused bar button reveals an auto-hidden bar on purpose.
+  applyControlBarAutoHide();
 }
 
 // ── Import / export ──────────────────────────────────────────────────────
 
-function openDataDialog() {
+function openDataDialog(event) {
+  rememberDialogOpener(dataDialog, event, importExportButton);
   closeSettingsMenu();
   closeWidgetsMenu();
   dataDialog.showModal();
@@ -7875,6 +7933,7 @@ function closeDataDialog() {
 
 function openImportDialog(kind) {
   importKind = kind;
+  inheritDialogOpener(importDialog, dataDialog);
   closeDataDialog();
   importFileInput.value = "";
   importDialogTitle.textContent = kind === "config" ? "Import configuration" : "Import profile";
@@ -9547,7 +9606,7 @@ function handleProfilesListClick(event) {
     } else if (action === "duplicate") {
       void handleDuplicateProfile(profileId).catch(reportStorageChangeError);
     } else if (action === "delete") {
-      openProfileDeleteDialog(profileId);
+      openProfileDeleteDialog(profileId, event, actionBtn);
     }
     event.stopPropagation();
     return;
@@ -10220,10 +10279,11 @@ async function handleDeleteProfile(profileId) {
   }
 }
 
-function openProfileDeleteDialog(profileId) {
+function openProfileDeleteDialog(profileId, event, opener) {
   const profile = state.profiles.find((candidate) => candidate.id === profileId);
   if (!profile || state.profiles.length <= 1) return;
 
+  rememberDialogOpener(profileDeleteDialog, event, opener);
   profileDeleteDialog.dataset.profileId = profileId;
   profileDeleteName.textContent = profile.name;
   profileDeleteDialog.showModal();
@@ -10369,6 +10429,101 @@ function handleControlFlyoutEscape(event) {
   } else if (!settingsMenu.hidden) {
     event.preventDefault();
     closeSettingsMenu({ restoreFocus: true });
+  }
+}
+
+function controlFlyouts() {
+  return [
+    { button: profilesButton, menu: profilesMenu },
+    { button: widgetsButton, menu: widgetsMenu },
+    { button: settingsButton, menu: settingsMenu }
+  ];
+}
+
+// Rendered, enabled, and not inert: an element focus() can actually reach.
+function isFocusableNow(element) {
+  return element.isConnected
+    && !element.matches(":disabled")
+    && !element.closest("[inert]")
+    && element.getClientRects().length > 0
+    && getComputedStyle(element).visibility === "visible";
+}
+
+// Tab stops under a root in document order, as the browser would visit them.
+// A radio group is one stop: its checked radio, or its first if none is checked.
+// The page uses no positive tabindex values.
+function tabStopsWithin(root, excluded = []) {
+  const candidates = [...root.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")]
+    .filter((element) => (
+      element.tabIndex >= 0
+      && !excluded.some((menu) => menu.contains(element))
+      && isFocusableNow(element)
+    ));
+  const radioGroupKey = (radio) => `${radio.form ? "form" : "document"}:${radio.name}`;
+  const radiosByGroup = new Map();
+  for (const element of candidates) {
+    if (element.type !== "radio" || !element.name) continue;
+    const key = radioGroupKey(element);
+    if (!radiosByGroup.has(key)) radiosByGroup.set(key, []);
+    radiosByGroup.get(key).push(element);
+  }
+  return candidates.filter((element) => {
+    if (element.type !== "radio" || !element.name) return true;
+    const group = radiosByGroup.get(radioGroupKey(element));
+    return element === (group.find((radio) => radio.checked) || group[0]);
+  });
+}
+
+function isSameTabStop(element, stop) {
+  return element === stop || (
+    element.type === "radio" && stop.type === "radio" && element.name === stop.name
+    && element.form === stop.form
+  );
+}
+
+// The flyouts live at the end of <body> so their glass can blur the page, so
+// the browser's Tab order would visit every tile before reaching an open one.
+// Splice an open flyout into the order right after its bar button. Focus is
+// never moved into a flyout on open: Settings starts with a Theme radio, and
+// an arrow key there would change and save the theme.
+function handleControlFlyoutTab(event) {
+  if (event.key !== "Tab" || event.defaultPrevented
+    || event.altKey || event.ctrlKey || event.metaKey
+    || document.querySelector("dialog[open]")) {
+    return;
+  }
+  const flyouts = controlFlyouts();
+  const open = flyouts.find(({ menu }) => !menu.hidden);
+  if (!open) return;
+  const { button, menu } = open;
+  const target = event.target;
+  const stops = tabStopsWithin(menu);
+  if (!stops.length) return;
+  // An open flyout holds an auto-hidden bar revealed, including while focus
+  // is in the flyout and outside the bar.
+  applyControlBarAutoHide();
+
+  if (!event.shiftKey && target === button) {
+    event.preventDefault();
+    stops[0].focus({ preventScroll: true });
+  } else if (menu.contains(target) && event.shiftKey && isSameTabStop(target, stops[0])) {
+    event.preventDefault();
+    button.focus({ preventScroll: true });
+  } else if (menu.contains(target) && !event.shiftKey && isSameTabStop(target, stops[stops.length - 1])) {
+    // Leave without preventing the default: the browser then continues from
+    // the button, to the next bar control, or past the bar when this button is
+    // last (Settings), to the first shortcut.
+    button.focus({ preventScroll: true });
+  } else if (event.shiftKey && !menu.contains(target)) {
+    // Mirror of the forward rule: the control the flyout hands off to goes
+    // back into the flyout's last stop.
+    const pageStops = tabStopsWithin(document.body, flyouts.map((flyout) => flyout.menu));
+    const buttonIndex = pageStops.indexOf(button);
+    const next = buttonIndex >= 0 ? pageStops[buttonIndex + 1] : null;
+    if (next && isSameTabStop(target, next)) {
+      event.preventDefault();
+      stops[stops.length - 1].focus({ preventScroll: true });
+    }
   }
 }
 
@@ -10701,7 +10856,7 @@ const urlPromptDialog = document.querySelector("#urlPromptDialog");
 const urlPromptInput  = document.querySelector("#urlPromptInput");
 const urlPromptForm   = document.querySelector("#urlPromptForm");
 
-function openUrlPrompt() {
+function openUrlPrompt(event) {
   closeSettingsMenu();
   closeProfilesMenu();
   if (!findOpenPosition()) {
@@ -10709,6 +10864,7 @@ function openUrlPrompt() {
     return;
   }
   urlPromptInput.value = "";
+  rememberDialogOpener(urlPromptDialog, event, addButton);
   urlPromptDialog.showModal();
   urlPromptInput.focus();
 }
@@ -10726,6 +10882,7 @@ urlPromptForm?.addEventListener("submit", (e) => {
     alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
     return;
   }
+  inheritDialogOpener(dialog, urlPromptDialog);
   closeUrlPrompt();
 
   const parsedUrl = parseUrl(url);
@@ -11411,6 +11568,8 @@ function setTileEditorSaving(saving) {
 }
 
 function openBulkAddDialog() {
+  // The button sits in the Add dialog, so the chain keeps Add's opener.
+  inheritDialogOpener(bulkAddDialog, urlPromptDialog);
   closeSettingsMenu();
   closeUrlPrompt();
   bulkUrlsInput.value = "";
@@ -11528,11 +11687,6 @@ dialog.addEventListener("close", () => {
   resetEditorIconRefresh();
   pruneObsoleteAuxiliaryIconWork();
   document.body.classList.remove("modal-open");
-  const triggerButton = editorTriggerButton;
-  editorTriggerButton = null;
-  // Native dialog closing restores focus to its opener. Remove it after that
-  // restoration so the hover-only edit control does not remain visible.
-  requestAnimationFrame(() => triggerButton?.blur());
 });
 
 async function startTitleAutofill(url, parsedUrl) {

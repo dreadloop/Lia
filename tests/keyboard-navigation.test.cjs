@@ -75,3 +75,9 @@ test("shortcut reconciliation uses row-major order and retains existing nodes", 
   assert.deepEqual(shortcutList.children, [late, right, left]);
   assert.equal(shortcutList.children[0], late);
 });
+
+// Glass flyouts must stay outside the control bar's backdrop root; the Tab
+// order fix in handleControlFlyoutTab depends on this placement.
+test("flyouts stay at the end of the body", () => {
+  assert.match(appSource, /document\.body\.append\(settingsMenu, profilesMenu, widgetsMenu\)/);
+});

@@ -370,6 +370,42 @@ Profile imports use the index-mutation queue. A refresh blocked by a failed
 Notes save retains a fresh-storage-read request and resumes after a successful
 Notes retry, without replaying older global preference values.
 
+## Control-bar menus and dialog focus
+
+The Settings, Profiles, and Widgets flyouts are appended to the end of `<body>`
+so their glass `backdrop-filter` blurs the page; inside the control bar, which
+is itself a backdrop root, it would blur only the bar. The browser's Tab order
+therefore reaches an open flyout only after every shortcut. `handleControlFlyoutTab`
+splices the open flyout back in after its button. Focus never moves into a
+flyout on open, because Settings starts on a Theme radio and an arrow key there
+would change and save the theme. The handler computes tab stops at keypress
+time (rendered, enabled, not `tabindex="-1"`, one stop per radio group):
+
+- Tab from the button of an open flyout focuses its first stop.
+- Tab from its last stop focuses the button without preventing the default, so
+  the browser continues to the next bar control, or to the first shortcut after
+  Settings, the last bar button.
+- Shift+Tab from its first stop returns to the button, and Shift+Tab from the
+  control that follows the button goes to the flyout's last stop.
+
+An open flyout already holds an auto-hidden bar revealed, so focus in the
+flyout does not hide it, and leaving by Tab closes nothing, as before.
+
+`hideControlBarAfterModal` runs after every dialog closes. Dialogs opened from a
+click record their opener with `rememberDialogOpener`, using `event.detail === 0`
+to tell keyboard from pointer activation; `:focus-visible` is not used because
+at close time it reflects the closing input. After a pointer open, the control-bar
+opener is blurred (and the shortcut editor's edit button), so it does not pin the
+auto-hidden bar or the hover-only edit control. After a keyboard open, focus
+returns to the opener, or when the opener was hidden by the flyout closing (Import
+or export, profile delete), to that flyout's bar button, or when the opener was
+removed, to the first shortcut or the Add button. A keyboard-focused bar button
+reveals an auto-hidden bar on purpose. Chained dialogs (Add, then Bulk add or the
+shortcut editor; Import or export, then Import) keep the first opener through
+`inheritDialogOpener`, and the restoration is skipped while another dialog is
+still open. The onboarding, connected-features, and data-transfer status dialogs
+are not opened from a recorded click and keep the pointer behavior.
+
 ## Profile switching
 
 A switch request:

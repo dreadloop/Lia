@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Make Tab enter an open Settings, Profiles, or Widgets menu from its button and continue to the next bar control, and return keyboard focus to the opener, or the menu's button, when a dialog closes. Pointer-opened dialogs still release focus.
 - Send remote icon, background, and page-title requests without cookies or saved credentials. Images that need a sign-in no longer load, and titles of sign-in-only pages may be generic.
 - Abort an in-flight dropped-link title lookup when online features are turned off.
 - Use a more saturated brand purple (#7f3bfe) for the extension icon and the light-theme accent. Filled buttons, switches, and slider thumbs use it in both themes. The dark-theme accent for focus rings and tints is #9d82fe. Filled-button hovers mix 10% toward the text color.

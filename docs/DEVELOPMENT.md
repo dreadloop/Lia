@@ -254,6 +254,14 @@ and after it wrote the stored selection but before its view commit. It asserts t
 view, stored active ID, hot record, and the reloaded page all name the visible
 profile, and that re-selecting with no pending switch writes nothing.
 
+`tests/e2e/control-bar-menus.spec.cjs` checks that Tab enters each open flyout (Settings,
+Profiles with profiles on, Widgets) from its button and leaves to the next bar control
+or the first shortcut, that Shift+Tab walks back, that opening never moves focus, and
+that the auto-hidden bar stays revealed. It also checks that dialogs opened by keyboard
+(shortcut details, Add and bulk add, Import or export and Import, profile delete,
+Search and Notes settings) return focus to their opener or the flyout's bar button
+after Escape, and that pointer-opened dialogs still blur it.
+
 `tests/e2e/default-background.spec.cjs` checks the gradient presets across
 Auto/Light/Dark, contrasting labels, preset choice by pointer and arrow keys,
 independent Gradient/Solid color pattern selections (including reload and
