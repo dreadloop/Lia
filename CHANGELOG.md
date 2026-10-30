@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Shrinking the grid now moves only the shortcuts that no longer fit. Shortcuts still inside the new grid stay put, and the "Releasing will move" count matches.
+- Shortcuts covered by a moved or newly shown Search or Notes keep their on-screen order in the cells they move to.
+- When Search or Notes cannot be shown or fit after a resize because the other widget is in the way, the message names that widget and says to move it. A grid that is simply too small now says to increase its size instead of suggesting removing shortcuts.
 - Make Tab enter an open Settings, Profiles, or Widgets menu from its button and continue to the next bar control, and return keyboard focus to the opener, or the menu's button, when a dialog closes. Pointer-opened dialogs still release focus.
 - Send remote icon, background, and page-title requests without cookies or saved credentials. Images that need a sign-in no longer load, and titles of sign-in-only pages may be generic.
 - Abort an in-flight dropped-link title lookup when online features are turned off.

@@ -227,8 +227,14 @@ See [data and privacy](DATA_AND_PRIVACY.md) for exact keys and record shapes.
 Shortcut positions are integer cells. The optional search widget is a separate
 profile record that reserves a fixed 5×1 rectangle; it is not represented as a
 shortcut. Invalid or overlapping stored positions are normalized into
-available cells. Shrinking a grid is allowed only when its cells can hold every
-shortcut plus both visible widget footprints.
+available cells in two passes. Every in-bounds shortcut keeps its cell, and the
+first of two shortcuts on one cell wins. Only overflow and duplicate shortcuts
+then move, in stored order, each to its clamped cell or else the first free
+cell. A shrink therefore moves just the shortcuts that no longer fit. Shrinking
+a grid is allowed only when its cells can hold every shortcut plus both visible
+widget footprints. When Notes cannot fit because Search sits on a row that
+leaves no 3×3 area, the refusal names Search and says to move it; moving
+widgets automatically is deliberately not done.
 
 Search and Notes inset their visible horizontal edges by the same margin as
 shortcut icons. Their reserved cell rectangles and drag destinations stay unchanged.
@@ -250,7 +256,10 @@ retain one custom search and one custom chatbot template. Custom templates are
 bounded, require HTTPS with exactly one `%s` placeholder, reject embedded
 credentials, and remain inert until explicit submission. Moving the search
 widget maps shortcuts covered by its destination into newly vacated cells from
-its previous rectangle. Moves, search/chat mode changes, and quick-provider
+its previous rectangle. Covered shortcuts are sorted by row, then column, before
+they are paired with the vacated cells in the same order, so they keep their
+on-screen order regardless of stored array order. Enabling or relocating either
+widget pairs displaced shortcuts with free cells the same way. Moves, search/chat mode changes, and quick-provider
 changes are prepared as candidate profile updates and committed only after
 storage succeeds.
 
@@ -268,7 +277,12 @@ stored preference is required.
 
 `widget-layout-policy.js` supplies the shared rectangular primitives used by the
 fixed 5×1 Search and 3×3 Notes occupants. The widgets are hard peers: neither
-may overlap or relocate the other. Notes is a profile-scoped, local-only record;
+may overlap or relocate the other. When a widget has no placement,
+`placementBlocker` classifies the cause with shortcuts ignored. It reports
+`shortcuts` if the widget would fit beside the peer where it is now, `peer` if
+both fit together only with the peer elsewhere, and `size` otherwise. The
+visibility alert and the grid-size refusal use it to name the peer instead of
+blaming shortcuts. Notes is a profile-scoped, local-only record;
 its draft autosaves through the serialized active-profile queue, while committed
 state advances only after the profile write succeeds. Presentation-only renders
 never replace the draft. Explicit profile adoption synchronizes text; layout

@@ -246,6 +246,14 @@
     return cells;
   }
 
+  // Covered shortcuts pair with vacated cells in on-screen reading order, so
+  // the array order they happen to be stored in never reshuffles them.
+  function collidingTilesInReadingOrder(tiles, cells) {
+    return tiles
+      .filter((tile) => cells.has(positionKey(tile.x, tile.y)))
+      .sort((left, right) => left.y - right.y || left.x - right.x);
+  }
+
   function profileLayoutHasSpace(tiles, widget, bounds) {
     const reserved = widget?.enabled ? SEARCH_WIDGET_WIDTH * SEARCH_WIDGET_HEIGHT : 0;
     return Number.isInteger(bounds?.columns)
@@ -277,7 +285,7 @@
       return null;
     }
     const searchCells = searchCellKeys(widget);
-    const colliding = tiles.filter((tile) => searchCells.has(positionKey(tile.x, tile.y)));
+    const colliding = collidingTilesInReadingOrder(tiles, searchCells);
     if (!colliding.length) {
       return { tiles: tiles.map((tile) => ({ ...tile })), changedTiles: [] };
     }
@@ -329,7 +337,7 @@
     const nextWidget = { ...widget, x: target.x, y: target.y };
     const oldCells = searchCellKeys(widget);
     const targetCells = searchCellKeys(nextWidget);
-    const colliding = tiles.filter((tile) => targetCells.has(positionKey(tile.x, tile.y)));
+    const colliding = collidingTilesInReadingOrder(tiles, targetCells);
     const destinations = [...oldCells]
       .filter((key) => !targetCells.has(key) && !peerCells.has(key))
       .map((key) => {

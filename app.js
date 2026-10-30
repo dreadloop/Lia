@@ -168,6 +168,7 @@ const {
   findRectanglePlacement,
   normalizeNotesLayout,
   notesCellKeys,
+  placementBlocker,
   prepareNotesDrop,
   profileLayoutHasSpace: combinedProfileLayoutHasSpace,
   sanitizeNotesWidget
@@ -3049,6 +3050,13 @@ function prepareWidgetLayoutRecord(profile, candidate) {
   return { ...profile, tiles, searchWidget, notesWidget };
 }
 
+function widgetUnavailableMessage(name, area, movePeerAdvice, blocker) {
+  const need = `${name} needs an available ${area} area.`;
+  if (blocker === "peer") return `${need} ${movePeerAdvice}, or increase the grid size.`;
+  if (blocker === "size") return `${need} Increase the grid size.`;
+  return `${need} Increase the grid size or remove shortcuts before showing it.`;
+}
+
 async function handleSearchVisibilityChange() {
   const enabled = showSearchWidgetToggle.checked;
   if (enabled === state.searchWidget.enabled) return;
@@ -3066,9 +3074,16 @@ async function handleSearchVisibilityChange() {
     );
     if (!placement) {
       showSearchWidgetToggle.checked = false;
-      alert(
-        `Search needs an available ${SEARCH_WIDGET_WIDTH}×1 area. Increase the grid size or remove shortcuts before showing it.`
-      );
+      alert(widgetUnavailableMessage(
+        "Search",
+        `${SEARCH_WIDGET_WIDTH}×1`,
+        "Move Notes to make room",
+        placementBlocker(
+          SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT,
+          state.notesWidget, NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT,
+          gridBounds()
+        )
+      ));
       return;
     }
   }
@@ -3245,7 +3260,16 @@ async function handleNotesVisibilityChange() {
     );
     if (!placement) {
       showNotesWidgetToggle.checked = false;
-      alert("Notes needs an available 3×3 area. Increase the grid size or remove shortcuts before showing it.");
+      alert(widgetUnavailableMessage(
+        "Notes",
+        `${NOTES_WIDGET_WIDTH}×${NOTES_WIDGET_HEIGHT}`,
+        "Move Search to make room",
+        placementBlocker(
+          NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT,
+          state.searchWidget, SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT,
+          gridBounds()
+        )
+      ));
       return;
     }
   }
@@ -7328,7 +7352,20 @@ function prepareGridDimensionCandidate(dimension, value) {
     bounds
   );
   if (state.notesWidget.enabled && !notesLayout.notesWidget.enabled) {
-    return { valid: false, dimension, requested, bounds, message: "Notes cannot fit in this grid." };
+    const searchBlocks = placementBlocker(
+      NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT,
+      layout.searchWidget, SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT,
+      bounds
+    ) === "peer";
+    return {
+      valid: false,
+      dimension,
+      requested,
+      bounds,
+      message: searchBlocks
+        ? "Notes cannot fit in this grid with Search where it is. Move Search first."
+        : "Notes cannot fit in this grid."
+    };
   }
   const movedTileIds = notesLayout.tiles
     .filter((tile, index) => (
@@ -12149,19 +12186,32 @@ function isStoredTileShape(tile) {
 function normalizeTilePositions(tiles, bounds = gridBounds()) {
   const occupied = new Set();
   const { columns, rows } = bounds;
-  return tiles.map((tile) => {
+  const normalized = new Array(tiles.length);
+
+  // In-bounds tiles keep their cells first. Otherwise a clamped overflow tile
+  // that reaches a cell before its owner would displace the owner, and the
+  // displaced tile would cascade into cells that later tiles own.
+  tiles.forEach((tile, index) => {
+    if (tile.x < 0 || tile.x >= columns || tile.y < 0 || tile.y >= rows) return;
+    const key = positionKey(tile.x, tile.y);
+    if (occupied.has(key)) return;
+    occupied.add(key);
+    normalized[index] = { ...tile };
+  });
+
+  tiles.forEach((tile, index) => {
+    if (normalized[index]) return;
     let x = clamp(tile.x, 0, columns - 1);
     let y = clamp(tile.y, 0, rows - 1);
-
     if (occupied.has(positionKey(x, y))) {
       const open = findAvailablePositionInSet(occupied, bounds) || { x: 0, y: 0 };
       x = open.x;
       y = open.y;
     }
-
     occupied.add(positionKey(x, y));
-    return { ...tile, x, y };
+    normalized[index] = { ...tile, x, y };
   });
+  return normalized;
 }
 
 function gridCanFitTiles(

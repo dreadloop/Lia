@@ -96,9 +96,17 @@
     return rectangleCellKeys(widget, NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT);
   }
 
+  // Covered shortcuts pair with vacated cells in on-screen reading order, so
+  // the array order they happen to be stored in never reshuffles them.
+  function collidingTilesInReadingOrder(tiles, cells) {
+    return tiles
+      .filter((tile) => cells.has(positionKey(tile.x, tile.y)))
+      .sort((left, right) => left.y - right.y || left.x - right.x);
+  }
+
   function relocateCoveredTiles(tiles, widget, peerCells, bounds, width, height) {
     const targetCells = rectangleCellKeys(widget, width, height);
-    const colliding = tiles.filter((tile) => targetCells.has(positionKey(tile.x, tile.y)));
+    const colliding = collidingTilesInReadingOrder(tiles, targetCells);
     if (!colliding.length) return { tiles: tiles.map((tile) => ({ ...tile })), changedTiles: [] };
     const occupied = new Set(peerCells);
     for (const tile of tiles) {
@@ -166,6 +174,40 @@
     return null;
   }
 
+  function rectanglePositions(width, height, bounds) {
+    const positions = [];
+    for (let y = 0; y <= bounds.rows - height; y += 1) {
+      for (let x = 0; x <= bounds.columns - width; x += 1) positions.push({ x, y });
+    }
+    return positions;
+  }
+
+  /**
+   * Explains why a rectangular widget has no placement, ignoring shortcuts
+   * because the placement search already failed with them. The first matching
+   * answer wins:
+   * - "shortcuts": the widget would fit beside the visible peer if no
+   *   shortcuts were in the way, so only removing shortcuts helps.
+   * - "peer": the widget has no room beside the peer where it is now, but both
+   *   fit together with the peer somewhere else, so moving the peer helps.
+   * - "size": the two cannot share this grid wherever the peer sits.
+   * Moving the peer is tested before growing the grid because it is the
+   * cheaper action for the user.
+   */
+  function placementBlocker(width, height, peer, peerWidth, peerHeight, bounds) {
+    const peerCells = rectangleCellKeys(peer, peerWidth, peerHeight);
+    const fitsBesides = (blocked) => rectanglePositions(width, height, bounds).some((position) => (
+      ![...rectangleCellKeys({ ...position, enabled: true }, width, height)]
+        .some((key) => blocked.has(key))
+    ));
+    if (fitsBesides(peerCells)) return "shortcuts";
+    if (!peer?.enabled) return "size";
+    const peerCanMove = rectanglePositions(peerWidth, peerHeight, bounds).some((position) => (
+      fitsBesides(rectangleCellKeys({ ...position, enabled: true }, peerWidth, peerHeight))
+    ));
+    return peerCanMove ? "peer" : "size";
+  }
+
   function normalizeNotesLayout(tiles, notesWidget, peerCells, bounds) {
     const sanitized = sanitizeNotesWidget(notesWidget, bounds);
     if (!sanitized.enabled) return { tiles: tiles.map((tile) => ({ ...tile })), notesWidget: sanitized };
@@ -185,7 +227,7 @@
     const targetCells = notesCellKeys(nextWidget);
     if ([...targetCells].some((key) => peerCells.has(key))) return null;
     const oldCells = notesCellKeys(widget);
-    const colliding = tiles.filter((tile) => targetCells.has(positionKey(tile.x, tile.y)));
+    const colliding = collidingTilesInReadingOrder(tiles, targetCells);
     const destinations = [...oldCells]
       .filter((key) => !targetCells.has(key) && !peerCells.has(key))
       .map((key) => {
@@ -228,6 +270,7 @@
     findRectanglePlacement,
     normalizeNotesLayout,
     notesCellKeys,
+    placementBlocker,
     prepareNotesDrop,
     profileLayoutHasSpace,
     rectangleCellKeys,

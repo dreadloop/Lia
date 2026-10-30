@@ -212,8 +212,9 @@ The fast suite covers:
 | `profile-keyboard-shortcuts.test.cjs` | Option/Alt + number profile selection, being ignored while profiles are off, and the persisted global shortcut toggle |
 | `profiles-menu.test.cjs` | Delegated profiles-list events and batched menu DOM inserts |
 | `startup-orchestration.test.cjs` | Concurrent startup reads, ordering, and failure isolation |
-| `search-policy.test.cjs` | Search/chat providers, encoding, sanitation, and rectangular occupancy |
-| `widget-layout-policy.test.cjs` | Notes sanitation, peer widget boundaries, and rectangular relocation |
+| `grid-dimension-preview.test.cjs` | Detached dimension candidates, overflow-only shortcut moves on shrink, and widget-blocker refusal messages |
+| `search-policy.test.cjs` | Search/chat providers, encoding, sanitation, rectangular occupancy, and on-screen order of covered shortcuts |
+| `widget-layout-policy.test.cjs` | Notes sanitation, peer widget boundaries, rectangular relocation order, and widget placement blockers |
 | `connected-features-policy.test.cjs` | Installation-local consent and remote-feature gates |
 | `search-focus-shortcut.test.cjs` | Guarded `/` routing to the visible search input |
 | `search-persistence.test.cjs` | Search layout and mode persist-before-commit behavior |

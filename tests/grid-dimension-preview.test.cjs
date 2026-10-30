@@ -163,3 +163,126 @@ test("dimension commit preserves newer Notes text and waits for persistence", as
   assert.equal(state.settings.columns, 12);
   assert.equal(state.notesWidget.text, 'new text');
 });
+
+function createRealPolicyHarness({ columns, rows, tiles, searchWidget, notesWidget }) {
+  const search = require("../search-policy.js");
+  const notes = require("../widget-layout-policy.js");
+  const state = { settings: { columns, rows }, tiles, searchWidget, notesWidget };
+  const harness = loadFunctions([
+    "prepareGridDimensionCandidate",
+    "gridDimensionPreviewMessage",
+    "gridCanFitTiles",
+    "normalizeTilePositions",
+    "findAvailablePositionInSet",
+    "positionKey",
+    "clamp",
+    "clampInteger"
+  ], {
+    state,
+    SEARCH_WIDGET_WIDTH: search.SEARCH_WIDGET_WIDTH,
+    SEARCH_WIDGET_HEIGHT: search.SEARCH_WIDGET_HEIGHT,
+    NOTES_WIDGET_WIDTH: notes.NOTES_WIDGET_WIDTH,
+    NOTES_WIDGET_HEIGHT: notes.NOTES_WIDGET_HEIGHT,
+    sanitizeSearchWidget: search.sanitizeSearchWidget,
+    sanitizeNotesWidget: notes.sanitizeNotesWidget,
+    normalizeSearchLayout: search.normalizeSearchLayout,
+    normalizeNotesLayout: notes.normalizeNotesLayout,
+    searchCellKeys: search.searchCellKeys,
+    combinedProfileLayoutHasSpace: notes.profileLayoutHasSpace,
+    placementBlocker: notes.placementBlocker
+  });
+  return harness.policy;
+}
+
+const hiddenSearch = { enabled: false, x: 0, y: 0 };
+const hiddenNotes = { enabled: false, text: "", colorMode: "default", customColor: "#f2e4b8", x: 0, y: 0 };
+
+test("normalizeTilePositions keeps in-bounds shortcuts in place and moves only overflow", () => {
+  const { normalizeTilePositions } = loadFunctions([
+    "normalizeTilePositions", "findAvailablePositionInSet", "positionKey", "clamp"
+  ]).policy;
+  const tiles = [{ id: "overflow", x: 7, y: 0 }, { id: "c6", x: 6, y: 0 }];
+  for (let x = 0; x < 6; x += 1) tiles.push({ id: `c${x}`, x, y: 0 });
+
+  const result = normalizeTilePositions(tiles, { columns: 7, rows: 4 });
+
+  assert.deepEqual([...result.map((tile) => tile.id)], tiles.map((tile) => tile.id));
+  const moved = result.filter((tile, index) => tile.x !== tiles[index].x || tile.y !== tiles[index].y);
+  assert.deepEqual([...moved.map((tile) => `${tile.id}@${tile.x},${tile.y}`)], ["overflow@0,1"]);
+});
+
+test("normalizeTilePositions keeps the first of duplicate in-bounds tiles", () => {
+  const { normalizeTilePositions } = loadFunctions([
+    "normalizeTilePositions", "findAvailablePositionInSet", "positionKey", "clamp"
+  ]).policy;
+  const result = normalizeTilePositions(
+    [{ id: "a", x: 0, y: 0 }, { id: "b", x: 0, y: 0 }, { id: "c", x: 1, y: 0 }],
+    { columns: 3, rows: 1 }
+  );
+  assert.deepEqual([...result.map((tile) => `${tile.id}@${tile.x},${tile.y}`)], ["a@0,0", "b@2,0", "c@1,0"]);
+});
+
+test("shrinking a full row reports only the overflow shortcut as moved", () => {
+  const tiles = [{ id: "overflow", x: 7, y: 0 }, { id: "c6", x: 6, y: 0 }];
+  for (let x = 0; x < 6; x += 1) tiles.push({ id: `c${x}`, x, y: 0 });
+  const policy = createRealPolicyHarness({
+    columns: 8, rows: 4, tiles, searchWidget: hiddenSearch, notesWidget: hiddenNotes
+  });
+
+  const candidate = policy.prepareGridDimensionCandidate("columns", 7);
+
+  assert.equal(candidate.valid, true);
+  assert.deepEqual([...candidate.movedTileIds], ["overflow"]);
+  assert.equal(policy.gridDimensionPreviewMessage(candidate), "Releasing will move 1 shortcut.");
+});
+
+test("refusing a shrink names Search when its row is what blocks Notes", () => {
+  // At 8x4 Search at the left of a middle row leaves columns 5-7 for Notes.
+  // At 7x4 only 2 columns remain beside it, though Search on row 0 would fit.
+  const policy = createRealPolicyHarness({
+    columns: 8,
+    rows: 4,
+    tiles: [],
+    searchWidget: { ...hiddenSearch, enabled: true, x: 0, y: 1 },
+    notesWidget: { ...hiddenNotes, enabled: true, x: 5, y: 0 }
+  });
+  const candidate = policy.prepareGridDimensionCandidate("columns", 7);
+  assert.equal(candidate.valid, false);
+  assert.equal(
+    candidate.message,
+    "Notes cannot fit in this grid with Search where it is. Move Search first."
+  );
+});
+
+test("refusing a shrink keeps the plain message when no Search position would help", () => {
+  const policy = createRealPolicyHarness({
+    columns: 8,
+    rows: 3,
+    tiles: [],
+    searchWidget: { ...hiddenSearch, enabled: true, x: 0, y: 0 },
+    notesWidget: { ...hiddenNotes, enabled: true, x: 5, y: 0 }
+  });
+  const candidate = policy.prepareGridDimensionCandidate("columns", 7);
+  assert.equal(candidate.valid, false);
+  assert.equal(candidate.message, "Notes cannot fit in this grid.");
+});
+
+test("widget visibility messages name the cause that blocks placement", () => {
+  const { widgetUnavailableMessage } = loadFunctions(["widgetUnavailableMessage"]).policy;
+  assert.equal(
+    widgetUnavailableMessage("Notes", "3×3", "Move Search to make room", "peer"),
+    "Notes needs an available 3×3 area. Move Search to make room, or increase the grid size."
+  );
+  assert.equal(
+    widgetUnavailableMessage("Search", "5×1", "Move Notes to make room", "peer"),
+    "Search needs an available 5×1 area. Move Notes to make room, or increase the grid size."
+  );
+  assert.equal(
+    widgetUnavailableMessage("Notes", "3×3", "Move Search", "shortcuts"),
+    "Notes needs an available 3×3 area. Increase the grid size or remove shortcuts before showing it."
+  );
+  assert.equal(
+    widgetUnavailableMessage("Notes", "3×3", "Move Search", "size"),
+    "Notes needs an available 3×3 area. Increase the grid size."
+  );
+});

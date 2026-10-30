@@ -314,3 +314,40 @@ test("search relocation excludes peers even in an invalid starting layout", () =
     new Set(["0:0", "1:0", "2:0", "3:0", "4:0"]), { x: 0, y: 1 }, bounds), null);
   assert.deepEqual(tiles, [{ id: "covered", x: 0, y: 1 }]);
 });
+
+function screenOrder(tiles) {
+  return [...tiles].sort((left, right) => left.y - right.y || left.x - right.x)
+    .map((item) => `${item.id}@${item.x},${item.y}`);
+}
+
+test("a search drop keeps covered shortcuts in on-screen order whatever the array order", () => {
+  const dropBounds = { columns: 8, rows: 4 };
+  const widget = { ...createDefaultSearchWidget(dropBounds), x: 0, y: 0 };
+  const row = [tile("A", 0, 1), tile("B", 1, 1), tile("C", 2, 1), tile("D", 3, 1), tile("E", 4, 1)];
+  const shuffles = [
+    ["E", "B", "D", "A", "C"],
+    ["C", "A", "E", "D", "B"],
+    ["A", "B", "C", "D", "E"]
+  ];
+  for (const order of shuffles) {
+    const tiles = order.map((id) => row.find((item) => item.id === id));
+    const result = prepareSearchDrop(tiles, widget, new Set(), { x: 0, y: 1 }, dropBounds);
+    assert.deepEqual(
+      screenOrder(result.tiles),
+      ["A@0,0", "B@1,0", "C@2,0", "D@3,0", "E@4,0"],
+      order.join("")
+    );
+    assert.deepEqual(result.changedTiles.map((item) => item.id).sort(), ["A", "B", "C", "D", "E"]);
+  }
+});
+
+test("enabling search keeps relocated shortcuts in on-screen order whatever the array order", () => {
+  const layoutBounds = { columns: 8, rows: 4 };
+  const widget = { ...createDefaultSearchWidget(layoutBounds), x: 0, y: 0 };
+  const tiles = [tile("E", 4, 0), tile("B", 1, 0), tile("D", 3, 0), tile("A", 0, 0), tile("C", 2, 0)];
+  const result = relocateTilesOutOfSearch(tiles, widget, layoutBounds);
+  assert.deepEqual(
+    screenOrder(result.tiles),
+    ["A@5,0", "B@6,0", "C@7,0", "D@0,1", "E@1,1"]
+  );
+});

@@ -210,7 +210,10 @@ styles. Switching backgrounds keeps your custom color available.
 Search and Notes cannot overlap or move one another. A valid widget move may
 relocate only shortcuts covered by that widget into cells it vacated, and Lia
 rejects a move or grid size that cannot preserve all visible widgets and
-shortcuts. Notes text stays in local profile storage and is never part of
+shortcuts. Moved shortcuts keep their on-screen order. On a short grid, a Search
+bar on a middle row can leave no 3×3 area for Notes. Lia then names Search and
+suggests moving it. It never moves a widget for you.
+Notes text stays in local profile storage and is never part of
 online features.
 
 ## Customize appearance

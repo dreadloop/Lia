@@ -95,3 +95,69 @@ test("boolean Notes coordinates fall back while numeric strings remain supported
   assert.equal(widget.x, 2);
   assert.equal(widget.y, 3);
 });
+
+function screenGrid(tiles, columns, rows) {
+  const grid = [];
+  for (let y = 0; y < rows; y += 1) {
+    const cells = [];
+    for (let x = 0; x < columns; x += 1) cells.push(tiles.find((item) => item.x === x && item.y === y)?.id ?? ".");
+    grid.push(cells.join(""));
+  }
+  return grid.join("/");
+}
+
+test("a Notes drop keeps covered shortcuts in on-screen order whatever the array order", () => {
+  const bounds = { columns: 8, rows: 4 };
+  const widget = { ...policy.createDefaultNotesWidget(bounds), enabled: true, x: 0, y: 0 };
+  const block = [];
+  [..."ABCDEFGHI"].forEach((id, index) => {
+    block.push({ id, x: 3 + (index % 3), y: Math.floor(index / 3) });
+  });
+  const orders = [
+    [...block].reverse(),
+    [block[4], block[8], block[0], block[2], block[6], block[1], block[7], block[3], block[5]],
+    block
+  ];
+  for (const tiles of orders) {
+    const result = policy.prepareNotesDrop(tiles, widget, new Set(), { x: 3, y: 0 }, bounds);
+    assert.equal(screenGrid(result.tiles, 3, 3), "ABC/DEF/GHI");
+  }
+});
+
+test("enabling Notes keeps relocated shortcuts in on-screen order whatever the array order", () => {
+  const bounds = { columns: 6, rows: 4 };
+  const widget = { ...policy.createDefaultNotesWidget(bounds), enabled: true, x: 0, y: 0 };
+  const tiles = [
+    { id: "D", x: 0, y: 1 }, { id: "B", x: 1, y: 0 }, { id: "A", x: 0, y: 0 }, { id: "C", x: 2, y: 0 }
+  ];
+  const placement = policy.findRectanglePlacement(
+    tiles, widget, new Set(), bounds, policy.NOTES_WIDGET_WIDTH, policy.NOTES_WIDGET_HEIGHT
+  );
+  assert.deepEqual({ x: placement.widget.x, y: placement.widget.y }, { x: 0, y: 0 });
+  const byId = Object.fromEntries(placement.tiles.map((item) => [item.id, `${item.x},${item.y}`]));
+  assert.deepEqual(byId, { A: "3,0", B: "4,0", C: "5,0", D: "3,1" });
+});
+
+test("placementBlocker names the cause when a 3x3 widget has no placement", () => {
+  const search = { enabled: true, x: 1, y: 1 };
+  const blocker = (peer, bounds) => policy.placementBlocker(3, 3, peer, 5, 1, bounds);
+  // A middle-row Search leaves no 3x3 on 4 rows, but a top-row Search would.
+  assert.equal(blocker(search, { columns: 8, rows: 4 }), "peer");
+  assert.equal(blocker(search, { columns: 7, rows: 4 }), "peer");
+  // Search already leaves room, so only shortcuts can be in the way.
+  assert.equal(blocker({ enabled: true, x: 1, y: 0 }, { columns: 8, rows: 4 }), "shortcuts");
+  // No Search position leaves a 3x3 beside it on 7 columns and 3 rows.
+  assert.equal(blocker({ enabled: true, x: 0, y: 0 }, { columns: 7, rows: 3 }), "size");
+  // Without a visible Search the grid itself is too short.
+  assert.equal(blocker({ enabled: false, x: 1, y: 1 }, { columns: 8, rows: 2 }), "size");
+  assert.equal(blocker({ enabled: false, x: 1, y: 1 }, { columns: 8, rows: 4 }), "shortcuts");
+});
+
+test("placementBlocker names Notes when it keeps a 5x1 Search from fitting", () => {
+  const notes = { enabled: true, x: 2, y: 0 };
+  const blocker = (peer, bounds) => policy.placementBlocker(5, 1, peer, 3, 3, bounds);
+  // Notes at x=2 splits 8 columns into 2 and 3; at x=0 it leaves 5 free.
+  assert.equal(blocker(notes, { columns: 8, rows: 3 }), "peer");
+  assert.equal(blocker({ enabled: true, x: 0, y: 0 }, { columns: 8, rows: 3 }), "shortcuts");
+  assert.equal(blocker(notes, { columns: 7, rows: 3 }), "size");
+});
