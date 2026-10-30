@@ -70,6 +70,9 @@ const ICON_OUTPUT_LIMITS = Object.freeze({
 // inline scripts. Reading stops at </title> or </head>, so ordinary pages
 // still download only their first few KB.
 const MAX_TITLE_RESPONSE_BYTES = 2_000_000;
+// Legacy pages declare their encoding in a <meta> tag near the top of <head>.
+// The HTML standard's prescan also looks only at the first 1024 bytes.
+const TITLE_ENCODING_SNIFF_BYTES = 1024;
 const MAX_SHORTCUT_TITLE_LENGTH = 48;
 const MAX_SHORTCUT_URL_LENGTH = 2048;
 const MAX_ICON_URL_LENGTH = 2048;
@@ -11971,38 +11974,55 @@ async function readTitleFromResponse(response, maxBytes) {
   const reader = response.body?.getReader();
   if (!reader) throw new Error("Title lookup response could not be streamed");
 
-  const decoder = createResponseTextDecoder(response);
+  // Without a usable Content-Type charset, hold back the first bytes until the
+  // page's own declaration can be read.
+  let decoder = titleDecoderFromContentType(response.headers.get("content-type"));
+  const sniffChunks = [];
+  let sniffedBytes = 0;
   let totalBytes = 0;
   let html = "";
   let closedTitleChecked = false;
   try {
     while (true) {
       const { done, value } = await reader.read();
+      let chunk = value;
+      if (!decoder) {
+        if (!done) {
+          sniffChunks.push(value);
+          sniffedBytes += value.byteLength;
+          if (sniffedBytes < Math.min(TITLE_ENCODING_SNIFF_BYTES, maxBytes)) continue;
+        }
+        chunk = concatByteChunks(sniffChunks, sniffedBytes);
+        decoder = sniffHtmlTextDecoder(chunk);
+      }
+
+      if (chunk) {
+        const remainingBytes = maxBytes - totalBytes;
+        const bytes = chunk.byteLength > remainingBytes
+          ? chunk.subarray(0, remainingBytes)
+          : chunk;
+        totalBytes += bytes.byteLength;
+        html += decoder.decode(bytes, { stream: totalBytes < maxBytes });
+
+        let completeTitle = "";
+        if (!closedTitleChecked && /<\/title\s*>/i.test(html)) {
+          closedTitleChecked = true;
+          completeTitle = extractTitleMetadata(html);
+        }
+        if (completeTitle || /<\/head\s*>/i.test(html)) {
+          await cancelResponseReader(reader);
+          html += decoder.decode();
+          return completeTitle || extractTitleMetadata(html);
+        }
+
+        if (totalBytes >= maxBytes) {
+          await cancelResponseReader(reader);
+          html += decoder.decode();
+          break;
+        }
+      }
+
       if (done) {
-        html += decoder.decode();
-        break;
-      }
-
-      const remainingBytes = maxBytes - totalBytes;
-      const bytes = value.byteLength > remainingBytes
-        ? value.subarray(0, remainingBytes)
-        : value;
-      totalBytes += bytes.byteLength;
-      html += decoder.decode(bytes, { stream: totalBytes < maxBytes });
-
-      let completeTitle = "";
-      if (!closedTitleChecked && /<\/title\s*>/i.test(html)) {
-        closedTitleChecked = true;
-        completeTitle = extractTitleMetadata(html);
-      }
-      if (completeTitle || /<\/head\s*>/i.test(html)) {
-        await cancelResponseReader(reader);
-        html += decoder.decode();
-        return completeTitle || extractTitleMetadata(html);
-      }
-
-      if (totalBytes >= maxBytes) {
-        await cancelResponseReader(reader);
         html += decoder.decode();
         break;
       }
@@ -12022,14 +12042,69 @@ async function cancelResponseReader(reader) {
   }
 }
 
-function createResponseTextDecoder(response) {
-  const contentType = response.headers.get("content-type") || "";
-  const charset = contentType.match(/charset\s*=\s*["']?([^;\s"']+)/i)?.[1] || "utf-8";
-  try {
-    return new TextDecoder(charset);
-  } catch {
-    return new TextDecoder();
+function concatByteChunks(chunks, totalBytes) {
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
   }
+  return bytes;
+}
+
+// Returns null for a missing or unsupported label, and for the "replacement"
+// encodings, which decode every byte to U+FFFD.
+function textDecoderForLabel(label) {
+  try {
+    const decoder = new TextDecoder(label);
+    return decoder.encoding === "replacement" ? null : decoder;
+  } catch {
+    return null;
+  }
+}
+
+function titleDecoderFromContentType(contentType) {
+  const label = String(contentType || "").match(/charset\s*=\s*["']?([^;\s"']+)/i)?.[1];
+  return label ? textDecoderForLabel(label) : null;
+}
+
+// Simplified HTML encoding sniffing for a page whose Content-Type header names
+// no usable charset: a byte order mark first, then a <meta> declaration in the
+// leading bytes, then UTF-8.
+function sniffHtmlTextDecoder(bytes) {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return new TextDecoder("utf-8");
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le");
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be");
+
+  const prefix = new TextDecoder("windows-1252")
+    .decode(bytes.subarray(0, TITLE_ENCODING_SNIFF_BYTES));
+  let label = findMetaCharsetLabel(prefix).toLowerCase();
+  // A <meta> tag is itself ASCII text, so a page declaring UTF-16 there must
+  // really be UTF-8. x-user-defined is treated as windows-1252, as browsers do.
+  if (label === "x-user-defined") label = "windows-1252";
+  const decoder = label ? textDecoderForLabel(label) : null;
+  if (!decoder || decoder.encoding.startsWith("utf-16")) return new TextDecoder("utf-8");
+  return decoder;
+}
+
+function findMetaCharsetLabel(text) {
+  const withoutComments = text.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  for (const [, tagBody] of withoutComments.matchAll(/<meta(?=[\s/])((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi)) {
+    const attributes = new Map();
+    for (const [, name, quotedDouble, quotedSingle, bare] of tagBody.matchAll(
+      /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g
+    )) {
+      const key = name.toLowerCase();
+      if (!attributes.has(key)) attributes.set(key, quotedDouble ?? quotedSingle ?? bare ?? "");
+    }
+    const charset = attributes.get("charset")?.trim();
+    if (charset) return charset;
+    if (attributes.get("http-equiv")?.trim().toLowerCase() === "content-type") {
+      const declared = attributes.get("content")?.match(/charset\s*=\s*["']?\s*([^\s;"']+)/i)?.[1];
+      if (declared) return declared;
+    }
+  }
+  return "";
 }
 
 function extractTitleMetadata(html) {

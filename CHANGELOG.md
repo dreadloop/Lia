@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Titles of pages that declare their text encoding only in the page (`<meta charset>`) now decode correctly instead of showing replacement characters.
 - Renaming or editing a profile from a tab that has not yet followed another tab's profile switch no longer reverts after the next new tab opens.
 - A configuration export now says when a profile could not be read and is missing from the file. Selecting a damaged profile shows a message and stays on the current one, and shortcuts added from the context menu go to the active profile.
 - Remove uploaded icons and backgrounds that nothing uses even when the page was closed before cleanup ran. Lia now saves a local list of images to clean up and finishes the job on the next new tab.

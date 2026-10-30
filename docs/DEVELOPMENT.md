@@ -224,6 +224,7 @@ The fast suite covers:
 | `shortcut-undo-assets.test.cjs` | Bounded icon snapshots, deletion cancellation, and atomic original restoration |
 | `tile-drag.test.cjs` | Move, swap, invalid-drop, and failed-persistence rollback |
 | `link-drop-policy.test.cjs` | Link URL extraction, HTTP(S) validation, and target occupancy |
+| `title-reader.test.cjs` | The bounded page-title reader on chunked streams: early stop and cancellation, byte cap, multi-byte splits, and charset detection from the header, byte order mark, and `<meta>` |
 
 Some tests execute pure modules. Others assert against production source to
 protect orchestration that is not yet separated from the DOM. When refactoring,

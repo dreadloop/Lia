@@ -540,6 +540,15 @@ authentication, so a request is not tied to the user's accounts and a
 personalized page cannot be saved into a shortcut. No remote URL is assigned to
 an `<img>` or CSS `url()`: only validated blob and data URLs are painted.
 
+Title lookups read the response as a stream and stop at `</title>`, `</head>`,
+or the 2 MB cap. The text encoding comes from the first source that applies: a
+supported charset in the `Content-Type` header, a byte order mark, a
+`<meta charset>` or `<meta http-equiv="Content-Type">` declaration in the first
+1024 bytes, then UTF-8. Without a header charset, the reader holds back those
+first bytes (they count toward the cap) before decoding. A `<meta>` label that
+is unsupported falls back to UTF-8, a UTF-16 label there is read as UTF-8, and
+`x-user-defined` is read as windows-1252.
+
 Remote favicon and custom-icon requests are structurally parsed as HTTP(S),
 bounded, and concurrency-limited. Each request has a timeout that remains
 active while the body is read. Responses are signature-checked,
