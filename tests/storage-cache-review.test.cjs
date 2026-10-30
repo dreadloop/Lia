@@ -192,7 +192,7 @@ test("an icon cache write failure logs once, releases its decoded replacement, a
     setTimeout: () => 1, clearTimeout() {}, ICON_FETCH_TIMEOUT_MS: 100,
     MAX_ICON_SOURCE_BYTES: 100, MAX_STORED_ICON_BYTES: 100,
     SUPPORTED_ICON_TYPES: new Set(["image/png"]), ICON_CACHE_BYTE_SIZE_HEADER: "size",
-    fetch: async () => new Response(blob), readLimitedImageBlob: async () => blob,
+    fetchRemote: async () => new Response(blob), readLimitedImageBlob: async () => blob,
     isSupportedStaticIconBytes: () => true, normalizeIconBlob: async () => blob,
     decodeIconBlob: async () => "blob:replacement",
     getIconResponseCache: async () => ({ put: async () => { throw failure; } }),

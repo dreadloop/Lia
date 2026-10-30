@@ -338,6 +338,7 @@ const state = {
   backgroundResolutionQuery: null,
   displayedBackgroundDerivative: null,
   backgroundFetchController: null,
+  droppedTitleControllers: new Set(),
   backgroundResponseCache: null,
   backgroundResponseCachePromise: null,
   backgroundObjectUrl: "",
@@ -1073,6 +1074,8 @@ async function persistDroppedShortcut(url, title, position) {
 async function refineDroppedShortcutTitle(id, url, provisionalTitle) {
   if (!connectedFeaturesEnabled()) return;
   const controller = new AbortController();
+  // Tracked so turning online features off aborts the read, not only the result.
+  state.droppedTitleControllers.add(controller);
   const timeoutId = setTimeout(() => controller.abort(), TITLE_FETCH_TIMEOUT_MS);
   let title = "";
   try {
@@ -1082,6 +1085,7 @@ async function refineDroppedShortcutTitle(id, url, provisionalTitle) {
     return;
   } finally {
     clearTimeout(timeoutId);
+    state.droppedTitleControllers.delete(controller);
   }
   const unchanged = () => {
     const tile = findTile(id);
@@ -3802,6 +3806,7 @@ function showConnectedFeaturesDialog() {
 
 function stopConnectedFeatureWork() {
   cancelTitleFetch();
+  for (const controller of state.droppedTitleControllers) controller.abort();
   editorIconPreviewRequestId += 1;
   clearTimeout(editorIconPreviewDebounceTimer);
   editorIconPreviewDebounceTimer = 0;
@@ -4400,6 +4405,16 @@ function finishIconFetch(request, result) {
   if (result === "refreshed") scheduleActiveIconAtlasBuild();
 }
 
+/**
+ * Every request to a remote host goes through here. Credentials are always
+ * omitted, so no cookies or HTTP auth reach those hosts. A fetch then cannot be
+ * tied to the user's accounts, and a personalized page cannot end up in saved
+ * shortcuts. Callers cannot override this.
+ */
+function fetchRemote(url, options = {}) {
+  return fetch(url, { ...options, credentials: "omit" });
+}
+
 /** Downloads, validates, and caches a single remote icon. */
 async function refreshIconCache(request) {
   const { url: imageUrl } = request;
@@ -4416,7 +4431,7 @@ async function refreshIconCache(request) {
       // Revalidate with the origin instead of forcing a full re-download. A 304
       // resolves to the cached body, which is re-validated and re-cached below.
       if (!connectedFeaturesEnabled()) throw new DOMException("Online features disabled", "AbortError");
-      const resp = await fetch(imageUrl, { cache: "no-cache", signal: controller.signal });
+      const resp = await fetchRemote(imageUrl, { cache: "no-cache", signal: controller.signal });
       if (!resp.ok) throw new Error(`Icon request failed with status ${resp.status}`);
 
       const contentType = resp.headers.get("content-type")?.split(";", 1)[0].toLowerCase();
@@ -6415,7 +6430,7 @@ async function refreshBackgroundCache(imageUrl, cacheKey, requestId) {
   const timeoutId = setTimeout(() => controller.abort(), BACKGROUND_FETCH_TIMEOUT_MS);
   try {
     if (!connectedFeaturesEnabled()) throw new DOMException("Online features disabled", "AbortError");
-    const response = await fetch(imageUrl, { cache: "no-cache", signal: controller.signal });
+    const response = await fetchRemote(imageUrl, { cache: "no-cache", signal: controller.signal });
     if (!response.ok) throw new Error(backgroundHttpErrorMessage(response.status));
 
     const contentLength = Number(response.headers.get("content-length"));
@@ -11568,7 +11583,7 @@ async function startTitleAutofill(url, parsedUrl) {
 // Shared by editor autofill and link drops so both derive the same title.
 async function fetchPageTitle(url, signal) {
   if (!connectedFeaturesEnabled()) throw new DOMException("Online features disabled", "AbortError");
-  const response = await fetch(url, {
+  const response = await fetchRemote(url, {
     headers: { Accept: "text/html,application/xhtml+xml" },
     signal
   });

@@ -38,11 +38,13 @@ including browser-internal pages and local files, are rejected.
 The shortcut editor opens immediately. Lia starts with the hostname as the
 name, then may suggest a better title from the page's HTML. Typing in the name
 or URL field cancels that suggestion so Lia does not overwrite your edit.
+Lia fetches the page without your cookies or sign-in, so the title of a page
+that requires sign-in may be generic.
 
 Choose one icon source:
 
 - **Favicon** requests the site's icon through Google's favicon service.
-- **Image URL** downloads an HTTP(S) image and keeps a validated local cache.
+- **Image URL** downloads an HTTP(S) image, without your cookies or sign-in, and keeps a validated local cache. Images that need a sign-in do not load.
 - **Upload** stores a processed copy as durable local extension data.
 
 The editor shows the URL or file field only for the source you select.

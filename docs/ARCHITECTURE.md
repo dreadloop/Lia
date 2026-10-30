@@ -332,7 +332,9 @@ or add a shortcut. The preview uses the
 shared grid classes; a valid target is persisted through the active-profile
 save queue and rendered as one changed tile after the write succeeds. With
 Online features on, a dropped shortcut then takes its page title through the
-same `fetchPageTitle` lookup the editor uses. The upgrade is saved only if the
+same `fetchPageTitle` lookup the editor uses. Turning Online features off
+aborts that lookup through a tracked controller set, so the read stops instead
+of only being ignored. The upgrade is saved only if the
 shortcut still has its provisional title and URL when the save runs, so a
 rename, edit, or deletion in the meantime wins.
 
@@ -444,6 +446,12 @@ keeps the snapshot available for retry. Dismissing a queued Undo cancels it
 before the storage write; a write already issued can complete.
 
 ## Remote-icon pipeline
+
+Every remote icon, background, and title request goes through `fetchRemote`,
+which always sets `credentials: "omit"`. Remote hosts receive no cookies or HTTP
+authentication, so a request is not tied to the user's accounts and a
+personalized page cannot be saved into a shortcut. No remote URL is assigned to
+an `<img>` or CSS `url()`: only validated blob and data URLs are painted.
 
 Remote favicon and custom-icon requests are structurally parsed as HTTP(S),
 bounded, and concurrency-limited. Each request has a timeout that remains

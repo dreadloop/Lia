@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Send remote icon, background, and page-title requests without cookies or saved credentials. Images that need a sign-in no longer load, and titles of sign-in-only pages may be generic.
+- Abort an in-flight dropped-link title lookup when online features are turned off.
 - Use a more saturated brand purple (#7f3bfe) for the extension icon and the light-theme accent. Filled buttons, switches, and slider thumbs use it in both themes. The dark-theme accent for focus rings and tints is #9d82fe. Filled-button hovers mix 10% toward the text color.
 - Add a persistent Monogram icon choice. Click a monogram preview to choose its color, including favicon fallbacks; the saved color survives icon-source changes.
 

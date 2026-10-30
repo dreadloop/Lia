@@ -149,6 +149,10 @@ must remain explicitly confirmed.
   recognizable so validation can reject them.
 - Remote URLs are fetched only after validation and with existing byte, time,
   format, and dimension limits.
+- Remote fetches omit credentials (no cookies or HTTP auth) so they cannot be
+  tied to the user's accounts. Route every remote fetch through `fetchRemote`
+  in `app.js`, and never assign a remote URL directly to an `<img>` or CSS
+  `url()`.
 - Animated PNG and WebP images are rejected. GIF, AVIF, and SVG are unsupported.
 - Inspect image headers before decoding new or untrusted image inputs. Do not
   weaken pre-decode dimension limits as a convenience. The existing startup

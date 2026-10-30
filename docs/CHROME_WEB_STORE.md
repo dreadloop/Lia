@@ -52,9 +52,10 @@ not download or execute remote code, WebAssembly, or remotely hosted scripts.
 **Prominent-disclosure summary:** Lia stores its configuration locally. With
 online features enabled, it sends a shortcut URL to that site for title
 lookup, a hostname to Google's favicon service, an image URL to its host, or a
-submitted query or prompt to the selected provider. Lia has no collection
-server, analytics, advertising, or tracking. Users can choose local-only mode
-and change the choice later.
+submitted query or prompt to the selected provider. Title, favicon, icon, and
+background requests are sent without cookies or saved credentials. Lia has no
+collection server, analytics, advertising, or tracking. Users can choose
+local-only mode and change the choice later.
 
 Review the live dashboard's data categories against the packaged behavior.
 Lia processes user-entered URLs, labels, provider templates, Notes text, and

@@ -245,3 +245,41 @@ test("with Online features off a dropped link keeps its provisional title and fe
   await liaPage.waitForTimeout(300);
   expect(requested).toBe(false);
 });
+
+test("turning Online features off aborts an in-flight dropped link title lookup", async ({ liaPage }) => {
+  let requestStarted;
+  const started = new Promise((resolve) => { requestStarted = resolve; });
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  await liaPage.route("https://abort-title.example/**", async (route) => {
+    requestStarted();
+    await gate;
+    await route.fulfill({
+      status: 200, contentType: "text/html", body: "<title>Too late</title>"
+    }).catch(() => {});
+  });
+  const warnings = [];
+  liaPage.on("console", (message) => {
+    if (["warning", "error"].includes(message.type())) warnings.push(message.text());
+  });
+  await dispatchDrop(liaPage, { "text/uri-list": "https://abort-title.example/" }, await pointFor(liaPage));
+  await expect(liaPage.locator(".tile-title")).toHaveText("abort-title.example");
+  await started;
+  expect(await liaPage.evaluate(() => {
+    const [controller] = state.droppedTitleControllers;
+    window.droppedTitleSignal = controller.signal;
+    return { tracked: state.droppedTitleControllers.size, aborted: controller.signal.aborted };
+  })).toEqual({ tracked: 1, aborted: false });
+
+  // The Settings switch calls this with the declined choice. The poll window
+  // is shorter than the lookup's own timeout, so only the abort can satisfy it.
+  await liaPage.evaluate(() => setConnectedFeaturesConsent(CONNECTED_FEATURES_DECLINED));
+  await expect.poll(() => liaPage.evaluate(() => ({
+    aborted: window.droppedTitleSignal.aborted,
+    tracked: state.droppedTitleControllers.size
+  })), { timeout: 1500 }).toEqual({ aborted: true, tracked: 0 });
+  release();
+  await liaPage.waitForTimeout(300);
+  await expect(liaPage.locator(".tile-title")).toHaveText("abort-title.example");
+  expect(warnings.filter((text) => /title lookup/i.test(text))).toEqual([]);
+});

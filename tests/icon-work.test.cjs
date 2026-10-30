@@ -288,7 +288,7 @@ for (const timesOut of [true, false]) {
       SUPPORTED_ICON_TYPES: new Set(["image/png"]), ICON_CACHE_BYTE_SIZE_HEADER: "size",
       setTimeout: (callback, delay) => { timers.set(1, { callback, delay }); return 1; },
       clearTimeout: id => timers.delete(id),
-      fetch: async (_url, options) => {
+      fetchRemote: async (_url, options) => {
         signal = options.signal;
         return { ok: true, headers: { get: name => name === "content-type" ? "image/png" : null },
           body: { getReader: () => ({
@@ -384,4 +384,22 @@ test("warmIconDecode treats decode failures as non-fatal", async () => {
 
   await context.policy.warmIconDecode("blob:example");
   assert.equal(await context.policy.warmIconDecode(""), undefined);
+});
+
+test("fetchRemote always omits credentials and keeps the caller's other options", async () => {
+  const calls = [];
+  const { policy } = loadFunctions(["fetchRemote"], {
+    fetch: async (url, options) => { calls.push({ url, options }); return "response"; }
+  });
+  const signal = new AbortController().signal;
+  assert.equal(await policy.fetchRemote("https://example.test/a", { cache: "no-cache", signal }), "response");
+  await policy.fetchRemote("https://example.test/b", { credentials: "include", headers: { Accept: "text/html" } });
+  await policy.fetchRemote("https://example.test/c");
+  assert.deepEqual(calls.map(call => call.url), [
+    "https://example.test/a", "https://example.test/b", "https://example.test/c"
+  ]);
+  assert.deepEqual(calls.map(call => call.options.credentials), ["omit", "omit", "omit"]);
+  assert.equal(calls[0].options.cache, "no-cache");
+  assert.equal(calls[0].options.signal, signal);
+  assert.equal(calls[1].options.headers.Accept, "text/html");
 });

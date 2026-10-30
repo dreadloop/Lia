@@ -229,6 +229,13 @@ title metadata. The request reveals the requested URL to the relevant server,
 and favicon requests reveal the site's hostname to Google. Lia does not inspect
 the user's other open tabs.
 
+Icon, background, and title requests go to remote hosts without cookies, HTTP
+authentication, or other saved credentials, so a request cannot be tied to the
+user's accounts on that site, including Google for favicons. Images that need a
+sign-in do not load, and the title of a page that requires sign-in may be
+generic. Search and chat providers are opened by navigation, not by these
+requests, so they use the browser's normal sign-in state.
+
 Lia does not send the shortcut collection, profiles, settings, or uploaded
 images to a Lia-operated service. It does not fetch search suggestions, retain
 queries or prompts, or contact a search or chatbot provider before submission.

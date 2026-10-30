@@ -5,7 +5,7 @@ permalink: /privacy/
 
 # Lia privacy policy
 
-Last updated: October 10, 2026
+Last updated: October 30, 2026
 
 Lia is a browser new-tab extension. It has no accounts, analytics, advertising,
 tracking, or Lia-operated collection server. Profiles, shortcuts, Notes text,
@@ -24,8 +24,12 @@ may send:
   user, by navigating to that provider's HTTPS page.
 
 These requests are made directly from the browser for the requested feature.
-The receiving service's privacy policy applies. Lia does not send the shortcut
-collection, profiles, preferences, or uploaded files with those requests.
+Title, favicon, icon, and background requests are sent without cookies or saved
+credentials, so they are not tied to the user's accounts. As a result, images
+that need a sign-in do not load, and the title of a page that requires sign-in
+may be generic. The receiving service's privacy policy applies. Lia does not
+send the shortcut collection, profiles, preferences, or uploaded files with
+those requests.
 Online features can be disabled at any time in Settings. Disabling them
 prevents new requests but does not erase saved URLs or already cached images.
 

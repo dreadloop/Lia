@@ -115,5 +115,5 @@ test("icon cache write sites record the validated-static verdict", () => {
 test("icon refreshes revalidate with the origin instead of forcing a download", () => {
   const source = extractFunction("refreshIconCache");
 
-  assert.match(source, /fetch\(imageUrl, \{ cache: "no-cache", signal: controller\.signal \}\)/);
+  assert.match(source, /fetchRemote\(imageUrl, \{ cache: "no-cache", signal: controller\.signal \}\)/);
 });

@@ -9,7 +9,7 @@ const { gradientBaseColor } = require("../gradient-policy.js");
 test("background refreshes revalidate with the origin instead of forcing a download", () => {
   const source = extractFunction("refreshBackgroundCache");
 
-  assert.match(source, /fetch\(imageUrl, \{ cache: "no-cache", signal: controller\.signal \}\)/);
+  assert.match(source, /fetchRemote\(imageUrl, \{ cache: "no-cache", signal: controller\.signal \}\)/);
 });
 
 test("startup colors use exact solid values and sanitized image hints", () => {
