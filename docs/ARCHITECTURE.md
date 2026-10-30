@@ -383,6 +383,17 @@ A switch request:
    animation frame, or one task while hidden, before releasing the save queue.
 
 Request IDs prevent an older, slower switch from overwriting a newer choice.
+Re-selecting the visible profile (menu row, Option/Alt + number, or any other
+`switchProfile` caller) is a no-op unless a switch is pending. Pending switches are
+tracked explicitly, including ones still flushing Notes. A re-select cancels
+them: it bumps the request ID, releases the staged view, and joins the active-save
+queue. A cancelled switch may already have written its destination as the stored
+active profile and hot record, between its write and its commit frame. When the
+stored active ID no longer names the visible profile, the queued re-select
+writes the visible profile back as active and as the hot record through
+`saveProfileRecords`, using the committed index baseline and the same
+cross-tab conflict checks. If that write fails, the error is reported and
+stored state keeps the cancelled destination.
 Storage-triggered refreshes also capture one coherent profile, recheck the
 authoritative stored active ID after preloading, then check the captured
 request and local state again at the animation-frame boundary so stale cross-tab work cannot repaint a newer switch. The

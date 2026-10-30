@@ -205,7 +205,7 @@ The fast suite covers:
 | `settings-persistence.test.cjs` | Settings persist-before-commit and failed-write rollback |
 | `storage-sync.test.cjs` | Same-page notification filtering and external-change retention |
 | `control-bar-position.test.cjs` | Control-bar position and auto-hide persist-before-commit and rollback |
-| `profile-switch.test.cjs` | Failed and superseded switches plus atomic view commit |
+| `profile-switch.test.cjs` | Failed and superseded switches, re-selecting the visible profile during a pending switch, and atomic view commit |
 | `profile-delete.test.cjs` | Active-profile deletion switching, supersession, and record-removal ordering |
 | `profile-recovery.test.cjs` | Conservative repair, sanitization, and profile bounds |
 | `profile-batch-load.test.cjs` | Inactive records batched into a single storage read |
@@ -247,6 +247,12 @@ flyout, preview cleanup, and failed writes.
 stored and rendered order change) and keyboard rename: Escape cancels without closing
 the menu, composing Enter is ignored, Enter saves, and focus returns to the rename
 button. IME composition is simulated with synthetic key events.
+
+`tests/e2e/profile-reselect.spec.cjs` checks that re-selecting the visible profile
+(menu row or Option/Alt + number) cancels a pending switch, both during its preload
+and after it wrote the stored selection but before its view commit. It asserts the
+view, stored active ID, hot record, and the reloaded page all name the visible
+profile, and that re-selecting with no pending switch writes nothing.
 
 `tests/e2e/default-background.spec.cjs` checks the gradient presets across
 Auto/Light/Dark, contrasting labels, preset choice by pointer and arrow keys,

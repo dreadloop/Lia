@@ -268,7 +268,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | If changing… | Verify… |
 | --- | --- |
 | Startup or rendering | One atomic initial grid render; cached and uploaded images present; empty-profile tip reflects shortcut count, widget overlap, and installation-local dismissal |
-| Profile switching | Rapid switches cannot commit stale work; destination commits atomically |
+| Profile switching | Rapid switches cannot commit stale work; destination commits atomically; re-selecting the visible profile cancels a pending switch, including after its storage write |
 | Storage writes | Failed writes do not mutate committed live state |
 | Shortcut drag | Invalid drops revert; occupied cells swap; persistence failure reverts |
 | Link drop | Only HTTP(S) links add to empty cells; text fields keep native drops; preview clears on exit and drop |

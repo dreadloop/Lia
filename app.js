@@ -522,6 +522,9 @@ let editorTriggerButton = null;
 let editorSessionId = 0;
 let pendingAddProcessing = null;
 let profileSwitchRequestId = 0;
+// Switches that have started but not settled. Re-selecting the visible profile
+// cancels them, including ones still flushing Notes before they own a request ID.
+const pendingProfileSwitches = new Set();
 let profileSwitchStorageOperation = Promise.resolve();
 let activeProfileSaveOperation = Promise.resolve();
 let searchSelectionChangeOperation = Promise.resolve(true);
@@ -9543,9 +9546,7 @@ function handleProfilesListClick(event) {
   if (event.target.closest(".profile-row-actions")) return;
   if (event.target.closest(".profile-rename-field")) return;
   const profileId = row.dataset.profileId;
-  if (profileId && profileId !== state.activeProfileId) {
-    void switchProfile(profileId).catch(reportStorageChangeError);
-  }
+  if (profileId) void switchProfile(profileId).catch(reportStorageChangeError);
 }
 
 function handleProfilesListDragStart(event) {
@@ -9792,29 +9793,88 @@ function startInlineRename(row, profile) {
   input.select();
 }
 
+/**
+ * Re-selecting the visible profile cancels any pending switch. A cancelled
+ * switch may already have stored its destination as active (between its write
+ * and its commit frame), so the stored selection is restored through the same
+ * serialized save path when it no longer names this profile.
+ */
+async function reselectActiveProfile(profileId) {
+  if (!pendingProfileSwitches.size) return true;
+  for (const pendingSwitch of pendingProfileSwitches) pendingSwitch.cancelled = true;
+  pendingProfileSwitches.clear();
+  profileSwitchRequestId += 1;
+  clearStagedIconView();
+  return enqueueActiveProfileSave(async () => {
+    if (state.activeProfileId !== profileId || !state.activeProfile) return false;
+    if (await storageGet(ACTIVE_PROFILE_KEY) === profileId) return true;
+    const { source, profile, baselineIndex } = snapshotActiveProfileForSave();
+    await saveProfileRecords([profile], {
+      includeActiveProfile: true,
+      activeProfileId: profileId,
+      summaries: state.profiles,
+      hotProfileRecord: source,
+      baselineIndex,
+      baselineProfiles: [source]
+    });
+    // The cancelled switch may have added a profile to the stored index.
+    renderProfilesMenu();
+    return true;
+  }, () => false);
+}
+
+// The committed active profile as a switch persists it. An external update that
+// is still waiting to render is already stored, so it is the baseline instead of
+// the older rendered record.
+function snapshotActiveProfileForSave() {
+  const pendingCurrent = state.pendingExternalActiveProfile;
+  const usePendingCurrent = pendingCurrent?.profile?.id === state.activeProfileId
+    && pendingCurrent.baseProfile === state.activeProfile;
+  const source = usePendingCurrent ? pendingCurrent.profile : state.activeProfile;
+  const view = source ? prepareProfileView(source) : null;
+  const profile = source
+    ? {
+        ...source,
+        tiles: [...(view?.tiles || state.tiles)],
+        settings: { ...(view?.settings || state.settings) },
+        searchWidget: { ...(view?.searchWidget || state.searchWidget) },
+        notesWidget: { ...(view?.notesWidget || state.notesWidget) }
+      }
+    : null;
+  return {
+    source,
+    profile,
+    baselineIndex: usePendingCurrent ? pendingCurrent.indexBaseline : state.profileIndexBaseline
+  };
+}
+
 async function switchProfile(profileId, {
   persistProfiles = [],
   summaries = null,
   insertAfterProfileId = null
 } = {}) {
-  if (profileId === state.activeProfileId) return true;
-  if (typeof flushNotesDraft === "function" && !await flushNotesDraft()) return false;
-  clearGridDimensionPreview();
-  dismissShortcutUndoNotification({ immediate: true });
-  dismissProfileCopyNotification({ immediate: true });
-  const switchRequestId = ++profileSwitchRequestId;
-  clearStagedIconView();
-  await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
-  if (switchRequestId !== profileSwitchRequestId) return false;
-  // Load only the destination record. Newly created/duplicated profiles are
-  // passed in directly so they do not need a storage round-trip.
-  const newProfile = persistProfiles.find((profile) => profile.id === profileId)
-    || await loadProfileRecord(profileId);
-  if (!newProfile || switchRequestId !== profileSwitchRequestId) return false;
-  const destination = prepareProfileView(newProfile);
-  const stageToken = stageIconView(destination.tiles);
-
+  if (profileId === state.activeProfileId) return reselectActiveProfile(profileId);
+  const pendingSwitch = { cancelled: false };
+  pendingProfileSwitches.add(pendingSwitch);
+  let stageToken = null;
   try {
+    if (typeof flushNotesDraft === "function" && !await flushNotesDraft()) return false;
+    if (pendingSwitch.cancelled) return false;
+    clearGridDimensionPreview();
+    dismissShortcutUndoNotification({ immediate: true });
+    dismissProfileCopyNotification({ immediate: true });
+    const switchRequestId = ++profileSwitchRequestId;
+    clearStagedIconView();
+    await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
+    if (switchRequestId !== profileSwitchRequestId) return false;
+    // Load only the destination record. Newly created/duplicated profiles are
+    // passed in directly so they do not need a storage round-trip.
+    const newProfile = persistProfiles.find((profile) => profile.id === profileId)
+      || await loadProfileRecord(profileId);
+    if (!newProfile || switchRequestId !== profileSwitchRequestId) return false;
+    const destination = prepareProfileView(newProfile);
+    stageToken = stageIconView(destination.tiles);
+
     const [preparedIconAtlas] = await Promise.all([
       preloadActiveIcons(destination.tiles, {
         retainIf: () => switchRequestId === profileSwitchRequestId,
@@ -9852,20 +9912,7 @@ async function switchProfile(profileId, {
 
       // Keep the currently rendered profile untouched while the destination is
       // loaded, persisted, and preloaded off-screen.
-      const pendingCurrent = state.pendingExternalActiveProfile;
-      const usePendingCurrent = pendingCurrent?.profile?.id === state.activeProfileId
-        && pendingCurrent.baseProfile === state.activeProfile;
-      const currentSource = usePendingCurrent ? pendingCurrent.profile : state.activeProfile;
-      const currentView = currentSource ? prepareProfileView(currentSource) : null;
-      const currentProfile = currentSource
-        ? {
-            ...currentSource,
-            tiles: [...(currentView?.tiles || state.tiles)],
-            settings: { ...(currentView?.settings || state.settings) },
-            searchWidget: { ...(currentView?.searchWidget || state.searchWidget) },
-            notesWidget: { ...(currentView?.notesWidget || state.notesWidget) }
-          }
-        : null;
+      const { source: currentSource, profile: currentProfile, baselineIndex } = snapshotActiveProfileForSave();
 
       const changedProfiles = [...new Map(
         [currentProfile, ...persistProfiles].filter(Boolean).map((profile) => [profile.id, profile])
@@ -9877,7 +9924,7 @@ async function switchProfile(profileId, {
             activeProfileId: profileId,
             summaries: targetSummaries,
             hotProfileRecord: newProfile,
-            baselineIndex: usePendingCurrent ? pendingCurrent.indexBaseline : state.profileIndexBaseline,
+            baselineIndex,
             baselineProfiles: [currentSource, newProfile].filter(Boolean)
           });
         } else {
@@ -9902,7 +9949,8 @@ async function switchProfile(profileId, {
       return false;
     });
   } finally {
-    clearStagedIconView(stageToken);
+    pendingProfileSwitches.delete(pendingSwitch);
+    if (stageToken) clearStagedIconView(stageToken);
   }
 }
 
@@ -10255,7 +10303,6 @@ function handleProfileKeyboardShortcut(event) {
   if (!profileId) return;
 
   event.preventDefault();
-  if (profileId === state.activeProfileId) return;
   void switchProfile(profileId).catch(reportStorageChangeError);
 }
 

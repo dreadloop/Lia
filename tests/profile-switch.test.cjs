@@ -20,8 +20,10 @@ function profile(id) {
   };
 }
 
-function createSwitchHarness({ loadProfileRecord, saveProfileRecords } = {}) {
+function createSwitchHarness({ loadProfileRecord, saveProfileRecords, storedActiveProfileId = "A" } = {}) {
   const commits = [];
+  const saves = [];
+  let menuRenders = 0;
   const clearedTokens = [];
   const state = {
     activeProfileId: "A",
@@ -43,8 +45,15 @@ function createSwitchHarness({ loadProfileRecord, saveProfileRecords } = {}) {
       tiles: candidate.tiles
     }),
     stageIconView: (tiles) => ({ tiles }),
-    saveProfileRecords: saveProfileRecords || (async () => {}),
+    saveProfileRecords: async (profiles, options) => {
+      saves.push({ profiles, options });
+      return (saveProfileRecords || (async () => {}))(profiles, options);
+    },
     saveProfilesIndex: async () => {},
+    ACTIVE_PROFILE_KEY: "active",
+    storedActiveProfileId,
+    storageGet: async () => context.storedActiveProfileId,
+    renderProfilesMenu: () => { menuRenders += 1; },
     preloadActiveIcons: async () => {},
     preloadActiveBackground: async () => {},
     commitProfileView: async (candidate) => {
@@ -58,11 +67,15 @@ function createSwitchHarness({ loadProfileRecord, saveProfileRecords } = {}) {
     "let profileSwitchRequestId = 0;",
     "let profileSwitchStorageOperation = Promise.resolve();",
     "let activeProfileSaveOperation = Promise.resolve();",
+    "const pendingProfileSwitches = new Set();",
+    "this.getRequestId = () => profileSwitchRequestId;",
     extractFunction("enqueueActiveProfileSave"),
+    extractFunction("snapshotActiveProfileForSave"),
+    extractFunction("reselectActiveProfile"),
     extractFunction("switchProfile"),
     "this.switchProfile = switchProfile;"
   ].join("\n"), context);
-  return { context, state, commits, clearedTokens };
+  return { context, state, commits, clearedTokens, saves, menuRenders: () => menuRenders };
 }
 
 test("a failed profile-switch write leaves the rendered profile unchanged", async () => {
@@ -260,7 +273,6 @@ test("a superseded profile view cannot commit inside its animation frame", async
 
 test("switchProfile reports whether the requested profile actually committed", () => {
   const source = extractFunction("switchProfile");
-  assert.match(source, /if \(profileId === state\.activeProfileId\) return true;/);
   assert.match(source, /if \(switchRequestId !== profileSwitchRequestId\) return false;/);
   assert.match(source, /return await commitProfileView\(newProfile, destination/);
 });
@@ -406,4 +418,101 @@ test('a superseded Notes flush cancels the old switch without loading or persist
   assert.equal(await switching, false);
   assert.equal(state.activeProfile, imported);
   assert.deepEqual(commits, []);
+});
+
+test("re-selecting the visible profile with no pending switch changes nothing", async () => {
+  const { context, saves, clearedTokens } = createSwitchHarness({ storedActiveProfileId: "B" });
+  context.flushNotesDraft = async () => assert.fail("A no-op re-select must not flush Notes");
+  const requestId = context.getRequestId();
+
+  assert.equal(await context.switchProfile("A"), true);
+  assert.equal(context.getRequestId(), requestId);
+  assert.deepEqual(saves, []);
+  assert.deepEqual(clearedTokens, []);
+});
+
+test("re-selecting the visible profile cancels a switch still preloading", async () => {
+  const preload = deferred();
+  const { context, state, commits, saves, clearedTokens } = createSwitchHarness();
+  context.preloadActiveIcons = () => preload.promise;
+  const switching = context.switchProfile("B");
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(await context.switchProfile("A"), true);
+  assert.equal(clearedTokens.length, 2, "re-select releases the staged destination view");
+  preload.resolve("atlas");
+  assert.equal(await switching, false);
+  assert.equal(state.activeProfileId, "A");
+  assert.deepEqual(commits, []);
+  assert.deepEqual(saves, [], "stored state already names A, so nothing is rewritten");
+});
+
+test("re-selecting during the Notes flush stops the switch before it loads or persists", async () => {
+  const flush = deferred();
+  const { context, state, commits } = createSwitchHarness({
+    loadProfileRecord: async () => assert.fail("A cancelled switch must not load its destination"),
+    saveProfileRecords: async () => assert.fail("A cancelled switch must not persist")
+  });
+  context.flushNotesDraft = () => flush.promise;
+  const switching = context.switchProfile("B");
+
+  assert.equal(await context.switchProfile("A"), true);
+  flush.resolve(true);
+  assert.equal(await switching, false);
+  assert.equal(state.activeProfileId, "A");
+  assert.deepEqual(commits, []);
+});
+
+test("re-selecting after a switch wrote its selection restores the visible profile as stored active", async () => {
+  const commitStarted = deferred();
+  const commitGate = deferred();
+  const { context, state, commits, saves, menuRenders } = createSwitchHarness({ storedActiveProfileId: "A" });
+  context.commitProfileView = async (candidate, view, { retainIf }) => {
+    commitStarted.resolve();
+    await commitGate.promise;
+    if (!retainIf()) return false;
+    commits.push(candidate.id);
+    return true;
+  };
+  context.saveProfilesIndex = async () => assert.fail("The visible record is rewritten with its index baseline");
+  state.profileIndexBaseline = "index-after-switch";
+  const switching = context.switchProfile("B");
+  await commitStarted.promise;
+  // The switch's write names B as the stored selection.
+  context.storedActiveProfileId = "B";
+  assert.equal(saves.length, 1);
+  assert.equal(saves[0].options.activeProfileId, "B");
+
+  const reselecting = context.switchProfile("A");
+  commitGate.resolve();
+  assert.equal(await switching, false);
+  assert.equal(await reselecting, true);
+
+  assert.equal(saves.length, 2);
+  const restore = saves[1];
+  assert.equal(restore.options.activeProfileId, "A");
+  assert.equal(restore.options.includeActiveProfile, true);
+  assert.equal(restore.options.hotProfileRecord, state.activeProfile);
+  assert.equal(restore.options.baselineIndex, "index-after-switch");
+  assert.equal(restore.options.baselineProfiles.length, 1);
+  assert.equal(restore.options.baselineProfiles[0], state.activeProfile);
+  assert.equal(restore.profiles[0].id, "A");
+  assert.deepEqual(commits, []);
+  assert.equal(state.activeProfileId, "A");
+  assert.equal(menuRenders(), 1);
+});
+
+test("a failed restore write is reported to the caller", async () => {
+  const failure = new Error("storage unavailable");
+  const { context, state } = createSwitchHarness({ storedActiveProfileId: "B" });
+  const preload = deferred();
+  context.preloadActiveIcons = () => preload.promise;
+  const switching = context.switchProfile("B");
+  await new Promise((resolve) => setImmediate(resolve));
+  context.saveProfileRecords = async () => { throw failure; };
+
+  await assert.rejects(context.switchProfile("A"), failure);
+  preload.resolve();
+  assert.equal(await switching, false);
+  assert.equal(state.activeProfileId, "A");
 });
