@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadFunctions } = require('./app-source-helper.cjs');
+const { isIco } = require('../image-policy.js');
 
 for (const stage of ['read', 'write']) {
   test(`uploaded icon ${stage} failures reach the editor instead of falling back`, async () => {
@@ -14,7 +15,6 @@ for (const stage of ['read', 'write']) {
 }
 
 test('ICO embedded PNG rejects animation and validates every directory entry', () => {
-  const { policy } = loadFunctions(['isIco', 'isStaticPng', 'readUint32LittleEndian', 'readUint32BigEndian', 'asciiBytes']);
   const chunk = (type, data = Buffer.alloc(0)) => {
     const result = Buffer.alloc(data.length + 12);
     result.writeUInt32BE(data.length); result.write(type, 4); data.copy(result, 8);
@@ -34,9 +34,9 @@ test('ICO embedded PNG rejects animation and validates every directory entry', (
     });
     return Buffer.concat([directory, ...payloads]);
   };
-  assert.equal(policy.isIco(ico([png(false)])), true);
-  assert.equal(policy.isIco(ico([png(false), png(true)])), false);
-  assert.equal(policy.isIco(ico([png(false)]).subarray(0, 30)), false);
+  assert.equal(isIco(ico([png(false)])), true);
+  assert.equal(isIco(ico([png(false), png(true)])), false);
+  assert.equal(isIco(ico([png(false)]).subarray(0, 30)), false);
 });
 
 test('store replacement cancels already queued active and index mutations even with reused IDs', async () => {

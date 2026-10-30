@@ -211,7 +211,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `gradient-renderer.js` | Dithered WebGL drawing of gradient backgrounds; CSS gradients remain the fallback |
 | `glass-policy.js` | Glass-effect sanitation and the Glass/Opaque surface treatment |
 | `fallback-icon-policy.js` | Fallback monogram letter and fixed hostname color |
-| `image-policy.js` | Header-level raster dimension parsing and limits |
+| `image-policy.js` | Header-level raster dimension parsing and limits, and the static PNG, static WebP, and ICO format checks |
 | `cache-policy.js` | Pure cache eviction/reference policies |
 | `transfer-policy.js` | Base64 asset byte accounting |
 | `connected-features-policy.js` | Installation-local consent and remote-feature policy |

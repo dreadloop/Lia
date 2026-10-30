@@ -134,6 +134,9 @@ const {
   backgroundDerivativeRequirement,
   imageNeedsNormalization,
   imageDimensionsWithinLimit,
+  isIco,
+  isStaticPng,
+  isStaticWebp,
   readRasterDimensions
 } = globalThis.LiaImagePolicy;
 const {
@@ -6782,7 +6785,7 @@ async function decodeBackgroundSource(imageUrl) {
 // source still renders through its normal asynchronous path.
 function warmIconDecode(imageUrl) {
   if (!imageUrl) return Promise.resolve();
-  return decodeBackgroundSource(imageUrl).catch((err) => { console.warn('Background decode warming failed:', err); });
+  return decodeBackgroundSource(imageUrl).catch((err) => { console.warn('Icon decode warming failed:', err); });
 }
 
 function applyDecodedBackground(decodedBackground, imageUrl, requestId) {
@@ -12590,54 +12593,6 @@ function backgroundDimensionsAreSafe(bytes, contentType) {
   return imageDimensionsWithinLimit(bytes, contentType, BACKGROUND_DIMENSION_LIMITS);
 }
 
-function isStaticPng(bytes) {
-  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
-  if (bytes.length < 20 || !signature.every((byte, index) => bytes[index] === byte)) return false;
-
-  let offset = 8;
-  let sawHeader = false;
-  while (offset + 12 <= bytes.length) {
-    const length = readUint32BigEndian(bytes, offset);
-    const chunkEnd = offset + 12 + length;
-    if (!Number.isSafeInteger(chunkEnd) || chunkEnd > bytes.length) return false;
-    const type = asciiBytes(bytes, offset + 4, 4);
-    if (!sawHeader) {
-      if (type !== "IHDR" || length !== 13) return false;
-      sawHeader = true;
-    }
-    if (type === "acTL" || type === "fcTL" || type === "fdAT") return false;
-    if (type === "IEND") return sawHeader && length === 0;
-    offset = chunkEnd;
-  }
-  return false;
-}
-
-function isStaticWebp(bytes) {
-  if (bytes.length < 20
-      || asciiBytes(bytes, 0, 4) !== "RIFF"
-      || asciiBytes(bytes, 8, 4) !== "WEBP") return false;
-
-  const declaredEnd = readUint32LittleEndian(bytes, 4) + 8;
-  if (!Number.isSafeInteger(declaredEnd) || declaredEnd > bytes.length || declaredEnd < 20) return false;
-  let offset = 12;
-  let sawImageChunk = false;
-  while (offset + 8 <= declaredEnd) {
-    const type = asciiBytes(bytes, offset, 4);
-    const length = readUint32LittleEndian(bytes, offset + 4);
-    const chunkEnd = offset + 8 + length;
-    if (!Number.isSafeInteger(chunkEnd) || chunkEnd > declaredEnd) return false;
-    if (type === "ANIM" || type === "ANMF") return false;
-    if (type === "VP8X") {
-      if (length < 10 || (bytes[offset + 8] & 0x02) !== 0) return false;
-      sawImageChunk = true;
-    } else if (type === "VP8 " || type === "VP8L") {
-      sawImageChunk = true;
-    }
-    offset = chunkEnd + (length % 2);
-  }
-  return sawImageChunk && offset === declaredEnd;
-}
-
 function isJpeg(bytes) {
   // Some encoders pad the file after EOI. Only tolerate zero/fill bytes;
   // dimension validation and decoding still validate the actual image.
@@ -12648,45 +12603,6 @@ function isJpeg(bytes) {
     && bytes[1] === 0xd8
     && bytes[end - 2] === 0xff
     && bytes[end - 1] === 0xd9;
-}
-
-function isIco(bytes) {
-  if (bytes.length < 22) return false;
-  const imageCount = bytes[4] | (bytes[5] << 8);
-  const directoryEnd = 6 + imageCount * 16;
-  if (bytes[0] !== 0 || bytes[1] !== 0 || bytes[2] !== 1 || bytes[3] !== 0
-      || !imageCount || directoryEnd > bytes.length) return false;
-  for (let index = 0; index < imageCount; index += 1) {
-    const entry = 6 + index * 16;
-    const size = readUint32LittleEndian(bytes, entry + 8);
-    const offset = readUint32LittleEndian(bytes, entry + 12);
-    if (!size || offset < directoryEnd || offset + size > bytes.length) return false;
-    const payload = bytes.subarray(offset, offset + size);
-    if (payload[0] === 137 && !isStaticPng(payload)) return false;
-  }
-  return true;
-}
-
-function readUint32BigEndian(bytes, offset) {
-  return ((bytes[offset] * 0x1000000)
-    + (bytes[offset + 1] << 16)
-    + (bytes[offset + 2] << 8)
-    + bytes[offset + 3]) >>> 0;
-}
-
-function readUint32LittleEndian(bytes, offset) {
-  return (bytes[offset]
-    + (bytes[offset + 1] << 8)
-    + (bytes[offset + 2] << 16)
-    + (bytes[offset + 3] * 0x1000000)) >>> 0;
-}
-
-function asciiBytes(bytes, offset, length) {
-  let result = "";
-  for (let index = 0; index < length; index += 1) {
-    result += String.fromCharCode(bytes[offset + index]);
-  }
-  return result;
 }
 
 function isSafeImageDataUrl(value) {

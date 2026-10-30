@@ -77,7 +77,7 @@ online features.
 | `glass-policy.js` | Pure glass-effect (Glass/Opaque) surface-treatment sanitation |
 | `gradient-renderer.js` | WebGL drawing of dithered gradient backgrounds and their cloud geometry |
 | `fallback-icon-policy.js` | Pure fallback-monogram letter and hostname color selection |
-| `image-policy.js` | Pure PNG/JPEG/WebP/ICO dimension parsing |
+| `image-policy.js` | Pure header-level dimension parsing for PNG/JPEG/WebP/ICO and the static PNG, static WebP, and ICO format checks |
 | `cache-policy.js` | Pure asset-reference and icon-eviction selection |
 | `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |
 | `state-transaction.js` | Pure persist-before-commit helper |
@@ -496,7 +496,13 @@ actually transferred, and it does not change search visibility or persistence.
 ## Uploaded-asset pipeline
 
 Uploaded icons are validated by MIME type and file signature, checked for
-pre-decode dimensions, then resized or recompressed when needed. Uploaded
+pre-decode dimensions, then resized or recompressed when needed. The header
+checks live in `image-policy.js`. An extended WebP must have a `VP8 ` or `VP8L`
+frame chunk whose size equals its VP8X canvas, so the dimension limit applies
+to the size the decoder allocates. ICO entries are read from their embedded PNG
+or bitmap header (the bitmap's stored height covers the AND mask, so it is
+halved), and the directory's one-byte sizes, where 0 means 256, apply only when
+that header cannot be read. Uploaded
 backgrounds are validated but not resized. Binary data is stored under an
 opaque asset reference in browser-local storage, with an optional Cache Storage
 read-through copy and object URL for display.

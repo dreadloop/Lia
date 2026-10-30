@@ -1,12 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadFunctions } = require('./app-source-helper.cjs');
-const { imageDimensionsWithinLimit } = require('../image-policy.js');
+const { imageDimensionsWithinLimit, isIco, isStaticPng, isStaticWebp } = require('../image-policy.js');
 const { policy } = loadFunctions([
-  'isJpeg', 'isStaticPng', 'isStaticWebp', 'readUint32BigEndian',
-  'readUint32LittleEndian', 'asciiBytes', 'isSupportedStaticIconBytes',
-  'isSupportedStaticIconFormat', 'iconDimensionsAreSafeToDecode'
-], { Uint8Array, imageDimensionsWithinLimit, ICON_DECODE_LIMITS: { maxDimension: 4096, maxPixels: 4_000_000 } });
+  'isJpeg', 'isSupportedStaticIconBytes', 'isSupportedStaticIconFormat', 'iconDimensionsAreSafeToDecode'
+], { Uint8Array, imageDimensionsWithinLimit, isStaticPng, isStaticWebp, isIco, ICON_DECODE_LIMITS: { maxDimension: 4096, maxPixels: 4_000_000 } });
 
 function jpeg(width = 2, height = 2) {
   return [0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, height >> 8, height & 255,
@@ -37,9 +35,9 @@ test('PNG and WebP animation containers remain rejected', () => {
   };
   const png = Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),
     chunk('IHDR', Buffer.alloc(13)), chunk('acTL', Buffer.alloc(8)), chunk('IEND', [])]);
-  assert.equal(policy.isStaticPng(new Uint8Array(png)), false);
+  assert.equal(isStaticPng(new Uint8Array(png)), false);
   const webp = Buffer.alloc(30);
   webp.write('RIFF'); webp.writeUInt32LE(22, 4); webp.write('WEBPVP8X', 8);
   webp.writeUInt32LE(10, 16); webp[20] = 2;
-  assert.equal(policy.isStaticWebp(new Uint8Array(webp)), false);
+  assert.equal(isStaticWebp(new Uint8Array(webp)), false);
 });

@@ -142,6 +142,9 @@
       return null;
     }
 
+    // An extended file's VP8X canvas is only a claim. The decoder allocates
+    // from the frame chunk, so read that too and require the two to agree.
+    let canvas = null;
     let offset = 12;
     while (offset + 8 <= declaredEnd) {
       const type = asciiBytes(bytes, offset, 4);
@@ -150,34 +153,46 @@
       const chunkEnd = dataOffset + length;
       if (!Number.isSafeInteger(chunkEnd) || chunkEnd > declaredEnd) return null;
 
-      if (type === "VP8X" && length >= 10) {
-        return {
+      if (type === "VP8X") {
+        if (canvas || length < 10) return null;
+        canvas = {
           width: readUint24LittleEndian(bytes, dataOffset + 4) + 1,
           height: readUint24LittleEndian(bytes, dataOffset + 7) + 1
         };
-      }
-      if (type === "VP8 " && length >= 10
-          && bytes[dataOffset + 3] === 0x9d
-          && bytes[dataOffset + 4] === 0x01
-          && bytes[dataOffset + 5] === 0x2a) {
-        return {
-          width: readUint16LittleEndian(bytes, dataOffset + 6) & 0x3fff,
-          height: readUint16LittleEndian(bytes, dataOffset + 8) & 0x3fff
-        };
-      }
-      if (type === "VP8L" && length >= 5 && bytes[dataOffset] === 0x2f) {
-        const bits1 = bytes[dataOffset + 1];
-        const bits2 = bytes[dataOffset + 2];
-        const bits3 = bytes[dataOffset + 3];
-        const bits4 = bytes[dataOffset + 4];
-        return {
-          width: 1 + bits1 + ((bits2 & 0x3f) << 8),
-          height: 1 + (bits2 >> 6) + (bits3 << 2) + ((bits4 & 0x0f) << 10)
-        };
+      } else if (type === "VP8 " || type === "VP8L") {
+        const frame = type === "VP8 "
+          ? readLossyWebpFrame(bytes, dataOffset, length)
+          : readLosslessWebpFrame(bytes, dataOffset, length);
+        if (!frame) return null;
+        if (canvas && (canvas.width !== frame.width || canvas.height !== frame.height)) return null;
+        return frame;
       }
       offset = chunkEnd + (length % 2);
     }
     return null;
+  }
+
+  function readLossyWebpFrame(bytes, dataOffset, length) {
+    if (length < 10
+        || bytes[dataOffset + 3] !== 0x9d
+        || bytes[dataOffset + 4] !== 0x01
+        || bytes[dataOffset + 5] !== 0x2a) return null;
+    return {
+      width: readUint16LittleEndian(bytes, dataOffset + 6) & 0x3fff,
+      height: readUint16LittleEndian(bytes, dataOffset + 8) & 0x3fff
+    };
+  }
+
+  function readLosslessWebpFrame(bytes, dataOffset, length) {
+    if (length < 5 || bytes[dataOffset] !== 0x2f) return null;
+    const bits1 = bytes[dataOffset + 1];
+    const bits2 = bytes[dataOffset + 2];
+    const bits3 = bytes[dataOffset + 3];
+    const bits4 = bytes[dataOffset + 4];
+    return {
+      width: 1 + bits1 + ((bits2 & 0x3f) << 8),
+      height: 1 + (bits2 >> 6) + (bits3 << 2) + ((bits4 & 0x0f) << 10)
+    };
   }
 
   function readIcoDimensions(bytes) {
@@ -232,6 +247,71 @@
     };
   }
 
+  function isStaticPng(bytes) {
+    const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+    if (bytes.length < 20 || !signature.every((byte, index) => bytes[index] === byte)) return false;
+
+    let offset = 8;
+    let sawHeader = false;
+    while (offset + 12 <= bytes.length) {
+      const length = readUint32BigEndian(bytes, offset);
+      const chunkEnd = offset + 12 + length;
+      if (!Number.isSafeInteger(chunkEnd) || chunkEnd > bytes.length) return false;
+      const type = asciiBytes(bytes, offset + 4, 4);
+      if (!sawHeader) {
+        if (type !== "IHDR" || length !== 13) return false;
+        sawHeader = true;
+      }
+      if (type === "acTL" || type === "fcTL" || type === "fdAT") return false;
+      if (type === "IEND") return sawHeader && length === 0;
+      offset = chunkEnd;
+    }
+    return false;
+  }
+
+  function isStaticWebp(bytes) {
+    if (bytes.length < 20
+        || asciiBytes(bytes, 0, 4) !== "RIFF"
+        || asciiBytes(bytes, 8, 4) !== "WEBP") return false;
+
+    const declaredEnd = readUint32LittleEndian(bytes, 4) + 8;
+    if (!Number.isSafeInteger(declaredEnd) || declaredEnd > bytes.length || declaredEnd < 20) return false;
+    let offset = 12;
+    let sawImageChunk = false;
+    while (offset + 8 <= declaredEnd) {
+      const type = asciiBytes(bytes, offset, 4);
+      const length = readUint32LittleEndian(bytes, offset + 4);
+      const chunkEnd = offset + 8 + length;
+      if (!Number.isSafeInteger(chunkEnd) || chunkEnd > declaredEnd) return false;
+      if (type === "ANIM" || type === "ANMF") return false;
+      if (type === "VP8X") {
+        if (length < 10 || (bytes[offset + 8] & 0x02) !== 0) return false;
+        sawImageChunk = true;
+      } else if (type === "VP8 " || type === "VP8L") {
+        sawImageChunk = true;
+      }
+      offset = chunkEnd + (length % 2);
+    }
+    return sawImageChunk && offset === declaredEnd;
+  }
+
+  function isIco(bytes) {
+    if (bytes.length < 22) return false;
+    const imageCount = bytes[4] | (bytes[5] << 8);
+    const directoryEnd = 6 + imageCount * 16;
+    if (bytes[0] !== 0 || bytes[1] !== 0 || bytes[2] !== 1 || bytes[3] !== 0
+        || !imageCount || directoryEnd > bytes.length) return false;
+    for (let index = 0; index < imageCount; index += 1) {
+      const entry = 6 + index * 16;
+      const size = readUint32LittleEndian(bytes, entry + 8);
+      const offset = readUint32LittleEndian(bytes, entry + 12);
+      if (!size || offset < directoryEnd || offset + size > bytes.length) return false;
+      const payload = bytes.subarray(offset, offset + size);
+      if (payload[0] === 137 && !isStaticPng(payload)) return false;
+    }
+    return true;
+  }
+
   function readUint16BigEndian(bytes, offset) {
     return (bytes[offset] << 8) + bytes[offset + 1];
   }
@@ -279,6 +359,9 @@
     backgroundDerivativeRequirement,
     imageNeedsNormalization,
     imageDimensionsWithinLimit,
+    isIco,
+    isStaticPng,
+    isStaticWebp,
     readRasterDimensions
   });
 }));

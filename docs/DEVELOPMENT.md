@@ -174,7 +174,7 @@ The fast suite covers:
 | --- | --- |
 | `url-policy.test.cjs` | URL normalization and HTTP(S)-only navigation |
 | `background-context-menu.test.cjs` | Menu scope and pending request validation |
-| `image-policy.test.cjs` | Header parsing and pre-decode dimension limits |
+| `image-policy.test.cjs` | Hand-built PNG, JPEG, lossy/lossless/extended WebP (including a canvas that disagrees with its frame), and ICO bitmap and PNG headers against the pre-decode dimension limits, plus the static PNG, static WebP, and ICO format checks (animation rejection included) |
 | `cache-policy.test.cjs` | Reference cleanup and priority-aware eviction |
 | `profile-asset-cleanup.test.cjs` | Uploaded-asset cleanup under the storage lock, and the persisted candidate list (bounded recording, untrusted values, pending-Undo retention, retry after an incomplete read, non-fatal write failure) |
 | `transfer-policy.test.cjs` | Decoded Base64 byte accounting |
@@ -186,7 +186,7 @@ The fast suite covers:
 | `theme-policy.test.cjs` | Theme sanitation and effective Auto/Light/Dark resolution |
 | `label-color-policy.test.cjs` | Label-color sanitation and background-contrast selection |
 | `gradient-policy.test.cjs` | Gradient preset IDs, sanitation, per-theme colors, and label contrast |
-| `gradient-renderer.test.cjs` | WebGL cloud geometry kept in step with the CSS fallback, and the no-WebGL path |
+| `gradient-renderer.test.cjs` | WebGL cloud geometry kept in step with the CSS fallback, the no-WebGL path, and program cleanup after a failed link |
 | `icon-work.test.cjs` | Cancellation, generations, timeouts, object URL lifetime, and startup decode-warming |
 | `icon-index.test.cjs` | Remote-icon URL indexing and object URL preserve/revoke lifecycle |
 | `icon-pipeline.test.cjs` | Shared ceilings and cache-maintenance protections |

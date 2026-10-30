@@ -29,3 +29,17 @@ test("cloud geometry follows CSS farthest-corner ellipse sizing in the overscann
 test("a canvas without WebGL leaves the CSS gradient in place", () => {
   assert.equal(createGradientRenderer({ getContext: () => null }), null);
 });
+
+test("a failed shader link deletes the program and leaves the CSS gradient in place", () => {
+  const deleted = [];
+  const gl = new Proxy({
+    VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4,
+    createShader: () => ({}),
+    getShaderParameter: () => true,
+    createProgram: () => "program",
+    getProgramParameter: () => false,
+    deleteProgram: (program) => deleted.push(program)
+  }, { get: (target, name) => target[name] ?? (() => {}) });
+  assert.equal(createGradientRenderer({ getContext: () => gl }), null);
+  assert.deepEqual(deleted, ["program"]);
+});
