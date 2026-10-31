@@ -95,16 +95,18 @@ npm run test:perf
 ```
 
 The benchmark creates one disposable Chromium profile and synthesizes default
-and dense grids, cached and uploaded icons, oversized icons, Full HD and 4K
-PNG backgrounds, and two fixed-seed textured 4K JPEG backgrounds. Synthetic
-uploaded icons use Lia's durable storage API and its read-through cache. Setup
-marks onboarding complete and declines online features. External HTTP(S)
-requests are blocked. Each scenario's setup page closes before its sample loop
-so another Lia renderer cannot compete with the measured page or generate its
-missing caches. One idle `about:blank` page stays open for the whole run.
-Without it, navigation to the first Lia script mark takes about 150 ms instead
-of about 60 ms, which inflates the readiness number. The temporary profile is
-removed afterward.
+and dense grids, cached and uploaded icons, oversized icons, Full HD and 4K PNG
+backgrounds, and two fixed-seed textured 4K JPEG backgrounds. The `realistic`
+scenario combines the visible Search and Notes widgets, 63 cached icons (a full
+11 by 7 grid minus both widget footprints), an uploaded 4K background, Glass,
+and five profiles. It fails if any of those did not render. Synthetic uploaded
+icons use Lia's durable storage API and its read-through cache. Setup marks
+onboarding complete and declines online features. External HTTP(S) requests are
+blocked. Each scenario's setup page closes before its sample loop so another Lia
+renderer cannot compete with the measured page or generate its missing caches.
+One idle `about:blank` page stays open for the whole run. Without it, navigation
+to the first Lia script mark takes about 150 ms instead of about 60 ms, which
+inflates the readiness number. The temporary profile is removed afterward.
 
 An in-page performance observer records the atomic view commit and the following
 animation-frame opportunity. These timestamps exclude Playwright polling delay.
@@ -113,9 +115,11 @@ first-paint and first-contentful-paint entries separately; they may be absent in
 headless extension pages. It also reports startup stages, atlas use and eligibility
 under the production density limits, the background copy selected at readiness,
 resource sizes, and long tasks during a bounded poststartup window. Setting the
-window to zero can leave paint and long-task entries incomplete. Missing
-required startup marks fail the benchmark rather than silently producing invalid
-stage timings.
+window to zero can leave paint and long-task entries incomplete. Each
+scenario reports its warmup runs under `warmupSamples` and keeps them out of
+every statistic. Warmup runs follow a setup page that already loaded Lia, so
+they are not a guaranteed cold-compile sample. Missing required startup marks
+fail the benchmark rather than silently producing invalid stage timings.
 
 Background scenarios normally prepare Lia's display-sized cached copy and measure
 subsequent tab loads. Missing-copy mode deletes generated copies before every

@@ -87,6 +87,17 @@ const allScenarios = [
     label: "Cached textured 3840x2160 JPEG (ridges)",
     tileCount: 2,
     background: { width: 3840, height: 2160, texture: "ridges", contentType: "image/jpeg" }
+  },
+  {
+    id: "realistic",
+    // A full 11x7 grid minus the Search (5x1) and Notes (3x3) footprints.
+    label: "Realistic: Search, Notes, 63 cached icons, uploaded 4K background, Glass, 5 profiles",
+    tileCount: 11 * 7 - 5 - 9,
+    iconSize: 128,
+    background: { width: 3840, height: 2160, upload: true },
+    glass: true,
+    notesText: "Synthetic benchmark note.\nShopping list\nCall back\nDraft outline",
+    extraProfiles: 4
   }
 ];
 const selectedScenarioIds = new Set(
@@ -147,16 +158,55 @@ async function configureScenario(page, baseline, scenario) {
     let decodedPixelBytes = 0;
     let backgroundSourceIdentity = "";
 
+    const extraProfiles = [];
+    const assetRefs = [];
+
     if (scenario.id !== "default") {
-      profile.searchWidget = { ...profile.searchWidget, enabled: false };
+      const realistic = Boolean(scenario.notesText);
+      if (realistic) {
+        profile.searchWidget = { ...profile.searchWidget, enabled: true };
+        profile.notesWidget = {
+          ...LiaWidgetLayoutPolicy.createDefaultNotesWidget(profile.settings),
+          enabled: true,
+          text: scenario.notesText
+        };
+      } else {
+        profile.searchWidget = { ...profile.searchWidget, enabled: false };
+      }
+      const occupied = new Set();
+      if (realistic) {
+        const { columns, rows } = profile.settings;
+        const cover = (widget, width, height) => {
+          for (let dy = 0; dy < height; dy += 1) {
+            for (let dx = 0; dx < width; dx += 1) occupied.add(`${widget.x + dx},${widget.y + dy}`);
+          }
+        };
+        cover(profile.searchWidget, 5, 1);
+        cover(profile.notesWidget, 3, 3);
+        if (occupied.size !== 14) throw new Error("Search and Notes footprints overlap or leave the grid");
+        scenario.freeCells = [];
+        for (let y = 0; y < rows; y += 1) {
+          for (let x = 0; x < columns; x += 1) {
+            if (!occupied.has(`${x},${y}`)) scenario.freeCells.push({ x, y });
+          }
+        }
+        if (scenario.freeCells.length !== scenario.tileCount) {
+          throw new Error(`Expected ${scenario.tileCount} free cells, found ${scenario.freeCells.length}`);
+        }
+      }
       profile.tiles = Array.from({ length: scenario.tileCount }, (_, index) => ({
         id: `perf-tile-${index}`,
         title: `Performance ${index + 1}`,
         url: `https://example.invalid/${index}`,
         image: "",
-        x: index % 11,
-        y: Math.floor(index / 11)
+        ...(realistic
+          ? scenario.freeCells[index]
+          : { x: index % 11, y: Math.floor(index / 11) })
       }));
+    }
+
+    if (scenario.glass) {
+      profile.settings = { ...profile.settings, glassMode: "glass" };
     }
 
     if (scenario.displayIconSize) {
@@ -248,32 +298,65 @@ async function configureScenario(page, baseline, scenario) {
       const contentType = scenario.background.contentType || "image/png";
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, contentType, 0.92));
       if (!blob || blob.type !== contentType) throw new Error("Background fixture encoding failed");
-      const extension = contentType === "image/jpeg" ? "jpg" : "png";
-      const url = `https://lia-perf.invalid/backgrounds/${scenario.id}.${extension}`;
-      backgroundSourceIdentity = `url:${url}`;
-      await backgroundCache.put(url, new Response(blob, {
-        headers: { "content-type": blob.type }
-      }));
-      backgroundMetadata[url] = {
-        cachedAt: Date.now(),
-        byteSize: blob.size,
-        contentType: blob.type
-      };
-      profile.settings = {
-        ...profile.settings,
-        bgType: "url",
-        bgVal: url,
-        bgColorHint: "#769bb8"
-      };
+      if (scenario.background.upload) {
+        // Match real uploads: durable browser storage plus the read-through cache.
+        const assetRef = await storeProfileAssetBlob(blob);
+        backgroundSourceIdentity = `asset:${assetRef}`;
+        assetRefs.push(assetRef);
+        profile.settings = {
+          ...profile.settings,
+          bgType: "upload",
+          bgVal: assetRef,
+          bgColorHint: "#769bb8"
+        };
+      } else {
+        const extension = contentType === "image/jpeg" ? "jpg" : "png";
+        const url = `https://lia-perf.invalid/backgrounds/${scenario.id}.${extension}`;
+        backgroundSourceIdentity = `url:${url}`;
+        await backgroundCache.put(url, new Response(blob, {
+          headers: { "content-type": blob.type }
+        }));
+        backgroundMetadata[url] = {
+          cachedAt: Date.now(),
+          byteSize: blob.size,
+          contentType: blob.type
+        };
+        profile.settings = {
+          ...profile.settings,
+          bgType: "url",
+          bgVal: url,
+          bgColorHint: "#769bb8"
+        };
+      }
       cachedSourceBytes += blob.size;
       decodedPixelBytes += width * height * 4;
     }
 
-    const metadataBytes = new TextEncoder().encode(JSON.stringify(profile)).length;
+    const byteLength = (value) => new TextEncoder().encode(JSON.stringify(value)).length;
+    const metadataBytes = byteLength(profile);
     const index = baseline.index.map((entry) => (
-      entry.id === profile.id ? { ...entry, metadataBytes } : entry
+      entry.id === profile.id ? { ...entry, metadataBytes, assetRefs } : entry
     ));
+    const extraRecords = {};
+    for (let number = 1; number <= (scenario.extraProfiles || 0); number += 1) {
+      // Small synthetic profiles keep the index and storage realistic without
+      // adding assets; only the active profile is read at startup.
+      const extra = structuredClone(baseline.profile);
+      extra.id = `perf-profile-${number}`;
+      extra.name = `Profile ${number + 1}`;
+      extra.tiles = Array.from({ length: 4 }, (_, tileIndex) => ({
+        id: `perf-profile-${number}-tile-${tileIndex}`,
+        title: `Extra ${number}.${tileIndex + 1}`,
+        url: `https://example.invalid/profile-${number}/${tileIndex}`,
+        image: "",
+        x: tileIndex,
+        y: 0
+      }));
+      extraRecords[`${keys.profilePrefix}${extra.id}`] = extra;
+      index.push({ id: extra.id, name: extra.name, metadataBytes: byteLength(extra), assetRefs: [] });
+    }
     await chrome.storage.local.set({
+      ...extraRecords,
       [`${keys.profilePrefix}${profile.id}`]: profile,
       [keys.hotProfileKey]: profile,
       [keys.profileIndexKey]: index,
@@ -351,6 +434,11 @@ async function measureNavigation(context, extensionUrl, { cpuThrottle = cpuSlowd
               measurement.iconAtlasActive = Boolean(state.activeIconAtlas?.objectUrl);
               measurement.backgroundDerivative = structuredClone(state.displayedBackgroundDerivative);
               measurement.backgroundRequirement = currentBackgroundDerivativeRequirement();
+              measurement.searchVisible = !document.querySelector("#searchWidget")?.hidden;
+              measurement.notesVisible = !document.querySelector("#notesWidget")?.hidden;
+              measurement.glassMode = document.documentElement.dataset.glass;
+              measurement.backgroundType = state.settings.bgType;
+              measurement.profileCount = state.profiles.length;
               measurement.onboardingVisible = Boolean(document.querySelector("#onboardingDialog")?.open);
             } catch (error) {
               measurement.observationError = error.message;
@@ -505,9 +593,10 @@ async function main() {
           metadataKey,
           sourceIdentity
         }) => {
-          const sourceUrl = sourceIdentity.slice("url:".length);
-          const response = await (await getBackgroundResponseCache()).match(sourceUrl);
-          const blob = await response.blob();
+          const blob = sourceIdentity.startsWith("asset:")
+            ? await readProfileAssetBlob(sourceIdentity.slice("asset:".length))
+            : await (await (await getBackgroundResponseCache())
+              .match(sourceIdentity.slice("url:".length))).blob();
           const decoded = await decodeBackgroundBlob(blob);
           try {
             const source = {
@@ -564,6 +653,7 @@ async function main() {
       // generate derivatives during a cold sample.
       await setupPage.close();
       const samples = [];
+      const warmupSamples = [];
       for (let run = 0; run < warmupRuns + measuredRuns; run += 1) {
         if (coldAtlas || missingDerivative) await resetGeneratedCaches(serviceWorker);
         const measurement = await measureNavigation(context, extensionUrl);
@@ -580,10 +670,21 @@ async function main() {
         if (coldAtlas && measurement.iconAtlasActive) {
           throw new Error(`${scenario.label} unexpectedly used a generated atlas`);
         }
+        if (scenario.notesText) {
+          const rendered = {
+            searchVisible: true, notesVisible: true, glassMode: "glass",
+            backgroundType: "upload", profileCount: scenario.extraProfiles + 1
+          };
+          for (const [key, expected] of Object.entries(rendered)) {
+            if (measurement[key] !== expected) {
+              throw new Error(`${scenario.label} rendered ${key}=${measurement[key]}, expected ${expected}`);
+            }
+          }
+        }
         if (measurement.tileCount !== scenario.tileCount) {
           throw new Error(`${scenario.label} rendered ${measurement.tileCount} shortcuts, expected ${scenario.tileCount}`);
         }
-        if (run >= warmupRuns) samples.push(measurement);
+        (run >= warmupRuns ? samples : warmupSamples).push(measurement);
       }
       const readyValues = samples.map((sample) => sample.readyMs);
       const usableValues = samples.map((sample) => sample.nextFrameMs);
@@ -599,10 +700,29 @@ async function main() {
       const firstPaintValues = samples
         .map((sample) => sample.paints.find((entry) => entry.name === "first-paint")?.startTime)
         .filter(Number.isFinite);
+      const stageDurations = (sample) => ({
+        navigationToScriptMs: rounded(sample.startupMarks["lia:script-start"]),
+        prerequisitesMs: rounded(
+          sample.startupMarks["lia:prerequisites-end"] - sample.startupMarks["lia:prerequisites-start"]
+        ),
+        assetPreloadMs: rounded(
+          sample.startupMarks["lia:asset-preload-end"] - sample.startupMarks["lia:asset-preload-start"]
+        ),
+        renderMs: rounded(sample.startupMarks["lia:render-end"] - sample.startupMarks["lia:render-start"])
+      });
       results.push({
         id: scenario.id,
         label: scenario.label,
         runs: samples.length,
+        // Warmup runs may still compile app.js before V8 caches its code, so
+        // they are reported on their own and excluded from every statistic
+        // below. The setup page has already loaded Lia, so they are not a
+        // guaranteed cold-compile sample.
+        warmupSamples: warmupSamples.map((sample) => ({
+          readyMs: rounded(sample.readyMs),
+          nextFrameOpportunityMs: rounded(sample.nextFrameMs),
+          ...stageDurations(sample)
+        })),
         ready: summarize(readyValues),
         nextFrameOpportunity: summarize(usableValues),
         // Retained for existing report consumers; these fields mean next-frame opportunity.
@@ -677,6 +797,7 @@ async function main() {
         "Setup pages are closed during measurement; onboarding is completed and connected features are declined.",
         "One idle about:blank page stays open throughout. Navigation to the first Lia script mark takes about 150 ms with no other page open and about 60 ms with one, so an empty browser would inflate the readiness number.",
         "Missing-derivative mode clears only generated background copies before every navigation and preserves source images.",
+        "Warmup runs are reported per scenario as warmupSamples and are excluded from every statistic. They follow the setup page, so V8 may already hold a code cache for them.",
         "Results are observational and intentionally have no pass/fail timing threshold.",
         "Estimated decoded pixel bytes use width x height x 4 and exclude browser overhead."
       ],
