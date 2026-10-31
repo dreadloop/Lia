@@ -974,6 +974,61 @@ dialog .segmented span {
   display: contents;
 }
 
+/*
+ * Drop and dimension preview geometry is written to .grid on every pointer
+ * move. Unregistered custom properties inherit, so each write restyled every
+ * tile. Registering them with inherits: false limits the restyle to .grid and
+ * its pseudo-elements. A pseudo-element then gets the value only through the
+ * explicit `inherit` declarations below, so keep the two together.
+ */
+@property --drop-preview-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --drop-preview-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --drop-preview-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --drop-preview-height {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --dimension-preview-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --dimension-preview-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --dimension-preview-width {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+
+@property --dimension-preview-height {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+
 .grid::before,
 .grid::after {
   position: absolute;
@@ -1010,12 +1065,16 @@ dialog .segmented span {
 }
 
 .grid::after {
-  top: var(--drop-preview-y, 0);
-  left: var(--drop-preview-x, 0);
+  --drop-preview-x: inherit;
+  --drop-preview-y: inherit;
+  --drop-preview-width: inherit;
+  --drop-preview-height: inherit;
+  top: var(--drop-preview-y);
+  left: var(--drop-preview-x);
   z-index: 4;
   box-sizing: border-box;
-  width: var(--drop-preview-width, var(--cell));
-  height: var(--drop-preview-height, var(--cell));
+  width: var(--drop-preview-width);
+  height: var(--drop-preview-height);
   border: 2px solid color-mix(in srgb, #2f6fed 74%, var(--ink));
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, #2f6fed 13%, transparent);
@@ -1033,11 +1092,15 @@ dialog .segmented span {
 }
 
 .grid.is-dimension-previewing::before {
+  --dimension-preview-x: inherit;
+  --dimension-preview-y: inherit;
+  --dimension-preview-width: inherit;
+  --dimension-preview-height: inherit;
   inset: auto;
-  top: var(--dimension-preview-y, 0);
-  left: var(--dimension-preview-x, 0);
-  width: var(--dimension-preview-width, 100%);
-  height: var(--dimension-preview-height, 100%);
+  top: var(--dimension-preview-y);
+  left: var(--dimension-preview-x);
+  width: var(--dimension-preview-width);
+  height: var(--dimension-preview-height);
   opacity: 1;
 }
 

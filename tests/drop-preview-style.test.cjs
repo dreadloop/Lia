@@ -36,7 +36,7 @@ test("revealed grid quiets imagery and draws dual-tone lines and boundary", () =
 });
 
 test("valid and invalid targets use their own border colors without contrast rings", () => {
-  const target = ruleBody(".grid::after {\n  top:");
+  const target = ruleBody(".grid::after {\n  --drop-preview-x");
   const invalid = ruleBody(".grid.is-drop-previewing.has-invalid-drop-target::after {");
 
   for (const body of [target, invalid]) {

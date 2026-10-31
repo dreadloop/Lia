@@ -69,6 +69,35 @@ test("unsupported and non-URL drags do not add shortcuts", async ({ liaPage }) =
   await expect(liaPage.locator(".tile")).toHaveCount(0);
 });
 
+test("the drop preview box lines up with the hovered cell and follows the pointer", async ({ liaPage }) => {
+  const readPreview = () => liaPage.evaluate(() => {
+    const style = getComputedStyle(grid, "::after");
+    return {
+      left: Number.parseFloat(style.left),
+      top: Number.parseFloat(style.top),
+      width: Number.parseFloat(style.width),
+      height: Number.parseFloat(style.height)
+    };
+  });
+  const metrics = await liaPage.evaluate(() => gridMetrics());
+  const stride = metrics.cell + metrics.gap;
+  for (const [x, y] of [[3, 2], [5, 4]]) {
+    const point = await pointFor(liaPage, x, y);
+    await liaPage.evaluate(({ point }) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData("text/uri-list", "https://geometry.example/");
+      for (const type of ["dragenter", "dragover"]) grid.dispatchEvent(new DragEvent(type, { dataTransfer, clientX: point.x, clientY: point.y, bubbles: true, cancelable: true }));
+    }, { point });
+    await expect(liaPage.locator("#grid")).toHaveClass(/has-drop-target/);
+    expect(await readPreview()).toEqual({
+      left: x * stride,
+      top: y * stride,
+      width: metrics.cell,
+      height: metrics.cell
+    });
+  }
+});
+
 test("the preview marks outside targets invalid and clears when the drag leaves", async ({ liaPage }) => {
   const point = await pointFor(liaPage, -1, 0);
   await liaPage.evaluate(({ point }) => {

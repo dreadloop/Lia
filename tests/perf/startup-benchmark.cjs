@@ -454,7 +454,12 @@ async function main() {
     let [serviceWorker] = context.serviceWorkers();
     if (!serviceWorker) serviceWorker = await context.waitForEvent("serviceworker");
     const extensionUrl = `chrome-extension://${new URL(serviceWorker.url()).host}/newtab.html`;
-    let setupPage = context.pages()[0] || await context.newPage();
+    // Navigation to the first Lia script mark takes about 150 ms with no other
+    // page open and about 60 ms with one. This idle page stays open so the
+    // headline readiness number reflects the usual browser state.
+    const idlePage = context.pages()[0] || await context.newPage();
+    if (idlePage.url() !== "about:blank") await idlePage.goto("about:blank");
+    let setupPage = await context.newPage();
     await setupPage.goto(extensionUrl);
     await setupPage.locator("#controlBar:not(.is-loading)").waitFor();
     const baseline = await setupPage.evaluate(async (keys) => {
@@ -554,8 +559,9 @@ async function main() {
           await setupPage.waitForTimeout(100);
         }
       }
-      // Only the measured page stays open. A setup renderer otherwise changes focus,
-      // GPU and cache contention, and can generate derivatives during a cold sample.
+      // Only the measured page and the idle blank page stay open. A setup
+      // renderer otherwise changes focus, GPU and cache contention, and can
+      // generate derivatives during a cold sample.
       await setupPage.close();
       const samples = [];
       for (let run = 0; run < warmupRuns + measuredRuns; run += 1) {
@@ -669,6 +675,7 @@ async function main() {
         "With postStartupMs=0, paint and long-task entries can be incomplete because there is no additional observation window.",
         "p95 is null with fewer than 20 samples; min/max describe short runs without claiming a stable tail percentile.",
         "Setup pages are closed during measurement; onboarding is completed and connected features are declined.",
+        "One idle about:blank page stays open throughout. Navigation to the first Lia script mark takes about 150 ms with no other page open and about 60 ms with one, so an empty browser would inflate the readiness number.",
         "Missing-derivative mode clears only generated background copies before every navigation and preserves source images.",
         "Results are observational and intentionally have no pass/fail timing threshold.",
         "Estimated decoded pixel bytes use width x height x 4 and exclude browser overhead."

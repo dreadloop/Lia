@@ -101,7 +101,10 @@ uploaded icons use Lia's durable storage API and its read-through cache. Setup
 marks onboarding complete and declines online features. External HTTP(S)
 requests are blocked. Each scenario's setup page closes before its sample loop
 so another Lia renderer cannot compete with the measured page or generate its
-missing caches. The temporary profile is removed afterward.
+missing caches. One idle `about:blank` page stays open for the whole run.
+Without it, navigation to the first Lia script mark takes about 150 ms instead
+of about 60 ms, which inflates the readiness number. The temporary profile is
+removed afterward.
 
 An in-page performance observer records the atomic view commit and the following
 animation-frame opportunity. These timestamps exclude Playwright polling delay.

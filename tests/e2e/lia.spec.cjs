@@ -1637,6 +1637,29 @@ test("grid dimensions preview without moving live items and commit on release", 
     Number.parseFloat(getComputedStyle(element, "::before").width)
       < element.getBoundingClientRect().width
   ))).toBe(true);
+  // The preview frames the candidate 5-column grid, centered on the live grid.
+  const dimensionPreview = await grid.evaluate((element) => {
+    const { cell, gap } = gridMetrics();
+    const style = getComputedStyle(element, "::before");
+    const candidateWidth = 5 * cell + 4 * gap;
+    const currentWidth = state.settings.columns * cell + (state.settings.columns - 1) * gap;
+    const currentHeight = state.settings.rows * cell + (state.settings.rows - 1) * gap;
+    return {
+      actual: {
+        left: Number.parseFloat(style.left),
+        width: Number.parseFloat(style.width),
+        height: Number.parseFloat(style.height),
+        top: Number.parseFloat(style.top)
+      },
+      expected: {
+        left: (currentWidth - candidateWidth) / 2 - gap / 2,
+        width: candidateWidth + gap,
+        height: currentHeight + gap,
+        top: -gap / 2
+      }
+    };
+  });
+  expect(dimensionPreview.actual).toEqual(dimensionPreview.expected);
 
   await columnsInput.evaluate((slider) => {
     slider.dispatchEvent(new Event("change", { bubbles: true }));
