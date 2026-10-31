@@ -75,11 +75,13 @@ online features.
 | `label-color-policy.js` | Pure label-color sanitation and contrast selection |
 | `theme-policy.js` | Pure theme sanitation and effective-theme resolution |
 | `glass-policy.js` | Pure glass-effect (Glass/Opaque) surface-treatment sanitation |
+| `gradient-policy.js` | Pure gradient preset catalog, preset ID sanitation, and per-theme colors |
 | `gradient-renderer.js` | WebGL drawing of dithered gradient backgrounds and their cloud geometry |
 | `fallback-icon-policy.js` | Pure fallback-monogram letter and hostname color selection |
 | `image-policy.js` | Pure header-level dimension parsing for PNG/JPEG/WebP/ICO and the static PNG, static WebP, and ICO format checks |
 | `cache-policy.js` | Pure asset-reference and icon-eviction selection |
 | `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |
+| `link-drop-policy.js` | Pure dropped-link URL extraction and empty-cell target evaluation |
 | `state-transaction.js` | Pure persist-before-commit helper |
 
 The policy files use a small UMD-style wrapper: Node tests consume
@@ -134,7 +136,7 @@ A button on the editor preview's corner opens the native color picker when the
 preview shows an explicit monogram or favicon fallback; a visible remote image
 retains the refresh action. When a favicon fetch has failed behind its fallback, a
 second corner button retries it; it stays hidden while the favicon is still loading
-or when connected features are off. The preview itself is not interactive. Color edits
+or when online features are off. The preview itself is not interactive. Color edits
 are drafts until Save succeeds, and Cancel discards them.
 The monogram is a CSS fill and letter, so it needs no decode, and it looks the
 same in every theme because shortcut icons do not follow the theme. Uploaded-icon object URLs follow the same active/staged-view principle as
@@ -431,7 +433,7 @@ removed, to the first shortcut or the Add button. A keyboard-focused bar button
 reveals an auto-hidden bar on purpose. Chained dialogs (Add, then Bulk add or the
 shortcut editor; Import or export, then Import) keep the first opener through
 `inheritDialogOpener`, and the restoration is skipped while another dialog is
-still open. The onboarding, connected-features, and data-transfer status dialogs
+still open. The onboarding, online-features, and data-transfer status dialogs
 are not opened from a recorded click and keep the pointer behavior.
 
 ## Profile switching
@@ -792,16 +794,18 @@ The startup backdrop in `app.js` matches the dark canvas to avoid a color flash.
 
 ## Recovery and compatibility
 
-Storage reads sanitize every persisted value. The first public internal-storage
-baseline is the v3 profile index with independent v2 profile records and durable
-asset references. Pre-public profile, preference, and cache layouts are not read
-or deleted. If current indexed data is incomplete or damaged, Lia reconstructs
-valid records conservatively, externalizes valid inline assets encountered during
+Storage reads sanitize every persisted value. The compatibility baseline is the
+layout shipped in tag `v1.0.0`: the `liaProfilesIndex:v3` profile index with
+independent `liaProfile:v2:*` records, the v1 preference keys, and durable
+`liaProfileAsset:v1:*` records. Older layouts are not read or deleted. If
+current indexed data is incomplete or damaged, Lia reconstructs valid records
+conservatively, externalizes valid inline assets encountered during
 repair, and preserves the original within a bounded backup when possible.
 
 Configuration export version 2 is a separate, retained compatibility boundary:
 all valid v2 exports remain importable even when newer optional fields are absent.
-Future public storage changes require an explicit compatibility and release plan.
+Storage changes after `v1.0.0` must keep reading the baseline layout and export
+version 2, unless removing support is an explicit goal.
 
 Exports flush Notes drafts and await queued profile writes before capturing
 records. A failed Notes save cancels the export and retains the draft. A

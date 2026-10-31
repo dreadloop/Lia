@@ -74,6 +74,18 @@ the queue in an open or subsequent new tab. If that profile no longer exists,
 the current profile is used. The queue holds the 50 newest pending additions;
 opening Lia drains it before older additions are displaced by new ones.
 
+### Drop a link
+
+Add a shortcut by dragging a link from a web page, the bookmarks bar, or the
+address bar's site icon onto an empty grid cell. The outlined cell shows where
+it will land. The shortcut appears right away, titled with the link text or the
+site's hostname. With Online features on, Lia then replaces that with the page's
+title, the same title it suggests when you add a shortcut with **+**, unless you
+rename the shortcut first. Drops on shortcuts, Search, Notes, outside the grid, and links
+that are not HTTP(S) are ignored, and so is plain dragged text unless it is a
+web address. Dropping into a text field keeps its normal
+text-drop behavior.
+
 ## Organize the grid
 
 - Drag a shortcut by its icon or three-dot control to an empty cell to move it.
@@ -182,16 +194,6 @@ custom chatbot only when it supports a standalone HTTPS prompt-passthrough URL.
 Lia does not use provider APIs, API keys, automatic account access, or
 provider-specific automation.
 
-Add a shortcut by dragging a link from a web page, the bookmarks bar, or the
-address bar's site icon onto an empty grid cell. The outlined cell shows where
-it will land. The shortcut appears right away, titled with the link text or the
-site's hostname. With Online features on, Lia then replaces that with the page's
-title, the same title it suggests when you add a shortcut with **+**, unless you
-rename the shortcut first. Drops on shortcuts, Search, Notes, outside the grid, and links
-that are not HTTP(S) are ignored, and so is plain dragged text unless it is a
-web address. Dropping into a text field keeps its normal
-text-drop behavior.
-
 ## Notes
 
 Open **Widgets** from the control bar and enable **Notes** to add a 3×3 plain-text
@@ -226,7 +228,7 @@ Open **Settings**:
   the background type, set icon size, toggle shortcut labels, set label size,
   and choose the label color; the same section also covers grid dimensions.
   Search visibility is controlled separately under **Widgets → Search**.
-  Theme and appearance carry per profile; auto-hide is off by default.
+  Theme and appearance carry per profile.
 - Under **System settings**, enable profiles, control Option/Alt + 1–5
   profile switching, toggle control-bar **auto-hide**, place the control bar
   along the top, right, bottom, or left edge, and open the import or export
@@ -255,11 +257,12 @@ palette regardless of the system scheme. Because the setting travels with each
 profile, one profile can stay light for daytime work while another defaults to
 dark. The theme is exported and imported with each profile.
 
-**Label color** is stored per profile. **Automatic** uses Lia's normal
-system-matched text color on gradient backgrounds. For a solid background it
+**Label color** is stored per profile. For a solid background, **Automatic**
 chooses whichever of Lia's near-white and near-black label colors has greater
 contrast. For an image it makes the same choice from the representative color
-Lia derives locally from the image. Because an image can contain both light and
+Lia derives locally from the image. On gradient backgrounds, and on images Lia
+could not sample, it follows the profile's effective theme: light text in a dark
+theme and dark text in a light theme. Because an image can contain both light and
 dark areas, **White**, **Black**, and **Custom** remain available as manual
 overrides. Lia retains the custom color when another mode is selected.
 The first time **Custom** is selected, it starts with the label color currently

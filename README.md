@@ -15,8 +15,8 @@ access.
 ## What Lia does
 
 - Adds, edits, duplicates, deletes, and drag-reorders website shortcuts.
-- Accepts one URL at a time, newline-separated bulk input, or the browser
-  context menu.
+- Accepts one URL at a time, newline-separated bulk input, a dropped link, or
+  the browser context menu.
 - Uses a site's favicon by default and supports monograms, custom image URLs,
   and uploaded icons. Click a monogram in the shortcut editor to change its color.
 - Adjusts grid dimensions, icon size, label size, label color, and label

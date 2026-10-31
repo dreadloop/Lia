@@ -22,6 +22,10 @@ Fix the stale side in the same change. Never silently rewrite an invariant.
 
 ## Non-negotiable product and correctness invariants
 
+The user-facing name is Online features. `connectedFeatures*` and
+`liaConnectedFeaturesConsent:v1` are internal identifiers; never show
+"connected features" in UI copy.
+
 ### Atomic initial render is intentional
 
 Lia deliberately waits for the active profile's icons and background to be
@@ -59,7 +63,7 @@ special URL. It defaults on in web-search mode, while its mode, search engine,
 chatbot service, and last position remain stored when hidden. Ordinary
 submissions replace the current new-tab page; Cmd+Enter on macOS and Ctrl+Enter on
 Windows/Linux open a background tab while retaining Lia and its draft.
-Both paths share destination validation, connected-features checks, and
+Both paths share destination validation, online-features checks, and
 cancellation on a failed in-flight provider or mode save. Built-in providers
 use allowlisted HTTPS prompt-passthrough URLs. Each profile may also retain one
 custom search template and one custom chatbot template; both must be bounded
@@ -83,7 +87,7 @@ submission without a separate privacy decision and documentation update.
 
 The profile Notes widget is a separate fixed 3×3 plain-text occupant. It defaults
 off, retains text, color configuration, and position while hidden, and never
-participates in connected features. Search and Notes are hard peer boundaries:
+participates in online features. Search and Notes are hard peer boundaries:
 neither may overlap or relocate the other. A widget drop may move only shortcuts
 covered by that widget into cells it vacated. All grid, profile, import, recovery,
 undo, and context-menu paths must reserve both visible footprints. Notes
@@ -129,7 +133,7 @@ Offer onboarding only when no profile index existed before Lia created the
 default profile, or when the installation-local onboarding state is explicitly
 in progress. Do not interrupt existing installations merely because they lack
 the newer onboarding key. Configuration imports may replace the setup data but
-must not import or bypass the connected-features decision, onboarding state, or
+must not import or bypass the online-features decision, onboarding state, or
 installation-local empty-profile tip dismissal. The first profile starts without
 shortcuts. Its tip is an overlay that reserves no cells, yields to visible widgets
 on its fixed central row, and joins atomic grid commits.
@@ -214,7 +218,8 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `image-policy.js` | Header-level raster dimension parsing and limits, and the static PNG, static WebP, and ICO format checks |
 | `cache-policy.js` | Pure cache eviction/reference policies |
 | `transfer-policy.js` | Base64 asset byte accounting |
-| `connected-features-policy.js` | Installation-local consent and remote-feature policy |
+| `connected-features-policy.js` | Installation-local consent and online-feature policy |
+| `link-drop-policy.js` | Dropped-link URL extraction and empty-cell target evaluation |
 | `state-transaction.js` | Persist-then-commit transaction helper |
 | `tests/*.test.cjs` | Node tests for extracted policies and source-level regressions |
 | `tests/e2e/*.spec.cjs` | Playwright tests against a disposable installed extension |
@@ -230,19 +235,25 @@ with the globals consumed by `app.js`.
 
 1. Inspect the implementation, tests, manifest, and relevant docs.
 2. Identify affected invariants and storage compatibility.
-3. Make the smallest coherent change. Preserve compatibility from the first
-   public storage baseline and configuration export version 2 unless removal is
-   an explicit goal; pre-public storage layouts are unsupported.
+3. Make the smallest coherent change. Preserve compatibility with the storage
+   layout shipped in tag `v1.0.0` (`liaProfilesIndex:v3`, `liaProfile:v2:*`,
+   the v1 preference keys, and durable `liaProfileAsset:v1:*` records) and with
+   configuration export version 2, unless removal is an explicit goal. Older
+   layouts are unsupported.
 4. Add or update regression coverage for policy changes and failure paths.
 5. While iterating, run only the affected tests (for example,
    `node --test tests/icon-pipeline.test.cjs`) together with
    `npm run test:syntax`. Run the full `npm run test:all` before
    treating the change as done.
-6. Load the unpacked extension in a supported Chromium-based browser, such as
-   Chrome, Edge, or Brave, and perform the relevant manual checks from
-   `docs/DEVELOPMENT.md`. Record which browser and version you checked.
+6. Check the change in a disposable browser (`npm run dev:fresh`, or a
+   Playwright script based on `tests/e2e/fixtures.cjs`), never a personal
+   profile. Perform the relevant manual checks from `docs/DEVELOPMENT.md`,
+   record the Chromium version, and list any manual checks you could not
+   perform.
 7. Update user, architecture, data, or agent documentation when its
    claims changed.
+8. For a user-visible behavior change, add one line under `## Unreleased` in
+   `CHANGELOG.md`.
 
 In managed environments, run installed-extension browser tests with
 browser-launch permission on the first attempt; Chromium is known to abort in
@@ -281,10 +292,12 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Profile switching | Rapid switches cannot commit stale work; destination commits atomically; re-selecting the visible profile cancels a pending switch, including after its storage write |
 | Storage writes | Failed writes do not mutate committed live state; the hot record follows the stored-active profile; identical keys are skipped, not rewritten |
 | Shortcut drag | Invalid drops revert; occupied cells swap; persistence failure reverts |
+| Shortcut delete and Undo | The removal persists before it commits; Undo restores the uploaded bytes under the same asset ID with the shortcut in one storage batch |
 | Link drop | Only HTTP(S) links add to empty cells; text fields keep native drops; preview clears on exit and drop |
 | Search widget | Fixed 5×1 occupancy; covered shortcuts move into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
 | Notes widget | Fixed 3×3 occupancy; defaults off; local text autosaves; theme/custom color, position, and text persist; never overlaps Search |
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup; atlas fallback, invalidation, profile-switch guards, and shared cache budget |
+| Monograms | The explicit Monogram mode makes no icon request; the chosen color persists across icon-source changes, import, and duplication |
 | Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup; gradient presets follow the effective theme, keep their own pattern, and survive reload, profile switch, and failed saves; the WebGL drawing stays dithered, stacks overlapping clouds like the CSS fallback (first layer on top), and falls back to CSS without WebGL |
 | Label colors | Automatic solid/image contrast; White, Black, and retained Custom values |
 | Theme | Auto follows the OS scheme; per-profile Light/Dark override persists before commit and survives import and profile switch; label colors track the effective theme |
@@ -293,8 +306,10 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Imports/exports | v2 shape, shared-asset deduplication, limits, destructive confirmation |
 | Profiles | Maximum five; cannot delete the last; inactive records stay lazily loaded; unreadable records are reported by export and switching, not dropped |
 | Profiles menu | Dragging a row's handle keeps the menu open and persists the new order; rename ignores IME-composing and repeated keys, Escape cancels only the rename, and focus returns to the row's rename button; Option/Alt + number shortcuts are ignored (and not default-prevented) while profiles are off |
-| Control-bar menus | Tab enters an open flyout from its button and leaves to the next bar control; closing a keyboard-opened dialog returns focus to its opener or that flyout's button; pointer opens don't pin the auto-hidden bar |
+| Onboarding | Offered only without a prior profile index or while in progress; imports never carry onboarding state, the online-features decision, or tip dismissal |
+| Control-bar menus | Tab enters an open flyout from its button and leaves to the next bar control; closing a keyboard-opened dialog returns focus to its opener or that flyout's button; pointer opens don't pin the auto-hidden bar; open menus survive window switches; a refocused button does not reveal an auto-hidden bar; drags close menus |
 | Context menu | Only HTTP(S); request is queued for the profile active at click time |
+| Online features | Every title, favicon, image, search, and chat path checks consent; turning them off aborts queued and active work; Monogram and local-only modes make no requests |
 | Permissions | `manifest.json`, README, and data/privacy documentation agree |
 
 Never include real browsing data, exported user configuration, or uploaded user

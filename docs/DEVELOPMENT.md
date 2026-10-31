@@ -200,7 +200,7 @@ The fast suite covers:
 | `glass-theme.test.cjs` | Glass/Opaque surfaces across light, auto-dark, and explicit-dark palettes |
 | `dark-theme.test.cjs` | Neutral dark palette, elevation tokens, and explicit-dark equivalence |
 | `light-theme.test.cjs` | Light slate palette and theme-surface consumption |
-| `theme.test.cjs` | Theme persist-before-commit, public-baseline guards, cross-tab, and label-color resolution |
+| `theme.test.cjs` | Theme persist-before-commit, guards against pre-`v1.0.0` storage keys, cross-tab, and label-color resolution |
 | `icon-art-squircle.test.cjs` | Live grid and editor icon containers stay flat without a squircle backdrop |
 | `icon-size-resize.test.cjs` | Live icon resizing and scoped transition suppression |
 | `tile-containment.test.cjs` | Tile overflow containment never clips the edit affordance |
@@ -219,7 +219,7 @@ The fast suite covers:
 | `grid-dimension-preview.test.cjs` | Detached dimension candidates, overflow-only shortcut moves on shrink, and widget-blocker refusal messages |
 | `search-policy.test.cjs` | Search/chat providers, encoding, sanitation, rectangular occupancy, and on-screen order of covered shortcuts |
 | `widget-layout-policy.test.cjs` | Notes sanitation, peer widget boundaries, rectangular relocation order, and widget placement blockers |
-| `connected-features-policy.test.cjs` | Installation-local consent and remote-feature gates |
+| `connected-features-policy.test.cjs` | Installation-local consent and online-feature gates |
 | `search-focus-shortcut.test.cjs` | Guarded `/` routing to the visible search input |
 | `search-persistence.test.cjs` | Search layout and mode persist-before-commit behavior |
 | `search-submit.test.cjs` | Platform modifiers, background submission, pending saves, consent, and tab-creation failures |
@@ -227,6 +227,7 @@ The fast suite covers:
 | `shortcut-undo-assets.test.cjs` | Bounded icon snapshots, deletion cancellation, and atomic original restoration |
 | `tile-drag.test.cjs` | Move, swap, invalid-drop, and failed-persistence rollback |
 | `link-drop-policy.test.cjs` | Link URL extraction, HTTP(S) validation, and target occupancy |
+| `docs-file-maps.test.cjs` | Every shipped code and page file appears in the AGENTS.md and ARCHITECTURE.md file tables |
 | `title-reader.test.cjs` | The bounded page-title reader on chunked streams: early stop and cancellation, byte cap, multi-byte splits, and charset detection from the header, byte order mark, and `<meta>` |
 
 Some tests execute pure modules. Others assert against production source to
@@ -317,7 +318,9 @@ so do not present the aggregate percentage as whole-application coverage.
 Automation covers the most common paths, but it does not replace visual,
 accessibility, real-network, service-worker lifecycle, or installed-browser
 checks. Run the relevant subset after every change and the whole list before
-release:
+release. Use a disposable browser (`npm run dev:fresh`, or a Playwright script
+based on `tests/e2e/fixtures.cjs`), never a personal profile. Record the
+Chromium version and list any checks you could not perform:
 
 - Fresh install creates one **Default** profile without shortcuts. The empty-profile
   tip appears with the initial grid. Add and delete a shortcut, then Undo; the tip
@@ -483,11 +486,17 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Context-menu add | `background.js`, `app.js` | manifest and context-menu tests |
 | URL rules | `url-policy.js` | all entry points and URL tests |
 | Search widget | `search-policy.js`, `app.js` | profile storage, rectangular occupancy, imports, accessibility |
+| Notes widget | `widget-layout-policy.js`, `app.js` | Search occupancy, draft and retry saves, appearance previews, imports, `tests/notes-persistence.test.cjs` |
+| Link drop | `link-drop-policy.js`, `app.js` | text-field and control-bar exclusions, drop preview, title lookup consent, `tests/e2e/link-drop.spec.cjs` |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
 | Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync |
+| Glass effect | `glass-policy.js`, `app.js`, `styles.css` | both themes, Notes Auto background, imports, profile switching, `tests/glass-theme.test.cjs` |
 | Icons | `app.js`, `image-policy.js`, `cache-policy.js` | the icon/image tests under `tests/` |
+| Monograms | `fallback-icon-policy.js`, `app.js` | icon-source choices in the shortcut editor, stored color, imports, duplication, `tests/e2e/monogram.spec.cjs` |
 | Backgrounds | `app.js`, `image-policy.js` | cache/storage limits and manual offline test |
+| Gradient backgrounds | `gradient-policy.js`, `gradient-renderer.js`, `app.js`, `styles.css` | CSS fallback without WebGL, startup backdrop color, label contrast in both themes, `tests/e2e/default-background.spec.cjs` |
 | Imports/exports | `app.js`, `transfer-policy.js` | format docs and import/export tests |
+| Online features | `connected-features-policy.js`, `app.js` | every title, icon, background, search, and chat request path; cancellation on decline; data/privacy docs |
 | Styling/layout | `styles.css`, `newtab.html` | responsive grid, panning, focus, dialogs |
 
 ## Implementation conventions
@@ -504,6 +513,8 @@ Use disposable browser-profile data for destructive import and recovery tests.
   including Theme, retain live interaction and restore the current failed preview after
   a write or size-limit failure without overwriting newer edits.
 - Preserve active-profile lazy loading and atomic view commits.
+- Add one line under `## Unreleased` in `CHANGELOG.md` for each user-visible
+  behavior change.
 - Update existing tile DOM nodes instead of rebuilding the grid for ordinary
   edits.
 - Preserve unrelated user data during cleanup and recovery.
@@ -515,10 +526,12 @@ Read [AGENTS.md](../AGENTS.md) for the complete invariant list.
 Before changing a storage key or record:
 
 1. Define the new versioned key or shape.
-2. Define which public storage or export versions remain supported and keep a
-   bounded, sanitizing read path for them.
+2. Keep reading the layout shipped in tag `v1.0.0` (`liaProfilesIndex:v3`,
+   `liaProfile:v2:*`, the v1 preference keys, and durable
+   `liaProfileAsset:v1:*` records) and configuration export version 2 through
+   a bounded, sanitizing read path, unless removing support is an explicit goal.
 3. Write current data only after validation/externalization succeeds.
-4. Do not remove supported public data until the new representation is durable.
+4. Do not remove baseline data until the new representation is durable.
 5. Add failure, corruption, oversize, and retry coverage.
 6. Update [data and privacy](DATA_AND_PRIVACY.md) and export compatibility when
    applicable.

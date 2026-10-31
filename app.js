@@ -211,6 +211,10 @@ const {
 } = globalThis.LiaGradientPolicy;
 const { createGradientRenderer } = globalThis.LiaGradientRenderer;
 const {
+  evaluateLinkDropTarget,
+  extractLinkUrl
+} = globalThis.LiaLinkDropPolicy;
+const {
   DEFAULT_THEME,
   sanitizeTheme,
   resolveEffectiveTheme
@@ -1016,7 +1020,7 @@ function bindLinkDropListeners() {
     const types = Array.from(event.dataTransfer?.types || []);
     return types.includes("text/uri-list") || (types.includes("text/plain") && !types.includes("Files"));
   };
-  const evaluateTarget = (event) => LiaLinkDropPolicy.evaluateLinkDropTarget(
+  const evaluateTarget = (event) => evaluateLinkDropTarget(
     event.clientX, event.clientY, grid.getBoundingClientRect(),
     gridMetrics().cell, gridMetrics().gap, state.settings.columns, state.settings.rows,
     occupiedGridPositions()
@@ -1046,7 +1050,7 @@ function bindLinkDropListeners() {
     event.preventDefault();
     const { target, valid } = evaluateTarget(event);
     clearDropPreview();
-    const url = LiaLinkDropPolicy.extractLinkUrl(event.dataTransfer, normalizeUrl, isSupportedShortcutUrl);
+    const url = extractLinkUrl(event.dataTransfer, normalizeUrl, isSupportedShortcutUrl);
     if (!url || !target || !valid) return;
     const title = titleFromDroppedLink(event.dataTransfer) || titleFromUrl(new URL(url));
     void persistDroppedShortcut(url, title, target).catch(reportStorageChangeError);

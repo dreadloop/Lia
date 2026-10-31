@@ -33,12 +33,17 @@ titles and remote images.
 | `liaPendingNotice:v1` | Deferred user notice |
 | `liaCorruptProfilesBackup:v1` | Bounded recovery copy when damaged data is repaired |
 
-The first public internal-storage baseline uses the v3 profile index, independent
-v2 profile records, current global preference keys, and durable uploaded-asset
-records listed above. Pre-public profile, preference, and cache layouts are
-ignored rather than migrated or deleted. Configuration export version 2 remains
-the supported backup and transfer format, including valid files that omit newer
-optional fields.
+Lia stays compatible with the storage layout shipped in tag `v1.0.0`: the
+`liaProfilesIndex:v3` index, independent `liaProfile:v2:<profile-id>` records,
+the v1 preference keys (`liaProfilesEnabled:v1`, `liaControlBarPosition:v1`,
+`liaAutoHideControlBar:v1`, `liaProfileKeyboardShortcuts:v1`,
+`liaConnectedFeaturesConsent:v1`, `liaOnboardingStatus:v1`, and
+`liaActiveProfileId:v1`), and durable `liaProfileAsset:v1:<asset-id>` records.
+Keys added since that tag, such as `liaEmptyProfileHintDismissed:v1` and
+`liaProfileAssetCleanup:v1`, are optional, and a missing key takes its default.
+Layouts older than `v1.0.0` are ignored rather than migrated or deleted.
+Configuration export version 2 remains the supported backup and transfer
+format, including valid files that omit newer optional fields.
 
 Onboarding is offered only when no profile index exists, or resumed when its
 installation-local state is explicitly `in-progress`; adding the onboarding key

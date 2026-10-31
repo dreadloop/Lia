@@ -1,7 +1,7 @@
 # Support
 
 Start with the [user guide](docs/USER_GUIDE.md), especially its troubleshooting
-section. It covers installation, profiles, backups, connected features, image
+section. It covers installation, profiles, backups, online features, image
 failures, and browser-storage errors.
 
 If the problem remains, use Lia's repository issue tracker once it is available

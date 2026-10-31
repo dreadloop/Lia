@@ -16,9 +16,10 @@
 - Make Tab enter an open Settings, Profiles, or Widgets menu from its button and continue to the next bar control, and return keyboard focus to the opener, or the menu's button, when a dialog closes. Pointer-opened dialogs still release focus.
 - Send remote icon, background, and page-title requests without cookies or saved credentials. Images that need a sign-in no longer load, and titles of sign-in-only pages may be generic.
 - Abort an in-flight dropped-link title lookup when online features are disabled.
+- Re-selecting the visible profile while another profile is loading cancels the pending switch.
+- Ignore Option/Alt + number profile shortcuts while profiles are off. Renaming a profile no longer saves on the Enter that confirms an IME conversion, and Escape cancels only the rename.
 - Use a more saturated brand purple (#7f3bfe) for the extension icon and the light-theme accent. Filled buttons, switches, and slider thumbs use it in both themes. The dark-theme accent for focus rings and tints is #9d82fe. Filled-button hovers mix 10% toward the text color.
 - Add a persistent Monogram icon choice. Click a monogram preview to choose its color, including favicon fallbacks; the saved color survives icon-source changes.
-
 - Use the system font with one type scale (six sizes, three weights) and shared corner-radius tokens. The declared Inter family never loaded, and unsized text fell to the browser's 12px extension default.
 - Replace text-character glyphs with one SVG icon set, including a sliders icon for Settings and a clearer bulk-add icon.
 - Use one segmented control for every choice group, align Settings controls to one column with sliders on the label's line, and restyle selects, color wells, and file pickers to match.
@@ -28,6 +29,27 @@
 - Group import and export by scope (everything or one profile), right-align dialog actions, and fill the destructive confirmation button.
 - Use sentence case and a real ellipsis throughout the interface.
 - Replace the grey globe on shortcuts without an icon with a colored monogram: the title's first letter on a fixed color picked from the hostname.
+- Replace the Default background type with Gradient, which offers seven color presets (Default, Berry, Ocean, Ember, Forest, Sorbet, and Slate). Each preset has a light and a dark version that follows the theme, and Automatic label color follows the theme too.
+- Draw gradient backgrounds with dithered WebGL to remove visible banding in dark themes. Browsers without WebGL fall back to CSS gradients.
+- Remove the Plaid pattern; profiles that used it now show no pattern. Gradient and Solid color each keep their own pattern choice.
+- Add shortcuts by dropping a link from a page, the bookmarks bar, or the address bar onto an empty grid cell. With online features on, Lia then replaces the link text with the page's title.
+- Read up to 2 MB of a page when looking up its title, so pages that place the title after long scripts, such as YouTube watch pages, no longer fall back to the hostname.
+- Start the first profile without shortcuts. Empty profiles show a tip about adding shortcuts with + or the context menu, and **Dismiss tip** hides it on this installation.
+- Add a search engine choice to quick setup.
+- Make the Notes **Auto** background match the profile's Style (Glass or Opaque) in every theme, add a **Yellow** background with separate light and dark palettes, and keep **Custom**. Notes appearance changes preview live and revert if you cancel or the save fails.
+- Make Opaque surfaces solid, with a neutral charcoal in dark themes, and frost Glass more heavily.
+- Show an arrow button in Search once you type. Click it to search in the current tab, or Cmd/Ctrl-click or middle-click it to open a background tab.
+- Open a search in a background tab with Cmd+Enter on macOS or Ctrl+Enter on Windows and Linux, keeping Lia and your draft.
+- Keep control-bar menus open when you switch windows with auto-hide on. Returning to Lia no longer reveals the hidden bar unless the pointer reaches its edge or keyboard focus does.
+- Stop the auto-hidden control bar from appearing while you drag a shortcut or widget, and close open menus when a drag starts.
+- Drag a shortcut by its three-dot control as well as its icon.
+- Use decimal MB and KB for every size limit. Limits shrink by 2.3 to 4.6 percent, so data within that margin of a limit may now be rejected or trimmed.
+- Show the shortcut editor's color and refresh actions as visible corner buttons on the icon preview, with a second button to retry a failed favicon download.
+- Disable icon refresh and favicon retry when online features are off.
+- When a site blocks a background download (HTTP 401 or 403), the error now suggests saving the image and using Upload image. A rate limit (HTTP 429) suggests trying later or uploading.
+- Keep Settings flyouts open when a text selection ends outside them, and keep dialogs open when you click their padding.
+- Open the shortcut editor without focusing Name when you click its edit button.
+- Scale shortcut icon corners with the icon size.
 
 ## 1.0.0 (2026-10-11)
 
