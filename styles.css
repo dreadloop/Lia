@@ -2568,7 +2568,8 @@ select:focus {
 /* An input's text scroller drives scroll(self inline) in Chromium. Without
    overflow the timeline is inactive and both fades stay at 0. The search
    bar's input paints its own frameless field, so it fades directly. Its clear
-   button sits inside the masked box, so the end fade stops short of it. */
+   button sits inside the masked box, so the end fade stops short of it.
+   resetTextFieldFade in app.js clears a fade left over from earlier overflow. */
 @supports (animation-timeline: scroll()) {
   .text-field > input,
   .search-widget-input {

@@ -694,6 +694,8 @@ async function init() {
   document.addEventListener("keydown", handleGridDragEscape);
   addEventListener("blur", cancelGridDrags);
   boardWrap.addEventListener("scroll", positionSearchProviderMenu, { passive: true });
+  document.addEventListener("input", resetTextFieldFade, true);
+  document.addEventListener("scroll", resetTextFieldFade, { capture: true, passive: true });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void flushNotesDraft().catch(reportStorageChangeError);
   });
@@ -12580,6 +12582,22 @@ function copyTitle(title) {
 
 function truncateCodePoints(value, maximum) {
   return [...String(value || "")].slice(0, maximum).join("");
+}
+
+// Chromium keeps a scroll-driven animation's last value when its scroller
+// stops overflowing, so a field that once scrolled kept its edge fade after
+// shrinking to a short value or its placeholder. Restarting the animation
+// against the now-inactive timeline clears the fade. Shortening a scrolled
+// value scrolls it back, so the scroll event also covers value changes made
+// in code.
+function resetTextFieldFade(event) {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement)
+      || !input.matches(".text-field > input, .search-widget-input")
+      || input.scrollWidth > input.clientWidth) return;
+  input.style.animation = "none";
+  void input.offsetWidth;
+  input.style.animation = "";
 }
 
 // Image fields take a URL as text, or a local image pasted, dropped, or chosen
