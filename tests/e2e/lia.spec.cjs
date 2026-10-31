@@ -1476,7 +1476,7 @@ test("remote icon previews show result glyphs and retain the current icon on fai
   const action = liaPage.locator("#dialogIconActionButton");
   await expect(action).toBeEnabled();
   await expect(action).toHaveAttribute("aria-label", "Change monogram color");
-  await liaPage.getByRole("radio", { name: "Image URL" }).click();
+  await liaPage.getByRole("radio", { name: "Image", exact: true }).click();
   await liaPage.locator("#tileImage").fill(iconUrl);
   await expect.poll(() => requestCount).toBe(1);
   await expect(preview).toHaveAttribute("data-refresh-state", "idle");
@@ -1514,7 +1514,9 @@ test("remote icon previews show result glyphs and retain the current icon on fai
   await expect(preview).toHaveAttribute("data-refresh-state", "successful");
   await expect(preview).toHaveAttribute("data-refresh-state", "idle", { timeout: 3_000 });
 
-  await liaPage.getByRole("radio", { name: "Upload" }).click();
+  // A local image has no remote source, so there is nothing to refresh.
+  await liaPage.locator("#tileFile").setInputFiles(syntheticPngUpload());
+  await expect(liaPage.locator("#tileImageName")).toHaveText("synthetic.png");
   await expect(action).toBeDisabled();
   await expect(preview).toHaveAttribute("data-refresh-state", "unavailable");
 });
@@ -1540,7 +1542,7 @@ test("editor preview debounces keystrokes and fetches only the stabilized URL", 
 
   await liaPage.locator(".tile").filter({ hasText: "Wikipedia" }).locator(".tile-edit").click();
   const preview = liaPage.locator("#dialogIconPreview");
-  await liaPage.getByRole("radio", { name: "Image URL" }).click();
+  await liaPage.getByRole("radio", { name: "Image", exact: true }).click();
 
   const tileImage = liaPage.locator("#tileImage");
   await tileImage.fill(partialUrl);
@@ -1634,7 +1636,7 @@ test("an uploaded background colors the loading canvas before atomic render", as
   );
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();
-  await liaPage.locator("#bgTypeSelect").selectOption("upload");
+  await liaPage.locator("#bgTypeSelect").selectOption("image");
   await liaPage.locator("#bgUploadInput").setInputFiles({
     name: "startup-color.png",
     mimeType: "image/png",
@@ -1701,7 +1703,7 @@ test("large backgrounds gain and reuse display-sized derivatives across viewport
   });
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();
-  await liaPage.locator("#bgTypeSelect").selectOption("upload");
+  await liaPage.locator("#bgTypeSelect").selectOption("image");
   await liaPage.locator("#bgUploadInput").setInputFiles({
     name: "large-background.png",
     mimeType: "image/png",
@@ -3160,59 +3162,40 @@ test("the glass effect toggle persists per profile and survives reload", async (
 test("a typed background URL survives switching to another background type and back", async ({ liaPage }) => {
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();
-  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  await liaPage.locator("#bgTypeSelect").selectOption("image");
   await liaPage.locator("#bgUrlInput").fill("https://example.com/wallpaper.jpg");
   await liaPage.locator("#bgUrlInput").blur();
   await liaPage.locator("#bgTypeSelect").selectOption("solid");
-  await expect(liaPage.locator("#bgUrlOptions")).toBeHidden();
-  await liaPage.locator("#bgTypeSelect").selectOption("url");
-  await expect(liaPage.locator("#bgUrlOptions")).toBeVisible();
+  await expect(liaPage.locator("#bgImageOptions")).toBeHidden();
+  await liaPage.locator("#bgTypeSelect").selectOption("image");
+  await expect(liaPage.locator("#bgImageOptions")).toBeVisible();
   await expect(liaPage.locator("#bgUrlInput")).toHaveValue("https://example.com/wallpaper.jpg");
 
   await liaPage.locator("#bgTypeSelect").selectOption("solid");
   await liaPage.locator("#bgTypeSelect").selectOption("default");
-  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  await liaPage.locator("#bgTypeSelect").selectOption("image");
   await expect(liaPage.locator("#bgUrlInput")).toHaveValue("https://example.com/wallpaper.jpg");
 
   await liaPage.locator("#bgUrlInput").fill("");
   await liaPage.locator("#bgUrlInput").blur();
   await liaPage.locator("#bgTypeSelect").selectOption("solid");
-  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  await liaPage.locator("#bgTypeSelect").selectOption("image");
   await expect(liaPage.locator("#bgUrlInput")).toHaveValue("");
 });
 
-test("background field captions only activate their control over the caption text", async ({ liaPage }) => {
+test("the background image field is named for assistive tech and keeps its hint beside it", async ({ liaPage }) => {
   await liaPage.locator("#settingsButton").click();
-  await liaPage.locator("#bgTypeSelect").selectOption("url");
-  const caption = liaPage.locator("label[for=bgUrlInput]");
-  const input = liaPage.locator("#bgUrlInput");
-  await expect(liaPage.getByRole("textbox", { name: "Image URL", exact: true })).toBeVisible();
-
-  const captionBox = await caption.boundingBox();
-  const inputBox = await input.boundingBox();
-  expect(captionBox.width).toBeLessThan(inputBox.width / 2);
-
-  await liaPage.mouse.click(inputBox.x + inputBox.width - 8, captionBox.y + captionBox.height / 2);
-  await expect(input).not.toBeFocused();
-
-  await caption.click();
-  await expect(input).toBeFocused();
-
-  await liaPage.locator("#bgTypeSelect").selectOption("upload");
-  const uploadCaption = liaPage.locator("label[for=bgUploadInput]");
-  await expect(uploadCaption).toHaveText("Image file");
-  const uploadBox = await uploadCaption.boundingBox();
-  const textWidth = await uploadCaption.evaluate(label => {
-    const range = document.createRange();
-    range.selectNodeContents(label);
-    return range.getBoundingClientRect().width;
-  });
-  expect(uploadBox.width).toBeLessThanOrEqual(textWidth + 1);
+  await liaPage.locator("#bgTypeSelect").selectOption("image");
+  const input = liaPage.getByRole("textbox", { name: "Background image", exact: true });
+  await expect(input).toBeVisible();
+  await expect(input).toHaveAttribute("id", "bgUrlInput");
+  await expect(liaPage.locator("#bgImageField .image-field-hint")).toHaveAttribute("id", "bgImageHint");
+  await expect(liaPage.locator("#bgImageHint")).toBeVisible();
 });
 
 test("a malformed HTTP background prefix is rejected without breaking settings or reload", async ({ liaPage }) => {
   await liaPage.locator("#settingsButton").click();
-  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  await liaPage.locator("#bgTypeSelect").selectOption("image");
   await liaPage.locator("#bgUrlInput").fill("http://");
   await liaPage.locator("#bgUrlInput").blur();
   await expect(liaPage.locator("#bgStatus")).toHaveText(
@@ -3357,15 +3340,16 @@ test('padded JPEG uploads survive reload and a failed configuration write', asyn
   const upload = { name: 'padded.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg) };
   await openShortcutEditor(liaPage, 'https://padded-jpeg.test/');
   await liaPage.locator('#tileTitle').fill('Padded JPEG');
-  await liaPage.getByRole('radio', { name: 'Upload' }).click();
+  await liaPage.getByRole('radio', { name: 'Image', exact: true }).click();
   await liaPage.locator('#tileFile').setInputFiles(upload);
+  await liaPage.waitForFunction(() => Boolean(editorLocalIcon?.blob));
   await liaPage.locator('#saveTileButton').click();
   await expect(liaPage.locator('#tileDialog')).not.toHaveAttribute('open', '');
   await liaPage.reload();
   await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
   await revealControls(liaPage);
   await liaPage.locator('#settingsButton').click();
-  await liaPage.locator('#bgTypeSelect').selectOption('upload');
+  await liaPage.locator('#bgTypeSelect').selectOption('image');
   await liaPage.locator('#bgUploadInput').setInputFiles(upload);
   await expect.poll(() => liaPage.evaluate(() => document.querySelector('#backgroundImageLayer').style.backgroundImage)).toContain('blob:');
   await expect.poll(async () => (await readActiveProfile(liaPage)).settings.bgVal).toMatch(/^lia-asset:/);
@@ -3397,7 +3381,6 @@ test('padded JPEG uploads survive reload and a failed configuration write', asyn
   await expect(liaPage.getByText('Padded JPEG', { exact: true })).toBeVisible();
   expect(await liaPage.evaluate(() => document.querySelector('#backgroundImageLayer').style.backgroundImage)).toContain('blob:');
 });
-
 
 test("Notes retains a failed draft through theme and resize, and Retry persists it", async ({ liaPage }) => {
   await liaPage.evaluate(async () => {
@@ -3512,12 +3495,13 @@ for (const cancel of [false, true]) {
   test(`uploaded shortcut ${cancel ? 'cancels safely' : 'ignores repeated submissions and uses current placement'}`, async ({ liaPage }) => {
     await openShortcutEditor(liaPage, 'https://upload-race.test');
     await liaPage.locator('#tileTitle').fill('Uploaded race');
-    await liaPage.getByRole('radio', { name: 'Upload' }).click();
+    await liaPage.getByRole('radio', { name: 'Image', exact: true }).click();
     await liaPage.locator('#tileFile').setInputFiles(syntheticPngUpload());
+    await liaPage.waitForFunction(() => Boolean(editorLocalIcon?.blob));
     await liaPage.evaluate(() => {
-      const original = persistUploadedIcon;
+      const original = storeProfileAssetBlob;
       globalThis.uploadCalls = 0;
-      persistUploadedIcon = async (...args) => {
+      storeProfileAssetBlob = async (...args) => {
         uploadCalls++;
         await new Promise(resolve => { globalThis.releaseIconUpload = resolve; });
         return original(...args);

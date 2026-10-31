@@ -167,6 +167,13 @@ for Gradient once during sanitation, preserving their appearance. Both fields
 remain in configuration export version 2. Removed Plaid selections sanitize to
 None for either background type.
 
+The Image background type in Settings covers two stored types: `url` for an
+HTTP(S) image and `upload` for a local image asset. An empty Image field is
+stored as `url` with an empty `bgVal`. `lastBgUrl` remembers the URL to restore
+after another background type was selected. Clearing the field empties both
+`bgVal` and `lastBgUrl`, and a local image that replaces a URL also empties
+`lastBgUrl`. These are the existing fields, so no storage migration is needed.
+
 For URL and uploaded image backgrounds, `bgColorHint` may contain a six-digit
 representative color derived locally from a 32x32 image sample. Lia uses it for
 the [startup backdrop](ARCHITECTURE.md#startup-backdrop) and to choose the
@@ -261,6 +268,14 @@ checks, automatic template checks, or automated account access. Providers may
 require sign-in or leave the prompt in a composer for the user to review and
 send. Account requirements and URL behavior are controlled by those providers
 and can change independently of Lia.
+
+## Pasted images
+
+Lia has no clipboard permission and never reads the clipboard on its own. An
+image field receives clipboard contents only from a paste the user performs in
+that field, with the keyboard or the browser's context menu. A pasted image is
+validated and stored locally like a chosen file; pasted text is used only as an
+HTTP(S) image URL.
 
 ## Manifest permissions
 

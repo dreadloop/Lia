@@ -11,11 +11,12 @@ function deferred() {
 function backgroundHarness({ store, save, decode } = {}) {
   const settings = { bgType: 'upload', bgVal: 'asset:old', bgColorHint: '' };
   const state = { activeProfileId: 'a', activeProfile: { id: 'a', settings }, settings, backgroundUploadRequestId: 0 };
-  const writes = [], cleaned = [], revoked = [], alerts = [], statuses = [];
-  const input = { files: [{ type: 'image/png', size: 1, arrayBuffer: async () => new Uint8Array([1]).buffer }] };
+  const writes = [], cleaned = [], revoked = [], messages = [], statuses = [];
+  const file = { type: 'image/png', size: 1, arrayBuffer: async () => new Uint8Array([1]).buffer };
+  const fieldElements = { bgImageField: { id: 'field' }, bgUrlInput: { value: 'https://example.test/old.png' } };
   let decodedId = 0;
   const context = loadFunctions(['handleBackgroundUpload', 'formatByteLimit'], {
-    state, Blob, Uint8Array, Error, settingsElement: () => input,
+    state, Blob, Uint8Array, Error, settingsElement: id => fieldElements[id],
     BACKGROUND_UPLOAD_TYPES: new Set(['image/png']), MAX_BACKGROUND_UPLOAD_BYTES: 1024,
     staticBackgroundFormatContentType: () => 'image/png',
     backgroundDimensionsAreSafe: () => true,
@@ -28,10 +29,13 @@ function backgroundHarness({ store, save, decode } = {}) {
     scheduleBackgroundDerivativeFromDecoded() {}, renderBackground() {},
     isProfileAssetRef: value => value?.startsWith('asset:'),
     scheduleProfileAssetCleanup: ref => cleaned.push(ref),
-    setBackgroundStatus: text => statuses.push(text), alert: text => alerts.push(text),
+    setBackgroundStatus: text => statuses.push(text),
+    setImageFieldMessage: (field, text) => { if (text) messages.push(text); },
+    setImageFieldLocal() {}, updateBackgroundSettingsUI() {}, LOCAL_IMAGE_NAME: 'Local image',
+    backgroundLocalImage: {},
     URL: { revokeObjectURL: url => revoked.push(url) }
   });
-  return { ...context, context, state, writes, cleaned, revoked, alerts, statuses, input };
+  return { ...context, context, state, writes, cleaned, revoked, messages, statuses, file, fieldElements };
 }
 
 test('background superseded during persistence releases its decoded image and schedules reference-checked cleanup', async () => {
@@ -39,7 +43,7 @@ test('background superseded during persistence releases its decoded image and sc
   const gate = deferred();
   const h = backgroundHarness({ save: async () => { started.resolve(); await gate.promise; } });
   const sourceSettings = h.state.settings;
-  const upload = h.policy.handleBackgroundUpload();
+  const upload = h.policy.handleBackgroundUpload(h.file, 'bg.png');
   await started.promise;
   h.state.backgroundUploadRequestId++;
   gate.resolve();
@@ -59,9 +63,9 @@ test('newer background selection wins reversed image storage completion', async 
   const gates = [deferred(), deferred()];
   let stores = 0;
   const h = backgroundHarness({ store: () => gates[stores++].promise });
-  const first = h.policy.handleBackgroundUpload();
+  const first = h.policy.handleBackgroundUpload(h.file, 'bg.png');
   await new Promise(resolve => setImmediate(resolve));
-  const second = h.policy.handleBackgroundUpload();
+  const second = h.policy.handleBackgroundUpload(h.file, 'bg.png');
   await new Promise(resolve => setImmediate(resolve));
   gates[1].resolve('asset:second');
   await second;
@@ -77,7 +81,7 @@ for (const change of ['profile', 'mode', 'round-trip']) {
   test(`background processing cannot commit after ${change} changes`, async () => {
     const gate = deferred();
     const h = backgroundHarness({ store: () => gate.promise });
-    const upload = h.policy.handleBackgroundUpload();
+    const upload = h.policy.handleBackgroundUpload(h.file, 'bg.png');
     await new Promise(resolve => setImmediate(resolve));
     if (change === 'profile') {
       h.state.activeProfileId = 'b';
@@ -98,7 +102,7 @@ for (const errorName of ['StorageError', 'DataLimitError']) {
   test(`background ${errorName} retains the committed image and cleans the candidate`, async () => {
     const error = Object.assign(new Error('injected failure'), { name: errorName });
     const h = backgroundHarness({ save: async () => { throw error; } });
-    await assert.rejects(h.policy.handleBackgroundUpload(), error);
+    await assert.rejects(h.policy.handleBackgroundUpload(h.file, 'bg.png'), error);
     assert.equal(h.state.settings.bgVal, 'asset:old');
     assert.equal(h.state.activeProfile.settings.bgVal, 'asset:old');
     assert.deepEqual(h.cleaned, ['asset:new']);
@@ -109,34 +113,34 @@ for (const errorName of ['StorageError', 'DataLimitError']) {
 
 test('invalid and undecodable backgrounds do not change settings or leak decoded images', async () => {
   const h = backgroundHarness();
-  h.input.files[0].size = 2048;
-  await h.policy.handleBackgroundUpload();
+  h.file.size = 2048;
+  await h.policy.handleBackgroundUpload(h.file, 'bg.png');
   assert.equal(h.writes.length, 0);
-  assert.match(h.alerts[0], /static PNG, JPEG, or WebP background no larger than/);
-  h.input.files[0].size = 1;
+  assert.match(h.messages[0], /static PNG, JPEG, or WebP background no larger than/);
+  h.file.size = 1;
   h.context.decodeBackgroundBlob = async () => { throw new Error('Lia could not read this background image. Try another static PNG, JPEG, or WebP.'); };
-  await h.policy.handleBackgroundUpload();
+  await h.policy.handleBackgroundUpload(h.file, 'bg.png');
   assert.equal(h.writes.length, 0);
   assert.equal(h.state.settings.bgVal, 'asset:old');
-  assert.match(h.alerts[1], /could not read this background image/);
+  assert.match(h.messages[1], /could not read this background image/);
 });
 
-function editorHarness({ upload, save } = {}) {
+function editorHarness({ upload, save, localIcon = { blob: {}, image: 'data:image/png;base64,AA==', name: 'icon.png' } } = {}) {
   const state = { activeProfileId: 'a', activeProfile: { id: 'a', tiles: [] }, tiles: [],
     settings: { columns: 2, rows: 1 }, searchWidget: {}, notesWidget: {} };
   const form = { dataset: {} };
-  const fields = Object.fromEntries(['id', 'title', 'url', 'image', 'file'].map(name => [name, { value: '' }]));
-  fields.title.value = 'Synthetic upload'; fields.url.value = 'https://example.test'; fields.file.files = [{}];
+  const fields = Object.fromEntries(['id', 'title', 'url', 'image'].map(name => [name, { value: '' }]));
+  fields.title.value = 'Synthetic upload'; fields.url.value = 'https://example.test';
   const cleaned = [], writes = [], paints = [], alerts = [];
   const context = loadFunctions(['handleSave', 'persistEditorTile'], {
-    state, form, fields, editorSessionId: 1, editorMonogramColor: '', URL, Error,
+    state, form, fields, editorSessionId: 1, editorMonogramColor: '', editorLocalIcon: localIcon, URL, Error,
     crypto: { randomUUID: () => 'new-tile' },
-    document: { querySelector: () => ({ value: 'upload' }) },
+    document: { querySelector: () => ({ value: 'image' }) },
     findTile: id => state.tiles.find(tile => tile.id === id), normalizeUrl: value => value, canonicalShortcutUrl: value => value,
-    isSupportedShortcutUrl: () => true, MAX_SHORTCUT_URL_LENGTH: 2048, MAX_SHORTCUT_TITLE_LENGTH: 48,
+    isSupportedShortcutUrl: () => true, isHttpUrl: () => true, MAX_ICON_URL_LENGTH: 2048, MAX_SHORTCUT_URL_LENGTH: 2048, MAX_SHORTCUT_TITLE_LENGTH: 48,
     truncateCodePoints: (value, max) => [...value].slice(0, max).join(''),
     isProfileAssetRef: value => value.startsWith('asset:'),
-    persistUploadedIcon: upload || (async () => 'asset:new'),
+    storeProfileAssetBlob: upload || (async () => 'asset:new'),
     setTileEditorSaving: saving => { form.dataset.saving = String(saving); },
     faviconForUrl: () => 'https://example.test/icon.png',
     enqueueActiveProfileSave: operation => operation(),
@@ -196,21 +200,63 @@ test('an editor write failure retains live tiles and releases its busy state and
   assert.deepEqual(h.cleaned, ['asset:new']);
 });
 
-test('invalid uploaded icons unlock the editor without writing', async () => {
-  const h = editorHarness({ upload: async () => { throw new Error('invalid icon'); } });
+test('an icon storage failure alerts, unlocks the editor, and writes nothing', async () => {
+  const h = editorHarness({ upload: async () => { throw new Error('storage full'); } });
   await h.policy.handleSave({ preventDefault() {} });
   assert.equal(h.writes.length, 0);
   assert.equal(h.form.dataset.saving, 'false');
-  assert.deepEqual(h.alerts, ['invalid icon']);
+  assert.deepEqual(h.alerts, ['storage full']);
 });
 
-for (const stage of ['read', 'write']) {
-  test(`uploaded icon ${stage} failures reach the editor instead of falling back`, async () => {
-    const failure = new Error('Synthetic I/O failure');
-    const { policy } = loadFunctions(['persistUploadedIcon'], {
-      normalizeUploadedIcon: async () => { if (stage === 'read') throw failure; return {}; },
-      storeProfileAssetBlob: async () => { throw failure; }
-    });
-    await assert.rejects(policy.persistUploadedIcon({}), failure);
+test('an already stored local icon saves without writing a new asset', async () => {
+  const h = editorHarness({
+    upload: async () => assert.fail('No new asset is stored'),
+    localIcon: { image: 'asset:existing', name: 'Local image' }
   });
-}
+  await h.policy.handleSave({ preventDefault() {} });
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.state.tiles[0].image, 'asset:existing');
+});
+
+test('uploaded icon read failures reach the editor field without selecting the icon', async () => {
+  const failure = new Error('Synthetic I/O failure');
+  const messages = [];
+  const saveButton = { disabled: false };
+  const sandbox = loadFunctions(['handleEditorLocalIcon'], {
+    editorLocalIcon: null, editorLocalIconRequestId: 0, dialog: { open: true }, tileImageField: {},
+    saveButton, form: { dataset: { saving: 'false' } },
+    setImageFieldMessage: (_field, text) => messages.push(text),
+    setImageFieldLocal() { assert.fail('A failed read must not show a selected icon'); },
+    updateFaviconPreview() { assert.fail('A failed read must not update the preview'); },
+    normalizeUploadedIcon: async () => { throw failure; }
+  });
+  const pending = sandbox.policy.handleEditorLocalIcon({}, 'icon.png');
+  assert.equal(saveButton.disabled, true, 'Save waits for the image it would store');
+  await pending;
+  assert.equal(saveButton.disabled, false);
+  assert.equal(sandbox.editorLocalIcon, null);
+  assert.deepEqual(messages, ['', 'Lia could not read this icon image. Use a static PNG, JPEG, WebP, or ICO.']);
+});
+
+test('uploaded icon write failures are surfaced by the editor instead of falling back', async () => {
+  const failure = new Error('Synthetic I/O failure');
+  const alerts = [];
+  const saves = [];
+  const form = { dataset: {} };
+  const { policy } = loadFunctions(['handleSave'], {
+    state: { activeProfileId: 'a' }, form, Error, editorSessionId: 1, editorMonogramColor: '',
+    fields: { id: { value: '' }, title: { value: 'Title' }, url: { value: 'https://example.test' }, image: { value: '' } },
+    editorLocalIcon: { blob: {}, image: 'data:image/png;base64,AA==', name: 'icon.png' },
+    document: { querySelector: () => ({ value: 'image' }) },
+    findTile: () => null, canonicalShortcutUrl: value => value, isSupportedShortcutUrl: () => true,
+    truncateCodePoints: value => value, MAX_SHORTCUT_TITLE_LENGTH: 48,
+    setTileEditorSaving: saving => { form.dataset.saving = String(saving); },
+    storeProfileAssetBlob: async () => { throw failure; },
+    persistEditorTile: async tile => { saves.push(tile); return tile; },
+    alert: text => alerts.push(text), scheduleProfileAssetCleanup() {}
+  });
+  await policy.handleSave({ preventDefault() {} });
+  assert.deepEqual(alerts, ['Synthetic I/O failure']);
+  assert.deepEqual(saves, []);
+  assert.equal(form.dataset.saving, 'false');
+});

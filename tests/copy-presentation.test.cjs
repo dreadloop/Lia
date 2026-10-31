@@ -89,12 +89,12 @@ test("blocked background downloads point to uploading instead of retrying the UR
   for (const status of [401, 403]) {
     assert.equal(
       policy.backgroundHttpErrorMessage(status),
-      `The site blocked Lia from downloading this image (HTTP ${status}). Save the image, then set Background type to Upload image.`
+      `The site blocked Lia from downloading this image (HTTP ${status}). Save the image, then paste, drop, or choose it in the Image field.`
     );
   }
   assert.equal(
     policy.backgroundHttpErrorMessage(429),
-    "The site is limiting downloads (HTTP 429). Try again later, or save the image and set Background type to Upload image."
+    "The site is limiting downloads (HTTP 429). Try again later, or save the image and paste, drop, or choose it in the Image field."
   );
   assert.equal(
     policy.backgroundHttpErrorMessage(404),

@@ -63,7 +63,7 @@ test("remote icon, background, and title requests carry no cookies", async ({ li
   await liaPage.getByRole("button", { name: /Next/ }).click();
   await expect(liaPage.locator("#tileDialog")).toHaveAttribute("open", "");
   await expect(liaPage.locator("#tileTitle")).toHaveValue("Cookie check page");
-  await liaPage.getByRole("radio", { name: "Image URL" }).click();
+  await liaPage.getByRole("radio", { name: "Image", exact: true }).check({ force: true });
   await liaPage.locator("#tileImage").fill(`${HOST}/icon.png`);
   await expect.poll(() => liaPage.locator("#dialogIconPreview")
     .evaluate((element) => element.style.backgroundImage)).toContain("blob:");
@@ -72,7 +72,7 @@ test("remote icon, background, and title requests carry no cookies", async ({ li
   await liaPage.mouse.move(0, 0);
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();
-  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  await liaPage.locator("#bgTypeSelect").selectOption("image");
   await liaPage.locator("#bgUrlInput").fill(`${HOST}/background.jpg`);
   await liaPage.locator("#bgUrlInput").blur();
   await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgVal))

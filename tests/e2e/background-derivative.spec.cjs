@@ -34,8 +34,8 @@ async function syntheticBackgroundBytes(page, contentType) {
 async function uploadSyntheticBackground(page, contentType) {
   const buffer = await syntheticBackgroundBytes(page, contentType);
   await openBackgroundSettings(page);
-  await page.locator("#bgTypeSelect").selectOption("upload");
-  await expect.poll(() => page.evaluate(() => state.activeProfile.settings.bgType)).toBe("upload");
+  await page.locator("#bgTypeSelect").selectOption("image");
+  await expect.poll(() => page.evaluate(() => state.activeProfile.settings.bgType)).toBe("url");
   // setInputFiles dispatches the production change listener, including its
   // failure cleanup, instead of committing synthetic settings directly.
   await page.locator("#bgUploadInput").setInputFiles({
@@ -152,8 +152,8 @@ test("a noisy large JPEG derivative adapts to the byte budget without changing i
     };
   });
   await openBackgroundSettings(liaPage);
-  await liaPage.locator("#bgTypeSelect").selectOption("upload");
-  await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgType)).toBe("upload");
+  await liaPage.locator("#bgTypeSelect").selectOption("image");
+  await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgType)).toBe("url");
   // Keep the multi-megabyte fixture inside the disposable page. Dispatch the
   // real file-input listener, just as setInputFiles does for the smaller cases.
   await liaPage.locator("#bgUploadInput").evaluate(input => {
@@ -230,16 +230,14 @@ test("a noisy large JPEG derivative adapts to the byte budget without changing i
 test("the upload change listener clears a rejected file and preserves the previous durable background", async ({ liaPage }) => {
   const source = await uploadSyntheticBackground(liaPage, "image/png");
   await openBackgroundSettings(liaPage);
-  const dialogPromise = liaPage.waitForEvent("dialog");
-  const uploadPromise = liaPage.locator("#bgUploadInput").setInputFiles({
+  await liaPage.locator("#bgUploadInput").setInputFiles({
     name: "unsupported.svg",
     mimeType: "image/svg+xml",
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')
   });
-  const dialog = await dialogPromise;
-  expect(dialog.message()).toBe("Use a static PNG, JPEG, or WebP background no larger than 10 MB.");
-  await dialog.dismiss();
-  await uploadPromise;
+  await expect(liaPage.locator("#bgImageHint"))
+    .toHaveText("Use a static PNG, JPEG, or WebP background no larger than 10 MB.");
+  await expect(liaPage.locator("#bgImageHint")).toHaveAttribute("data-tone", "error");
   await expect(liaPage.locator("#bgUploadInput")).toHaveValue("");
   expect(await liaPage.evaluate(async ({ assetRef }) => ({
     liveAsset: state.settings.bgVal,
@@ -267,7 +265,7 @@ test("a cached remote JPEG learns legacy provenance without changing the current
     });
   });
   await openBackgroundSettings(liaPage);
-  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  await liaPage.locator("#bgTypeSelect").selectOption("image");
   await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgType)).toBe("url");
   await liaPage.locator("#bgUrlInput").fill(url);
   await liaPage.locator("#bgUrlInput").blur();
@@ -416,7 +414,7 @@ test("a profile switch during JPEG replacement discards the pending derivative w
   expect(result.sourceData).toBe(source.sourceData);
 });
 
-test("a blocked remote background tells the user to upload it instead of retrying", async ({ liaPage, context }) => {
+test("a blocked remote background tells the user to add the saved image instead of retrying", async ({ liaPage, context }) => {
   const url = "https://background-fixture.invalid/challenged.jpg";
   // Mirrors a bot-protection challenge: an HTML 403 page instead of the image.
   await context.route(url, route => route.fulfill({
@@ -426,12 +424,12 @@ test("a blocked remote background tells the user to upload it instead of retryin
     body: "<!doctype html><title>Just a moment...</title>"
   }));
   await openBackgroundSettings(liaPage);
-  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  await liaPage.locator("#bgTypeSelect").selectOption("image");
   await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgType)).toBe("url");
   await liaPage.locator("#bgUrlInput").fill(url);
   await liaPage.locator("#bgUrlInput").blur();
   await expect(liaPage.locator("#bgStatus")).toHaveText(
-    "The site blocked Lia from downloading this image (HTTP 403). Save the image, then set Background type to Upload image."
+    "The site blocked Lia from downloading this image (HTTP 403). Save the image, then paste, drop, or choose it in the Image field."
   );
   await expect(liaPage.locator("#bgStatus")).toBeVisible();
 });

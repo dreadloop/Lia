@@ -52,16 +52,25 @@ that requires sign-in may be generic.
 Choose one icon source:
 
 - **Favicon** requests the site's icon through Google's favicon service.
-- **Image URL** downloads an HTTP(S) image, without your cookies or sign-in, and keeps a validated local cache. Images that need a sign-in do not load.
-- **Upload** stores a processed copy as durable local extension data.
+- **Monogram** draws the name's first letter on a color you can change.
+- **Image** uses an image you provide. Type or paste an HTTP(S) image URL, and
+  Lia downloads it without your cookies or sign-in and keeps a validated local
+  cache. Images that need a sign-in do not load. Or paste an image with Cmd+V
+  (Ctrl+V on Windows and Linux) or the field's right-click **Paste**, drop an
+  image file on the field, or select **Choose…**; Lia stores a processed copy
+  as durable local extension data.
 
-The editor shows the URL or file field only for the source you select.
+Lia checks a local image as soon as you add it and shows any problem below the
+field, keeping the previous image. A local image appears as a chip in the
+field, and typing does not change it; paste, drop, or choose another image to
+replace it. Select the **×** in the field to clear it. A shortcut saved with an
+empty Image field shows its monogram.
 
-For a favicon or Image URL icon, select the refresh button on the icon
+For a favicon or image URL icon, select the refresh button on the icon
 preview's corner to request it again. If a favicon could not be downloaded and
 the preview shows a letter instead, the refresh button appears on the left
 corner, beside the color button. Lia keeps the current icon if the
-refresh fails; uploaded icons do not show the refresh control.
+refresh fails; local images do not show the refresh control.
 
 Select **Save** to commit the shortcut.
 
@@ -284,12 +293,18 @@ on screen instead of changing the label unexpectedly.
 light and a dark version that follows the profile's theme. **Default** is
 Lia's original gradient.
 
+An **Image** background uses the same field as shortcut icons: type or paste
+an HTTP(S) image URL, or paste, drop, or choose an image from your device. Lia
+remembers an image URL when you switch to another background type. Select the
+field's **×** to clear the image, including that remembered URL; the page then
+shows a plain theme color until you add another image.
+
 Gradient and Solid color each have a **Pattern** setting. Each background type
 remembers its own selection within the profile. Choose **None** to remove it.
 Available patterns are Grid, Dots, Horizontal stripes, and Vertical stripes.
 Image backgrounds do not use patterns.
 
-Remote and uploaded backgrounds are validated before display. A failure or
+Image backgrounds are validated before display. A failure or
 cache warning appears in Background settings. After Lia has validated an image
 background, new tabs use a representative color from that image while the
 complete profile is restored, reducing the contrast before the atomic render.
@@ -355,7 +370,7 @@ so export a backup first.
 
 ## Supported images and limits
 
-Uploaded and remote icons support static PNG, JPEG, WebP, and ICO. Uploaded
+Local and remote icons support static PNG, JPEG, WebP, and ICO. Local
 icons may be normalized to fit storage limits. Backgrounds support static PNG,
 JPEG, and WebP. Lia retains the original background and may generate a
 disposable display-sized copy to make later new tabs faster. Animated PNG and

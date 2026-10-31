@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Shortcut icons and Image backgrounds share one **Image** field. Type or paste an image URL, or paste, drop, or choose an image from your device. Lia checks a local image as soon as you add it and keeps the previous image if it is rejected. The icon sources are now Favicon, Monogram, and Image, and the background types are Gradient, Solid color, and Image. Clearing an Image background also forgets its remembered URL.
 - Secondary text and the Delete button in light Glass dialogs are darker. Over a dark wallpaper they measured about 3.2:1, and they now keep 4.5:1 over any wallpaper. Flyouts, Opaque, and dark dialogs are unchanged.
 - The shortcut editor now saves addresses in the same canonical form as bulk add, link drops, and the context menu. `HTTP://EX.COM` becomes `http://ex.com/`, and `//ex.com` becomes `https://ex.com/`. A host typed with non-ASCII letters, such as `bücher.de`, stays readable when you edit the shortcut again.
 - The **Add page to Lia** context-menu item is now greyed out, and reads "(grid is full)", while the active profile's grid has no free cell. If the grid fills just after you open the menu, the "Grid is full" message now appears in the Lia tab you are viewing, once, instead of in a later new tab.
@@ -52,7 +53,7 @@
 - Use decimal MB and KB for every size limit. Limits shrink by 2.3 to 4.6 percent, so data within that margin of a limit may now be rejected or trimmed.
 - Show the shortcut editor's color and refresh actions as visible corner buttons on the icon preview, with a second button to retry a failed favicon download.
 - Disable icon refresh and favicon retry when online features are off.
-- When a site blocks a background download (HTTP 401 or 403), the error now suggests saving the image and using Upload image. A rate limit (HTTP 429) suggests trying later or uploading.
+- When a site blocks a background download (HTTP 401 or 403), the error now suggests saving the image and adding it in the Image field. A rate limit (HTTP 429) suggests trying later or adding the saved image.
 - Keep Settings flyouts open when a text selection ends outside them, and keep dialogs open when you click their padding.
 - Open the shortcut editor without focusing Name when you click its edit button.
 - Scale shortcut icon corners with the icon size.

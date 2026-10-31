@@ -2378,6 +2378,182 @@ select:focus {
   box-shadow: none;
 }
 
+/* Image fields take a URL as text, or a local image pasted, dropped, or chosen
+   with the file picker. The text input stays under the local-image chip so
+   Chrome's own context menu offers Paste there; reading the clipboard any
+   other way would need the clipboard-read permission. */
+.image-field {
+  display: grid;
+  gap: 6px;
+}
+
+.image-field[hidden] {
+  display: none;
+}
+
+.image-field-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  padding-right: 5px;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.image-field-box > input,
+.image-field-chip {
+  grid-area: 1 / 1;
+}
+
+.image-field-box > input {
+  align-self: stretch;
+}
+
+/* The ring belongs to typing. A focused Clear or Choose button shows its own. */
+.text-field.image-field-box:focus-within:not(:has(> input:focus)) {
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.settings-text-field.image-field-box:focus-within:not(:has(> input:focus)) {
+  border-color: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.image-field-chip {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 8px);
+  height: 28px;
+  margin-left: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--control-hover);
+  padding: 0 9px 0 7px;
+  color: var(--ink);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.image-field-chip[hidden] {
+  display: none;
+}
+
+.image-field-chip svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.image-field-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* With a local image, the input only receives pastes and drops. */
+.image-field[data-state="local"] .image-field-box > input {
+  caret-color: transparent;
+  cursor: default;
+}
+
+.image-field[data-state="local"] .image-field-box > input::placeholder {
+  color: transparent;
+}
+
+.image-field-clear,
+.image-field-choose {
+  border: 1px solid transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.image-field-clear {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 4px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  padding: 0;
+}
+
+.image-field-clear[hidden] {
+  display: none;
+}
+
+.image-field-choose {
+  height: 28px;
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  padding: 0 10px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.image-field-clear:hover {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+
+.image-field-choose:hover {
+  border-color: color-mix(in srgb, var(--ink) 22%, transparent);
+  background: color-mix(in srgb, var(--ink) 6%, var(--panel));
+}
+
+.image-field-clear:focus-visible,
+.image-field-choose:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.image-field.is-dragging .image-field-box {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 10%, var(--panel-soft));
+}
+
+.image-field-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.image-field-hint[data-tone="error"] {
+  color: var(--danger);
+}
+
+/* The settings field is 32px tall, so its parts shrink with it. */
+.settings-text-field.image-field-box {
+  padding-right: 3px;
+}
+
+.settings-text-field .image-field-chip {
+  height: 22px;
+  margin-left: 4px;
+  padding: 0 8px 0 6px;
+}
+
+.settings-text-field .image-field-clear {
+  width: 22px;
+  height: 22px;
+  margin-right: 3px;
+}
+
+.settings-text-field .image-field-choose {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
 @property --scroll-fade-start {
   syntax: "<length>";
   inherits: false;
@@ -2461,30 +2637,6 @@ input[type="color"]::-webkit-color-swatch-wrapper {
 
 input[type="color"]::-webkit-color-swatch {
   border: 0;
-}
-
-input[type="file"] {
-  padding: 4px;
-  color: var(--muted);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-input[type="file"]::file-selector-button {
-  min-height: 30px;
-  margin-right: 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
-  color: var(--ink);
-  padding: 0 12px;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-input[type="file"]::file-selector-button:hover {
-  background: color-mix(in srgb, var(--ink) 6%, var(--panel));
 }
 
 .dialog-actions {
@@ -2936,28 +3088,6 @@ input[type="file"]::file-selector-button:hover {
 .settings-select:disabled {
   cursor: not-allowed;
   opacity: 0.62;
-}
-
-/* The element selector lifts this above input[type="file"], which frames the
-   picker as a field in dialogs. */
-input.settings-file-input {
-  min-height: 0;
-  border: 0;
-  background: transparent;
-  padding: 0;
-}
-
-.settings-config-field {
-  display: grid;
-  gap: 6px;
-  color: var(--ink);
-}
-
-/* Shrink the caption to its text so clicking the empty space beside it does
-   not focus the control. */
-.settings-config-field > label {
-  justify-self: start;
-  color: inherit;
 }
 
 /* Range sliders sit on one line with their label. */

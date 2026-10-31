@@ -330,7 +330,7 @@ for (const position of ['right', 'left', 'top', 'bottom']) {
 
 test('a text selection released outside a flyout keeps it open', async ({ liaPage }) => {
   await liaPage.locator('#settingsButton').click();
-  await liaPage.locator('#bgTypeSelect').selectOption('url');
+  await liaPage.locator('#bgTypeSelect').selectOption('image');
   const input = liaPage.locator('#bgUrlInput');
   await input.fill('https://example.com/selected-background.jpg');
   const field = await input.boundingBox();

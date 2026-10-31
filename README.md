@@ -17,8 +17,9 @@ access.
 - Adds, edits, duplicates, deletes, and drag-reorders website shortcuts.
 - Accepts one URL at a time, newline-separated bulk input, a dropped link, or
   the browser context menu.
-- Uses a site's favicon by default and supports monograms, custom image URLs,
-  and uploaded icons. Click a monogram in the shortcut editor to change its color.
+- Uses a site's favicon by default and supports monograms and custom images,
+  either from a URL or pasted, dropped, or chosen from your device. Click a
+  monogram in the shortcut editor to change its color.
 - Adjusts grid dimensions, icon size, label size, label color, and label
   visibility.
 - Provides a profile-specific 5×1 bar that switches between seven built-in
@@ -26,7 +27,7 @@ access.
   one custom HTTPS chatbot.
 - Provides an optional local 3×3 Notes widget with automatic saving.
 - Uses one of seven theme-matched soft gradients or a solid color with optional
-  patterns, an image URL, or an uploaded image.
+  patterns, or an image from a URL or your device.
 - Maintains up to five independent profiles that can be renamed, reordered,
   duplicated, exported, imported, and optionally selected with Option/Alt +
   1–5.

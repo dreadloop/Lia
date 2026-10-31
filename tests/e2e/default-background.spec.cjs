@@ -59,7 +59,7 @@ test("default artwork clears for solid and uploaded backgrounds and retains patt
   expect((await artwork(liaPage)).content).toBe("none");
   expect((await artwork(liaPage)).base).toBe("rgba(0, 0, 0, 0)");
 
-  await liaPage.locator("#bgTypeSelect").selectOption("upload");
+  await liaPage.locator("#bgTypeSelect").selectOption("image");
   await liaPage.locator("#bgUploadInput").setInputFiles({
     name: "synthetic.png",
     mimeType: "image/png",
@@ -179,9 +179,7 @@ test("Gradient and Solid color retain their own patterns across reload and save 
     }))).toEqual({ defaultPattern: "dots", solidPattern: "grid" });
     await liaPage.evaluate(() => { saveProfileRecord = originalPatternSave; });
   }
-  await type.selectOption("upload");
-  await expect(pattern).toBeHidden();
-  await type.selectOption("url");
+  await type.selectOption("image");
   await expect(pattern).toBeHidden();
 });
 

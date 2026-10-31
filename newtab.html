@@ -111,8 +111,7 @@
                       <select id="bgTypeSelect" class="settings-select" aria-labelledby="bgTypeLabel">
                         <option value="default">Gradient</option>
                         <option value="solid">Solid color</option>
-                        <option value="url">Image URL</option>
-                        <option value="upload">Upload image</option>
+                        <option value="image">Image</option>
                       </select>
                     </div>
                     <div class="settings-background-config" id="bgConfig">
@@ -140,18 +139,30 @@
                           </select>
                         </div>
                       </div>
-                      <div class="settings-background-options" id="bgUrlOptions" hidden>
-                        <div class="settings-config-field">
-                          <label for="bgUrlInput">Image URL</label>
-                          <span class="settings-text-field text-field">
-                            <input id="bgUrlInput" type="url" maxlength="2048" placeholder="https://example.com/bg.jpg">
+                      <div class="settings-background-options" id="bgImageOptions" hidden>
+                        <div class="image-field" id="bgImageField">
+                          <span class="settings-text-field text-field image-field-box">
+                            <input id="bgUrlInput" type="url" maxlength="2048" placeholder="https://example.com/bg.jpg"
+                                   aria-label="Background image" aria-describedby="bgImageName bgImageHint">
+                            <span class="image-field-chip" aria-hidden="true" hidden>
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                   stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/>
+                                <path d="m21 15-5-5L5 21"/>
+                              </svg>
+                              <span class="image-field-name" id="bgImageName"></span>
+                            </span>
+                            <button class="image-field-clear" type="button" aria-label="Clear image" title="Clear image" hidden>
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                   stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
+                                <path d="M18 6 6 18M6 6l12 12"/>
+                              </svg>
+                            </button>
+                            <button class="image-field-choose" type="button" aria-label="Choose an image file">Choose…</button>
                           </span>
-                        </div>
-                      </div>
-                      <div class="settings-background-options" id="bgUploadOptions" hidden>
-                        <div class="settings-config-field">
-                          <label for="bgUploadInput">Image file</label>
-                          <input id="bgUploadInput" type="file" accept="image/png,image/jpeg,image/webp" class="settings-file-input">
+                          <input class="image-field-file" id="bgUploadInput" type="file"
+                                 accept="image/png,image/jpeg,image/webp" tabindex="-1" hidden>
+                          <p class="image-field-hint" id="bgImageHint" aria-live="polite">Paste or drop an image, or choose a file.</p>
                         </div>
                       </div>
                       <p class="settings-background-status" id="bgStatus" role="status" aria-live="polite" hidden></p>
@@ -484,30 +495,36 @@
               <span>Monogram</span>
             </label>
             <label>
-              <input type="radio" name="imageSource" id="sourceUrl" value="url">
-              <span>Image URL</span>
-            </label>
-            <label>
-              <input type="radio" name="imageSource" id="sourceUpload" value="upload">
-              <span>Upload</span>
+              <input type="radio" name="imageSource" id="sourceImage" value="image">
+              <span>Image</span>
             </label>
           </div>
         </fieldset>
 
-        <div id="imageInputUrlContainer" hidden>
-          <label>
-            <span>Image URL</span>
-            <span class="text-field">
-              <input id="tileImage" name="image" autocomplete="off" maxlength="2048" placeholder="https://example.com/icon.png">
+        <div class="image-field" id="tileImageField" hidden>
+          <span class="text-field image-field-box">
+            <input id="tileImage" name="image" autocomplete="off" maxlength="2048"
+                   placeholder="https://example.com/icon.png" aria-label="Icon image"
+                   aria-describedby="tileImageName tileImageHint">
+            <span class="image-field-chip" aria-hidden="true" hidden>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/>
+                <path d="m21 15-5-5L5 21"/>
+              </svg>
+              <span class="image-field-name" id="tileImageName"></span>
             </span>
-          </label>
-        </div>
-
-        <div id="imageInputUploadContainer" hidden>
-          <label>
-            <span>Image file</span>
-            <input id="tileFile" name="file" type="file" accept="image/png,image/jpeg,image/webp,image/x-icon,image/vnd.microsoft.icon">
-          </label>
+            <button class="image-field-clear" type="button" aria-label="Clear image" title="Clear image" hidden>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12"/>
+              </svg>
+            </button>
+            <button class="image-field-choose" type="button" aria-label="Choose an image file">Choose…</button>
+          </span>
+          <input class="image-field-file" id="tileFile" type="file"
+                 accept="image/png,image/jpeg,image/webp,image/x-icon,image/vnd.microsoft.icon" tabindex="-1" hidden>
+          <p class="image-field-hint" id="tileImageHint" aria-live="polite">Paste or drop an image, or choose a file.</p>
         </div>
 
         <menu class="dialog-actions">

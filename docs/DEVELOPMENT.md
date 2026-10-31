@@ -307,10 +307,18 @@ Chromium version and list any checks you could not perform:
 - Duplicate a shortcut with an uploaded icon and open the profile in two tabs.
   Delete one copy in each tab, keep the second Undo focused, and dismiss the
   first Undo. Restore the second shortcut and reload; its icon must survive.
-- Refresh favicon and Image URL icons with the button on the editor preview's
+- Refresh favicon and image URL icons with the button on the editor preview's
   corner. Confirm the preview has no hover overlay, the spinner, success
   checkmark, retained icon and blocked glyph on failure, immediate retry, and
-  no button for uploads.
+  no button for local images.
+- In the shortcut editor's Image field and the Image background field, add an
+  image by Cmd/Ctrl+V, by right-click **Paste**, by dropping a file, and with
+  **Choose…**. Copy images from a screenshot, a web page, and a file manager.
+  Confirm typing cannot change a local image, pasted URL text replaces it,
+  other text and unsupported files show an error under the field without
+  changing the image, the × clears it, and a cleared background URL does not
+  return after switching background types. Drop a file just outside the field;
+  Lia must stay open.
 - Select Monogram in the shortcut editor. Confirm the preview's corner button
   shows the palette glyph; clicking it or pressing Enter opens the native color
   picker, and pressing it again closes the picker. The Settings background and

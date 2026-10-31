@@ -196,7 +196,7 @@ test("a favicon fallback offers recoloring while a loaded favicon keeps refresh"
     await route.fulfill({ status: 200, contentType: "image/png", body: PNG_1PX });
   });
   await openExistingEditor(liaPage, "Fallback Tint");
-  await liaPage.getByRole("radio", { name: "Image URL" }).click();
+  await liaPage.getByRole("radio", { name: "Image", exact: true }).click();
   await liaPage.locator("#tileImage").fill(iconUrl);
   await expect.poll(() => preview.evaluate((element) => element.style.backgroundImage)).toContain("blob:");
   await expect(action).toHaveAttribute("aria-label", "Refresh icon");
@@ -269,7 +269,7 @@ test("a custom color survives source switches, renames, and URL changes", async 
   await openExistingEditor(liaPage, "Persist Mono");
   const iconUrl = "https://icons.test/dormant-monogram.png";
   await context.route(iconUrl, route => route.fulfill({ status: 200, contentType: "image/png", body: PNG_1PX }));
-  await liaPage.getByRole("radio", { name: "Image URL" }).click();
+  await liaPage.getByRole("radio", { name: "Image", exact: true }).click();
   await liaPage.locator("#tileImage").fill(iconUrl);
   await expect(liaPage.locator("#dialogIconActionButton")).toHaveAttribute("aria-label", "Refresh icon");
   await saveEditor(liaPage);
@@ -420,7 +420,7 @@ test("the preview's action button shows its action and hover adds no overlay", a
   await context.route(iconUrl, async (route) => {
     await route.fulfill({ status: 200, contentType: "image/png", body: PNG_1PX });
   });
-  await liaPage.getByRole("radio", { name: "Image URL" }).click();
+  await liaPage.getByRole("radio", { name: "Image", exact: true }).click();
   await liaPage.locator("#tileImage").fill(iconUrl);
   await expect(preview).toHaveAttribute("data-refresh-state", "idle");
   await expect(action).toHaveAttribute("aria-label", "Refresh icon");
@@ -430,8 +430,15 @@ test("the preview's action button shows its action and hover adds no overlay", a
   await expect(overlay).toHaveCSS("opacity", "0");
   await liaPage.locator("#tileDialog").screenshot({ path: testInfo.outputPath("action-refresh.png") });
 
-  // An upload source has nothing to refresh, so the button is removed.
-  await liaPage.getByRole("radio", { name: "Upload" }).click();
+  // A local image has nothing to refresh, so the button is removed.
+  await liaPage.locator("#tileFile").setInputFiles({
+    name: "icon.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64"
+    )
+  });
   await expect(action).toBeHidden();
   await cancelEditor(liaPage);
 });

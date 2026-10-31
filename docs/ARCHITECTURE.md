@@ -852,6 +852,23 @@ compositor-friendly layer. Gradient backgrounds use this same layer. Solid
 colors stay on `body` so the atomic-startup backdrop reads through, and the existing texture overlay (`body::before` at
 `z-index: -1`) continues to paint above the image.
 
+## Image fields
+
+Shortcut icons and Image backgrounds share one field component
+(`bindImageField`). Its text input holds an HTTP(S) URL. A local image appears
+as a chip drawn over that input, so the input still receives a right-click:
+Chrome offers **Paste** only on editable elements, and reading the clipboard
+any other way would need the clipboard-read permission. While a chip is shown,
+the input blocks typing; a pasted or dropped image replaces it, pasted HTTP(S)
+text becomes the URL, and other text is rejected in the field's hint. File drops
+outside the field but inside its dialog or the Settings menu are swallowed so
+the browser does not open the file in place of Lia.
+
+The editor validates and normalizes a local icon when it is added and keeps the
+blob in `editorLocalIcon` until Save stores it. A background image runs through
+`handleBackgroundUpload` immediately, flushing any pending URL edit first, and
+saves the `upload` type, asset, and an emptied `lastBgUrl` in one write.
+
 ## Upload ownership
 
 Background uploads retain the initiating profile, settings object, and selection

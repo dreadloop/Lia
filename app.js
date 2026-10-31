@@ -269,6 +269,10 @@ const BACKGROUND_UPLOAD_TYPES = new Set([
   "image/jpeg",
   "image/webp"
 ]);
+const IMAGE_FIELD_HINT = "Paste or drop an image, or choose a file.";
+// A local image's original file name is not stored, so a saved one shows this.
+const LOCAL_IMAGE_NAME = "Local image";
+const PASTED_IMAGE_NAME = "Pasted image";
 
 let committedActiveProfile = null;
 let contextMenuStateSyncActive = false;
@@ -543,9 +547,15 @@ const fields = {
   id: document.querySelector("#tileId"),
   title: document.querySelector("#tileTitle"),
   url: document.querySelector("#tileUrl"),
-  image: document.querySelector("#tileImage"),
-  file: document.querySelector("#tileFile")
+  image: document.querySelector("#tileImage")
 };
+const tileImageField = document.querySelector("#tileImageField");
+// A local icon chosen in the open editor: either the shortcut's saved asset
+// or a validated, normalized blob that Save stores.
+let editorLocalIcon = null;
+let editorLocalIconRequestId = 0;
+// Names the background image adopted in this page, until it is replaced.
+let backgroundLocalImage = { assetRef: "", name: "" };
 let titleFetchController = null;
 let titleFetchRequestId = 0;
 let titleInputRevision = 0;
@@ -849,8 +859,26 @@ function bindSecondaryListeners() {
     updateFaviconPreview();
     if (!titleAutofillStatus.hidden) cancelTitleFetch();
   });
-  fields.image.addEventListener("input", updateFaviconPreview);
-  fields.file.addEventListener("change", updateFaviconPreview);
+  fields.image.addEventListener("input", () => {
+    setImageFieldMessage(tileImageField, "");
+    updateFaviconPreview();
+  });
+  bindImageField(tileImageField, {
+    isBusy: () => form.dataset.saving === "true",
+    onImage: handleEditorLocalIcon,
+    onUrlPaste: (url) => {
+      clearEditorLocalIcon();
+      fields.image.value = url;
+      syncImageFieldClear(tileImageField);
+      updateFaviconPreview();
+    },
+    onClear: () => {
+      clearEditorLocalIcon();
+      fields.image.value = "";
+      syncImageFieldClear(tileImageField);
+      updateFaviconPreview();
+    }
+  });
   const monogramPicker = createColorPickerToggle(monogramColorInput, dialogIconActionButton);
   for (const input of [labelCustomColorInput, notesCustomColorInput, document.getElementById("bgColorInput")]) {
     createColorPickerToggle(input);
@@ -6198,19 +6226,17 @@ function applySettings() {
   const bgColorInput = document.getElementById("bgColorInput");
   const bgTextureSelect = document.getElementById("bgTextureSelect");
   const bgUrlInput = document.getElementById("bgUrlInput");
-  const bgUploadInput = document.getElementById("bgUploadInput");
+  const bgImageField = document.getElementById("bgImageField");
 
   // Populate from settings state
-  bgTypeSelect.value = state.settings.bgType || "default";
+  bgTypeSelect.value = backgroundTypeChoice(state.settings.bgType);
   bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal)
     ? state.settings.bgVal
     : (state.settings.lastSolidColor || DEFAULT_SOLID_BACKGROUND_COLOR);
   bgTextureSelect.value = state.settings.bgType === "default"
     ? state.settings.defaultBgTexture
     : state.settings.bgTexture;
-  bgUrlInput.value = state.settings.bgType === "url"
-    ? (state.settings.bgVal || state.settings.lastBgUrl || "")
-    : (state.settings.lastBgUrl || "");
+  bgUrlInput.value = backgroundUrlFieldValue(state.settings);
   renderGradientSwatches();
 
   // Show/Hide relevant options & Apply current background
@@ -6221,10 +6247,13 @@ function applySettings() {
   bgTypeSelect.addEventListener("change", async () => {
     state.backgroundUploadRequestId += 1;
     scheduleRemoteBackgroundUpdate.flush();
-    const val = bgTypeSelect.value;
+    // Image covers both stored URL and local-image backgrounds; choosing it
+    // starts from the remembered URL, if any.
+    const val = bgTypeSelect.value === "image" ? "url" : bgTypeSelect.value;
     const previousBackground = state.settings.bgVal;
     const previousBackgroundType = state.settings.bgType;
     state.settings.bgType = val;
+    setImageFieldMessage(bgImageField, "");
 
     if (val === "solid") {
       state.settings.bgVal = bgColorInput.value || DEFAULT_SOLID_BACKGROUND_COLOR;
@@ -6239,11 +6268,6 @@ function applySettings() {
       setBackgroundStatus(url && !state.settings.bgVal
         ? "Enter a valid HTTP(S) background URL."
         : "");
-    } else if (val === "upload") {
-      state.settings.bgVal = isProfileAssetRef(state.settings.bgVal)
-        || state.settings.bgVal?.startsWith("data:")
-        ? state.settings.bgVal
-        : "";
     } else {
       state.settings.bgVal = state.settings.lastGradient;
     }
@@ -6292,41 +6316,96 @@ function applySettings() {
 
   // Custom URL change
   const updateRemoteBackground = async () => {
-    if (state.settings.bgType === "url") {
-      const url = bgUrlInput.value.trim();
-      const nextUrl = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? new URL(url).href : "";
-      if (nextUrl !== state.settings.bgVal) state.settings.bgColorHint = "";
-      state.settings.bgVal = nextUrl;
-      if (nextUrl) state.settings.lastBgUrl = nextUrl;
-      else if (url === "") state.settings.lastBgUrl = "";
-      setBackgroundStatus(url && !state.settings.bgVal
-        ? "Enter a valid HTTP(S) background URL."
-        : "");
-      renderBackground();
-      await saveSettings();
+    const previousType = state.settings.bgType;
+    const url = bgUrlInput.value.trim();
+    // A local image keeps the URL text empty; only pasted text replaces it.
+    if (previousType !== "url" && !(previousType === "upload" && url)) return;
+    const previousBackground = state.settings.bgVal;
+    const nextUrl = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? new URL(url).href : "";
+    if (previousType !== "url" || nextUrl !== previousBackground) state.settings.bgColorHint = "";
+    state.settings.bgType = "url";
+    state.settings.bgVal = nextUrl;
+    if (nextUrl) state.settings.lastBgUrl = nextUrl;
+    else if (url === "") state.settings.lastBgUrl = "";
+    if (previousType !== "url") {
+      state.backgroundUploadRequestId += 1;
+      updateBackgroundSettingsUI();
+    }
+    setBackgroundStatus(url && !state.settings.bgVal
+      ? "Enter a valid HTTP(S) background URL."
+      : "");
+    renderBackground();
+    await saveSettings();
+    if (isProfileAssetRef(previousBackground) && previousBackground !== state.settings.bgVal) {
+      scheduleProfileAssetCleanup(previousBackground);
     }
   };
   const scheduleRemoteBackgroundUpdate = debounceSettingsUpdate(updateRemoteBackground, 300);
-  bgUrlInput.addEventListener("input", scheduleRemoteBackgroundUpdate);
+  bgUrlInput.addEventListener("input", () => {
+    setImageFieldMessage(bgImageField, "");
+    scheduleRemoteBackgroundUpdate();
+  });
   bgUrlInput.addEventListener("change", () => scheduleRemoteBackgroundUpdate.flush());
   bgUrlInput.addEventListener("blur", () => scheduleRemoteBackgroundUpdate.flush());
 
-  bgUploadInput.addEventListener("change", handleBackgroundUpload);
+  // Clearing forgets the remembered URL too, so choosing Image again later
+  // does not bring it back.
+  const clearBackgroundImage = async () => {
+    scheduleRemoteBackgroundUpdate.cancel();
+    state.backgroundUploadRequestId += 1;
+    const previousBackground = state.settings.bgVal;
+    bgUrlInput.value = "";
+    state.settings.bgType = "url";
+    state.settings.bgVal = "";
+    state.settings.lastBgUrl = "";
+    state.settings.bgColorHint = "";
+    setBackgroundStatus("");
+    updateBackgroundSettingsUI();
+    renderBackground();
+    await saveSettings();
+    if (isProfileAssetRef(previousBackground)) scheduleProfileAssetCleanup(previousBackground);
+  };
+
+  bindImageField(bgImageField, {
+    isBusy: () => false,
+    onImage: (file, name) => {
+      // Commit a pending URL edit first so the image replaces what is shown.
+      scheduleRemoteBackgroundUpdate.flush();
+      void handleBackgroundUpload(file, name).catch(reportStorageChangeError);
+    },
+    onUrlPaste: (url) => {
+      scheduleRemoteBackgroundUpdate.cancel();
+      bgUrlInput.value = url;
+      void updateRemoteBackground().catch(reportStorageChangeError);
+    },
+    onClear: () => void clearBackgroundImage().catch(reportStorageChangeError)
+  });
 }
 
-async function handleBackgroundUpload() {
+function backgroundTypeChoice(bgType) {
+  return bgType === "url" || bgType === "upload" ? "image" : bgType || "default";
+}
+
+function backgroundUrlFieldValue(settings) {
+  if (settings.bgType === "upload") return "";
+  return settings.bgType === "url"
+    ? (settings.bgVal || settings.lastBgUrl || "")
+    : (settings.lastBgUrl || "");
+}
+
+async function handleBackgroundUpload(file, name) {
   const requestId = ++state.backgroundUploadRequestId;
   const profileId = state.activeProfileId;
   const sourceSettings = state.settings;
-  const previousAsset = sourceSettings.bgVal;
-  const input = settingsElement("bgUploadInput");
-  const file = input.files?.[0];
+  const previousBackground = sourceSettings.bgVal;
+  const field = settingsElement("bgImageField");
   const isCurrent = () => requestId === state.backgroundUploadRequestId
     && state.activeProfileId === profileId
     && state.settings === sourceSettings
-    && state.settings.bgType === "upload"
-    && state.settings.bgVal === previousAsset;
+    && (state.settings.bgType === "upload" || state.settings.bgType === "url")
+    && state.settings.bgVal === previousBackground;
   if (!isCurrent() || !file) return;
+  setImageFieldMessage(field, "");
 
   let decoded = null;
   let assetRef = "";
@@ -6352,7 +6431,10 @@ async function handleBackgroundUpload() {
     await enqueueActiveProfileSave(async () => {
       if (!isCurrent()) return;
       const profile = state.activeProfile;
-      const settings = sanitizeSettings({ ...state.settings, bgVal: assetRef, bgColorHint: decoded.colorHint });
+      // The image replaces whatever the field held, including a remembered URL.
+      const settings = sanitizeSettings({
+        ...state.settings, bgType: "upload", bgVal: assetRef, bgColorHint: decoded.colorHint, lastBgUrl: ""
+      });
       const nextProfile = { ...profile, settings };
       assertActiveProfileWithinStorageLimit({ settings });
       await saveProfileRecord(nextProfile);
@@ -6369,11 +6451,14 @@ async function handleBackgroundUpload() {
         ...decoded
       };
       adopted = true;
+      backgroundLocalImage = { assetRef, name };
       state.backgroundPreloadError = "";
       setBackgroundStatus("");
+      settingsElement("bgUrlInput").value = "";
+      updateBackgroundSettingsUI();
       renderBackground();
-      if (isProfileAssetRef(previousAsset) && previousAsset !== assetRef) {
-        scheduleProfileAssetCleanup(previousAsset);
+      if (isProfileAssetRef(previousBackground) && previousBackground !== assetRef) {
+        scheduleProfileAssetCleanup(previousBackground);
       }
     });
   } catch (error) {
@@ -6382,10 +6467,10 @@ async function handleBackgroundUpload() {
       setBackgroundStatus("Lia could not save the selected background. Try again.");
       throw error;
     }
-    const message = error instanceof Error ? error.message : "Lia could not read the selected background image.";
-    setBackgroundStatus(message);
-    alert(message);
-    input.value = "";
+    setBackgroundStatus("");
+    setImageFieldMessage(field, error instanceof Error && error.message
+      ? error.message
+      : "Lia could not read this background image. Use a static PNG, JPEG, or WebP.");
   } finally {
     if (!adopted) {
       if (decoded?.objectUrl) URL.revokeObjectURL(decoded.objectUrl);
@@ -6401,9 +6486,12 @@ function updateBackgroundSettingsUI() {
     ? state.settings.defaultBgTexture
     : state.settings.bgTexture;
   document.getElementById("bgSolidOptions").hidden = type !== "solid";
-  document.getElementById("bgUrlOptions").hidden = type !== "url";
-  document.getElementById("bgUploadOptions").hidden = type !== "upload";
+  document.getElementById("bgImageOptions").hidden = type !== "url" && type !== "upload";
   document.getElementById("bgGradientOptions").hidden = type !== "default";
+  const localImage = type === "upload" && state.settings.bgVal;
+  setImageFieldLocal(settingsElement("bgImageField"), localImage
+    ? (backgroundLocalImage.assetRef === state.settings.bgVal ? backgroundLocalImage.name : LOCAL_IMAGE_NAME)
+    : "");
   syncGradientSwatches();
 }
 
@@ -7108,13 +7196,13 @@ function releaseBackgroundObjectUrl() {
 
 // Bot challenges (such as Cloudflare's) answer 403 even after the user passes
 // them in a tab: Lia's cross-site fetch does not send that tab's clearance
-// cookie, so retrying cannot succeed. Uploading the saved file always works.
+// cookie, so retrying cannot succeed. Adding the saved file from the device always works.
 function backgroundHttpErrorMessage(status) {
   if (status === 401 || status === 403) {
-    return `The site blocked Lia from downloading this image (HTTP ${status}). Save the image, then set Background type to Upload image.`;
+    return `The site blocked Lia from downloading this image (HTTP ${status}). Save the image, then paste, drop, or choose it in the Image field.`;
   }
   if (status === 429) {
-    return "The site is limiting downloads (HTTP 429). Try again later, or save the image and set Background type to Upload image.";
+    return "The site is limiting downloads (HTTP 429). Try again later, or save the image and paste, drop, or choose it in the Image field.";
   }
   return `The background could not load (HTTP ${status}). Check the URL and try again.`;
 }
@@ -9060,7 +9148,7 @@ function syncSettingsToUI() {
   if (autoHideControlBarToggle) autoHideControlBarToggle.checked = state.autoHideControlBar;
   if (showSearchWidgetToggle) showSearchWidgetToggle.checked = state.searchWidget.enabled;
   if (showNotesWidgetToggle) showNotesWidgetToggle.checked = state.notesWidget.enabled;
-  if (bgTypeSelect) bgTypeSelect.value = state.settings.bgType;
+  if (bgTypeSelect) bgTypeSelect.value = backgroundTypeChoice(state.settings.bgType);
   if (bgColorInput) {
     bgColorInput.value = (state.settings.bgType === "solid" && state.settings.bgVal)
       ? state.settings.bgVal
@@ -9070,9 +9158,8 @@ function syncSettingsToUI() {
     ? state.settings.defaultBgTexture
     : state.settings.bgTexture;
   if (bgUrlInput) {
-    bgUrlInput.value = state.settings.bgType === "url"
-      ? (state.settings.bgVal || state.settings.lastBgUrl || "")
-      : (state.settings.lastBgUrl || "");
+    bgUrlInput.value = backgroundUrlFieldValue(state.settings);
+    syncImageFieldClear(settingsElement("bgImageField"));
   }
   if (iconSizeSlider) {
     const iconSize = state.settings.iconSize ?? DEFAULT_SETTINGS.iconSize;
@@ -11315,8 +11402,13 @@ function openEditor(tile = null, { focusTitle = true } = {}) {
   fields.title.value = tile?.title || "";
   fields.url.value = tile?.url || "";
   const hasUploadedImage = tile?.image?.startsWith("data:") || isProfileAssetRef(tile?.image);
-  fields.image.value = hasUploadedImage ? "" : tile?.image || "";
-  fields.file.value = "";
+  const isCustomUrl = tile?.image && !hasUploadedImage && !tile.image.includes("google.com/s2/favicons");
+  // Only a chosen icon URL fills the field; a favicon's lookup URL is not one.
+  fields.image.value = isCustomUrl ? tile.image : "";
+  editorLocalIconRequestId += 1;
+  editorLocalIcon = hasUploadedImage ? { image: tile.image, name: LOCAL_IMAGE_NAME } : null;
+  setImageFieldLocal(tileImageField, editorLocalIcon?.name);
+  setImageFieldMessage(tileImageField, "");
   form.dataset.x = String(tile?.x ?? nextPosition.x);
   form.dataset.y = String(tile?.y ?? nextPosition.y);
   deleteButton.hidden = !tile?.id;
@@ -11325,15 +11417,10 @@ function openEditor(tile = null, { focusTitle = true } = {}) {
   saveButton.textContent = tile?.id ? "Save" : "Add";
 
   // Initialize icon source selection
-  const isUpload = hasUploadedImage;
-  const isCustomUrl = tile?.image && !isUpload && !tile.image.includes("google.com/s2/favicons");
-  
   if (tile?.iconMode === "monogram") {
     document.getElementById("sourceMonogram").checked = true;
-  } else if (isUpload) {
-    document.getElementById("sourceUpload").checked = true;
-  } else if (isCustomUrl) {
-    document.getElementById("sourceUrl").checked = true;
+  } else if (hasUploadedImage || isCustomUrl) {
+    document.getElementById("sourceImage").checked = true;
   } else {
     document.getElementById("sourceNone").checked = true;
   }
@@ -11414,16 +11501,11 @@ document.querySelectorAll("[data-close-url-prompt]").forEach((btn) =>
 if (urlPromptDialog) bindDialogBackdropDismiss(urlPromptDialog, closeUrlPrompt);
 
 function updateImageSourceUI() {
-  const selectedSource = document.querySelector('input[name="imageSource"]:checked').value;
-  const usesUrl = selectedSource === "url";
-  const usesUpload = selectedSource === "upload";
-
-  // Only the selected source shows its field; the other stays disabled so it
-  // cannot take part in validation or submission.
-  document.getElementById("imageInputUrlContainer").hidden = !usesUrl;
-  document.getElementById("imageInputUploadContainer").hidden = !usesUpload;
-  document.getElementById("tileImage").disabled = !usesUrl;
-  document.getElementById("tileFile").disabled = !usesUpload;
+  const usesImage = document.querySelector('input[name="imageSource"]:checked').value === "image";
+  // The hidden field stays disabled so it cannot take part in validation or
+  // submission.
+  document.getElementById("tileImageField").hidden = !usesImage;
+  document.getElementById("tileImage").disabled = !usesImage;
 }
 
 function setEditorIconRefreshState(refreshState, statusMessage = "") {
@@ -11503,7 +11585,9 @@ function createColorPickerToggle(input, trigger = input) {
 
 function syncEditorIconAction() {
   const source = document.querySelector('input[name="imageSource"]:checked')?.value;
-  const usesMonogram = (source === "none" || source === "monogram")
+  // An empty Image field saves as the monogram, so it offers the same color.
+  const emptyImage = source === "image" && !editorLocalIcon && !fields.image.value.trim();
+  const usesMonogram = (source === "none" || source === "monogram" || emptyImage)
     && fallbackIconElements.has(dialogIconPreview) && !!dialogIconPreview.dataset.fallbackLetter;
   const refreshState = dialogIconPreview.dataset.refreshState;
   const refreshable = connectedFeaturesEnabled() && refreshState !== "unavailable";
@@ -11598,17 +11682,8 @@ async function updateFaviconPreview() {
   const selectedSource = document.querySelector('input[name="imageSource"]:checked')?.value || "none";
   let imageSrc = "";
 
-  if (selectedSource === "url") {
-    imageSrc = fields.image.value.trim();
-  } else if (selectedSource === "upload") {
-    if (fields.file.files?.[0]) {
-      imageSrc = await readUploadedImage(fields.file.files[0]);
-    } else {
-      const existing = findTile(fields.id.value);
-      if (existing?.image?.startsWith("data:") || isProfileAssetRef(existing?.image)) {
-        imageSrc = existing.image;
-      }
-    }
+  if (selectedSource === "image") {
+    imageSrc = editorLocalIcon?.image || fields.image.value.trim();
   } else if (selectedSource !== "monogram") {
     // Default Favicon
     const tileUrl = normalizeUrl(fields.url.value.trim());
@@ -11674,7 +11749,8 @@ async function handleSave(event) {
   const title = truncateCodePoints(fields.title.value.trim(), MAX_SHORTCUT_TITLE_LENGTH);
   if (!title) return;
   const selectedSource = document.querySelector('input[name="imageSource"]:checked').value;
-  let image = selectedSource === "url" ? fields.image.value.trim() : "";
+  const localIcon = selectedSource === "image" ? editorLocalIcon : null;
+  let image = selectedSource === "image" && !localIcon ? fields.image.value.trim() : "";
   if (image && (image.length > MAX_ICON_URL_LENGTH || !isHttpUrl(image))) {
     alert(`Enter an HTTP(S) icon URL no longer than ${MAX_ICON_URL_LENGTH} characters.`);
     return;
@@ -11684,20 +11760,24 @@ async function handleSave(event) {
   let committed = false;
   setTileEditorSaving(true);
   try {
-    if (selectedSource === "upload") {
+    if (localIcon?.blob) {
       try {
-        uploadedImage = await persistUploadedIcon(fields.file.files?.[0]);
+        uploadedImage = await storeProfileAssetBlob(localIcon.blob);
       } catch (error) {
-        if (isCurrent()) alert(error instanceof Error ? error.message : "Lia could not read the selected icon.");
+        if (isCurrent()) alert(error instanceof Error ? error.message : "Lia could not save the selected icon.");
         return;
       }
       if (!isCurrent()) return;
-      image = uploadedImage || ((previousImage.startsWith("data:") || isProfileAssetRef(previousImage)) ? previousImage : "");
+      image = uploadedImage;
+    } else if (localIcon) {
+      image = localIcon.image;
     }
-    if (!image && selectedSource !== "monogram") image = faviconForUrl(new URL(tileUrl));
+    // A cleared Image field leaves the shortcut on its monogram fallback.
+    const usesMonogram = selectedSource === "monogram" || (selectedSource === "image" && !image);
+    if (!image && !usesMonogram) image = faviconForUrl(new URL(tileUrl));
     const savedTile = await persistEditorTile({
       id: existing?.id || crypto.randomUUID(), title, url: tileUrl, image,
-      iconMode: selectedSource === "monogram" ? "monogram" : "",
+      iconMode: usesMonogram ? "monogram" : "",
       monogramColor: editorMonogramColor
     }, existing?.id || null, isCurrent);
     if (!savedTile) return;
@@ -12200,6 +12280,8 @@ dialog.addEventListener("close", () => {
   editorSessionId += 1;
   setTileEditorSaving(false);
   cancelTitleFetch();
+  editorLocalIconRequestId += 1;
+  editorLocalIcon = null;
   editorIconPreviewRequestId += 1;
   clearTimeout(editorIconPreviewDebounceTimer);
   editorIconPreviewDebounceTimer = 0;
@@ -12486,35 +12568,151 @@ function truncateCodePoints(value, maximum) {
   return [...String(value || "")].slice(0, maximum).join("");
 }
 
-async function readUploadedImage(file) {
-  try {
-    const normalizedBlob = await normalizeUploadedIcon(file);
-    if (!normalizedBlob) return "";
-    const image = await blobToDataUrl(normalizedBlob);
-    return isSafeTileImageDataUrl(image) ? image : "";
-  } catch {
-    return "";
+// Image fields take a URL as text, or a local image pasted, dropped, or chosen
+// with the file picker. Paste stays a native text-field action, so Chrome's
+// context menu offers it without the clipboard-read permission.
+function bindImageField(root, { isBusy, onImage, onUrlPaste, onClear }) {
+  const input = root.querySelector(".image-field-box > input");
+  const fileInput = root.querySelector(".image-field-file");
+  const isLocal = () => root.dataset.state === "local";
+  const acceptFile = (file, name) => {
+    if (file && !isBusy()) onImage(file, name);
+  };
+  root.querySelector(".image-field-choose").addEventListener("click", () => {
+    if (!isBusy()) fileInput.click();
+  });
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = "";
+    acceptFile(file, file?.name);
+  });
+  input.addEventListener("paste", (event) => {
+    const file = event.clipboardData?.files?.[0];
+    if (file) {
+      event.preventDefault();
+      acceptFile(file, PASTED_IMAGE_NAME);
+      return;
+    }
+    if (!isLocal()) return;
+    // Pasted text replaces a local image, as it would replace selected text.
+    event.preventDefault();
+    const text = event.clipboardData?.getData("text/plain").trim() || "";
+    if (!text || isBusy()) return;
+    if (!isHttpUrl(text)) {
+      setImageFieldMessage(root, "Paste an image or an HTTP(S) image URL.");
+      return;
+    }
+    setImageFieldMessage(root, "");
+    onUrlPaste(text);
+  });
+  // A local image takes no typing; only a paste, drop, or Clear replaces it.
+  input.addEventListener("beforeinput", (event) => {
+    if (isLocal()) event.preventDefault();
+  });
+  input.addEventListener("input", () => syncImageFieldClear(root));
+  root.querySelector(".image-field-clear").addEventListener("click", () => {
+    if (isBusy()) return;
+    setImageFieldMessage(root, "");
+    onClear();
+    input.focus();
+  });
+
+  const isFileDrag = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
+  root.addEventListener("dragover", (event) => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    root.classList.add("is-dragging");
+  });
+  root.addEventListener("dragleave", (event) => {
+    if (!root.contains(event.relatedTarget)) root.classList.remove("is-dragging");
+  });
+  root.addEventListener("drop", (event) => {
+    root.classList.remove("is-dragging");
+    if (!isFileDrag(event)) return;
+    event.preventDefault();
+    const file = event.dataTransfer.files?.[0];
+    acceptFile(file, file?.name);
+  });
+  // A file that misses the field would otherwise make the browser open it in
+  // place of Lia, discarding the dialog.
+  const container = root.closest("dialog, .settings-menu");
+  for (const type of ["dragover", "drop"]) {
+    container?.addEventListener(type, (event) => {
+      if (!isFileDrag(event) || event.defaultPrevented) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "none";
+    });
   }
 }
 
-async function persistUploadedIcon(file) {
-  const normalizedBlob = await normalizeUploadedIcon(file);
-  if (!normalizedBlob) return "";
-  return storeProfileAssetBlob(normalizedBlob);
+function setImageFieldLocal(root, name) {
+  root.dataset.state = name ? "local" : "url";
+  root.querySelector(".image-field-chip").hidden = !name;
+  root.querySelector(".image-field-name").textContent = name || "";
+  if (name) root.querySelector(".image-field-box > input").value = "";
+  syncImageFieldClear(root);
+}
+
+function syncImageFieldClear(root) {
+  root.querySelector(".image-field-clear").hidden = root.dataset.state !== "local"
+    && !root.querySelector(".image-field-box > input").value;
+}
+
+function setImageFieldMessage(root, message) {
+  const hint = root.querySelector(".image-field-hint");
+  hint.textContent = message || IMAGE_FIELD_HINT;
+  if (message) hint.dataset.tone = "error";
+  else delete hint.dataset.tone;
+}
+
+async function handleEditorLocalIcon(file, name) {
+  const requestId = ++editorLocalIconRequestId;
+  const isCurrent = () => requestId === editorLocalIconRequestId && dialog.open;
+  setImageFieldMessage(tileImageField, "");
+  // Save waits for the image it would store; a disabled default button also
+  // blocks Enter submission.
+  saveButton.disabled = true;
+  let blob = null;
+  let image = "";
+  try {
+    blob = await normalizeUploadedIcon(file);
+    image = await blobToDataUrl(blob);
+    if (!isSafeTileImageDataUrl(image)) throw new Error();
+  } catch (error) {
+    if (!isCurrent()) return;
+    setImageFieldMessage(tileImageField, error?.name === "ImageResizeError" && error.message
+      ? error.message
+      : "Lia could not read this icon image. Use a static PNG, JPEG, WebP, or ICO.");
+    return;
+  } finally {
+    if (requestId === editorLocalIconRequestId) saveButton.disabled = form.dataset.saving === "true";
+  }
+  if (!isCurrent()) return;
+  editorLocalIcon = { blob, image, name };
+  setImageFieldLocal(tileImageField, name);
+  updateFaviconPreview();
+}
+
+function clearEditorLocalIcon() {
+  editorLocalIconRequestId += 1;
+  saveButton.disabled = form.dataset.saving === "true";
+  editorLocalIcon = null;
+  setImageFieldLocal(tileImageField, "");
 }
 
 async function normalizeUploadedIcon(file) {
   if (!file) return null;
   if (file.size < 1 || file.size > MAX_ICON_SOURCE_BYTES) {
-    throw namedError("ImageResizeError", `Choose an icon image no larger than ${formatByteLimit(MAX_ICON_SOURCE_BYTES)}.`);
+    throw namedError("ImageResizeError", `Use an icon image no larger than ${formatByteLimit(MAX_ICON_SOURCE_BYTES)}.`);
   }
   const contentType = file.type.toLowerCase();
   if (!SUPPORTED_ICON_TYPES.has(contentType)) {
-    throw namedError("ImageResizeError", "Choose a static PNG, JPEG, WebP, or ICO icon.");
+    throw namedError("ImageResizeError", "Use a static PNG, JPEG, WebP, or ICO icon.");
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!isSupportedStaticIconFormat(bytes, contentType)) {
-    throw namedError("ImageResizeError", "Lia could not read this icon image. Choose a static PNG, JPEG, WebP, or ICO.");
+    throw namedError("ImageResizeError", "Lia could not read this icon image. Use a static PNG, JPEG, WebP, or ICO.");
   }
   return normalizeIconBlob(
     new Blob([bytes], { type: contentType }),
