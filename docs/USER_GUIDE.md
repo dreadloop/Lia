@@ -78,8 +78,12 @@ Select **Save** to commit the shortcut.
 
 In the first add dialog, select **Add multiple shortcuts** (the list icon beside
 **Cancel**), enter one URL per line, and submit. Valid URLs fill the first available grid cells.
-Lines Lia skips stay in the box, with a count of how many were invalid and how
-many did not fit. Fix them or increase the grid size, then submit again. Adding multiple shortcuts uses
+Lia skips a line that repeats an earlier line or matches a shortcut already in
+the profile, and removes it from the box. Other skipped lines stay in the box.
+A count under the box says how many lines were invalid, did not fit, or were
+already added. Fix the invalid lines or increase the grid size, then submit
+again. A paste of only duplicates keeps the dialog open to show that count.
+Adding multiple shortcuts uses
 hostname-derived titles and default favicons; edit individual shortcuts
 afterward when needed.
 

@@ -551,8 +551,13 @@ removed, to the first shortcut or the Add button. A keyboard-focused bar button
 reveals an auto-hidden bar on purpose. Chained dialogs (Add, then Bulk add or the
 shortcut editor; Import or export, then Import) keep the first opener through
 `inheritDialogOpener`, and the restoration is skipped while another dialog is
-still open. The onboarding, online-features, and data-transfer status dialogs
-are not opened from a recorded click and keep the pointer behavior.
+still open. The Online features switch in Settings listens for `click`, not
+`change`, because only a click reports `detail`; it records the switch as the
+opener, so a keyboard open returns focus to the Settings button after the
+flyout closes. The online-features dialog opened by a search submit, startup, or
+another tab's storage change, the onboarding dialog, and the data-transfer status
+dialog record no opener and keep the pointer behavior; native dialog focus
+restoration covers the search field.
 
 ## Profile switching
 

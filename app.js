@@ -780,7 +780,7 @@ function bindSecondaryListeners() {
   showNotesWidgetToggle.addEventListener("change", () => {
     void handleNotesVisibilityChange().catch(reportStorageChangeError);
   });
-  connectedFeaturesToggle.addEventListener("change", handleConnectedFeaturesToggle);
+  connectedFeaturesToggle.addEventListener("click", handleConnectedFeaturesToggle);
   acceptConnectedFeaturesButton.addEventListener("click", () => {
     void setConnectedFeaturesConsent(CONNECTED_FEATURES_ACCEPTED);
   });
@@ -4065,9 +4065,12 @@ async function setConnectedFeaturesConsent(candidate, { errorElement = connected
   }
 }
 
-function handleConnectedFeaturesToggle() {
+// A click event, not change: only a click reports whether the keyboard
+// (detail 0) or a pointer toggled the switch, which the dialog's close needs.
+function handleConnectedFeaturesToggle(event) {
   if (connectedFeaturesToggle.checked && !connectedFeaturesEnabled()) {
     connectedFeaturesToggle.checked = false;
+    rememberDialogOpener(connectedFeaturesDialog, event, connectedFeaturesToggle);
     showConnectedFeaturesDialog();
     return;
   }
@@ -12174,14 +12177,15 @@ function closeBulkAddDialog() {
   document.body.classList.remove("modal-open");
 }
 
-// The status takes the hint's slot so the dialog keeps its height. "Invalid"
-// and "didn't fit" read the same in the singular and plural.
+// The status takes the hint's slot so the dialog keeps its height. "Invalid",
+// "didn't fit", and "already added" read the same in the singular and plural.
 const BULK_URLS_HINT = "One URL per line";
 
-function bulkAddStatus(added, invalid, overflow) {
+function bulkAddStatus(added, invalid, overflow, duplicates = 0) {
   const parts = [];
   if (invalid > 0) parts.push(`${invalid} invalid`);
   if (overflow > 0) parts.push(`${overflow} didn't fit`);
+  if (duplicates > 0) parts.push(`${duplicates} already added`);
   return `${added > 0 ? `Added ${added}. ` : ""}${parts.join(", ")}.${overflow > 0 ? " Increase the grid size." : ""}`;
 }
 
@@ -12199,14 +12203,22 @@ async function handleBulkAdd(event) {
 
   try {
     const occupied = occupiedGridPositions();
+    // Existing tiles may hold older, non-canonical strings.
+    const knownUrls = new Set(state.tiles.map((tile) => canonicalShortcutUrl(tile.url)));
     const additions = [];
     const skipped = [];
+    let duplicates = 0;
 
     for (const rawUrl of urls) {
       const url = canonicalShortcutUrl(rawUrl);
       const parsed = parseUrl(url);
       if (!isSupportedShortcutUrl(url) || !parsed) {
         skipped.push({ line: rawUrl, fits: true });
+        continue;
+      }
+
+      if (knownUrls.has(url)) {
+        duplicates += 1;
         continue;
       }
 
@@ -12217,6 +12229,7 @@ async function handleBulkAdd(event) {
       }
 
       occupied.add(positionKey(position.x, position.y));
+      knownUrls.add(url);
       additions.push(createTileFromUrl(parsed, position, url));
     }
 
@@ -12228,14 +12241,15 @@ async function handleBulkAdd(event) {
       renderChangedTiles(additions);
     }
 
-    if (skipped.length === 0) {
+    // A paste of only duplicates stays open: closing would look like nothing happened.
+    if (skipped.length === 0 && (additions.length > 0 || duplicates === 0)) {
       closeBulkAddDialog();
       return;
     }
 
     const overflow = skipped.filter((entry) => !entry.fits).length;
     bulkUrlsInput.value = skipped.map((entry) => entry.line).join("\n");
-    bulkUrlsHint.textContent = bulkAddStatus(additions.length, skipped.length - overflow, overflow);
+    bulkUrlsHint.textContent = bulkAddStatus(additions.length, skipped.length - overflow, overflow, duplicates);
     bulkUrlsInput.focus();
   } finally {
     bulkAddSubmitButton.disabled = false;

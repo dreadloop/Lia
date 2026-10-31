@@ -236,6 +236,11 @@ that the auto-hidden bar stays revealed. It also checks that dialogs opened by k
 Search and Notes settings) return focus to their opener or the flyout's bar button
 after Escape, and that pointer-opened dialogs still blur it.
 
+`tests/e2e/dialog-focus.spec.cjs` checks the online-features dialog: opened from the
+Settings switch by keyboard, it returns focus to the Settings button after Escape and
+after each of its buttons; opened by pointer, it releases focus; and opened by a
+keyboard search submit, it returns focus to the search field.
+
 `tests/e2e/default-background.spec.cjs` checks the gradient presets across
 Auto/Light/Dark, contrasting labels, preset choice by pointer and arrow keys,
 independent Gradient/Solid color pattern selections (including reload and

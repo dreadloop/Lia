@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Turning on Online features from the keyboard (Space on the Settings switch) now returns focus to the Settings button when you close the dialog. Focus was lost before.
+- Bulk add now skips a URL that repeats an earlier line or matches a shortcut already in the profile. Skipped duplicates leave the box, take no grid cell, and appear in the count under the box as "already added".
 - Shortcut icons and Image backgrounds share one **Image** field. Type or paste an image URL, or paste, drop, or choose an image from your device. Lia checks a local image as soon as you add it and keeps the previous image if it is rejected. The icon sources are now Favicon, Monogram, and Image, and the background types are Gradient, Solid color, and Image. Clearing an Image background also forgets its remembered URL.
 - Secondary text and the Delete button in light Glass dialogs are darker. Over a dark wallpaper they measured about 3.2:1, and they now keep 4.5:1 over any wallpaper. Flyouts, Opaque, and dark dialogs are unchanged.
 - The shortcut editor now saves addresses in the same canonical form as bulk add, link drops, and the context menu. `HTTP://EX.COM` becomes `http://ex.com/`, and `//ex.com` becomes `https://ex.com/`. A host typed with non-ASCII letters, such as `bücher.de`, stays readable when you edit the shortcut again.

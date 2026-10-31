@@ -96,6 +96,65 @@ test('bulk add closes the dialog when every line is added', async ({ liaPage }) 
   expect(await storedUrls(liaPage)).toEqual(['https://one.test/', 'https://two.test/']);
 });
 
+test('bulk add skips repeated lines and shortcuts already on the grid', async ({ liaPage }) => {
+  await openBulkAdd(liaPage);
+  await liaPage.locator('#bulkUrlsInput').fill('https://one.test/');
+  await liaPage.locator('#bulkAddSubmitButton').click();
+  await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
+
+  await openBulkAdd(liaPage);
+  const input = liaPage.locator('#bulkUrlsInput');
+  const hint = liaPage.locator('#bulkUrlsHint');
+  // "ONE.test" differs from the stored string only before canonicalization.
+  await input.fill(['ONE.test', 'https://two.test/', 'https://two.test/', 'ftp://invalid.test/'].join('\n'));
+  await liaPage.locator('#bulkAddSubmitButton').click();
+
+  await expect(hint).toHaveText('Added 1. 1 invalid, 2 already added.');
+  await expect(input).toHaveValue('ftp://invalid.test/');
+  await expect(liaPage.locator('#grid .tile')).toHaveCount(2);
+  expect(await storedUrls(liaPage)).toEqual(['https://one.test/', 'https://two.test/']);
+});
+
+test('bulk add closes the dialog when the new lines add and the rest are duplicates', async ({ liaPage }) => {
+  await openBulkAdd(liaPage);
+  await liaPage.locator('#bulkUrlsInput').fill('https://one.test/\nhttps://one.test/');
+  await liaPage.locator('#bulkAddSubmitButton').click();
+  await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
+  expect(await storedUrls(liaPage)).toEqual(['https://one.test/']);
+});
+
+test('bulk add of only duplicates stays open with a count and saves nothing', async ({ liaPage }) => {
+  await openBulkAdd(liaPage);
+  await liaPage.locator('#bulkUrlsInput').fill('https://one.test/');
+  await liaPage.locator('#bulkAddSubmitButton').click();
+  await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
+
+  await openBulkAdd(liaPage);
+  await liaPage.locator('#bulkUrlsInput').fill('https://one.test/\nhttps://ONE.test');
+  await liaPage.locator('#bulkAddSubmitButton').click();
+  await expect(liaPage.locator('#bulkUrlsHint')).toHaveText('2 already added.');
+  await expect(liaPage.locator('#bulkAddDialog')).toBeVisible();
+  await expect(liaPage.locator('#bulkUrlsInput')).toHaveValue('');
+  expect(await storedUrls(liaPage)).toEqual(['https://one.test/']);
+});
+
+test('the longest bulk-add status does not resize the dialog', async ({ liaPage }) => {
+  await shrinkGrid(liaPage, 5, 2);
+  await openBulkAdd(liaPage);
+  const dialog = liaPage.locator('#bulkAddDialog');
+  const before = await dialog.boundingBox();
+  await liaPage.locator('#bulkUrlsInput').fill([
+    'https://one.test/', 'https://one.test/', 'https://one.test/', 'ftp://invalid.test/', 'ftp://other.test/',
+    'https://two.test/', 'https://three.test/', 'https://four.test/', 'https://five.test/',
+    'https://six.test/', 'https://seven.test/'
+  ].join('\n'));
+  await liaPage.locator('#bulkAddSubmitButton').click();
+  await expect(liaPage.locator('#bulkUrlsHint')).toHaveText(
+    "Added 5. 2 invalid, 2 didn't fit, 2 already added. Increase the grid size."
+  );
+  expect((await dialog.boundingBox()).height).toBe(before.height);
+});
+
 test('a failed bulk-add save keeps the dialog, the text, and the committed tiles', async ({ liaPage }) => {
   const alerts = [];
   liaPage.on('dialog', async (alert) => { alerts.push(alert.message()); await alert.accept(); });
