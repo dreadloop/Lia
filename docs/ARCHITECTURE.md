@@ -958,12 +958,14 @@ mode's secondary text (`#505a66`) keeps 4.5:1 over that fill even above a
 mid-gray wallpaper; a fill much below 75% would break that. Dialogs sit under
 the 48% modal backdrop, so a black wallpaper behind light Glass dialogs would
 leave that text near 3.2:1. Only light Glass dialogs (explicit Light, and Auto
-under a light OS scheme) swap in `--glass-dialog-muted` (`#3a424a`) and
-`--glass-dialog-danger` (`#8e1b23`), the lightest values that keep 4.5:1 over a
-black wallpaper on the worst case, an unselected segment on its track.
-`tests/dialog-contrast.test.cjs` checks the math and the scoping, and
-`tests/e2e/dialog-contrast.spec.cjs` checks the computed colors. Flyouts,
-Opaque, and dark keep the shared values. Opaque is solid with
+under a light OS scheme) swap in `--glass-dialog-muted` (`#3a424a`), the
+lightest value that keeps 4.5:1 over a black wallpaper on the worst case, an
+unselected segment on its track. Delete keeps the shared `--danger` red so it
+matches the other destructive controls. A darker red measured higher but read
+as maroon, and it falls to about 3.3:1 only over very dark wallpapers; Opaque is
+the choice for full contrast. `tests/dialog-contrast.test.cjs` checks the math
+and the scoping, and `tests/e2e/dialog-contrast.spec.cjs` checks the computed
+colors. Flyouts, Opaque, and dark keep the shared values. Opaque is solid with
 no blur: `#eef1f4` in light and `#202020` in dark, each lighter than that
 theme's wallpaper so surfaces read as raised. Buttons and selected segments sit
 lighter again: `#fafbfc` in light Opaque and `#2c2c2c` in dark Opaque. Glass uses

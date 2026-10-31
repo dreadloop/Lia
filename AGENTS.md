@@ -356,7 +356,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Image fields | Paste, drop, and Choose validate before use; a rejected image keeps the current one; typing cannot change a local image; × also forgets the remembered background URL; file drops that miss the field never replace Lia |
 | Label colors | Automatic solid/image contrast; White, Black, and retained Custom values |
 | Theme | Auto follows the OS scheme; per-profile Light/Dark override persists before commit and survives import and profile switch; label colors track the effective theme |
-| Glass effect | Glass/Opaque persists per profile before commit; both themes honor the setting; survives import and profile switch; light Glass dialogs keep 4.5:1 for secondary and Delete text |
+| Glass effect | Glass/Opaque persists per profile before commit; both themes honor the setting; survives import and profile switch; light Glass dialogs keep 4.5:1 for secondary text, and Delete keeps the shared red |
 | Control bar auto-hide | Global on/off toggle (formerly per-profile); persists before commit, survives import and profile switch, and applies from cross-tab storage changes |
 | Imports/exports | v2 shape, shared-asset deduplication, limits, destructive confirmation |
 | Profiles | Maximum five; cannot delete the last; inactive records stay lazily loaded; unreadable records are reported by export and switching, not dropped |

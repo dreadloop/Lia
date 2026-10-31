@@ -4,7 +4,6 @@ const SHARED_MUTED = 'rgb(80, 90, 102)';
 const DIALOG_MUTED = 'rgb(58, 66, 74)';
 const DARK_MUTED = 'rgb(176, 176, 176)';
 const SHARED_DANGER = 'rgb(184, 35, 46)';
-const DIALOG_DANGER = 'rgb(142, 27, 35)';
 
 async function chooseAppearance(page, { theme, glass }) {
   if (await page.locator('#settingsMenu').isHidden()) await page.locator('#settingsButton').click();
@@ -29,10 +28,10 @@ function colors(page) {
   });
 }
 
-test('light Glass dialogs use the darker secondary and danger text, and nothing else does', async ({ liaPage }) => {
+test('light Glass dialogs use the darker secondary text, and Delete keeps the shared red', async ({ liaPage }) => {
   await liaPage.emulateMedia({ colorScheme: 'light' });
   await chooseAppearance(liaPage, { theme: 'light', glass: 'glass' });
-  await expect.poll(() => colors(liaPage)).toEqual({ dialog: DIALOG_MUTED, flyout: SHARED_MUTED, danger: DIALOG_DANGER });
+  await expect.poll(() => colors(liaPage)).toEqual({ dialog: DIALOG_MUTED, flyout: SHARED_MUTED, danger: SHARED_DANGER });
 
   await chooseAppearance(liaPage, { theme: 'light', glass: 'opaque' });
   await expect.poll(() => colors(liaPage)).toEqual({ dialog: SHARED_MUTED, flyout: SHARED_MUTED, danger: SHARED_DANGER });
@@ -46,7 +45,7 @@ test('light Glass dialogs use the darker secondary and danger text, and nothing 
 test('Auto follows the OS scheme for the dialog text', async ({ liaPage }) => {
   await chooseAppearance(liaPage, { theme: 'auto', glass: 'glass' });
   await liaPage.emulateMedia({ colorScheme: 'light' });
-  await expect.poll(() => colors(liaPage)).toEqual({ dialog: DIALOG_MUTED, flyout: SHARED_MUTED, danger: DIALOG_DANGER });
+  await expect.poll(() => colors(liaPage)).toEqual({ dialog: DIALOG_MUTED, flyout: SHARED_MUTED, danger: SHARED_DANGER });
   await liaPage.emulateMedia({ colorScheme: 'dark' });
   await expect.poll(async () => (await colors(liaPage)).dialog).toBe(DARK_MUTED);
 

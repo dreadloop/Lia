@@ -33,29 +33,26 @@ function lightGlassDialogSurfaces() {
   return { surface, track };
 }
 
-test("light Glass dialog text keeps 4.5:1 over a black wallpaper", () => {
+test("light Glass dialog secondary text keeps 4.5:1 over a black wallpaper", () => {
   const { surface, track } = lightGlassDialogSurfaces();
   const muted = fromHex(hex("--glass-dialog-muted"));
-  const danger = fromHex(hex("--glass-dialog-danger"));
   assert.ok(contrast(muted, track) >= 4.5, `muted on the segment track: ${contrast(muted, track)}`);
   assert.ok(contrast(muted, surface) >= 4.5);
-  assert.ok(contrast(danger, surface) >= 4.5, `danger on the dialog: ${contrast(danger, surface)}`);
 });
 
-test("the dialog pair is darker than the shared one but stays lighter than the ink", () => {
+test("the dialog secondary text is darker than the shared one but stays lighter than the ink", () => {
   const luminanceOf = (name) => luminance(fromHex(hex(name)));
   assert.ok(luminanceOf("--glass-dialog-muted") < luminanceOf("--muted"));
   assert.ok(luminanceOf("--glass-dialog-muted") > luminanceOf("--ink"));
-  assert.ok(luminanceOf("--glass-dialog-danger") < luminanceOf("--danger"));
 });
 
-test("only light Glass dialogs use the darker pair", () => {
+test("only light Glass dialogs use the darker secondary text, and Delete keeps the shared red", () => {
   const css = stylesSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
-  const pair = "{ --muted: var(--glass-dialog-muted); --danger: var(--glass-dialog-danger); }";
-  assert.ok(css.includes(`:root[data-theme="light"]:not([data-glass="opaque"]) dialog ${pair}`));
+  const rule = "{ --muted: var(--glass-dialog-muted); }";
+  assert.ok(css.includes(`:root[data-theme="light"]:not([data-glass="opaque"]) dialog ${rule}`));
   assert.ok(css.includes(
-    `@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]):not([data-glass="opaque"]) dialog ${pair} }`
+    `@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]):not([data-glass="opaque"]) dialog ${rule} }`
   ));
-  assert.equal(css.split("var(--glass-dialog-muted)").length - 1, 2, "no other rule uses the dialog pair");
-  assert.equal(css.split("var(--glass-dialog-danger)").length - 1, 2);
+  assert.equal(css.split("var(--glass-dialog-muted)").length - 1, 2, "no other rule uses the dialog value");
+  assert.ok(!/dialog[^{]*\{[^}]*--danger:/.test(css), "no dialog rule overrides --danger");
 });
