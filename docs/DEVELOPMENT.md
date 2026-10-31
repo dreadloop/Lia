@@ -296,6 +296,10 @@ Chromium version and list any checks you could not perform:
 - Existing data loads with shortcuts, labels, icons, and background appearing
   together on the first grid render.
 - Add a bare hostname and confirm it becomes HTTPS.
+- Save `HTTP://EX.COM`, `//ex.com`, and `bücher.de` in the editor and reopen
+  each: the editor shows `http://ex.com/`, `https://ex.com/`, and
+  `https://bücher.de/`. Save an address with a username and password and
+  confirm no title suggestion or icon request carries them.
 - Add, edit, duplicate, delete, undo a deletion, move, and swap shortcuts.
   Move and swap using both the icon and three-dot control. Confirm a click or
   keyboard activation still opens shortcut details, and Escape cancels a drag
@@ -343,6 +347,9 @@ Chromium version and list any checks you could not perform:
   profiles are turned off.
 - Add a page through the context menu, including while another profile was
   active.
+- Fill the grid and confirm the context-menu item is greyed out and reads
+  "Add page to Lia (grid is full)". Free a cell, switch profiles, or resize the
+  grid and confirm it returns to "Add page to Lia".
 - Open each active mode's quick-provider menu by selecting its icon again;
   verify keyboard navigation and dismissal, draft retention, configured custom
   entries, persisted selection, and submissions replacing the current tab.
@@ -449,7 +456,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Link drop | `link-drop-policy.js`, `app.js` | text-field and control-bar exclusions, drop preview, title lookup consent, `tests/e2e/link-drop.spec.cjs` |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
 | Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync |
-| Glass effect | `glass-policy.js`, `app.js`, `styles.css` | both themes, Notes Auto background, imports, profile switching, `tests/glass-theme.test.cjs` |
+| Glass effect | `glass-policy.js`, `app.js`, `styles.css` | both themes, Notes Auto background, imports, profile switching, `tests/glass-theme.test.cjs`, `tests/dialog-contrast.test.cjs` |
 | Icons | `app.js`, `image-policy.js`, `cache-policy.js` | the icon/image tests under `tests/` |
 | Monograms | `fallback-icon-policy.js`, `app.js` | icon-source choices in the shortcut editor, stored color, imports, duplication, `tests/e2e/monogram.spec.cjs` |
 | Backgrounds | `app.js`, `image-policy.js` | cache/storage limits and manual offline test |

@@ -21,6 +21,46 @@
     return `https://${trimmed}`;
   }
 
+  // The host part of an input such as "https:////user@host:8080/path".
+  function typedHost(value) {
+    const authority = value.replace(/^[a-z][a-z\d+.-]*:[/\\]*/i, "").split(/[/\\?#]/, 1)[0];
+    return authority.slice(authority.lastIndexOf("@") + 1);
+  }
+
+  /**
+   * Returns the URL that every add path stores: the parser's href, so scheme
+   * and host case, a slash-only path, and stray slashes are all settled. When
+   * the user typed a Unicode host such as "bücher.de", the host stays in
+   * Unicode so editing the shortcut again shows what they typed. Input that
+   * is not a valid HTTP(S) URL comes back normalized but unchanged, so
+   * validation rejects it the same way as before.
+   */
+  function canonicalShortcutUrl(value) {
+    const normalized = normalizeShortcutUrl(value);
+    let parsed;
+    try {
+      parsed = new URL(normalized);
+    } catch {
+      return normalized;
+    }
+    if (!SUPPORTED_SHORTCUT_PROTOCOLS.has(parsed.protocol)) return normalized;
+    // The host as typed, without a port. An IPv6 literal is ASCII, so it never
+    // reaches the Unicode branch below.
+    const host = typedHost(normalized).replace(/:\d*$/, "").toLowerCase();
+    if (!/[^\x00-\x7f]/.test(host)) return parsed.href;
+    try {
+      const credentials = parsed.username || parsed.password
+        ? `${parsed.username}${parsed.password ? `:${parsed.password}` : ""}@`
+        : "";
+      const readable = `${parsed.protocol}//${credentials}${host}`
+        + `${parsed.port ? `:${parsed.port}` : ""}${parsed.pathname}${parsed.search}${parsed.hash}`;
+      // Keep the readable form only if it still means the same destination.
+      return new URL(readable).href === parsed.href ? readable : parsed.href;
+    } catch {
+      return parsed.href;
+    }
+  }
+
   function isSupportedShortcutUrl(value, maxLength) {
     if (typeof value !== "string"
         || !value
@@ -35,6 +75,7 @@
   }
 
   return Object.freeze({
+    canonicalShortcutUrl,
     isSupportedShortcutUrl,
     normalizeShortcutUrl
   });

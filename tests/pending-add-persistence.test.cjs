@@ -45,6 +45,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     clearGridDimensionPreview() {}, loadExternalProfileStateCandidate: async () => controls.refreshCandidateId
       ? { activeProfile: records.get(controls.refreshCandidateId) } : null,
     reportStorageChangeError: (error) => errors.push(error),
+    showPendingNoticeWhenVisible: async () => { events.push('notice'); },
     storageGet: async key => {
       if (!key.startsWith('profile:')) return queue;
       const id = key.slice('profile:'.length);
@@ -55,7 +56,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     loadProfileRecord: async (id) => records.get(id),
     sanitizeProfileRecord: raw => raw,
     profileRecordMatchesCommitted: (left, right) => JSON.stringify(left) === JSON.stringify(right),
-    normalizeUrl: (url) => url, parseUrl: (url) => new URL(url), isSupportedShortcutUrl: () => true,
+    canonicalShortcutUrl: (url) => url, parseUrl: (url) => new URL(url), isSupportedShortcutUrl: () => true,
     isTile: () => true, sanitizeSettings: (value) => ({ ...value }),
     ...searchPolicy, ...notesPolicy,
     createTileFromUrl: (url, position) => ({ id: `tile-${++tileId}`, url: url.href, ...position }),
@@ -95,7 +96,8 @@ for (const outcome of ['rejection', 'superseded']) {
     assert.equal(h.state.notesDraft, 'unsaved draft');
     assert.equal(h.notesInput.value, 'unsaved draft');
     assert.equal(h.queue.length, 0);
-    assert.deepEqual(h.events, ['save', 'ack']);
+    // The drain finishes before the notice check runs.
+    assert.deepEqual(h.events, ['save', 'ack', 'notice']);
     assert.deepEqual(h.errors, outcome === 'rejection' ? [error] : []);
   });
 }
@@ -289,3 +291,12 @@ for (const failSave of [false, true]) {
     assert.deepEqual(h.events, failSave ? ['save', 'save', 'ack'] : ['save', 'ack']);
   });
 }
+
+test('a drain triggered by a storage change offers the pending notice after acknowledging', async () => {
+  const h = createHarness();
+  await h.policy.processExternalStorageChanges({ pendingAdds: { newValue: h.queue } });
+  assert.deepEqual(h.events, ['save', 'ack', 'notice']);
+  const unrelated = createHarness();
+  await unrelated.policy.processExternalStorageChanges({ profilesEnabled: { newValue: true } });
+  assert.deepEqual(unrelated.events, []);
+});

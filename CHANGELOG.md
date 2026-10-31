@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Secondary text and the Delete button in light Glass dialogs are darker. Over a dark wallpaper they measured about 3.2:1, and they now keep 4.5:1 over any wallpaper. Flyouts, Opaque, and dark dialogs are unchanged.
+- The shortcut editor now saves addresses in the same canonical form as bulk add, link drops, and the context menu. `HTTP://EX.COM` becomes `http://ex.com/`, and `//ex.com` becomes `https://ex.com/`. A host typed with non-ASCII letters, such as `bücher.de`, stays readable when you edit the shortcut again.
+- The **Add page to Lia** context-menu item is now greyed out, and reads "(grid is full)", while the active profile's grid has no free cell. If the grid fills just after you open the menu, the "Grid is full" message now appears in the Lia tab you are viewing, once, instead of in a later new tab.
 - A gradient background that fell back to the plain CSS version after you opened many Lia tabs (Chromium keeps at most 16 WebGL contexts) now comes back when you return to that tab.
 - Icons that failed to download because of a network problem, a timeout, or a server error now retry after five minutes, or at once when you come back online. Only answers that will not change (such as 404, or an image Lia rejects) still stop retries for 24 hours.
 - Open Lia tabs now share their cached icon and background lists. A tab no longer erases another tab's entries when it saves, no longer deletes a background another tab just cached, and uses an icon another tab downloaded instead of downloading it again.

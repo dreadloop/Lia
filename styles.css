@@ -2,9 +2,16 @@
   color-scheme: light dark;
   --bg: #dce2e9;
   --ink: #252b34;
-  /* Secondary text keeps 4.5:1 even over the darkest wallpaper that shows
-     through light Glass. */
+  /* Secondary text keeps 4.5:1 on Opaque and over a mid-gray wallpaper behind
+     Glass, which covers the control bar, flyouts, and Search. Light Glass
+     dialogs sit under the dark modal backdrop, which lets the darkest
+     wallpapers through, so they use the darker pair below. */
   --muted: #505a66;
+  /* The lightest values that keep 4.5:1 in a light Glass dialog over a black
+     wallpaper, measured on the worst case, an unselected segment on its track
+     (tests/dialog-contrast.test.cjs). */
+  --glass-dialog-muted: #3a424a;
+  --glass-dialog-danger: #8e1b23;
   /* Raised controls stay translucent in Glass; Opaque pins them solid. Each
      theme's Glass alpha gives roughly the same lift above the surface as its
      Opaque pair, so switching Style keeps the controls' separation. Controls
@@ -185,6 +192,21 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
+}
+
+/* Light Glass dialogs only. Dark, Opaque, and non-dialog surfaces keep the
+   shared --muted and --danger. Auto follows the OS scheme, so a light OS needs
+   its own rule beside the explicit Light one. */
+:root[data-theme="light"]:not([data-glass="opaque"]) dialog {
+  --muted: var(--glass-dialog-muted);
+  --danger: var(--glass-dialog-danger);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not([data-glass="opaque"]) dialog {
+    --muted: var(--glass-dialog-muted);
+    --danger: var(--glass-dialog-danger);
+  }
 }
 
 * {

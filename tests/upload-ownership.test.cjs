@@ -132,7 +132,7 @@ function editorHarness({ upload, save } = {}) {
     state, form, fields, editorSessionId: 1, editorMonogramColor: '', URL, Error,
     crypto: { randomUUID: () => 'new-tile' },
     document: { querySelector: () => ({ value: 'upload' }) },
-    findTile: id => state.tiles.find(tile => tile.id === id), normalizeUrl: value => value,
+    findTile: id => state.tiles.find(tile => tile.id === id), normalizeUrl: value => value, canonicalShortcutUrl: value => value,
     isSupportedShortcutUrl: () => true, MAX_SHORTCUT_URL_LENGTH: 2048, MAX_SHORTCUT_TITLE_LENGTH: 48,
     truncateCodePoints: (value, max) => [...value].slice(0, max).join(''),
     isProfileAssetRef: value => value.startsWith('asset:'),

@@ -1,0 +1,104 @@
+const { test, expect } = require('./fixtures.cjs');
+
+async function openAddEditor(page, url) {
+  await page.locator('#addTileButton').click();
+  await page.locator('#urlPromptInput').fill(url);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.locator('#tileDialog')).toHaveAttribute('open', '');
+}
+
+async function storedUrls(page) {
+  return page.evaluate(async () => {
+    const active = (await chrome.storage.local.get('liaActiveProfileId:v1'))['liaActiveProfileId:v1'];
+    const key = `liaProfile:v2:${active}`;
+    return (await chrome.storage.local.get(key))[key].tiles.map((tile) => tile.url);
+  });
+}
+
+async function saveEditedUrl(page, typed) {
+  await page.locator('#tileUrl').fill(typed);
+  await page.locator('#saveTileButton').click();
+  await expect(page.locator('#tileDialog')).not.toHaveAttribute('open', '');
+}
+
+test('the editor stores and shows the canonical URL on reopening', async ({ liaPage }) => {
+  await openAddEditor(liaPage, 'https://example.test/');
+  await liaPage.locator('#saveTileButton').click();
+  await expect(liaPage.locator('.tile')).toHaveCount(1);
+
+  for (const [typed, canonical] of [
+    ['HTTP://EX.COM', 'http://ex.com/'],
+    ['//ex.com', 'https://ex.com/'],
+    ['http:/foo', 'http://foo/'],
+    ['Example.com/A b?q=1#Frag', 'https://example.com/A%20b?q=1#Frag']
+  ]) {
+    await liaPage.locator('.tile-edit').click();
+    await saveEditedUrl(liaPage, typed);
+    expect(await storedUrls(liaPage)).toEqual([canonical]);
+    await liaPage.locator('.tile-edit').click();
+    await expect(liaPage.locator('#tileUrl')).toHaveValue(canonical);
+    await liaPage.keyboard.press('Escape');
+  }
+});
+
+test('a typed Unicode host stays readable, survives reload, and opens the punycode destination', async ({ liaPage }) => {
+  await openAddEditor(liaPage, 'https://example.test/');
+  await liaPage.locator('#saveTileButton').click();
+  await liaPage.locator('.tile-edit').click();
+  await saveEditedUrl(liaPage, 'bücher.de');
+  expect(await storedUrls(liaPage)).toEqual(['https://bücher.de/']);
+
+  await liaPage.reload();
+  await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
+  await expect(liaPage.locator('.tile')).toHaveCount(1);
+  expect(await storedUrls(liaPage)).toEqual(['https://bücher.de/']);
+  expect(await liaPage.locator('.tile-link').evaluate((link) => link.href)).toBe('https://xn--bcher-kva.de/');
+  await liaPage.locator('.tile-edit').click();
+  await expect(liaPage.locator('#tileUrl')).toHaveValue('https://bücher.de/');
+});
+
+test('bulk add stores a typed Unicode host the same way as the editor', async ({ liaPage }) => {
+  await liaPage.locator('#addTileButton').focus();
+  await liaPage.keyboard.press('Enter');
+  await liaPage.locator('#bulkAddButton').focus();
+  await liaPage.keyboard.press('Enter');
+  await liaPage.locator('#bulkUrlsInput').fill('bücher.de\nHTTP://EX.COM/Path');
+  await liaPage.locator('#bulkAddSubmitButton').click();
+  await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
+  expect((await storedUrls(liaPage)).sort()).toEqual(['http://ex.com/Path', 'https://bücher.de/']);
+});
+
+test('the editor rejects a URL whose canonical form exceeds the limit', async ({ liaPage }) => {
+  const alerts = [];
+  liaPage.on('dialog', async (dialog) => { alerts.push(dialog.message()); await dialog.accept(); });
+  await openAddEditor(liaPage, 'https://example.test/');
+  await liaPage.locator('#tileUrl').evaluate((input) => { input.maxLength = 5000; });
+  // 1,000 two-byte characters fit in the input but become 6,000 characters once encoded.
+  await liaPage.locator('#tileUrl').fill(`https://example.test/${'ä'.repeat(1000)}`);
+  await liaPage.locator('#saveTileButton').click();
+  await expect.poll(() => alerts.length).toBe(1);
+  expect(alerts[0]).toContain('no longer than 2048 characters');
+  expect(await storedUrls(liaPage)).toEqual([]);
+});
+
+// fetch() refuses a URL with credentials, so title autofill fails before any request.
+test('embedded credentials stay in the stored URL but reach no title or icon request', async ({ context, liaPage }) => {
+  const requested = [];
+  const logged = [];
+  context.on('request', (request) => requested.push(request.url()));
+  liaPage.on('console', (message) => logged.push(message.text()));
+
+  await openAddEditor(liaPage, 'https://alice:s3cret@creds.test/private');
+  await expect(liaPage.locator('#tileUrl')).toHaveValue('https://alice:s3cret@creds.test/private');
+  await expect(liaPage.locator('#tileTitle')).toHaveValue('creds.test');
+  await expect(liaPage.locator('#titleAutofillStatus')).toBeHidden();
+  await liaPage.locator('#saveTileButton').click();
+  await expect(liaPage.locator('.tile')).toHaveCount(1);
+  expect(await storedUrls(liaPage)).toEqual(['https://alice:s3cret@creds.test/private']);
+
+  await liaPage.locator('.tile-edit').click();
+  await expect(liaPage.locator('#tileUrl')).toHaveValue('https://alice:s3cret@creds.test/private');
+  await liaPage.waitForTimeout(500);
+  expect(requested.filter((url) => /s3cret|alice|creds\.test\/private/.test(url))).toEqual([]);
+  expect(logged.filter((text) => text.includes('s3cret'))).toEqual([]);
+});

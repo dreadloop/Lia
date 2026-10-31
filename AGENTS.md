@@ -186,6 +186,10 @@ format and limits: [DATA_AND_PRIVACY.md, Import and export format](docs/DATA_AND
 - Shortcut destinations allow only HTTP and HTTPS.
 - Bare hosts normalize to HTTPS, but unsupported explicit schemes remain
   recognizable so validation can reject them.
+- Every add path stores the canonical URL from `canonicalShortcutUrl` and
+  applies the length limit to that stored string. A host typed in Unicode
+  stays readable. Shortcut URLs may include a username and password, but no
+  Lia request may send them.
 - Remote URLs are fetched only after validation and with existing byte, time,
   format, and dimension limits.
 - Remote fetches omit credentials (no cookies or HTTP auth) so they cannot be
@@ -351,14 +355,14 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup; gradient presets follow the effective theme, keep their own pattern, and survive reload, profile switch, and failed saves; the WebGL drawing stays dithered, stacks overlapping clouds like the CSS fallback (first layer on top), falls back to CSS without WebGL, and recovers a lost context when the tab becomes visible; orphan deletion checks stored metadata |
 | Label colors | Automatic solid/image contrast; White, Black, and retained Custom values |
 | Theme | Auto follows the OS scheme; per-profile Light/Dark override persists before commit and survives import and profile switch; label colors track the effective theme |
-| Glass effect | Glass/Opaque persists per profile before commit; both themes honor the setting; survives import and profile switch |
+| Glass effect | Glass/Opaque persists per profile before commit; both themes honor the setting; survives import and profile switch; light Glass dialogs keep 4.5:1 for secondary and Delete text |
 | Control bar auto-hide | Global on/off toggle (formerly per-profile); persists before commit, survives import and profile switch, and applies from cross-tab storage changes |
 | Imports/exports | v2 shape, shared-asset deduplication, limits, destructive confirmation |
 | Profiles | Maximum five; cannot delete the last; inactive records stay lazily loaded; unreadable records are reported by export and switching, not dropped |
 | Profiles menu | Dragging a row's handle keeps the menu open and persists the new order; rename ignores IME-composing and repeated keys, Escape cancels only the rename, and focus returns to the row's rename button; Option/Alt + number shortcuts are ignored (and not default-prevented) while profiles are off |
 | Onboarding | Offered only without a prior profile index or while in progress; imports never carry onboarding state, the online-features decision, or tip dismissal |
 | Control-bar menus | Tab enters an open flyout from its button and leaves to the next bar control; closing a keyboard-opened dialog returns focus to its opener or that flyout's button; pointer opens don't pin the auto-hidden bar; open menus survive window switches; a refocused button does not reveal an auto-hidden bar; drags close menus |
-| Context menu | Only HTTP(S); request is queued for the profile active at click time |
+| Context menu | Only HTTP(S); request is queued for the profile active at click time; the item is greyed out while that profile's grid is full; an open tab shows the full-grid notice once, when visible; the flag never surfaces through `reportStorageError` |
 | Online features | Every title, favicon, image, search, and chat path checks consent; turning them off aborts queued and active work; Monogram and local-only modes make no requests |
 | Permissions | `manifest.json`, README, and data/privacy documentation agree |
 

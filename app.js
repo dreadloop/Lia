@@ -41,6 +41,7 @@ const BACKGROUND_RESPONSE_CACHE_NAME = "lia-backgrounds-v2";
 const BACKGROUND_DERIVATIVE_URL_PREFIX = "https://lia-background-derivatives.invalid/v1/";
 const FAILED_ICON_URLS_KEY = "liaFailedIconUrls:v1";
 const PENDING_NOTICE_KEY = "liaPendingNotice:v1";
+const CONTEXT_MENU_STATE_KEY = "liaContextMenuState:v1";
 const PENDING_ADD_REQUESTS_KEY = "liaPendingAddRequests:v1";
 const ICON_CACHE_TTL = 7 * 24 * 60 * 60 * 1000; // 1 week in ms
 // The remote cache is disposable. This generous ceiling keeps ordinary and
@@ -147,6 +148,7 @@ const {
   dataUrlDecodedByteSize
 } = globalThis.LiaTransferPolicy;
 const {
+  canonicalShortcutUrl,
   isSupportedShortcutUrl: shortcutUrlIsSupported,
   normalizeShortcutUrl
 } = globalThis.LiaUrlPolicy;
@@ -268,6 +270,9 @@ const BACKGROUND_UPLOAD_TYPES = new Set([
   "image/webp"
 ]);
 
+let committedActiveProfile = null;
+let contextMenuStateSyncActive = false;
+let contextMenuStateSync = Promise.resolve();
 const state = {
   tiles: [],
   settings: createDefaultSettings(),
@@ -307,7 +312,13 @@ const state = {
   shouldShowOnboarding: false,
   profiles: [],
   activeProfileId: null,
-  activeProfile: null,
+  // Every commit assigns the committed record here, so the setter is the one
+  // place that keeps the service worker's context-menu state current.
+  get activeProfile() { return committedActiveProfile; },
+  set activeProfile(profile) {
+    committedActiveProfile = profile;
+    syncContextMenuState();
+  },
   profileStorageReady: false,
   profileStorageInitializing: false,
   profileIndexBaseline: null,
@@ -708,6 +719,7 @@ async function init() {
 }
 
 function bindSecondaryListeners() {
+  void startContextMenuStateSync();
   bindLinkDropListeners();
   addButton.addEventListener("click", openUrlPrompt);
   form.addEventListener("submit", handleSave);
@@ -1079,11 +1091,12 @@ function titleFromDroppedLink(dataTransfer) {
   return truncateCodePoints(title, MAX_SHORTCUT_TITLE_LENGTH);
 }
 
-async function persistDroppedShortcut(url, title, position) {
+async function persistDroppedShortcut(droppedUrl, title, position) {
   const profileId = state.activeProfileId;
+  const url = canonicalShortcutUrl(droppedUrl);
   const parsedUrl = parseUrl(url);
   if (!parsedUrl || !isSupportedShortcutUrl(url)) return null;
-  const tile = { ...createTileFromUrl(parsedUrl, position), title: title || titleFromUrl(parsedUrl) };
+  const tile = { ...createTileFromUrl(parsedUrl, position, url), title: title || titleFromUrl(parsedUrl) };
   const saved = await saveTiles([...state.tiles, tile]);
   if (saved === false || state.activeProfileId !== profileId) return null;
   const committed = findTile(tile.id);
@@ -1483,7 +1496,12 @@ async function processExternalStorageChanges(changes) {
     // A failed profile refresh must not skip an independent durable add queue.
     reportStorageChangeError(error);
   }
-  if (changes[PENDING_ADD_REQUESTS_KEY]) await processPendingAddRequests();
+  if (changes[PENDING_ADD_REQUESTS_KEY]) {
+    await processPendingAddRequests();
+    // The drain may have found the grid full after a right-click that the
+    // greyed-out menu could not prevent. Any open tab may claim the notice.
+    await showPendingNoticeWhenVisible().catch(reportStorageChangeError);
+  }
 }
 
 function retainExternalStorageChanges() {
@@ -2422,7 +2440,7 @@ async function drainPendingAddRequestsUnlocked() {
       if (!profile && requestedProfileId !== activeProfileId) {
         profile = await loadRoutedProfile(activeProfileId);
       }
-      const url = normalizeUrl(request.url);
+      const url = canonicalShortcutUrl(request.url);
       const parsedUrl = parseUrl(url);
       if (!profile || !parsedUrl || !isSupportedShortcutUrl(url)) continue;
 
@@ -2446,7 +2464,7 @@ async function drainPendingAddRequestsUnlocked() {
       }
 
       const nextTiles = [...tiles, {
-        ...createTileFromUrl(parsedUrl, position),
+        ...createTileFromUrl(parsedUrl, position, url),
         title: [...request.title.trim()].slice(0, MAX_SHORTCUT_TITLE_LENGTH).join("") || titleFromUrl(parsedUrl),
         pendingAddRequestId: request.id
       }];
@@ -11647,7 +11665,8 @@ async function handleSave(event) {
   const isCurrent = () => state.activeProfileId === profileId && editorSessionId === sessionId;
   const existing = findTile(fields.id.value);
   const previousImage = existing?.image || "";
-  const tileUrl = normalizeUrl(fields.url.value.trim());
+  // The limit applies to the stored form, which can be longer than the input.
+  const tileUrl = canonicalShortcutUrl(fields.url.value.trim());
   if (!isSupportedShortcutUrl(tileUrl)) {
     alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
     return;
@@ -12104,7 +12123,7 @@ async function handleBulkAdd(event) {
     const skipped = [];
 
     for (const rawUrl of urls) {
-      const url = normalizeUrl(rawUrl);
+      const url = canonicalShortcutUrl(rawUrl);
       const parsed = parseUrl(url);
       if (!isSupportedShortcutUrl(url) || !parsed) {
         skipped.push({ line: rawUrl, fits: true });
@@ -12118,7 +12137,7 @@ async function handleBulkAdd(event) {
       }
 
       occupied.add(positionKey(position.x, position.y));
-      additions.push(createTileFromUrl(parsed, position));
+      additions.push(createTileFromUrl(parsed, position, url));
     }
 
     if (additions.length > 0) {
@@ -12237,6 +12256,10 @@ async function startTitleAutofill(url, parsedUrl) {
 // Shared by editor autofill and link drops so both derive the same title.
 async function fetchPageTitle(url, signal) {
   if (!connectedFeaturesEnabled()) throw new DOMException("Online features disabled", "AbortError");
+  // fetch rejects a URL with credentials, and its error message repeats the
+  // whole URL, password included, into the console log. Skip such lookups.
+  const { username, password } = new URL(url);
+  if (username || password) throw new DOMException("URL includes credentials", "AbortError");
   const response = await fetchRemote(url, {
     headers: { Accept: "text/html,application/xhtml+xml" },
     signal
@@ -12513,11 +12536,13 @@ function parseUrl(value) {
   }
 }
 
-function createTileFromUrl(parsedUrl, position) {
+// Callers validate canonicalShortcutUrl(input) and pass it as url, so the
+// length limit applies to the string that is stored.
+function createTileFromUrl(parsedUrl, position, url) {
   return {
     id: crypto.randomUUID(),
     title: titleFromUrl(parsedUrl),
-    url: parsedUrl.href,
+    url,
     image: faviconForUrl(parsedUrl),
     x: position.x,
     y: position.y
@@ -12918,10 +12943,71 @@ function isSafeImageDataUrl(value) {
 }
 
 async function showPendingNotice() {
-  const notice = await storageGet(PENDING_NOTICE_KEY);
-  if (notice == null) return;
-  await storageRemove(PENDING_NOTICE_KEY);
-  if (typeof notice.message === "string" && notice.message.length <= 1_000) alert(notice.message);
+  // Reading and removing under the profile-store lock lets exactly one tab
+  // claim the notice. The alert runs after the lock is released.
+  const notice = await withProfileStorageLock(async () => {
+    const stored = await storageGet(PENDING_NOTICE_KEY);
+    if (stored == null) return null;
+    await storageRemove(PENDING_NOTICE_KEY);
+    return stored;
+  });
+  if (typeof notice?.message === "string" && notice.message.length <= 1_000) alert(notice.message);
+}
+
+let pendingNoticeVisibilityHandler = null;
+
+/** Shows a waiting notice now in a visible tab, or when a hidden tab is next shown. */
+async function showPendingNoticeWhenVisible() {
+  if (document.visibilityState === "visible") return showPendingNotice();
+  if (pendingNoticeVisibilityHandler) return undefined;
+  const handler = () => {
+    if (document.visibilityState !== "visible") return;
+    document.removeEventListener("visibilitychange", handler);
+    pendingNoticeVisibilityHandler = null;
+    showPendingNotice().catch(reportStorageChangeError);
+  };
+  pendingNoticeVisibilityHandler = handler;
+  document.addEventListener("visibilitychange", handler);
+  return undefined;
+}
+
+/** Starts keeping the context-menu state current once the first view is up. */
+function startContextMenuStateSync() {
+  contextMenuStateSyncActive = true;
+  return syncContextMenuState();
+}
+
+/** Whether the profile's committed grid has no free cell for a new shortcut. */
+function profileGridIsFull(profile) {
+  const settings = sanitizeSettings(profile.settings);
+  const tiles = Array.isArray(profile.tiles) ? profile.tiles.filter(isTile) : [];
+  return !findOpenPositionForProfile(
+    tiles,
+    settings,
+    sanitizeSearchWidget(profile.searchWidget, settings),
+    sanitizeNotesWidget(profile.notesWidget, settings)
+  );
+}
+
+/**
+ * Records whether the active profile's grid is full so the service worker can
+ * grey out "Add page to Lia". The value derives from the committed profile
+ * record and is rewritten only when it changes. A failed write is logged, not
+ * reported: the worker treats a missing or stale flag as enabled, and this
+ * must never mask a real profile-data save failure.
+ */
+function syncContextMenuState() {
+  if (!contextMenuStateSyncActive || !globalThis.chrome?.storage?.local) return contextMenuStateSync;
+  contextMenuStateSync = contextMenuStateSync.then(async () => {
+    const stored = await storageGet(CONTEXT_MENU_STATE_KEY);
+    // Read the page state after the await so the latest commit always wins.
+    const profile = state.activeProfile;
+    if (!profile || profile.id !== state.activeProfileId) return;
+    const next = { profileId: profile.id, full: profileGridIsFull(profile) };
+    if (stored?.profileId === next.profileId && stored?.full === next.full) return;
+    await storageSet(CONTEXT_MENU_STATE_KEY, next);
+  }).catch((error) => console.warn("Unable to update the context-menu state", error));
+  return contextMenuStateSync;
 }
 
 function debounceSettingsUpdate(update, delay) {

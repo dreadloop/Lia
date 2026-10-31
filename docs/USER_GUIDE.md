@@ -35,6 +35,14 @@ Select **+**, enter a website, and select **Next**. Lia accepts full HTTP(S)
 URLs and bare hostnames; a bare hostname defaults to HTTPS. Other schemes,
 including browser-internal pages and local files, are rejected.
 
+Saving a shortcut stores its address in the form the browser uses, so
+`HTTP://EX.COM` becomes `http://ex.com/` and a missing path gets a trailing `/`.
+A host with non-ASCII letters, such as `bücher.de`, stays in that readable form
+when you edit the shortcut again. A shortcut address may include a username and
+password. Lia never sends them in its own requests: title suggestions are
+skipped for such an address, and the default icon request names only the host.
+Clicking the shortcut opens the page with them.
+
 The shortcut editor opens immediately. Lia starts with the hostname as the
 name, then may suggest a better title from the page's HTML. Typing in the name
 or URL field cancels that suggestion so Lia does not overwrite your edit.
@@ -73,6 +81,10 @@ worker queues the shortcut for the profile active at click time. Lia processes
 the queue in an open or subsequent new tab. If that profile no longer exists,
 the current profile is used. The queue holds the 50 newest pending additions;
 opening Lia drains it before older additions are displaced by new ones.
+
+When the active profile's grid has no free cell, the menu item is greyed out and
+reads **Add page to Lia (grid is full)**. If the grid fills just after you open
+the menu, Lia shows the "Grid is full" message in the next Lia tab you view.
 
 ### Drop a link
 
@@ -363,7 +375,8 @@ icon when refresh fails; backgrounds report the failure in Settings.
 
 ### The grid is full
 
-Increase rows or columns in Settings, or delete an existing shortcut.
+Increase rows or columns in Settings, or delete an existing shortcut. The
+**Add page to Lia** context-menu item stays greyed out until a cell is free.
 
 ### Changes are not saved
 

@@ -5,14 +5,18 @@ const path = require("node:path");
 const vm = require("node:vm");
 const urlPolicy = require("../url-policy.js");
 
-function createBackgroundHarness({ failStorage = false, consoleOverride = null } = {}) {
+function createBackgroundHarness({ failStorage = false, consoleOverride = null, initialStored = {} } = {}) {
   const installedListeners = [];
   const clickListeners = [];
   const messageListeners = [];
+  const storageChangeListeners = [];
   const menuItems = [];
+  const menuUpdates = [];
+  const runtime = { lastError: null };
   const stored = {
     "liaActiveProfileId:v1": "profile-1",
-    "liaPendingAddRequests:v1": []
+    "liaPendingAddRequests:v1": [],
+    ...initialStored
   };
   let nextId = 0;
   const context = {
@@ -26,6 +30,7 @@ function createBackgroundHarness({ failStorage = false, consoleOverride = null }
     },
     chrome: {
       runtime: {
+        get lastError() { return runtime.lastError; },
         onInstalled: {
           addListener: (listener) => installedListeners.push(listener)
         },
@@ -38,16 +43,28 @@ function createBackgroundHarness({ failStorage = false, consoleOverride = null }
           menuItems.length = 0;
           callback();
         },
-        create: (item) => menuItems.push(item),
+        create: (item, callback) => {
+          menuItems.push(item);
+          callback?.();
+        },
+        update: (id, properties, callback) => {
+          menuUpdates.push({ id, ...properties });
+          runtime.lastError = runtime.menuMissing ? { message: "Cannot find menu item" } : null;
+          callback?.();
+          runtime.lastError = null;
+        },
         onClicked: {
           addListener: (listener) => clickListeners.push(listener)
         }
       },
       storage: {
+        onChanged: {
+          addListener: (listener) => storageChangeListeners.push(listener)
+        },
         local: {
-          get: async (key) => {
+          get: async (keys) => {
             if (failStorage) throw new Error("storage read failed");
-            return { [key]: stored[key] };
+            return Object.fromEntries([].concat(keys).map((key) => [key, stored[key]]));
           },
           set: async (items) => {
             if (failStorage) throw new Error("storage write failed");
@@ -66,6 +83,9 @@ function createBackgroundHarness({ failStorage = false, consoleOverride = null }
     click: clickListeners[0],
     install: installedListeners[0],
     menuItems,
+    menuUpdates,
+    runtime,
+    storageChangeListeners,
     messageListeners,
     stored
   };
@@ -156,4 +176,88 @@ test("pending context-menu additions are capped and drop the oldest request", as
   assert.equal(queued.length, 50);
   assert.equal(queued[0].url, "https://example.com/1");
   assert.equal(queued.at(-1).url, "https://example.com/50");
+});
+
+const FULL_TITLE = "Add page to Lia (grid is full)";
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const lastUpdate = (harness) => harness.menuUpdates.at(-1);
+const notifyChange = async (harness, changes) => {
+  harness.storageChangeListeners.forEach((listener) => listener(changes, "local"));
+  await settle();
+};
+
+test("the menu starts enabled when no grid-full flag exists", async () => {
+  const harness = createBackgroundHarness();
+  harness.install();
+  await settle();
+  assert.deepEqual(lastUpdate(harness), { id: "add-page-to-lia", enabled: true, title: "Add page to Lia" });
+});
+
+test("the menu is disabled while the flag says the active profile's grid is full", async () => {
+  const harness = createBackgroundHarness({
+    initialStored: { "liaContextMenuState:v1": { profileId: "profile-1", full: true } }
+  });
+  await settle();
+  assert.deepEqual(lastUpdate(harness), { id: "add-page-to-lia", enabled: false, title: FULL_TITLE });
+
+  harness.stored["liaContextMenuState:v1"] = { profileId: "profile-1", full: false };
+  await notifyChange(harness, { "liaContextMenuState:v1": {} });
+  assert.deepEqual(lastUpdate(harness), { id: "add-page-to-lia", enabled: true, title: "Add page to Lia" });
+});
+
+test("a full flag for another profile is ignored and a profile switch re-evaluates it", async () => {
+  const harness = createBackgroundHarness({
+    initialStored: { "liaContextMenuState:v1": { profileId: "profile-2", full: true } }
+  });
+  await settle();
+  assert.equal(lastUpdate(harness).enabled, true);
+
+  harness.stored["liaActiveProfileId:v1"] = "profile-2";
+  await notifyChange(harness, { "liaActiveProfileId:v1": {} });
+  assert.deepEqual(lastUpdate(harness), { id: "add-page-to-lia", enabled: false, title: FULL_TITLE });
+});
+
+test("malformed flags leave the menu enabled", async () => {
+  for (const flag of ["full", 3, null, { profileId: "profile-1", full: "yes" }, { profileId: 1, full: true }]) {
+    const harness = createBackgroundHarness({ initialStored: { "liaContextMenuState:v1": flag } });
+    await settle();
+    assert.equal(lastUpdate(harness).enabled, true, JSON.stringify(flag));
+  }
+});
+
+test("unrelated storage changes and other areas do not touch the menu", async () => {
+  const harness = createBackgroundHarness();
+  await settle();
+  const before = harness.menuUpdates.length;
+  await notifyChange(harness, { "liaIconCacheMetadata:v2": {} });
+  harness.storageChangeListeners.forEach((listener) => listener({ "liaContextMenuState:v1": {} }, "sync"));
+  await settle();
+  assert.equal(harness.menuUpdates.length, before);
+});
+
+test("installing applies the saved state after the menu exists", async () => {
+  const harness = createBackgroundHarness({
+    initialStored: { "liaContextMenuState:v1": { profileId: "profile-1", full: true } }
+  });
+  harness.install();
+  await settle();
+  assert.equal(harness.menuItems.length, 1);
+  assert.equal(lastUpdate(harness).enabled, false);
+});
+
+test("a missing menu at worker start is not an error, but a later failure is logged", async () => {
+  const errors = [];
+  const harness = createBackgroundHarness({ consoleOverride: { error: (...args) => errors.push(args) } });
+  harness.runtime.menuMissing = true;
+  await settle();
+  assert.deepEqual(errors, []);
+  await notifyChange(harness, { "liaContextMenuState:v1": {} });
+  assert.ok(errors.some((args) => args[0] === "Failed to update Lia context menu"));
+});
+
+test("a storage read failure while updating the menu is logged", async () => {
+  const errors = [];
+  createBackgroundHarness({ failStorage: true, consoleOverride: { error: (...args) => errors.push(args) } });
+  await settle();
+  assert.ok(errors.some((args) => args[0] === "Failed to read the Lia context-menu state"));
 });

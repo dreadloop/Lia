@@ -466,6 +466,25 @@ target-change check and outside-grid boundary feedback for its 3×3 footprint.
 The grid lattice is CSS-generated, so pointer movement does not create or
 rebuild per-cell DOM nodes.
 
+### Shortcut URL canonicalization
+
+`canonicalShortcutUrl` in `url-policy.js` is the form every add path stores:
+the editor, bulk add, link drops, and context-menu additions. It normalizes the
+input, then returns the parser's `href`. When the typed host contains non-ASCII
+characters, it puts the typed host, lowercased, back in place of the `xn--`
+form, and keeps the result only if `new URL(...)` of it yields the same `href`.
+Punycode that the user or a browser supplied stays as supplied. Input that
+is not a valid HTTP(S) URL comes back normalized but unchanged, so the existing
+validation still rejects it. The URL length limit applies to the canonical
+string, which can be longer than the typed text. Loading and importing run
+`normalizeShortcutUrl` over stored values and do not rewrite them, so older
+tiles keep the string they were saved with.
+
+Embedded credentials are allowed in shortcut URLs and stay in the stored value.
+No Lia request carries them. `fetchPageTitle` skips such a URL, because `fetch`
+would reject it and log the whole URL, password included, to the console. The
+default icon request uses only the hostname.
+
 ### Link drops
 
 Page-level link drops inspect `DataTransfer.types` during dragover and read data
@@ -871,6 +890,37 @@ Each request builds on the accumulated candidate for its destination, including
 the active profile. Queue and stored-shortcut title limits use Unicode code
 points consistently.
 
+### Full-grid menu state
+
+The page records whether the active profile's grid has no free cell in
+`liaContextMenuState:v1` as `{ profileId, full }`. The `state.activeProfile`
+setter schedules the write after every commit of the active profile record, so
+shortcut adds, removals, Undo, grid resizes, widget visibility and moves,
+profile switches, imports, and cross-tab applies all update it. The first
+sync waits until the first view has painted. The write computes fullness from
+that committed record with the same `findOpenPositionForProfile` logic as the
+drain, so the Search 5×1 and Notes 3×3 footprints count. It skips the write when
+the stored value already matches. A failed write goes to `console.warn`, never
+to `reportStorageError`, so derived state cannot mask a profile-data save
+failure.
+
+The worker never repeats the capacity logic. On start, on install, and when
+`liaContextMenuState:v1` or `liaActiveProfileId:v1` changes, it reads both keys
+and sets the menu item to disabled with the title "Add page to Lia (grid is
+full)" only when `full` is true and `profileId` equals the stored active
+profile ID. A missing, malformed, or other-profile flag leaves the item
+enabled. A service-worker listener on `chrome.storage.onChanged` wakes the
+worker for every extension storage write, and the listener returns at once for
+other keys.
+
+The menu cannot prevent a click that lands between a grid filling and the flag
+reaching the worker. In that case the drain acknowledges the request and writes
+`liaPendingNotice:v1`. After a drain triggered by a storage change, each open tab
+calls `showPendingNoticeWhenVisible`. A visible tab shows the notice now, and a
+hidden tab registers one `visibilitychange` listener and shows it when it next
+becomes visible. `showPendingNotice` reads and removes the key under the
+`lia-profile-store` lock before it calls `alert`, so only one tab shows it.
+
 ## Visual conventions
 
 `styles.css` keeps a small set of shared values. `tests/visual-system.test.cjs`
@@ -883,7 +933,15 @@ highlight, and shadow tokens. Glass fills are 76% opaque (80% for the control
 bar, Search, and menus) with a 40px blur and a 1.5× saturation boost in both themes. The
 blur removes wallpaper shapes, and the fill and boost let their color through. Light
 mode's secondary text (`#505a66`) keeps 4.5:1 over that fill even above a
-mid-gray wallpaper; a fill much below 75% would break that. Opaque is solid with
+mid-gray wallpaper; a fill much below 75% would break that. Dialogs sit under
+the 48% modal backdrop, so a black wallpaper behind light Glass dialogs would
+leave that text near 3.2:1. Only light Glass dialogs (explicit Light, and Auto
+under a light OS scheme) swap in `--glass-dialog-muted` (`#3a424a`) and
+`--glass-dialog-danger` (`#8e1b23`), the lightest values that keep 4.5:1 over a
+black wallpaper on the worst case, an unselected segment on its track.
+`tests/dialog-contrast.test.cjs` checks the math and the scoping, and
+`tests/e2e/dialog-contrast.spec.cjs` checks the computed colors. Flyouts,
+Opaque, and dark keep the shared values. Opaque is solid with
 no blur: `#eef1f4` in light and `#202020` in dark, each lighter than that
 theme's wallpaper so surfaces read as raised. Buttons and selected segments sit
 lighter again: `#fafbfc` in light Opaque and `#2c2c2c` in dark Opaque. Glass uses

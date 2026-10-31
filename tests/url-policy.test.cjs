@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  canonicalShortcutUrl,
   isSupportedShortcutUrl,
   normalizeShortcutUrl
 } = require("../url-policy.js");
@@ -51,4 +52,69 @@ test("invalid and oversized shortcuts are rejected", () => {
   assert.equal(isSupported(""), false);
   assert.equal(isSupported("not a URL"), false);
   assert.equal(isSupported(`https://example.com/${"a".repeat(MAX_URL_LENGTH)}`), false);
+});
+
+test("canonical shortcut URLs settle slashes, case, and bare hosts", () => {
+  assert.equal(canonicalShortcutUrl("//ex.com"), "https://ex.com/");
+  assert.equal(canonicalShortcutUrl("http:/foo"), "http://foo/");
+  assert.equal(canonicalShortcutUrl("HTTP://EX.COM"), "http://ex.com/");
+  assert.equal(canonicalShortcutUrl("  example.com  "), "https://example.com/");
+  assert.equal(canonicalShortcutUrl("localhost:3000"), "https://localhost:3000/");
+  assert.equal(canonicalShortcutUrl("http://[::1]:80/"), "http://[::1]/");
+});
+
+test("canonical shortcut URLs keep path, query, and fragment and encode what the parser encodes", () => {
+  assert.equal(
+    canonicalShortcutUrl("https://Example.com:8443/A b/c?q=1&r=ä#Frag"),
+    "https://example.com:8443/A%20b/c?q=1&r=%C3%A4#Frag"
+  );
+  assert.equal(canonicalShortcutUrl("https://example.com/#"), "https://example.com/#");
+});
+
+test("canonical shortcut URLs retain embedded credentials", () => {
+  assert.equal(canonicalShortcutUrl("https://user:pa ss@EX.com/p"), "https://user:pa%20ss@ex.com/p");
+  assert.equal(canonicalShortcutUrl("https://:pw@münchen.de"), "https://:pw@münchen.de/");
+  assert.equal(canonicalShortcutUrl("https://a@b@bücher.de"), "https://a%40b@bücher.de/");
+});
+
+test("a typed Unicode host stays readable and means the same destination", () => {
+  for (const [typed, readable, ascii] of [
+    ["bücher.de", "https://bücher.de/", "https://xn--bcher-kva.de/"],
+    ["https://BÜCHER.de:8080/Pfad?q=ä#f", "https://bücher.de:8080/Pfad?q=%C3%A4#f", "https://xn--bcher-kva.de:8080/Pfad?q=%C3%A4#f"],
+    ["日本語.jp/パス", "https://日本語.jp/%E3%83%91%E3%82%B9", "https://xn--wgv71a119e.jp/%E3%83%91%E3%82%B9"],
+    ["https://faß.de", "https://faß.de/", "https://xn--fa-hia.de/"]
+  ]) {
+    const canonical = canonicalShortcutUrl(typed);
+    assert.equal(canonical, readable);
+    assert.equal(new URL(canonical).href, ascii);
+    assert.equal(isSupported(canonical), true);
+    // Reloading and importing run the same normalizer over the stored value.
+    assert.equal(normalizeShortcutUrl(canonical), canonical);
+    assert.equal(canonicalShortcutUrl(canonical), canonical);
+  }
+});
+
+test("punycode the user typed or a browser supplied stays as it is", () => {
+  assert.equal(canonicalShortcutUrl("https://xn--bcher-kva.de/"), "https://xn--bcher-kva.de/");
+  assert.equal(canonicalShortcutUrl("xn--bcher-kva.de/a"), "https://xn--bcher-kva.de/a");
+  // A Unicode character outside the host does not make the host Unicode.
+  assert.equal(canonicalShortcutUrl("https://xn--bcher-kva.de/ü"), "https://xn--bcher-kva.de/%C3%BC");
+  assert.equal(canonicalShortcutUrl("https://üser@xn--bcher-kva.de/"), "https://%C3%BCser@xn--bcher-kva.de/");
+});
+
+test("input that is not a valid HTTP(S) URL is returned normalized for validation to reject", () => {
+  for (const value of ["steam://run/123", "mailto:user@example.com", "javascript:alert(1)", "chrome://extensions/"]) {
+    assert.equal(canonicalShortcutUrl(value), value);
+    assert.equal(isSupported(canonicalShortcutUrl(value)), false);
+  }
+  assert.equal(canonicalShortcutUrl("not a URL"), "https://not a URL");
+  assert.equal(isSupported(canonicalShortcutUrl("not a URL")), false);
+  assert.equal(canonicalShortcutUrl(""), "");
+  assert.equal(canonicalShortcutUrl(undefined), "");
+});
+
+test("the canonical form can exceed the input, so the limit applies to it", () => {
+  const typed = `https://example.com/${"ä".repeat(MAX_URL_LENGTH / 2 - 20)}`;
+  assert.equal(isSupported(typed), true);
+  assert.equal(isSupported(canonicalShortcutUrl(typed)), false);
 });
