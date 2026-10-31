@@ -167,75 +167,33 @@ Playwright loads the unpacked extension into a new temporary Chromium profile
 for each test. External HTTP(S) requests are blocked, and the profile is removed
 afterward, so tests never depend on or modify personal browsing data.
 
-Representative fast-suite coverage is summarized below. The authoritative,
-automatically discovered inventory is `tests/*.test.cjs`; new test files do not
-need to be added to this table for the test command to include them.
-
-The fast suite covers:
+The fast suite discovers every `tests/*.test.cjs` file automatically, so new
+files need no registration. Files are named after the feature or module they
+cover: `tests/search-policy.test.cjs` covers `search-policy.js`, and
+`tests/notes-persistence.test.cjs` covers Notes saves. To find coverage for an
+area, search `tests/` for its feature name or for the `app.js` function it
+exercises. These suites are good starting points:
 
 | Test file | Primary contract |
 | --- | --- |
-| `url-policy.test.cjs` | URL normalization and HTTP(S)-only navigation |
-| `background-context-menu.test.cjs` | Menu scope and pending request validation |
-| `image-policy.test.cjs` | Hand-built PNG, JPEG, lossy/lossless/extended WebP (including a canvas that disagrees with its frame), and ICO bitmap and PNG headers against the pre-decode dimension limits, plus the static PNG, static WebP, and ICO format checks (animation rejection included) |
-| `cache-policy.test.cjs` | Reference cleanup and priority-aware eviction |
-| `profile-asset-cleanup.test.cjs` | Uploaded-asset cleanup under the storage lock, and the persisted candidate list (bounded recording, untrusted values, pending-Undo retention, retry after an incomplete read, non-fatal write failure) |
-| `transfer-policy.test.cjs` | Decoded Base64 byte accounting |
-| `data-url-blob.test.cjs` | `dataUrlToBlob` decoding and malformed-data rejection |
-| `state-transaction.test.cjs` | Persist-before-commit behavior |
-| `glass-policy.test.cjs` | Glass-mode sanitation and the frozen policy surface |
-| `empty-profile-hint.test.cjs` | Empty-profile visibility, strict dismissal sanitation, fixed row, and widget overlap |
-| `fallback-icon-policy.test.cjs` | Fallback monogram letters, stable hostname colors, and palette contrast |
-| `theme-policy.test.cjs` | Theme sanitation and effective Auto/Light/Dark resolution |
-| `label-color-policy.test.cjs` | Label-color sanitation and background-contrast selection |
-| `gradient-policy.test.cjs` | Gradient preset IDs, sanitation, per-theme colors, and label contrast |
-| `gradient-renderer.test.cjs` | WebGL cloud geometry kept in step with the CSS fallback, the no-WebGL path, and program cleanup after a failed link |
-| `icon-work.test.cjs` | Cancellation, generations, timeouts, object URL lifetime, and startup decode-warming |
-| `icon-index.test.cjs` | Remote-icon URL indexing and object URL preserve/revoke lifecycle |
-| `icon-pipeline.test.cjs` | Shared ceilings and cache-maintenance protections |
-| `manual-icon-refresh.test.cjs` | Refresh bypassing failed-URL backoff, queue dedupe, and cancel pruning |
-| `background-startup.test.cjs` | Startup canvas colors, image hints, gradient bases, and theme-neutral fallbacks |
-| `background-derivative.test.cjs` | Source-aware formats, paint scheduling, cancellation, reconciliation, and cache eviction |
-| `startup-benchmark.test.cjs` | Missing-mark diagnostics, observer failures, CPU-session cleanup, and generated-cache resets |
-| `glass-theme.test.cjs` | Glass/Opaque surfaces across light, auto-dark, and explicit-dark palettes |
-| `dark-theme.test.cjs` | Neutral dark palette, elevation tokens, and explicit-dark equivalence |
-| `light-theme.test.cjs` | Light slate palette and theme-surface consumption |
-| `theme.test.cjs` | Theme persist-before-commit, guards against pre-`v1.0.0` storage keys, cross-tab, and label-color resolution |
-| `icon-art-squircle.test.cjs` | Live grid and editor icon containers stay flat without a squircle backdrop |
-| `icon-size-resize.test.cjs` | Live icon resizing and scoped transition suppression |
-| `tile-containment.test.cjs` | Tile overflow containment never clips the edit affordance |
-| `render-cache.test.cjs` | WeakMap tile-child refs, shared media queries, and cached settings lookups |
-| `import-export.test.cjs` | v2 asset deduplication, hydration, and transfer limits |
-| `settings-persistence.test.cjs` | Settings persist-before-commit and failed-write rollback |
-| `storage-sync.test.cjs` | Same-page notification filtering, external-change retention, and identical writes registering no expectation |
-| `control-bar-position.test.cjs` | Control-bar position and auto-hide persist-before-commit and rollback |
-| `profile-switch.test.cjs` | Failed and superseded switches, an unreadable destination record, re-selecting the visible profile during a pending switch, and atomic view commit |
-| `profile-delete.test.cjs` | Active-profile deletion switching, supersession, and record-removal ordering |
-| `profile-recovery.test.cjs` | Conservative repair, sanitization, and profile bounds |
-| `profile-batch-load.test.cjs` | Inactive records batched into a single storage read |
-| `profile-keyboard-shortcuts.test.cjs` | Option/Alt + number profile selection, being ignored while profiles are off, and the persisted global shortcut toggle |
-| `profiles-menu.test.cjs` | Delegated profiles-list events and batched menu DOM inserts |
-| `startup-orchestration.test.cjs` | Concurrent startup reads, ordering, failure isolation, and the stale hot-mirror fallback |
-| `grid-dimension-preview.test.cjs` | Detached dimension candidates, overflow-only shortcut moves on shrink, and widget-blocker refusal messages |
-| `search-policy.test.cjs` | Search/chat providers, encoding, sanitation, rectangular occupancy, and on-screen order of covered shortcuts |
-| `widget-layout-policy.test.cjs` | Notes sanitation, peer widget boundaries, rectangular relocation order, and widget placement blockers |
-| `connected-features-policy.test.cjs` | Installation-local consent and online-feature gates |
-| `search-focus-shortcut.test.cjs` | Guarded `/` routing to the visible search input |
-| `search-persistence.test.cjs` | Search layout and mode persist-before-commit behavior |
-| `search-submit.test.cjs` | Platform modifiers, background submission, pending saves, consent, and tab-creation failures |
-| `shortcut-delete.test.cjs` | Deletion, undo, and undo-collision persist-before-render behavior |
-| `shortcut-undo-assets.test.cjs` | Bounded icon snapshots, deletion cancellation, and atomic original restoration |
-| `tile-drag.test.cjs` | Move, swap, invalid-drop, and failed-persistence rollback |
-| `link-drop-policy.test.cjs` | Link URL extraction, HTTP(S) validation, and target occupancy |
-| `docs-file-maps.test.cjs` | Every shipped code and page file appears in the AGENTS.md and ARCHITECTURE.md file tables |
-| `title-reader.test.cjs` | The bounded page-title reader on chunked streams: early stop and cancellation, byte cap, multi-byte splits, and charset detection from the header, byte order mark, and `<meta>` |
+| `state-transaction.test.cjs` | The shared persist-before-commit helper |
+| `settings-persistence.test.cjs` | Settings persist before commit and roll back after a failed write |
+| `storage-sync.test.cjs` | Same-page notification filtering while changes from other tabs still apply |
+| `profile-storage.test.cjs` | Cross-tab write baselines, conflict rejection, and configuration-replacement snapshots |
+| `profile-switch.test.cjs` | Failed, superseded, and re-selected switches, and the atomic view commit |
+| `startup-orchestration.test.cjs` | Startup reads, ordering, failure isolation, and the stale hot-mirror fallback |
+| `notes-persistence.test.cjs` | Notes drafts, silent retry, and failed-save recovery |
+| `search-policy.test.cjs` | Search providers, sanitation, and rectangular occupancy and relocation |
+| `import-export.test.cjs` | Export version 2, asset deduplication, and transfer limits |
+| `icon-pipeline.test.cjs` | Remote-icon limits and cache-maintenance protections |
+| `docs-file-maps.test.cjs` | The runtime-file tables in `AGENTS.md` and `ARCHITECTURE.md` |
 
 Some tests execute pure modules. Others assert against production source to
-protect orchestration that is not yet separated from the DOM. When refactoring,
-prefer behavioral tests over matching incidental formatting, and never make a
-test pass by duplicating production policy in the fixture.
+protect orchestration that is not yet separated from the DOM. Follow the test
+rules in [AGENTS.md](../AGENTS.md#writing-tests). When refactoring, never make
+a test pass by duplicating production policy in the fixture.
 
-`tests/e2e/background-regressions.spec.cjs` checks real JPEG, PNG, and WebP
+`tests/e2e/background-derivative.spec.cjs` checks real JPEG, PNG, and WebP
 uploads, transparency, durable originals, legacy cache replacement and retry,
 rejected-file cleanup, cached remote provenance, oversized JPEG copies, and
 profile switches during encoding.
@@ -280,7 +238,7 @@ independent Gradient/Solid color pattern selections (including reload and
 failed-save rollback), solid/upload transitions, the startup canvas, and atomic
 profile switches.
 
-`tests/e2e/shortcut-undo-regressions.spec.cjs` checks shared uploaded icons across
+`tests/e2e/shortcut-undo-assets.spec.cjs` checks shared uploaded icons across
 two tabs, durable Undo restoration after cache removal, failed-write retry,
 final dismissal cleanup, both storage-lock orderings, and queued cancellation.
 
@@ -298,10 +256,7 @@ values are simulated; these checks do not replace native OS or IME testing.
 `tests/e2e/lia.spec.cjs` covers a clean initial render, search/chat switching
 and submission routing, shortcut and settings persistence, real drag swapping,
 independent profiles, two-tab synchronization, and invalid-import rollback.
-`audit-regressions.spec.cjs` and `review-regressions.spec.cjs` cover storage,
-profile, widget, and import regressions. They share the disposable-browser setup
-in `fixtures.cjs`. `polish-regressions.spec.cjs` covers drag cancellation,
-widget save guards, cancelled imports, queued renames, and panned provider menus.
+Every browser test shares the disposable-browser setup in `fixtures.cjs`.
 Keep this suite focused on high-value user journeys rather than duplicating
 every fast policy test in a browser.
 
@@ -508,28 +463,29 @@ Use disposable browser-profile data for destructive import and recovery tests.
 - Treat storage, imported JSON, response headers, and remote bytes as untrusted.
 - Bound network reads before decoding and clean up abort controllers, readers,
   timers, image bitmaps, and object URLs.
-- Do not mutate committed state before persistence succeeds. The control-bar
-  auto-hide preview disables its control while saving. Appearance previews,
-  including Theme, retain live interaction and restore the current failed preview after
-  a write or size-limit failure without overwriting newer edits.
-- Preserve active-profile lazy loading and atomic view commits.
-- Add one line under `## Unreleased` in `CHANGELOG.md` for each user-visible
-  behavior change.
+- Persist before committing live state; see
+  [Single-tab persistence](ARCHITECTURE.md#single-tab-persistence) for the
+  preview exceptions.
+- Preserve active-profile lazy loading and atomic view commits; see
+  [Startup sequence](ARCHITECTURE.md#startup-sequence) and
+  [Profile switching](ARCHITECTURE.md#profile-switching).
 - Update existing tile DOM nodes instead of rebuilding the grid for ordinary
-  edits.
+  edits; see
+  [Shortcut reconciliation and drag](ARCHITECTURE.md#shortcut-reconciliation-and-drag).
 - Preserve unrelated user data during cleanup and recovery.
 
-Read [AGENTS.md](../AGENTS.md) for the complete invariant list.
+Read [AGENTS.md](../AGENTS.md) for the complete invariant list and the change
+workflow, including the changelog rule.
 
 ## Adding or changing stored data
 
 Before changing a storage key or record:
 
 1. Define the new versioned key or shape.
-2. Keep reading the layout shipped in tag `v1.0.0` (`liaProfilesIndex:v3`,
-   `liaProfile:v2:*`, the v1 preference keys, and durable
-   `liaProfileAsset:v1:*` records) and configuration export version 2 through
-   a bounded, sanitizing read path, unless removing support is an explicit goal.
+2. Keep reading the
+   [`v1.0.0` storage baseline](ARCHITECTURE.md#recovery-and-compatibility) and
+   configuration export version 2 through a bounded, sanitizing read path,
+   unless removing support is an explicit goal.
 3. Write current data only after validation/externalization succeeds.
 4. Do not remove baseline data until the new representation is durable.
 5. Add failure, corruption, oversize, and retry coverage.
@@ -552,8 +508,9 @@ below.
   npm run release:check
   ```
 
-  It runs `test:all` (including release-specific unit tests), coverage, package
-  generation, and inspection of `dist/lia-<manifest-version>.zip`. Archive
+  It runs the syntax check, the unit tests under coverage (including
+  release-specific tests), the browser tests, package generation, and
+  inspection of `dist/lia-<manifest-version>.zip`. Archive
   verification checks the exact runtime file list and source bytes, and rejects
   ZIP comments and extra metadata fields.
 - Run `npm audit` separately while online and record the result.

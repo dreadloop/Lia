@@ -166,15 +166,13 @@ remain in configuration export version 2. Removed Plaid selections sanitize to
 None for either background type.
 
 For URL and uploaded image backgrounds, `bgColorHint` may contain a six-digit
-representative color derived locally from a 32x32 image sample. Lia uses it to
-color the otherwise-empty startup canvas while restoring the complete profile
-(gradients use their preset's base color for the effective theme, and images
-without a hint use the effective theme's neutral color) and to choose the higher-contrast near-white or near-black label
-color in Automatic mode. It contains no image bytes, is sanitized on read and
-import, and is exported as part of the profile's settings. Once chosen,
-`labelCustomColor` is also a sanitized six-digit color and remains stored when
-its mode is not active; `labelCustomColorSet` distinguishes it from the unset
-initial value.
+representative color derived locally from a 32x32 image sample. Lia uses it for
+the [startup backdrop](ARCHITECTURE.md#startup-backdrop) and to choose the
+higher-contrast near-white or near-black label color in Automatic mode. It
+contains no image bytes, is sanitized on read and import, and is exported as
+part of the profile's settings. Once chosen, `labelCustomColor` is also a
+sanitized six-digit color and remains stored when its mode is not active;
+`labelCustomColorSet` distinguishes it from the unset initial value.
 
 ## Import and export format
 
@@ -349,9 +347,6 @@ Deleting the extension or clearing its site/extension data can remove all local
 Lia data. Export a configuration before doing either. Lia does not provide a
 server-side recovery mechanism.
 
-Cached static icons and generated background derivatives reuse validation performed
-when they were created. Their startup read path checks size/type and decode
-success without repeating header inspection; icon maintenance independently
-revalidates stored bytes. New remote and uploaded image inputs are header-checked
-before decoding. Previously validated original background bytes are also reused
-when producing a larger derivative.
+New remote and uploaded image inputs are header-checked before decoding.
+Cached icons and generated background copies reuse the validation performed when
+they were stored; see [Startup sequence](ARCHITECTURE.md#startup-sequence).

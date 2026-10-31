@@ -27,10 +27,14 @@ operation. Product ideas are not evidence that a feature exists.
 When behavior changes, update the smallest relevant set:
 
 - User-visible workflow or constraint: `README.md` and/or `USER_GUIDE.md`.
-- Runtime responsibility or invariant: `ARCHITECTURE.md` and `AGENTS.md`.
+- Runtime mechanism: `ARCHITECTURE.md`, the single detailed home for how each
+  invariant is enforced.
+- Invariant: a short outcome rule in `AGENTS.md` that links to its
+  `ARCHITECTURE.md` section.
 - Storage key, format, limit, permission, or network request:
   `DATA_AND_PRIVACY.md`.
 - Development command, validation, or release process: `DEVELOPMENT.md`.
 
 Avoid copying exhaustive limit tables or architecture prose into multiple
-documents. Link to the authoritative page instead.
+documents. Link to the authoritative section instead. `DEVELOPMENT.md` and
+`DATA_AND_PRIVACY.md` state a rule in one line and link to its mechanism.

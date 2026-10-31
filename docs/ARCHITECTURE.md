@@ -16,49 +16,6 @@ flowchart LR
 The new-tab page owns the UI and almost all application logic. The service
 worker exists to accept context-menu commands when no Lia page is active.
 
-Lia loads consent for online features with the startup storage batch. It checks
-this consent before every remote request and search/chat submission.
-Opening a saved shortcut is an ordinary user navigation and does not require this consent. Revocation invalidates
-queued work and aborts active icon, background, and title requests; late results
-must revalidate consent before committing UI or cache state. The key is outside
-profile and import/export schemas.
-
-The installation-local onboarding status is loaded in the same batch. A fresh
-installation is identified before the default profile is created, by the
-absence of both a stored profile index and a completed onboarding state.
-Existing installations therefore do not receive an upgrade-time interruption.
-An `in-progress` flow resumes after reload, while configuration imports never
-carry either onboarding status or consent for online features.
-
-The first profile starts with no shortcuts; existing profile records stay unchanged.
-The empty-profile tip uses the installation-local `liaEmptyProfileHintDismissed:v1`
-key. Only literal `true` counts as dismissed. Startup reads it in the profile
-preference batch before the first render. Dismissal disables its button while
-saving, then hides the tip only after the write succeeds. Storage failures retain
-the tip and use the existing storage error message. Other tabs apply the key's
-changes through the storage listener. Profiles and configuration transfers never
-include this key.
-
-The tip is an overlay, not a grid occupant. It spans the grid width and is centered
-in row `defaultSearchPosition(settings).y + 1`, regardless of Search's current
-position. It appears only with zero shortcuts and no dismissal. A visible Search
-or Notes footprint crossing that row's central five columns hides it. Tile and
-widget rendering re-evaluate it in the same task, including the atomic initial
-render and profile-switch commit. It reserves no cells and never moves widgets
-or shortcuts. Dragging widgets use their snapped drop target for the same overlap
-check, so the tip follows the preview and keeps the committed position while the
-drop is invalid. Only its visual plus chip and dismiss button receive pointer
-events; the chip has no action or keyboard focus. Hovering it highlights Add
-shortcut and holds an auto-hidden control bar open without changing the bar's
-hover state.
-
-Quick setup keeps the search engine in its profile draft alongside widget
-visibility. Its selector uses the built-in engine catalog and retains an
-existing custom engine when resuming setup. Hiding Search retains the selection.
-Continue persists the engine with the other setup choices before committing
-live state; choosing a provider does not contact it or grant consent for
-online features.
-
 ## Runtime files
 
 | File | Role |
@@ -88,6 +45,64 @@ The policy files use a small UMD-style wrapper: Node tests consume
 `module.exports`, while the extension exposes frozen globals. They must load
 before `app.js`.
 
+## Startup choices and empty profiles
+
+These installation-local choices load with the startup storage batch. None of
+them belongs to a profile, and configuration imports never carry or bypass
+them. An import may replace profiles and setup data, but it keeps this
+installation's online-features decision, onboarding status, and empty-profile
+tip dismissal.
+
+### Online-features consent
+
+Lia checks consent for online features before every remote request and
+search/chat submission. Opening a saved shortcut is an ordinary user navigation
+and does not require this consent. Revocation invalidates queued work and aborts
+active icon, background, and title requests. Late results must revalidate
+consent before committing UI or cache state. The key is outside profile and
+import/export schemas.
+
+### Onboarding
+
+A fresh installation is identified before the default profile is created, by
+the absence of both a stored profile index and a completed onboarding state.
+Onboarding is offered only then, or when the stored state is explicitly
+`in-progress`, which resumes the flow after reload. Existing installations
+therefore do not receive an upgrade-time interruption merely because they lack
+the onboarding key.
+
+Quick setup keeps the search engine in its profile draft alongside widget
+visibility. Its selector uses the built-in engine catalog and retains an
+existing custom engine when resuming setup. Hiding Search retains the selection.
+Continue persists the engine with the other setup choices before committing
+live state, following the same persist-before-commit rule as the settings it
+configures. Choosing a provider does not contact it or grant consent for
+online features.
+
+### Empty-profile tip
+
+The first profile starts with no shortcuts; existing profile records stay
+unchanged. The empty-profile tip uses the installation-local
+`liaEmptyProfileHintDismissed:v1` key. Only literal `true` counts as dismissed.
+Startup reads it in the profile preference batch before the first render.
+Dismissal disables its button while saving, then hides the tip only after the
+write succeeds. Storage failures retain the tip and use the existing storage
+error message. Other tabs apply the key's changes through the storage listener.
+Profiles and configuration transfers never include this key.
+
+The tip is an overlay, not a grid occupant. It spans the grid width and is
+centered in row `defaultSearchPosition(settings).y + 1`, regardless of Search's
+current position. It appears only with zero shortcuts and no dismissal. A
+visible Search or Notes footprint crossing that row's central five columns hides
+it. Tile and widget rendering re-evaluate it in the same task, including the
+atomic initial render and profile-switch commit. It reserves no cells and never
+moves widgets or shortcuts. Dragging widgets use their snapped drop target for
+the same overlap check, so the tip follows the preview and keeps the committed
+position while the drop is invalid. Only its visual plus chip and dismiss button
+receive pointer events; the chip has no action or keyboard focus. Hovering it
+highlights Add shortcut and holds an auto-hidden control bar open without
+changing the bar's hover state.
+
 ## Startup sequence
 
 `app.js:init()` coordinates these startup stages:
@@ -104,9 +119,7 @@ before `app.js`.
 2. Conservatively recover damaged current profile storage, or
    create the default profile when no valid profile exists.
 3. Sanitize the active profile's settings and shortcuts, then paint the empty
-   startup canvas with its solid background color, sanitized representative
-   image color, gradient preset base color for the effective theme, or the
-   effective theme's neutral color for images without a usable hint.
+   page with the [startup backdrop](#startup-backdrop) color.
 4. After profile recovery completes, sanitize the cache metadata
    and begin cache maintenance with the complete profile state available.
 5. Restore the active profile's icon and background assets.
@@ -114,36 +127,65 @@ before `app.js`.
 7. Attach UI, storage-synchronization, context-queue, and idle-maintenance work.
 
 The preload barrier in step 5 is intentional. Initial tiles, icons, and
-background appear as one complete view. Inactive profile records and assets are
-not loaded during normal startup. The representative color is derived from a
-bounded 32x32 center-crop sample when an image is already being validated, then
-stored with the profile so startup does not reanalyze that image on every tab.
-Automatic label color compares Lia's near-white and near-black colors against
-the exact solid background or this representative image color. Gradient
-backgrounds and images without a usable hint follow the effective theme.
-Before the profile read resolves, CSS paints the effective system-theme neutral
-so a delayed storage read cannot expose the browser's white canvas. The startup
-color is then applied inline to `body` from settings via
-`applyStartupBackgroundColor`. Within the preload barrier, uploaded icon
-references are decode-warmed alongside cached remote icons so uploaded icons
-paint in the same frame as the rest of the grid. A shortcut without a usable
-icon shows a monogram: the first letter or number of its title (or else its
-hostname) in white on one of twelve fixed colors chosen by hashing the hostname.
-Shortcuts can also select Monogram explicitly, with no icon download. An optional
-per-shortcut color overrides the automatic fill in both modes and remains stored
-while an image is active. Custom fills choose black or white lettering for contrast.
-A button on the editor preview's corner opens the native color picker when the
-preview shows an explicit monogram or favicon fallback; a visible remote image
-retains the refresh action. When a favicon fetch has failed behind its fallback, a
-second corner button retries it; it stays hidden while the favicon is still loading
-or when online features are off. The preview itself is not interactive. Color edits
-are drafts until Save succeeds, and Cancel discards them.
-The monogram is a CSS fill and letter, so it needs no decode, and it looks the
-same in every theme because shortcut icons do not follow the theme. Uploaded-icon object URLs follow the same active/staged-view principle as
+background appear as one complete view instead of popping in individually.
+Inactive profile records and assets are not loaded during normal startup.
+Within the preload barrier, uploaded icon references are decode-warmed
+alongside cached remote icons so uploaded icons paint in the same frame as the
+rest of the grid.
+
+The startup read path trusts validation performed when bytes were stored.
+Cached static icons and self-generated background derivatives are checked for
+stored size, type, and decode success without rescanning their headers.
+Previously validated original background bytes are also reused when producing a
+larger derivative. Icon maintenance independently revalidates cached bytes.
+New remote and uploaded image inputs are always header-checked before decoding.
+
+A shortcut without a usable icon shows a monogram: the first letter or number
+of its title (or else its hostname) in white on one of twelve fixed colors
+chosen by hashing the hostname. Shortcuts can also select Monogram explicitly,
+with no icon download. An optional per-shortcut color overrides the automatic
+fill in both modes and remains stored while an image is active. Custom fills
+choose black or white lettering for contrast. A button on the editor preview's
+corner opens the native color picker when the preview shows an explicit
+monogram or favicon fallback; a visible remote image retains the refresh
+action. When a favicon fetch has failed behind its fallback, a second corner
+button retries it; it stays hidden while the favicon is still loading or when
+online features are off. The preview itself is not interactive. Color edits are
+drafts until Save succeeds, and Cancel discards them. The monogram is a CSS
+fill and letter, so it needs no decode and paints with the rest of the grid. It
+looks the same in every theme because shortcut icons do not follow the theme.
+
+Uploaded-icon object URLs follow the same active/staged-view principle as
 remote icons: the destination profile protects its references while it is
 prepared off-screen, superseded loads are revoked once no live consumer needs
 them, and a teardown generation prevents a late storage read from repopulating
 the URL map after `pagehide` cleanup.
+
+### Startup backdrop
+
+Before the profile read resolves, CSS paints the effective system-theme neutral
+so a delayed storage read cannot expose the browser's white canvas. Once the
+active profile is sanitized, `applyStartupBackgroundColor` sets one color
+inline on `body`:
+
+- a solid background uses its own color;
+- a URL or uploaded image uses its sanitized representative color
+  (`bgColorHint`);
+- a gradient uses its preset's base color for the effective theme;
+- an image without a usable hint uses the effective theme's neutral color.
+
+The neutral colors in `app.js` match each theme's `--bg` canvas color in
+`styles.css`, so this hand-off causes no color flash.
+
+This color is only a backdrop while the preload barrier restores the profile.
+It must not make tiles, controls, or a partially restored image visible early.
+
+The representative color is derived from a bounded 32x32 center-crop sample
+when an image is already being validated, then stored with the profile so
+startup does not reanalyze that image on every tab. Automatic label color
+compares Lia's near-white and near-black colors against the exact solid
+background or this representative image color. Gradient backgrounds and images
+without a usable hint follow the effective theme.
 
 ## State and persistence
 
@@ -154,23 +196,56 @@ to `localStorage`. The preview ignores malformed JSON per record so remaining
 valid records can recover. Preview write errors retain their original cause,
 including quota errors that must surface without a silent Notes retry.
 
-State-changing paths prepare a candidate and commit authoritative state only
-after the storage write succeeds. Control-bar auto-hide previews its effect
-optimistically with the control disabled and rolls back when the write fails;
-`withControlsDisabled` returns keyboard focus to a control that lost it while
-disabled. Appearance controls, including Theme, stay enabled and preview
-through `state.settings`; their
-committed record remains `state.activeProfile.settings`. Failed writes and
-size-limit checks restore only the still-current failed preview. Settings
-sanitation returns a fresh value because these preview inputs are mutable.
-Other paths stay persist-first. Active-profile saves and switches are serialized.
+### Single-tab persistence
+
+A user change must never stay committed in memory after its storage write
+failed. State-changing paths prepare a candidate, persist it, and only then
+update the authoritative committed record (such as the active profile's
+settings), live state, and the UI. `state-transaction.js` holds the shared
+helper.
+
+Two groups of controls preview their effect before the write completes:
+
+- Control-bar auto-hide previews its effect optimistically with the control
+  disabled, and rolls back to the last committed value when the write fails.
+  `withControlsDisabled` returns keyboard focus to a control that lost it while
+  disabled.
+- Appearance controls, including Theme, stay enabled and preview through
+  `state.settings`. Their committed record remains
+  `state.activeProfile.settings`. A failed write or size-limit check restores
+  only the still-current failed preview, so it never replaces newer edits.
+  Settings sanitation returns a fresh value because these preview inputs are
+  mutable.
+
+Every other path stays persist-first. Uploaded backgrounds finish preparation
+and persist before replacing the visible image, so stale processing cannot
+preview into another profile (see [Upload ownership](#upload-ownership)).
+
+Active-profile saves and switches are serialized through one save queue.
+Profile creation and duplication derive their index placement inside the save
+queue after preloading. Inactive deletion also derives its remaining summaries
+inside that queue. Configuration replacement holds the same boundary through
+asset preparation, persistence, and live commit; a successful replacement
+invalidates queued mutations from the previous store, including reused IDs.
+Profile imports use the index-mutation queue. A refresh blocked by a failed
+Notes save retains a fresh-storage-read request and resumes after a successful
+Notes retry, without replaying older global preference values.
+Exports and active-profile duplication flush Notes drafts and wait for queued
+saves before capturing records (see
+[Recovery and compatibility](#recovery-and-compatibility)).
+
+### Cross-tab writes
+
 Expected storage-change events from the same page are matched by their canonical
-serialized values and ignored within a bounded expiry window. Chrome emits no
-event for an unchanged value, so profile writes omit index, selection, record,
-and mirror keys whose stored value already equals the new one. An identical write
-registers no expectation that could swallow a later external change back to that
-value, and a save with nothing to change skips the storage call but still
-advances the index baseline. External changes from another new tab reload and atomically commit the
+serialized values and ignored within a bounded expiry window, while changes
+from other Lia tabs still apply. Chrome emits no event for an unchanged value,
+so profile writes omit index, selection, record, and mirror keys whose stored
+value already equals the new one. An identical write registers no expectation
+that could swallow a later external change back to that value, and a save with
+nothing to change skips the storage call but still advances the index baseline.
+Same-page notification fingerprints ignore object key order.
+
+External changes from another new tab reload and atomically commit the
 affected profile view. A refresh captures the committed profile, summaries,
 settings, and Notes draft before loading; its animation-frame guard rejects
 stale candidates and rereads storage when a local edit wins during the wait.
@@ -180,20 +255,20 @@ selection so stale visible summaries cannot redirect an addition or replace the
 index. Requests are acknowledged only after persistence, and the redraw
 preserves unsaved Notes drafts.
 
-Installed-extension initialization and profile writes acquire the
-`lia-profile-store` Web Lock across extension tabs. Writes compare the observed
-stored index and affected canonical records with committed baselines before
-persisting. A conflict aborts the write, reports it, and schedules a refresh so
-the user can retry. Sanitized comparisons retain compatibility with records
-missing optional fields. Stored index baselines remain separate from summaries
-repaired for display. External refresh holds this lock across its index,
+Installed-extension initialization, profile writes, and deferred record
+deletion acquire the `lia-profile-store` Web Lock across extension tabs. Writes
+compare the observed stored index and affected canonical records with committed
+baselines before persisting. A conflict aborts the write, reports it, and
+schedules a refresh so the user can retry; it never replaces another tab's
+changes. Sanitized comparisons retain compatibility with records missing
+optional fields. Stored index baselines remain separate from summaries repaired
+for display. External refresh holds this lock across its index,
 active-selection, and canonical-record reads to capture a coherent snapshot
-without loading inactive profiles. External view commits also enter the local save queue,
-preventing refreshes from replacing state during a write. Visible commits use
-one animation frame; hidden documents commit the complete view in one task,
-including when visibility changes while a frame is pending, so suspended frame
-callbacks cannot hold the save queue. Direct-page previews
-retain their storage fallback without this extension lock.
+without loading inactive profiles. External view commits also enter the local
+save queue, preventing refreshes from replacing state during a write. How a
+hidden document commits without holding that queue is described in
+[Profile switching](#profile-switching). Direct-page previews retain their
+storage fallback without this extension lock.
 
 Sanitizers and speculative reads never advance write baselines. Ordinary writes
 use explicit source records or the committed active record. Configuration imports
@@ -204,11 +279,11 @@ the same guarded batch, so rejected replacement writes leave no new durable
 asset batch. Object property order and the index's asset-reference set order do
 not create conflicts; profile and shortcut array order remains significant.
 Committed-record comparison sanitizes both sides with the same profile-index
-context as loading. Same-page notification fingerprints also ignore object key
-order. Widget writes sanitize their fields and reject overlapping or invalid
-positions before storage, preserving the committed Notes text and unsaved draft.
-Conflict errors retain their user-facing messages and carry distinct codes for
-external storage changes, queued layout collisions, and superseded onboarding.
+context as loading. Widget writes sanitize their fields and reject overlapping
+or invalid positions before storage, preserving the committed Notes text and
+unsaved draft. Conflict errors retain their user-facing messages and carry
+distinct codes for external storage changes, queued layout collisions, and
+superseded onboarding.
 
 The active-profile selection is deliberately last-write-wins: an explicit switch
 or confirmed configuration import sets its requested selection, even if another
@@ -218,11 +293,13 @@ A pending external current profile always takes the record-writing switch path,
 which forwards its observed index baseline.
 
 Queued shortcut changes apply only fields changed from the caller's snapshot
-to current committed tiles, then recheck grid bounds and widget occupancy.
-Context-menu drains read canonical records even if refreshing the visible view
-failed and retry one conflicting write with fresh routing before acknowledging
-requests. Deferred record deletion takes the same lock and rechecks a complete
-current index, preserving IDs reused by a later import.
+to current committed tiles, then recheck grid bounds and both widget
+footprints. Context-menu drains read canonical records even if refreshing the
+visible view failed and retry one conflicting write with fresh routing before
+acknowledging requests. Deferred record deletion rechecks a complete current
+index inside the lock, preserving IDs reused by a later import.
+
+### Profile record layout
 
 Profile records are independently writable. The profile index contains only
 order and summaries: ID, name, metadata byte size, and referenced uploaded
@@ -253,7 +330,8 @@ leaves no 3×3 area, the refusal names Search and says to move it; moving
 widgets automatically is deliberately not done.
 
 Search and Notes inset their visible horizontal edges by the same margin as
-shortcut icons. Their reserved cell rectangles and drag destinations stay unchanged.
+shortcut icons. Their reserved cell rectangles and drag destinations stay
+unchanged.
 
 Row and column slider input prepares a detached candidate with the same tile
 normalization and search-layout policy used by the final commit. A CSS-generated
@@ -264,32 +342,71 @@ preview-only and revert on release; valid candidates are persisted before the
 prepared settings, tiles, and search widget become live state. Profile identity
 and interaction-generation guards prevent stale previews from committing.
 
+Search and Notes are rectangular occupants, not shortcuts. Every path that
+places shortcuts must reserve both visible widget footprints. That includes
+shortcut creation, Undo, context-menu additions, grid resizing, profile loading
+and copying, recovery, and imports. A widget drop or enablement moves only the
+shortcuts that the widget now covers, into cells it vacated or free cells, and
+never shuffles unrelated shortcuts.
+
+### Search widget
+
+The search widget is a fixed 5×1 occupant that defaults on in web-search mode.
+Its mode, search engine, chatbot service, custom definitions, and last position
+remain stored while it is hidden.
+
 `search-policy.js` owns the browser-neutral search-engine and chatbot catalogs,
 custom-template validation and hostname-derived names, encoded destination
 builders, default and sanitized widget shape, rectangular occupancy, and
-relocation policy. Built-in provider IDs are allowlisted. A profile may also
-retain one custom search and one custom chatbot template. Custom templates are
-bounded, require HTTPS with exactly one `%s` placeholder, reject embedded
-credentials, and remain inert until explicit submission. Moving the search
-widget maps shortcuts covered by its destination into newly vacated cells from
-its previous rectangle. Covered shortcuts are sorted by row, then column, before
-they are paired with the vacated cells in the same order, so they keep their
-on-screen order regardless of stored array order. Enabling or relocating either
-widget pairs displaced shortcuts with free cells the same way. Moves, search/chat mode changes, and quick-provider
-changes are prepared as candidate profile updates and committed only after
-storage succeeds.
+relocation policy. Built-in provider IDs are allowlisted and build fixed HTTPS
+prompt-passthrough URLs. A profile may also retain one custom search and one
+custom chatbot template. Custom templates are bounded, require HTTPS with
+exactly one `%s` placeholder, reject embedded credentials, and remain inert
+until explicit submission. Provider support uses no provider APIs, API keys,
+automatic template checks, or background availability checks, and no query or
+prompt text leaves the page before submission. Moving the search widget maps
+shortcuts covered by its destination into newly vacated cells from its previous
+rectangle. Covered shortcuts are sorted by row, then column, before they are
+paired with the vacated cells in the same order, so they keep their on-screen
+order regardless of stored array order. Enabling or relocating either widget
+pairs displaced shortcuts with free cells the same way. Moves, search/chat mode
+changes, and quick-provider changes are prepared as candidate profile updates
+and committed only after storage succeeds.
 
 Search submission waits for an in-flight mode or provider save and cancels if
 that save fails. Ordinary form submission replaces the current Lia tab.
 Cmd+Enter on macOS and Ctrl+Enter on Windows/Linux instead create a background
 tab through `chrome.tabs.create`, with the same destination validation and
-consent checks for online features. The input handles the modifier before implicit form
-submission, ignores the shortcut during composition or held-key repeats, and
-retains the draft after background submission or tab-creation failure. The
-arrow submit button, shown only while the input has text, is a native submit
-control; Cmd/Ctrl-click and middle-click take the same background-tab path, and
-the later clicks of a double click are ignored. No additional permission or
-stored preference is required.
+consent checks for online features. The input handles the modifier before
+implicit form submission, ignores the shortcut during composition or held-key
+repeats, and retains the draft after background submission or tab-creation
+failure. The arrow submit button, shown only while the input has text, is a
+native submit control; Cmd/Ctrl-click and middle-click take the same
+background-tab path, and the later clicks of a double click are ignored. No
+additional permission or stored preference is required.
+
+The search input and search/chat mode buttons are never drag surfaces. The
+three-dot settings button is the only pointer drag handle; ordinary activation
+opens a self-contained modal. The search/chat segmented control switches the
+persisted mode without clearing the draft, submitting it, or starting a drag.
+Pointer activation of the inactive mode button returns focus to the search input
+so typing can continue without another click. Activating the already-selected
+mode opens its keyboard-navigable provider menu. The menu aligns with the left
+edge of the whole mode switch, not the pressed button, so it opens in the same
+place in both modes. Selecting a provider preserves the draft and returns focus
+to the input. If the form is submitted while a mode or provider change is still
+being persisted, submission waits and proceeds only after the candidate commits.
+The mode, both selected providers, optional custom names and templates,
+position, and visibility remain in the profile. Selecting a built-in provider
+does not erase a retained custom definition. Legacy stored records and version-2
+exports without chatbot or custom-provider fields gain safe defaults during
+sanitation.
+
+### Notes widget
+
+Notes is a fixed 3×3 plain-text occupant that defaults off. Its text, color
+configuration, and position remain stored while it is hidden. It never
+participates in online features.
 
 `widget-layout-policy.js` supplies the shared rectangular primitives used by the
 fixed 5×1 Search and 3×3 Notes occupants. The widgets are hard peers: neither
@@ -298,25 +415,28 @@ may overlap or relocate the other. When a widget has no placement,
 `shortcuts` if the widget would fit beside the peer where it is now, `peer` if
 both fit together only with the peer elsewhere, and `size` otherwise. The
 visibility alert and the grid-size refusal use it to name the peer instead of
-blaming shortcuts. Notes is a profile-scoped, local-only record;
-its draft autosaves through the serialized active-profile queue, while committed
-state advances only after the profile write succeeds. Presentation-only renders
-never replace the draft. Explicit profile adoption synchronizes text; layout
-and color saves retain the latest committed text rather than an earlier
-snapshot. Notes background modes are Auto (the shared Search surface in every
-style and theme), Yellow (light paper or golden yellow according to the effective theme), and Custom
-(a retained solid color). Yellow uses theme tokens for its background, text, and
-placeholder; Custom keeps its chosen color. Both stay solid across styles. Auto retains the stored `default` value; former `glass` records normalize to it,
-including v2 imports. Normal rendering and onboarding preview share the same
-appearance helper without touching the draft. Notes settings preview background
-choices and custom color input without changing committed state. Save persists
-the choice; dismissal or a failed save restores the committed appearance. A transient text-save
-failure retries once after one second before exposing the local Retry control
-and storage alert. Quota, size, and unexpected
-errors surface immediately. Concurrent flushes share the result; profile
-transitions wait for the latest draft, while the delay leaves the storage queue
-free. A failed text save keeps the draft; a failed Notes drop restores the
-committed position.
+blaming shortcuts. Notes is a profile-scoped, local-only record; its draft
+autosaves through the serialized active-profile queue, while committed state
+advances only after the profile write succeeds. Presentation-only renders never
+replace an unsaved draft, whether or not the text area has focus. Explicit
+profile adoption synchronizes text; layout and color saves retain the latest
+committed text rather than an earlier snapshot. Notes background modes are Auto
+(the shared Search surface in every style and theme), Yellow (light paper or
+golden yellow according to the effective theme), and Custom (a retained solid
+color). Yellow uses theme tokens for its background, text, and placeholder;
+Custom keeps its chosen color. Both stay solid across styles. Auto retains the
+stored `default` value; former `glass` records normalize to it, including v2
+imports. Normal rendering and onboarding preview share the same appearance
+helper without touching the draft. Notes settings preview background choices and
+custom color input without changing committed state. Save persists the choice;
+dismissal or a failed save restores the committed appearance. A transient
+text-save failure retries once after one second before exposing the local Retry
+control and storage alert. Quota, size, and unexpected errors surface
+immediately. Concurrent flushes share the result; profile transitions wait for
+the latest draft, while the delay leaves the storage queue free. A failed text
+save keeps the draft; a failed Notes drop restores the committed position.
+
+### Shortcut reconciliation and drag
 
 `renderTiles()` reconciles by shortcut ID:
 
@@ -330,75 +450,53 @@ committed position.
 Shortcut drags can start on the icon or its three-dot details button after a
 small movement threshold. A click or keyboard activation of the details button
 opens the editor; releasing a drag suppresses that click. A valid empty
-destination moves the shortcut; an occupied destination swaps shortcuts; an out-of-grid drop
-restores the original position. Persistence completes before the final
-rendered state is accepted. Each drag retains its pointer ID and ignores other
-pointers. Escape, window blur, or a profile view commit cancels active drags and
-restores their committed positions. Cancellation suppresses the pending release
-click until that pointer ends, and ordinary drag-click suppression expires
-after release even when the click lands outside the grid. The transient grid and landing-cell preview reuse
-the same target evaluation as the final shortcut drop. Search dragging calls
-`prepareSearchDrop()` only when its rounded target changes, previews the full
-5×1 footprint, and marks only shortcuts that the prepared drop would relocate.
-Notes uses the same target-change check and outside-grid boundary feedback for
-its 3×3 footprint.
+destination moves the shortcut; an occupied destination swaps shortcuts; an
+out-of-grid drop restores the original position. Persistence completes before
+the final rendered state is accepted. Each drag retains its pointer ID and
+ignores other pointers. Escape, window blur, or a profile view commit cancels
+active drags and restores their committed positions. Cancellation suppresses the
+pending release click until that pointer ends, and ordinary drag-click
+suppression expires after release even when the click lands outside the grid.
+The transient grid and landing-cell preview reuse the same target evaluation as
+the final shortcut drop. Search dragging calls `prepareSearchDrop()` only when
+its rounded target changes, previews the full 5×1 footprint, and marks only
+shortcuts that the prepared drop would relocate. Notes uses the same
+target-change check and outside-grid boundary feedback for its 3×3 footprint.
 The grid lattice is CSS-generated, so pointer movement does not create or
 rebuild per-cell DOM nodes.
+
+### Link drops
 
 Page-level link drops inspect `DataTransfer.types` during dragover and read data
 only on drop. `link-drop-policy.js` takes the first non-comment `text/uri-list`
 entry, then tries `text/plain`, normalizes through the shortcut URL policy, and
 accepts only HTTP(S). Plain text must be a single token that is an explicit
 HTTP(S) address or a dotted host name, so a dragged word is never treated as a
-link. Anchor text comes from a parsed `text/html` document and
-is reduced to trimmed text before use. The target evaluator checks grid bounds
-and the current shortcut, Search, and Notes occupancy, and maps the pointer to
-the cell that contains it. The preview clears when a drag leaves the window
-(`dragleave` with no `relatedTarget`), on drop, drag end, and window blur, and
-while the pointer is over a native text field. Drags that start in the control
-bar or one of its flyouts, such as text selected in the background URL field or
-a profile reorder, are never link drops, so they cannot close their own flyout
-or add a shortcut. The preview uses the
-shared grid classes; a valid target is persisted through the active-profile
-save queue and rendered as one changed tile after the write succeeds. With
-Online features on, a dropped shortcut then takes its page title through the
-same `fetchPageTitle` lookup the editor uses. Turning Online features off
-aborts that lookup through a tracked controller set, so the read stops instead
-of only being ignored. The upgrade is saved only if the
-shortcut still has its provisional title and URL when the save runs, so a
-rename, edit, or deletion in the meantime wins.
+link. Anchor text comes from a parsed `text/html` document and is reduced to
+trimmed text before use. The target evaluator checks grid bounds and the current
+shortcut, Search, and Notes occupancy, and maps the pointer to the cell that
+contains it. The preview clears when a drag leaves the window (`dragleave` with
+no `relatedTarget`), on drop, drag end, and window blur, and while the pointer
+is over a native text field. Drags that start in the control bar or one of its
+flyouts, such as text selected in the background URL field or a profile reorder,
+are never link drops, so they cannot close their own flyout or add a shortcut.
+The preview uses the shared grid classes; a valid target is persisted through
+the active-profile save queue and rendered as one changed tile after the write
+succeeds. With Online features on, a dropped shortcut then takes its page title
+through the same `fetchPageTitle` lookup the editor uses. Turning Online
+features off aborts that lookup through a tracked controller set, so the read
+stops instead of only being ignored. The upgrade is saved only if the shortcut
+still has its provisional title and URL when the save runs, so a rename, edit,
+or deletion in the meantime wins.
 
-The search input and search/chat mode buttons are never drag surfaces. The
-three-dot settings button is the only pointer drag handle; ordinary activation
-opens a self-contained modal. Pointer activation of the inactive mode button
-returns focus to the search input so typing can continue without another
-click. Activating the already-selected mode opens its keyboard-navigable
-provider menu. The menu aligns with the left edge of the whole mode switch, not
-the pressed button, so it opens in the same place in both modes. Selecting a
-provider preserves the draft and returns focus to the input.
-If the form is submitted while a mode or provider change is still being
-persisted, submission waits and proceeds only after the candidate commits. The
-mode, both selected providers, optional custom names and templates, position,
-and visibility remain in the profile. Selecting a
-built-in provider does not erase a retained custom definition. Legacy stored
-records and version-2 exports without chatbot or custom-provider fields gain
-safe defaults during sanitation.
+### Shortcut deletion and Undo
 
-Shortcut deletion also persists before the tile is removed. Lia keeps one
+Shortcut deletion persists before the tile is removed. Lia keeps one
 in-memory deletion snapshot while Undo is available, normally for five seconds
 with the timer paused during hover or focus. Uploaded icons retain a validated
 copy of their bytes, bounded by the accepted 750,000-byte icon limit. Undo merges
 the tile into the latest committed grid and writes its original under the same
 asset ID in the same storage batch. Switching profiles ends the pending Undo.
-
-Profile creation and duplication derive their index placement inside the save
-queue after preloading. Inactive deletion also derives its remaining summaries
-inside that queue. Configuration replacement holds the same boundary through
-asset preparation, persistence, and live commit; a successful replacement
-invalidates queued mutations from the previous store, including reused IDs.
-Profile imports use the index-mutation queue. A refresh blocked by a failed
-Notes save retains a fresh-storage-read request and resumes after a successful
-Notes retry, without replaying older global preference values.
 
 ## Control-bar menus and dialog focus
 
@@ -450,6 +548,13 @@ A switch request:
 7. commits settings, background, shortcuts, and widgets together in one visible
    animation frame, or one task while hidden, before releasing the save queue.
 
+The destination's settings, background, and tiles never appear one at a time.
+Visible commits, for switches and for external refreshes, use one animation
+frame. A hidden document commits the complete prepared view in one task
+instead, because browsers suspend frame callbacks for hidden pages and a
+waiting commit would hold the save queue. If a document becomes hidden while a
+commit frame is pending, it releases that frame the same way.
+
 Request IDs prevent an older, slower switch from overwriting a newer choice.
 Re-selecting the visible profile (menu row, Option/Alt + number, or any other
 `switchProfile` caller) is a no-op unless a switch is pending. Pending switches are
@@ -497,8 +602,10 @@ actually transferred, and it does not change search visibility or persistence.
 
 ## Uploaded-asset pipeline
 
-Uploaded icons are validated by MIME type and file signature, checked for
-pre-decode dimensions, then resized or recompressed when needed. The header
+Every new or untrusted image input has its header inspected before decoding.
+The pre-decode dimension limits are deliberate and are not relaxed for
+convenience. Uploaded icons are validated by MIME type and file signature,
+checked for pre-decode dimensions, then resized or recompressed when needed. The header
 checks live in `image-policy.js`. An extended WebP must have a `VP8 ` or `VP8L`
 frame chunk whose size equals its VP8X canvas, so the dimension limit applies
 to the size the decoder allocates. ICO entries are read from their embedded PNG
@@ -515,7 +622,8 @@ page's live, staged, and Undo references. Another tab's pending Undo is not
 visible to these reads, so that tab retains its own icon bytes and restores the
 original atomically with the shortcut if cleanup reclaimed it. A failed restore
 keeps the snapshot available for retry. Dismissing a queued Undo cancels it
-before the storage write; a write already issued can complete.
+before the storage write and leaves both the shortcut and its asset untouched;
+a write already issued can complete.
 
 `scheduleProfileAssetCleanup` also records its candidates in the
 installation-local `liaProfileAssetCleanup:v1` list (at most 512 refs, oldest
@@ -581,6 +689,11 @@ priority-aware eviction:
 
 Reconciliation retains entries cached after its response-key snapshot and
 rechecks derivative references after awaited deletions so fresh writes survive.
+
+Cache metadata writes are disposable too. A failed write is logged to the
+console. It is not reported through
+`reportStorageError`, whose single-shot storage alert is reserved for real
+profile-data failures, so a recoverable cache miss can never mask one.
 
 Views with at least sixteen distinct validated cached remote icons may also
 use a disposable lossless PNG atlas. The atlas is keyed by a hash of the
@@ -674,7 +787,8 @@ through eased color stops rather than a `filter: blur()`, which would render
 them into an undithered 8-bit texture. `renderBackground` sets both theme
 variants as custom properties on the layer, and styles.css picks one with the
 same selectors that resolve the theme. The settings swatches use the same
-properties and stay CSS, since they are too small to band. The preload barrier paints the preset's base color for the effective theme. Every
+properties and stay CSS, since they are too small to band. The
+[startup backdrop](#startup-backdrop) uses the preset's base color. Every
 light variant suits dark labels and every dark variant suits light labels, so
 Automatic label color follows the effective theme. No background bytes are
 fetched, decoded, cached, or stored for this artwork.
@@ -758,7 +872,7 @@ accent tint over the solid control color, with its icon mixed 40% toward
 `--ink` to keep 4.5:1. Hover alone cannot show that state, because the pointer
 is still on the button when the flyout opens. Dark
 mode uses neutral charcoal fills and gray text; the purple accent and semantic error colors remain separate from those neutrals.
-The startup backdrop in `app.js` matches the dark canvas to avoid a color flash.
+The [startup backdrop](#startup-backdrop) uses the same canvas colors.
 
 - **Type.** `body` declares the system font at 14px. Chrome's stylesheet for
   extension pages sets `body` to `system-ui` at 75%, so a family or size

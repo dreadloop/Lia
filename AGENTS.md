@@ -26,22 +26,21 @@ The user-facing name is Online features. `connectedFeatures*` and
 `liaConnectedFeaturesConsent:v1` are internal identifiers; never show
 "connected features" in UI copy.
 
+Each rule below states what must stay true. The linked section explains the
+mechanism; read it before changing that area. A shorter rule here is not a
+weaker one.
+
 ### Atomic initial render is intentional
 
 Lia deliberately waits for the active profile's icons and background to be
 restored before its first grid render. The complete grid should appear at once
-instead of tiles or icons popping in individually.
+instead of tiles or icons popping in individually. Uploaded icons and fallback
+monograms paint in the same frame as the rest of the grid.
 
-While that restore is in progress, the otherwise-empty page uses the active
-profile's solid background color or a sanitized representative color stored
-when its image background was validated. Gradient backgrounds use their
-preset's base color for the effective theme. Image backgrounds without a usable
-hint use the effective theme's neutral color instead. This startup color is only a backdrop; it must not make tiles,
-controls, or a partially restored image visible early. During the preload
-barrier, uploaded icon references are decode-warmed alongside cached remote
-icons so uploaded icons paint in the same frame as the rest of the grid. The
-fallback monogram is a CSS fill and letter, so it needs no decode and paints
-with the grid.
+While that restore is in progress, the otherwise-empty page shows only a
+startup backdrop color chosen from the active profile and the effective theme.
+This color is only a backdrop; it must not make tiles, controls, or a partially
+restored image visible early.
 
 Do not report this startup barrier as a performance problem or recommend
 progressive or per-icon initial rendering based only on general best practices.
@@ -51,37 +50,43 @@ that deliberately alters this behavior must include that evidence and update
 this guide.
 
 Profile switches follow the same product principle: the destination profile is
-loaded and preloaded off-screen, then its settings, background, and tiles are
-committed together in one animation frame while visible. A hidden document
-commits the complete prepared view in one task so suspended frame callbacks do
-not stall its save queue; becoming hidden releases a pending frame the same way.
+loaded and preloaded off-screen, then its settings, background, and tiles appear
+together. A tab that is hidden mid-switch must still commit the complete view,
+and later saves must never wait on an animation frame that a hidden tab will
+not run.
+
+(Mechanism: [ARCHITECTURE.md, Startup sequence](docs/ARCHITECTURE.md#startup-sequence),
+[Startup backdrop](docs/ARCHITECTURE.md#startup-backdrop), and
+[Profile switching](docs/ARCHITECTURE.md#profile-switching).)
 
 ### Search is a rectangular grid occupant
 
 The profile search bar is a separate, fixed 5×1 widget, not a shortcut with a
 special URL. It defaults on in web-search mode, while its mode, search engine,
 chatbot service, and last position remain stored when hidden. Ordinary
-submissions replace the current new-tab page; Cmd+Enter on macOS and Ctrl+Enter on
-Windows/Linux open a background tab while retaining Lia and its draft.
-Both paths share destination validation, online-features checks, and
-cancellation on a failed in-flight provider or mode save. Built-in providers
-use allowlisted HTTPS prompt-passthrough URLs. Each profile may also retain one
-custom search template and one custom chatbot template; both must be bounded
-HTTPS URLs containing exactly one `%s` query placeholder and no embedded credentials.
-Provider support does not use APIs, API keys, automatic template checks, or
-background availability checks.
+submissions replace the current new-tab page; Cmd+Enter on macOS and Ctrl+Enter
+on Windows/Linux open a background tab while retaining Lia and its draft. Both
+paths share destination validation, online-features checks, and cancellation
+on a failed in-flight provider or mode save.
 
-The widget's three-dot settings control is also its only pointer drag handle.
-The search/chat segmented control switches the persisted mode without clearing
-the draft, submitting it, or starting a drag. Mode changes follow the same
-persist-before-commit rule as other profile settings.
-When a valid search drop covers shortcuts, move only those shortcuts into cells
-vacated by the search widget. Never silently shuffle unrelated shortcuts.
-Shortcut creation, undo, context-menu adds, grid resizing, recovery, and
-imports must all respect the same rectangular occupancy.
+Built-in providers use allowlisted HTTPS prompt-passthrough URLs. Each profile
+may also retain one custom search template and one custom chatbot template;
+both must be bounded HTTPS URLs containing exactly one `%s` query placeholder
+and no embedded credentials. Provider support does not use APIs, API keys,
+automatic template checks, or background availability checks.
+
+Only the three-dot settings control starts a pointer drag. Switching between
+search and chat persists the mode before commit and never clears the draft,
+submits it, or starts a drag. A valid search drop moves only the shortcuts it
+covers, into cells the widget vacated; never silently shuffle unrelated
+shortcuts. Shortcut creation, undo, context-menu adds, grid resizing,
+recovery, and imports must all respect the same rectangular occupancy.
 
 Do not add remote suggestions or transmit query or prompt text before explicit
 submission without a separate privacy decision and documentation update.
+
+(Mechanism: [ARCHITECTURE.md, Search widget](docs/ARCHITECTURE.md#search-widget)
+and [Grid rendering](docs/ARCHITECTURE.md#grid-rendering).)
 
 ### Notes is a local rectangular grid occupant
 
@@ -90,42 +95,65 @@ off, retains text, color configuration, and position while hidden, and never
 participates in online features. Search and Notes are hard peer boundaries:
 neither may overlap or relocate the other. A widget drop may move only shortcuts
 covered by that widget into cells it vacated. All grid, profile, import, recovery,
-undo, and context-menu paths must reserve both visible footprints. Notes
-presentation updates must preserve unsaved drafts regardless of focus. Failed
-text saves retry once silently for transient storage errors, then retain a
-visible retry state if unsuccessful; quota and size errors surface immediately.
-Failed moves restore the committed position without resetting the draft.
+undo, and context-menu paths must reserve both visible footprints.
 
-### Persistence precedes live-state commit
+Notes presentation updates must preserve unsaved drafts regardless of focus.
+Failed text saves retry once silently for transient storage errors, then retain
+a visible retry state if unsuccessful; quota and size errors surface
+immediately. Failed moves restore the committed position without resetting the
+draft.
+
+(Mechanism: [ARCHITECTURE.md, Notes widget](docs/ARCHITECTURE.md#notes-widget).)
+
+### Single-tab persistence
 
 User changes must never remain committed in memory when their browser-storage
-write failed. The authoritative committed record (such as the active profile's
-settings) is updated only after its storage write succeeds. Control-bar
-auto-hide deliberately previews its effect optimistically with the control
-disabled and rolls back to the last committed value when the write fails;
-appearance controls, including Theme, stay enabled and retain their live
-previews in `state.settings`, while `state.activeProfile.settings` remains the
-committed record. A control disabled during a save returns keyboard focus to
-itself afterward. Uploaded
-backgrounds finish preparation and persist before replacing the visible image,
-so stale processing cannot preview into another profile. A failed write or
-size-limit check restores the current failed preview without replacing newer
-edits. Other settings paths prepare a candidate, persist it, and only then
-update live state and the UI. Preserve serialization around active-profile
-saves and profile switches. Keep matching same-page `chrome.storage.onChanged`
-notifications filtered while still applying changes from other Lia tabs.
+write failed. Each path prepares a candidate, persists it, and only then updates
+the authoritative committed record (such as the active profile's settings),
+live state, and the UI. Active-profile saves and profile switches stay
+serialized.
 
-Installed-extension profile initialization, writes, and deferred record deletion
-share a Web Lock across tabs. Before writing, compare the observed stored index
-and affected profile records with their committed baselines; reject conflicts
-visibly and refresh rather than replacing another tab's changes. Keep the stored
-index baseline separate from summaries repaired for display. External view
-commits use the same local save queue. Queued shortcut edits rebase their changed
-fields onto current committed tiles and recheck both widget footprints. Exports
-and active-profile duplication flush Notes drafts and wait for queued saves.
-Sanitizers and speculative reads must not mutate write baselines. Configuration
-replacement captures all original records before preparation, including unopened
-profiles and records it will remove, and rechecks them inside the write lock.
+Two groups of controls preview before the write completes, and both must
+recover from a failed write:
+
+- Control-bar auto-hide previews its effect optimistically with the control
+  disabled and rolls back to the last committed value.
+- Appearance controls, including Theme, stay enabled and retain their live
+  previews in `state.settings`, while `state.activeProfile.settings` remains
+  the committed record. A failed write or size-limit check restores the
+  current failed preview without replacing newer edits.
+
+A control disabled during a save returns keyboard focus to itself afterward.
+Uploaded backgrounds finish preparation and persist before replacing the
+visible image, so stale processing cannot preview into another profile. Exports
+and active-profile duplication include the latest Notes draft and every queued
+save.
+
+(Mechanism: [ARCHITECTURE.md, Single-tab persistence](docs/ARCHITECTURE.md#single-tab-persistence)
+and [Upload ownership](docs/ARCHITECTURE.md#upload-ownership).)
+
+### Cross-tab writes
+
+One Lia tab must never silently replace profile data that another tab changed.
+
+- Installed-extension profile initialization, writes, and deferred record
+  deletion share a Web Lock across tabs.
+- Before writing, compare the observed stored index and affected profile
+  records with their committed baselines. Reject conflicts visibly and refresh
+  rather than replacing another tab's changes.
+- Baselines record what is actually stored. Keep the stored index baseline
+  separate from summaries repaired for display, and never let sanitizers or
+  speculative reads change a baseline.
+- Changes from other tabs commit through the same local save queue as local
+  edits. Queued shortcut edits apply only their changed fields to the current
+  committed tiles and recheck both widget footprints.
+- A tab ignores storage notifications caused by its own writes but still
+  applies changes from other Lia tabs.
+- Configuration replacement captures all original records before preparation,
+  including unopened profiles and records it will remove, and rechecks them
+  inside the write lock.
+
+(Mechanism: [ARCHITECTURE.md, Cross-tab writes](docs/ARCHITECTURE.md#cross-tab-writes).)
 
 ### Onboarding is installation-local
 
@@ -140,6 +168,8 @@ on its fixed central row, and joins atomic grid commits.
 Quick-setup choices follow the same persist-before-commit rule as the settings
 they configure.
 
+(Mechanism: [ARCHITECTURE.md, Startup choices and empty profiles](docs/ARCHITECTURE.md#startup-choices-and-empty-profiles).)
+
 ### Stored and imported data is untrusted
 
 Continue to sanitize stored records, recover valid data conservatively, bound
@@ -147,6 +177,9 @@ all relevant sizes, and preserve a recovery backup when it is safe to do so.
 Imports must validate their format, version, IDs, URLs, positions, assets, and
 aggregate limits before application. A configuration import is destructive and
 must remain explicitly confirmed.
+
+(Mechanism: [ARCHITECTURE.md, Recovery and compatibility](docs/ARCHITECTURE.md#recovery-and-compatibility);
+format and limits: [DATA_AND_PRIVACY.md, Import and export format](docs/DATA_AND_PRIVACY.md#import-and-export-format).)
 
 ### URL and image boundaries are deliberate
 
@@ -161,12 +194,14 @@ must remain explicitly confirmed.
   `url()`.
 - Animated PNG and WebP images are rejected. GIF, AVIF, and SVG are unsupported.
 - Inspect image headers before decoding new or untrusted image inputs. Do not
-  weaken pre-decode dimension limits as a convenience. The existing startup
-  fast path trusts static-icon metadata and self-generated background derivatives
-  validated at creation; it checks stored size/type and decode success without
-  rescanning headers. Previously validated background sources are also reused
-  when producing larger derivatives. Icon maintenance independently revalidates
-  cached bytes.
+  weaken pre-decode dimension limits as a convenience. Only bytes that Lia
+  validated when it stored them may skip a header rescan on the startup path;
+  icon maintenance still revalidates cached bytes independently.
+
+(Mechanism: [ARCHITECTURE.md, Uploaded-asset pipeline](docs/ARCHITECTURE.md#uploaded-asset-pipeline),
+[Remote-icon pipeline](docs/ARCHITECTURE.md#remote-icon-pipeline), and
+[Startup sequence](docs/ARCHITECTURE.md#startup-sequence); limits:
+[DATA_AND_PRIVACY.md, Enforced limits](docs/DATA_AND_PRIVACY.md#enforced-limits).)
 
 ### Uploaded assets are durable; remote caches are disposable
 
@@ -186,16 +221,23 @@ Remote icon and background bytes are caches. Keep them bounded and recoverable.
 Remote icons use stale-while-revalidate behavior: retain the last valid icon
 until a validated replacement succeeds. Cache eviction must prefer
 unreferenced, then inactive-profile, then protected active or staged data.
-Cache metadata writes are disposable too: a failed write is logged to the
-console, not surfaced through the single-shot storage alert, so a recoverable
-cache miss can never mask a real profile-data save failure. Do not re-route
-these failures to `reportStorageError` without a product decision.
+A failed cache metadata write must never surface through the single-shot
+storage alert, so a recoverable cache miss can never mask a real profile-data
+save failure. Do not re-route these failures to `reportStorageError` without a
+product decision.
+
+(Mechanism: [ARCHITECTURE.md, Uploaded-asset pipeline](docs/ARCHITECTURE.md#uploaded-asset-pipeline),
+[Shortcut deletion and Undo](docs/ARCHITECTURE.md#shortcut-deletion-and-undo),
+[Remote-icon pipeline](docs/ARCHITECTURE.md#remote-icon-pipeline), and
+[Background pipeline](docs/ARCHITECTURE.md#background-pipeline).)
 
 ### Avoid unnecessary full-grid work
 
 Ordinary shortcut updates reconcile by tile ID. Existing nodes and decoded
 images should survive when only fields or positions change. Do not replace this
 with unconditional DOM rebuilds without evidence and regression coverage.
+
+(Mechanism: [ARCHITECTURE.md, Shortcut reconciliation and drag](docs/ARCHITECTURE.md#shortcut-reconciliation-and-drag).)
 
 ## Repository map
 
@@ -270,6 +312,12 @@ extension.
 One-off audit and cross-agent review reports are local handoff artifacts. They
 are git-ignored and must never be committed or added to the documentation index.
 Lasting rules belong in this guide, the architecture docs, and tests.
+
+## Writing tests
+
+- Prefer behavioral tests; add a source-text assertion only for a negative
+  invariant such as a forbidden API.
+- Name test files by feature, not by the review that found the bug.
 
 ## Commit messages
 
