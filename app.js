@@ -50,6 +50,7 @@ const MAX_ICON_CACHE_BYTES = 100_000_000;
 const MAX_BACKGROUND_CACHE_ENTRIES = 5;
 const MAX_BACKGROUND_CACHE_BYTES = 50_000_000;
 const FAILED_ICON_URLS_TTL = 24 * 60 * 60 * 1000;
+const TEMPORARY_ICON_FAILURE_BACKOFF = 5 * 60 * 1000;
 const MAX_FAILED_ICON_URLS = 150;
 const MAX_STORED_ICON_BYTES = 512_000;
 const MAX_ICON_SOURCE_BYTES = 5_000_000;
@@ -123,6 +124,9 @@ const EXPORT_VERSION = 2;
 const DEFAULT_CONTROL_BAR_POSITION = "right";
 const CONTROL_BAR_POSITIONS = new Set(["top", "right", "bottom", "left"]);
 const {
+  classifyIconFailure,
+  iconFailureKind,
+  mergeCacheMetadata,
   planIconAtlas,
   selectIconAtlasEvictions,
   selectIconEvictions,
@@ -324,6 +328,9 @@ const state = {
   backgroundCache: {},
   backgroundDerivatives: {},
   failedIconUrls: new Map(),
+  // Network, timeout, and server failures. Memory only, so another tab or a
+  // restart retries sooner.
+  temporaryIconFailures: new Map(),
   iconFetchQueue: [],
   pendingIconUrls: new Set(),
   pendingIconRequests: new Map(),
@@ -336,7 +343,9 @@ const state = {
   stagedIconViewToken: null,
   iconPreloadRequestId: 0,
   iconCacheSaveTimer: 0,
-  iconCacheMetadataFingerprint: "",
+  // Per metadata map, the `cachedAt` of every key as this tab last saw it in
+  // storage. mergeCacheMetadata tells local removals from other tabs' additions.
+  cacheMetadataBaselines: {},
   iconResizeTransitionFrame: 0,
   iconCacheMaintenanceScheduled: false,
   iconCacheMaintenanceTimer: 0,
@@ -382,7 +391,7 @@ const shortcutList = document.querySelector("#shortcutList");
 const boardWrap = document.querySelector(".board-wrap");
 const template = document.querySelector("#tileTemplate");
 const backgroundImageLayer = document.querySelector("#backgroundImageLayer");
-const gradientCanvas = document.querySelector("#gradientCanvas");
+let gradientCanvas = document.querySelector("#gradientCanvas");
 // Created on the first gradient draw; false once WebGL proved unavailable.
 let gradientRenderer = null;
 const tileElements = new Map();
@@ -679,6 +688,7 @@ async function init() {
       }
       const externalChanges = filterExpectedLocalStorageChanges(changes);
       if (!Object.keys(externalChanges).length) return;
+      syncExternalCacheMetadata(externalChanges);
       storageChangeProcessing = storageChangeProcessing
         .then(() => processExternalStorageChanges(externalChanges))
         .catch(reportStorageChangeError);
@@ -901,6 +911,8 @@ function bindSecondaryListeners() {
   }
   monitorBackgroundResolution();
   addEventListener("resize", drawGradientBackground);
+  addEventListener("online", retryTemporaryIconFailures);
+  document.addEventListener("visibilitychange", recoverGradientCanvas);
 
   // Profiles toggle
   enableProfilesToggle.checked = state.profilesEnabled;
@@ -1137,6 +1149,11 @@ async function loadStartupPrerequisites() {
     : Promise.resolve(null);
 
   const cacheState = await prepareInitialProfileState({ includeCacheState: true });
+  recordStoredCacheMetadata({
+    icon: cacheState.iconCache?.[ICON_CACHE_KEY],
+    background: cacheState.backgroundCache,
+    derivative: cacheState.backgroundDerivatives
+  });
   await Promise.all([
     loadIconCache(cacheState.iconCache),
     loadFailedIconUrls(cacheState.failedIconUrls),
@@ -3954,10 +3971,10 @@ function stopConnectedFeatureWork() {
   syncEditorIconAction();
 }
 
-function refreshConnectedTileIcons() {
+function refreshConnectedTileIcons(onlyUrls = null) {
   if (!connectedFeaturesEnabled()) return;
   for (const tile of state.tiles) {
-    if (!isHttpUrl(tile.image)) continue;
+    if (!isHttpUrl(tile.image) || (onlyUrls && !onlyUrls.has(tile.image))) continue;
     const element = tileElements.get(tile.id);
     const icon = element ? tileChild(element, ".icon-art") : null;
     if (icon) applyIconToElement(icon, tile.image);
@@ -4412,7 +4429,7 @@ function applyIconToElement(el, imageUrl, { atlasIconSize = 0 } = {}) {
     atlasIconSize || state.activeIconAtlas?.plan.iconSize)) {
     const cached = state.iconCache[imageUrl];
     if (cached && Date.now() - cached.cachedAt > ICON_CACHE_TTL
-        && !state.failedIconUrls.has(imageUrl)) {
+        && !iconUrlIsBlocked(imageUrl)) {
       queueIconRefresh(imageUrl, { allowAuxiliary });
     }
     return;
@@ -4446,7 +4463,7 @@ function applyIconToElement(el, imageUrl, { atlasIconSize = 0 } = {}) {
     }
 
     // Kick off a background refresh if the entry is stale
-    if (now - cached.cachedAt > ICON_CACHE_TTL && !state.failedIconUrls.has(imageUrl)) {
+    if (now - cached.cachedAt > ICON_CACHE_TTL && !iconUrlIsBlocked(imageUrl)) {
       queueIconRefresh(imageUrl, { allowAuxiliary });
     }
   } else {
@@ -4460,13 +4477,61 @@ function applyIconToElement(el, imageUrl, { atlasIconSize = 0 } = {}) {
 }
 
 /**
+ * Whether a recent failure stops Lia from fetching this icon. Lasting failures
+ * block for 24 hours and temporary ones for five minutes. Expired entries are
+ * removed here, so a long-lived tab retries once a block ends.
+ */
+function iconUrlIsBlocked(imageUrl) {
+  const now = Date.now();
+  const blockedUntil = (failedAt, duration) => failedAt !== undefined
+    && failedAt <= now && now - failedAt < duration;
+  const lastingFailure = state.failedIconUrls.get(imageUrl);
+  if (blockedUntil(lastingFailure, FAILED_ICON_URLS_TTL)) return true;
+  if (lastingFailure !== undefined) {
+    state.failedIconUrls.delete(imageUrl);
+    scheduleFailedIconUrlsSave();
+  }
+  const temporaryFailure = state.temporaryIconFailures.get(imageUrl);
+  if (blockedUntil(temporaryFailure, TEMPORARY_ICON_FAILURE_BACKOFF)) return true;
+  state.temporaryIconFailures.delete(imageUrl);
+  return false;
+}
+
+function recordIconFailure(imageUrl, lifetime) {
+  if (lifetime === "lasting") {
+    state.failedIconUrls.set(imageUrl, Date.now());
+    scheduleFailedIconUrlsSave();
+    return;
+  }
+  state.temporaryIconFailures.delete(imageUrl);
+  state.temporaryIconFailures.set(imageUrl, Date.now());
+  while (state.temporaryIconFailures.size > MAX_FAILED_ICON_URLS) {
+    state.temporaryIconFailures.delete(state.temporaryIconFailures.keys().next().value);
+  }
+}
+
+function clearIconFailures(imageUrl) {
+  state.temporaryIconFailures.delete(imageUrl);
+  if (state.failedIconUrls.delete(imageUrl)) scheduleFailedIconUrlsSave();
+}
+
+// Back online, a network or server failure no longer predicts the next one.
+// Retry the tiles that showed the fallback because of it.
+function retryTemporaryIconFailures() {
+  if (!state.temporaryIconFailures.size) return;
+  const retryUrls = new Set(state.temporaryIconFailures.keys());
+  state.temporaryIconFailures.clear();
+  refreshConnectedTileIcons(retryUrls);
+}
+
+/**
  * Queues an icon download so a large shortcut grid cannot flood the network.
  */
 function queueIconRefresh(imageUrl, { allowAuxiliary = false } = {}) {
   if (typeof connectedFeaturesEnabled === "function" && !connectedFeaturesEnabled()) {
     return Promise.resolve("consent-required");
   }
-  if (state.failedIconUrls.has(imageUrl)) return Promise.resolve("blocked");
+  if (iconUrlIsBlocked(imageUrl)) return Promise.resolve("blocked");
   const pendingIconRequests = state.pendingIconRequests || (state.pendingIconRequests = new Map());
   const existingRequest = state.activeIconRequests.get(imageUrl) || pendingIconRequests.get(imageUrl);
   if (existingRequest) return existingRequest.completion || Promise.resolve("pending");
@@ -4522,7 +4587,7 @@ function finishIconFetch(request, result) {
   state.pendingIconUrls.delete(request.url);
   if (state.activeIconViewUrls.has(request.url)
       && !state.iconCache[request.url]
-      && !state.failedIconUrls.has(request.url)) {
+      && !iconUrlIsBlocked(request.url)) {
     queueIconRefresh(request.url);
   }
   scheduleIconCacheMaintenance();
@@ -4552,15 +4617,23 @@ async function refreshIconCache(request) {
   state.activeIconRequests.set(imageUrl, request);
   let replacementObjectUrl = "";
   let accessingPersistentCache = false;
+  let timedOut = false;
   try {
-    const timeoutId = setTimeout(() => controller.abort(), ICON_FETCH_TIMEOUT_MS);
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, ICON_FETCH_TIMEOUT_MS);
     let downloadedBlob;
     try {
       // Revalidate with the origin instead of forcing a full re-download. A 304
       // resolves to the cached body, which is re-validated and re-cached below.
       if (!connectedFeaturesEnabled()) throw new DOMException("Online features disabled", "AbortError");
       const resp = await fetchRemote(imageUrl, { cache: "no-cache", signal: controller.signal });
-      if (!resp.ok) throw new Error(`Icon request failed with status ${resp.status}`);
+      if (!resp.ok) {
+        throw Object.assign(new Error(`Icon request failed with status ${resp.status}`), {
+          iconHttpStatus: resp.status
+        });
+      }
 
       const contentType = resp.headers.get("content-type")?.split(";", 1)[0].toLowerCase();
       if (!SUPPORTED_ICON_TYPES.has(contentType)) throw new Error("unsupported icon content type");
@@ -4624,8 +4697,7 @@ async function refreshIconCache(request) {
     if (retainObjectUrl) entry.objectUrl = replacementObjectUrl;
     state.iconCache[imageUrl] = entry;
     state.activeIconAtlas?.cellByUrl.delete(imageUrl);
-    state.failedIconUrls.delete(imageUrl);
-    scheduleFailedIconUrlsSave();
+    clearIconFailures(imageUrl);
     scheduleIconCacheSave();
 
     // Commit the replacement only after it has downloaded, validated, decoded,
@@ -4651,8 +4723,10 @@ async function refreshIconCache(request) {
     if (replacementObjectUrl) URL.revokeObjectURL(replacementObjectUrl);
     if (!iconRequestIsCurrent(request)) return "cancelled";
     if (accessingPersistentCache) console.warn("Unable to cache a refreshed icon", error);
-    state.failedIconUrls.set(imageUrl, Date.now());
-    scheduleFailedIconUrlsSave();
+    recordIconFailure(imageUrl, classifyIconFailure(
+      iconFailureKind(error, { timedOut, storage: accessingPersistentCache }),
+      error?.iconHttpStatus
+    ));
     // A previously cached icon remains useful when a refresh temporarily fails.
     if (!state.iconCache[imageUrl] && !state.transientIconObjectUrls.has(imageUrl)) {
       // Iterate a copy: applyFallbackIcon removes elements from the index.
@@ -5588,8 +5662,10 @@ function releaseAllIconObjectUrls() {
   state.activeIconAtlas = null;
 }
 
-/** Restores URLs whose favicon fetch previously failed so they can use the
- * local fallback immediately, then be retried unobtrusively in the background. */
+/** Restores URLs whose icon failed for a lasting reason, so they show the
+ * local fallback immediately. iconUrlIsBlocked drops each entry once its 24
+ * hours pass, and the next request for the URL then retries it. Older versions
+ * also stored temporary failures here; they age out the same way. */
 async function loadFailedIconUrls(raw) {
   state.failedIconUrls.clear();
   const now = Date.now();
@@ -5678,32 +5754,196 @@ async function deleteIconResponses(urls, cache = null) {
   await Promise.allSettled(urls.map((url) => responseCache?.delete(url)));
 }
 
+function iconCacheMetadata() {
+  return Object.fromEntries(Object.entries(state.iconCache).map(([url, entry]) => [url, {
+    cachedAt: entry.cachedAt,
+    byteSize: entry.byteSize,
+    contentType: entry.contentType,
+    // Persist the validated-static verdict only when it is known.
+    ...(entry.static === true ? { static: true } : {})
+  }]));
+}
+
 function scheduleIconCacheSave() {
   clearTimeout(state.iconCacheSaveTimer);
-  state.iconCacheSaveTimer = setTimeout(() => {
-    const metadata = Object.fromEntries(Object.entries(state.iconCache).map(([url, entry]) => [url, {
-      cachedAt: entry.cachedAt,
-      byteSize: entry.byteSize,
-      contentType: entry.contentType,
-      // Persist the validated-static verdict only when it is known.
-      ...(entry.static === true ? { static: true } : {})
-    }]));
-    const fingerprint = JSON.stringify(metadata);
-    if (fingerprint === state.iconCacheMetadataFingerprint) return;
-    storageSet(ICON_CACHE_KEY, metadata).then(
-      () => {
-        // Only suppress a later identical write once this one has landed.
-        state.iconCacheMetadataFingerprint = fingerprint;
-      },
-      (error) => {
-        // Leave the fingerprint unchanged so a later save retries the write.
-        // Cache metadata is disposable and recoverable, so a failed write is
-        // logged instead of arming the single-shot storage alert, which is
-        // reserved for real profile-data failures. See AGENTS.md.
-        console.warn("Failed to persist icon cache metadata", error);
+  state.iconCacheSaveTimer = setTimeout(() => saveCacheMetadata("icon"), 250);
+}
+
+/**
+ * Cache metadata is shared by every Lia tab, but each tab only holds what it
+ * loaded or created. Saving merges this tab's changes into the stored copy
+ * (see mergeCacheMetadata), and a change from another tab merges into this
+ * tab's memory without writing. The merge takes its own Web Lock instead of the
+ * profile lock, so these frequent, disposable writes never wait on profile
+ * saves, imports, or switches. Failed reads and writes are logged. Cache
+ * metadata is recoverable, so they never reach the single-shot storage alert
+ * reserved for real profile-data failures. See AGENTS.md.
+ */
+function cacheMetadataKind(name) {
+  switch (name) {
+    case "icon":
+      return {
+        key: ICON_CACHE_KEY,
+        failure: "Failed to persist icon cache metadata",
+        entries: () => state.iconCache,
+        project: iconCacheMetadata,
+        sanitize: (url, entry) => (isValidIconCacheEntry(url, entry) ? entry : null),
+        // Keep what the visible or staged view paints and what is downloading.
+        keepKeys: () => [
+          ...visibleRemoteIconUrls(),
+          ...state.stagedIconViewUrls,
+          ...state.activeIconViewUrls,
+          ...state.activeIconRequests.keys()
+        ],
+        volatileFields: ["objectUrl"],
+        release: (url, entry) => preserveOrRevokeEvictedIconObjectUrl(url, entry),
+        // Other tabs' entries can push the shared cache past its budget. The
+        // maintenance pass evicts in the usual order and deletes the responses.
+        afterSync: ({ adopted }) => {
+          const entries = Object.values(state.iconCache);
+          const bytes = entries.reduce((total, entry) => total + entry.byteSize, 0);
+          if (adopted.length
+              && (entries.length > MAX_ICON_CACHE_ENTRIES || bytes > MAX_ICON_CACHE_BYTES)) {
+            scheduleIconCacheMaintenance();
+          }
+        }
+      };
+    case "background":
+      return {
+        key: BACKGROUND_CACHE_KEY,
+        failure: "Failed to persist background cache metadata",
+        entries: () => state.backgroundCache,
+        project: () => state.backgroundCache,
+        sanitize: (url, entry) => (isValidBackgroundCacheEntry(url, entry) ? entry : null),
+        keepKeys: () => currentBackgroundIdentities()
+          .filter((identity) => identity?.startsWith("url:")).map((identity) => identity.slice(4)),
+        volatileFields: [],
+        release() {},
+        afterSync: ({ adopted }) => (adopted.length ? trimBackgroundCache() : undefined)
+      };
+    case "derivative":
+      return {
+        key: BACKGROUND_DERIVATIVE_CACHE_KEY,
+        failure: "Failed to persist background derivative metadata",
+        entries: () => state.backgroundDerivatives,
+        project: () => state.backgroundDerivatives,
+        sanitize: (identity, entry) => {
+          let usable = entry;
+          if (usable && typeof usable === "object" && "sourceContentType" in usable
+              && !BACKGROUND_UPLOAD_TYPES.has(usable.sourceContentType)) {
+            // Invalid optional provenance does not invalidate usable bytes.
+            const { sourceContentType, ...withoutProvenance } = usable;
+            usable = withoutProvenance;
+          }
+          return isValidBackgroundDerivativeEntry(identity, usable) ? usable : null;
+        },
+        keepKeys: currentBackgroundIdentities,
+        volatileFields: [],
+        release() {},
+        afterSync: ({ adopted }) => (adopted.length ? trimBackgroundCache() : undefined)
+      };
+    default:
+      throw new Error(`Unknown cache metadata map ${name}`);
+  }
+}
+
+function currentBackgroundIdentities() {
+  return [
+    backgroundSourceIdentity(state.settings?.bgType, state.settings?.bgVal),
+    state.preloadedBackground?.sourceIdentity
+  ];
+}
+
+// Entries from other tabs can push the shared background cache past its budget.
+async function trimBackgroundCache() {
+  const evictedUrls = await enforceBackgroundCacheLimit();
+  if (!evictedUrls.length) return;
+  await deleteBackgroundResponses(evictedUrls);
+  scheduleBackgroundCacheSave();
+  scheduleBackgroundDerivativeSave();
+}
+
+function withCacheMetadataLock(operation) {
+  if (!globalThis.chrome?.storage?.local || !globalThis.navigator?.locks) return operation();
+  return navigator.locks.request("lia-cache-metadata", operation);
+}
+
+function recordCacheMetadataBaseline(name, entries) {
+  state.cacheMetadataBaselines[name] = new Map(
+    Object.entries(entries).map(([key, entry]) => [key, entry.cachedAt])
+  );
+}
+
+// The baseline is the stored state this tab loaded, before startup trimming
+// removes anything from memory, so the next save sends those removals.
+function recordStoredCacheMetadata(rawByName) {
+  for (const [name, raw] of Object.entries(rawByName)) {
+    recordCacheMetadataBaseline(name, mergeCacheMetadata({
+      stored: raw, sanitizeEntry: cacheMetadataKind(name).sanitize
+    }).stored);
+  }
+}
+
+/**
+ * Merges this tab's metadata with the stored copy and applies what other tabs
+ * changed to memory. With `write`, the merged map is also stored, and the
+ * baseline becomes what was stored.
+ */
+async function syncCacheMetadata(name, { write }) {
+  const kind = cacheMetadataKind(name);
+  const result = await withCacheMetadataLock(async () => {
+    const stored = await storageGet(kind.key);
+    const entries = kind.entries();
+    const merge = mergeCacheMetadata({
+      local: kind.project(),
+      stored,
+      baseline: state.cacheMetadataBaselines[name],
+      keepKeys: kind.keepKeys(),
+      sanitizeEntry: kind.sanitize
+    });
+    for (const key of merge.dropped) {
+      kind.release(key, entries[key]);
+      delete entries[key];
+    }
+    for (const key of merge.adopted) {
+      const current = entries[key];
+      if (current) {
+        for (const field of Object.keys(current)) {
+          if (!kind.volatileFields.includes(field)) delete current[field];
+        }
+        Object.assign(current, merge.merged[key]);
+      } else {
+        entries[key] = { ...merge.merged[key] };
       }
-    );
-  }, 250);
+    }
+    if (write) {
+      if (storageValueFingerprint(stored ?? {}) !== storageValueFingerprint(merge.merged)) {
+        await storageSet(kind.key, merge.merged);
+      }
+      recordCacheMetadataBaseline(name, merge.merged);
+    } else {
+      recordCacheMetadataBaseline(name, merge.stored);
+    }
+    return merge;
+  });
+  await kind.afterSync(result);
+}
+
+function saveCacheMetadata(name) {
+  return syncCacheMetadata(name, { write: true }).catch((error) => {
+    console.warn(cacheMetadataKind(name).failure, error);
+  });
+}
+
+// Applies other tabs' cache metadata writes. This tab's own writes were
+// already filtered out by filterExpectedLocalStorageChanges.
+function syncExternalCacheMetadata(changes) {
+  for (const name of ["icon", "background", "derivative"]) {
+    if (!changes[cacheMetadataKind(name).key]) continue;
+    state.cacheMetadataSync = (state.cacheMetadataSync || Promise.resolve())
+      .then(() => syncCacheMetadata(name, { write: false }))
+      .catch((error) => console.warn("Unable to merge cache metadata from another tab", error));
+  }
 }
 
 function scheduleFailedIconUrlsSave() {
@@ -6246,6 +6486,28 @@ function drawGradientBackground() {
     Math.round(innerHeight * scale)
   );
   backgroundImageLayer.classList.toggle("has-gradient-canvas", drawn);
+}
+
+// Chromium allows 16 live WebGL contexts per renderer process and drops the
+// oldest tab's context for a 17th, without ever firing webglcontextrestored.
+// That tab keeps its CSS gradient until it becomes visible, then swaps in a
+// fresh canvas. Recovering only on becoming visible stops two visible windows
+// from taking each other's contexts in a loop. A pending profile switch draws
+// the gradient in its own commit, so recovery stays out of its way.
+function recoverGradientCanvas() {
+  if (document.visibilityState !== "visible" || pendingProfileSwitches.size) return;
+  // gradientRenderer is false when WebGL was never available.
+  if (state.settings.bgType !== "default" || !gradientRenderer || !gradientRenderer.isContextLost()) return;
+  const canvas = document.createElement("canvas");
+  canvas.id = gradientCanvas.id;
+  canvas.className = gradientCanvas.className;
+  const renderer = createGradientRenderer(canvas, drawGradientBackground);
+  if (!renderer) return;
+  gradientRenderer.release();
+  gradientCanvas.replaceWith(canvas);
+  gradientCanvas = canvas;
+  gradientRenderer = renderer;
+  drawGradientBackground();
 }
 
 function applyStartupBackgroundColor(settings) {
@@ -6969,18 +7231,38 @@ async function reconcileBackgroundCache() {
     delete state.backgroundDerivatives[sourceIdentity];
     changed = true;
   }
+  // An adoption can land while an earlier deletion or the stored-metadata read
+  // yields, so the local check runs again right before each delete.
+  const knownLocally = (url) => Boolean(state.backgroundCache[url])
+    || Object.values(state.backgroundDerivatives).some((entry) => entry.cacheKey === url)
+    || state.backgroundDerivativeStagedKeys?.has(url);
   for (const request of cachedRequests) {
-    // A preceding deletion can yield while a fresh derivative is adopted.
-    const knownDerivative = Object.values(state.backgroundDerivatives)
-      .some((entry) => entry.cacheKey === request.url);
-    if (!state.backgroundCache[request.url] && !knownDerivative
-        && !state.backgroundDerivativeStagedKeys?.has(request.url)) {
-      await responseCache.delete(request);
+    if (knownLocally(request.url) || await storedBackgroundMetadataKnows(request.url)
+        || knownLocally(request.url)) {
+      continue;
     }
+    await responseCache.delete(request);
   }
   if (changed) {
     scheduleBackgroundCacheSave();
     scheduleBackgroundDerivativeSave();
+  }
+}
+
+// Another tab may have cached a response and not yet shared it with this tab.
+// Before deleting a response as an orphan, check the stored metadata, which
+// holds every tab's saved entries. An unreadable store counts as known.
+async function storedBackgroundMetadataKnows(responseUrl) {
+  try {
+    const stored = await storageGetItems([BACKGROUND_CACHE_KEY, BACKGROUND_DERIVATIVE_CACHE_KEY]);
+    const sources = stored[BACKGROUND_CACHE_KEY];
+    const derivatives = stored[BACKGROUND_DERIVATIVE_CACHE_KEY];
+    return Boolean(sources && typeof sources === "object" && Object.hasOwn(sources, responseUrl))
+      || Boolean(derivatives && typeof derivatives === "object"
+        && Object.values(derivatives).some((entry) => entry?.cacheKey === responseUrl));
+  } catch (error) {
+    console.warn("Unable to check stored background metadata", error);
+    return true;
   }
 }
 
@@ -7383,20 +7665,12 @@ function monitorBackgroundResolution() {
 
 function scheduleBackgroundCacheSave() {
   clearTimeout(state.backgroundCacheSaveTimer);
-  state.backgroundCacheSaveTimer = setTimeout(() => {
-    storageSet(BACKGROUND_CACHE_KEY, state.backgroundCache).catch((error) => {
-      console.warn("Failed to persist background cache metadata", error);
-    });
-  }, 250);
+  state.backgroundCacheSaveTimer = setTimeout(() => saveCacheMetadata("background"), 250);
 }
 
 function scheduleBackgroundDerivativeSave() {
   clearTimeout(state.backgroundDerivativeSaveTimer);
-  state.backgroundDerivativeSaveTimer = setTimeout(() => {
-    storageSet(BACKGROUND_DERIVATIVE_CACHE_KEY, state.backgroundDerivatives).catch((error) => {
-      console.warn("Failed to persist background derivative metadata", error);
-    });
-  }, 250);
+  state.backgroundDerivativeSaveTimer = setTimeout(() => saveCacheMetadata("derivative"), 250);
 }
 
 function prepareGridDimensionCandidate(dimension, value) {
@@ -11229,7 +11503,7 @@ function syncEditorIconAction() {
   // retry only once the favicon has failed, not while it is still loading.
   const retryFocused = document.activeElement === dialogIconRetryButton;
   const faviconFailed = refreshState === "idle"
-    && state.failedIconUrls.has(dialogIconPreview.dataset.editorRemoteIconUrl);
+    && iconUrlIsBlocked(dialogIconPreview.dataset.editorRemoteIconUrl);
   dialogIconRetryButton.hidden = !(usesMonogram && source === "none" && (busy || feedbackVisible || faviconFailed));
   dialogIconRetryButton.disabled = !refreshable;
   dialogIconRetryButton.setAttribute("aria-busy", String(busy));
@@ -11248,7 +11522,7 @@ function resetEditorIconRefresh() {
 }
 
 function requestManualIconRefresh(imageUrl) {
-  if (state.failedIconUrls.delete(imageUrl)) scheduleFailedIconUrlsSave();
+  clearIconFailures(imageUrl);
   return queueIconRefresh(imageUrl, { allowAuxiliary: true });
 }
 

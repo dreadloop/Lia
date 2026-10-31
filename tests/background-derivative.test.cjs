@@ -31,6 +31,7 @@ function createReconcileHarness({ derivativeCachedAt, cachedUrls }) {
   const harness = loadFunctions(["reconcileBackgroundCache"], {
     state,
     Date: { now: () => 100 },
+    storedBackgroundMetadataKnows: async () => false,
     getBackgroundResponseCache: async () => cache,
     scheduleBackgroundCacheSave: () => saves.push("source"),
     scheduleBackgroundDerivativeSave: () => saves.push("derivative")
@@ -794,7 +795,7 @@ test("background reconciliation keeps a derivative adopted while a previous orph
   const state = { backgroundCache: {}, backgroundDerivatives: {} };
   const deleted = [];
   const { policy } = loadFunctions(["reconcileBackgroundCache"], {
-    state, Date: { now: () => 100 },
+    state, Date: { now: () => 100 }, storedBackgroundMetadataKnows: async () => false,
     getBackgroundResponseCache: async () => ({
       keys: async () => [{ url: "https://example.test/orphan.png" }, { url: derivativeKey }],
       delete: async request => {
@@ -819,7 +820,7 @@ test("background reconciliation retains a fresh derivative when an older source 
   };
   const deleted = [];
   const { policy } = loadFunctions(["reconcileBackgroundCache"], {
-    state, Date: { now: () => 100 },
+    state, Date: { now: () => 100 }, storedBackgroundMetadataKnows: async () => false,
     getBackgroundResponseCache: async () => ({
       keys: async () => [{ url: derivativeKey }], delete: async request => deleted.push(request.url)
     }), scheduleBackgroundCacheSave() {}, scheduleBackgroundDerivativeSave() {}

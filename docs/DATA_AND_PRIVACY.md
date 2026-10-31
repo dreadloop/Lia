@@ -25,10 +25,10 @@ titles and remote images.
 | `liaHotProfileRecord:v1` | Mirror of the active profile's full record, kept in sync on active-profile saves and switches so a fresh tab builds the initial view from the same storage read that loads the index |
 | `liaProfileAsset:v1:<asset-id>` | Durable uploaded icon/background bytes as a data URL |
 | `liaProfileAssetCleanup:v1` | Installation-local list of uploaded-image IDs awaiting cleanup, capped at 512; never exported or imported |
-| `liaIconCacheMetadata:v2` | Remote icon cache metadata |
-| `liaBackgroundCacheMetadata:v2` | Remote background cache metadata |
-| `liaBackgroundDerivativeMetadata:v1` | Disposable display-sized background-copy metadata |
-| `liaFailedIconUrls:v1` | Temporary failed-icon history |
+| `liaIconCacheMetadata:v2` | Remote icon cache metadata, merged across tabs |
+| `liaBackgroundCacheMetadata:v2` | Remote background cache metadata, merged across tabs |
+| `liaBackgroundDerivativeMetadata:v1` | Disposable display-sized background-copy metadata, merged across tabs |
+| `liaFailedIconUrls:v1` | Icons that failed for a lasting reason (HTTP 4xx except 408 and 429, or a rejected image), kept for 24 hours. Temporary failures stay in tab memory |
 | `liaPendingAddRequests:v1` | Context-menu requests awaiting a new-tab page |
 | `liaPendingNotice:v1` | Deferred user notice |
 | `liaCorruptProfilesBackup:v1` | Bounded recovery copy when damaged data is repaired |

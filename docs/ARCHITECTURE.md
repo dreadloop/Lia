@@ -121,7 +121,8 @@ changing the bar's hover state.
 3. Sanitize the active profile's settings and shortcuts, then paint the empty
    page with the [startup backdrop](#startup-backdrop) color.
 4. After profile recovery completes, sanitize the cache metadata
-   and begin cache maintenance with the complete profile state available.
+   and begin cache maintenance with the complete profile state available. The
+   tab records the stored metadata as its sync baseline before any trimming.
 5. Restore the active profile's icon and background assets.
 6. Apply settings and perform the first grid render.
 7. Attach UI, storage-synchronization, context-queue, and idle-maintenance work.
@@ -674,9 +675,20 @@ metadata are cached.
 The active icon view has a generation number. Profile switches, editor
 previews, detached elements, and superseded requests use generation and
 need-checks so late work cannot attach stale images or retain object URLs.
-Failed URLs are temporarily remembered. Valid stale cache content remains
-visible until a refresh succeeds. A user-triggered editor refresh bypasses the
-temporary failed-URL backoff but still shares the bounded request queue,
+Valid stale cache content remains visible until a refresh succeeds. Failures
+are classified by `classifyIconFailure` in `cache-policy.js`:
+
+- HTTP 4xx other than 408 and 429, and images that fail validation, are lasting.
+  They block the URL for 24 hours and persist in `liaFailedIconUrls:v1`, so
+  every tab skips the URL.
+- Network errors, timeouts, HTTP 5xx, 408 and 429, and Cache Storage write
+  failures are temporary. They back off for five minutes in that tab's memory
+  only. The window `online` event clears them and re-applies the affected tiles.
+
+`queueIconRefresh` checks both blocks through `iconUrlIsBlocked`, which removes
+expired entries, so a long-lived tab retries once a block ends. A
+user-triggered editor refresh bypasses both blocks but still shares the bounded
+request queue,
 validation pipeline, cache commit boundary, and cancellation checks. Requests
 for the same URL coalesce onto one completion result.
 
@@ -689,6 +701,20 @@ priority-aware eviction:
 
 Reconciliation retains entries cached after its response-key snapshot and
 rechecks derivative references after awaited deletions so fresh writes survive.
+
+Icon, background, and background-derivative metadata is shared by every tab.
+Each save reads the stored map under the `lia-cache-metadata` Web Lock and
+merges it with the tab's map through `mergeCacheMetadata`. The newer `cachedAt`
+wins. A removal this tab made is not undone. An entry another tab removed
+leaves this tab too, unless this tab refreshed it since its last sync or still
+uses it. Stored data is sanitized first. A `chrome.storage.onChanged` event for
+these keys applies the same merge in memory without writing, after the usual
+own-write filter. The profile lock is not used, so these disposable writes never
+wait on profile saves, imports, or switches. Eviction stays with the
+maintenance pass above, which a merge schedules when other tabs' entries push
+the cache past its budget. Before deleting a background response as an orphan,
+the tab also checks the freshly stored metadata, because another tab may have
+cached it without this tab knowing yet.
 
 Cache metadata writes are disposable too. A failed write is logged to the
 console. It is not reported through
@@ -782,7 +808,13 @@ to release its buffer. The canvas matches the viewport in device pixels, capped
 by the GPU's maximum viewport size.
 
 When WebGL is unavailable or its context is lost, the layer falls back to CSS
-radial gradients in `styles.css` with the same cloud positions. Each fades
+radial gradients in `styles.css` with the same cloud positions. Chromium keeps
+at most 16 live WebGL contexts per renderer process. A 17th tab makes it drop
+the oldest tab's context, and no restore event follows. When such a tab becomes
+visible, `recoverGradientCanvas` replaces the canvas with a fresh one, creates a
+new renderer, and redraws. It never runs while the tab is hidden, during a
+pending profile switch, or without a gradient background, so the CSS fallback
+stays until the new canvas has drawn. Each fades
 through eased color stops rather than a `filter: blur()`, which would render
 them into an undithered 8-bit texture. `renderBackground` sets both theme
 variants as custom properties on the layer, and styles.css picks one with the

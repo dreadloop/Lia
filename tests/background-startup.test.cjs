@@ -141,11 +141,18 @@ test("a failed background cache metadata write logs instead of surfacing the sto
   const warned = [];
   const state = {
     backgroundCacheSaveTimer: 0,
+    cacheMetadataBaselines: {},
     backgroundCache: { "https://a.example/bg.jpg": { cachedAt: 1, byteSize: 10 } }
   };
-  const harness = loadFunctions(["scheduleBackgroundCacheSave"], {
-    state,
+  const { mergeCacheMetadata } = require("../cache-policy.js");
+  const harness = loadFunctions([
+    "scheduleBackgroundCacheSave", "saveCacheMetadata", "syncCacheMetadata", "cacheMetadataKind", "currentBackgroundIdentities",
+    "withCacheMetadataLock", "recordCacheMetadataBaseline", "storageValueFingerprint"
+  ], {
+    state, mergeCacheMetadata,
+    ICON_CACHE_KEY: "liaIconCacheMetadata:v2",
     BACKGROUND_CACHE_KEY: "liaBackgroundCacheMetadata:v2",
+    BACKGROUND_DERIVATIVE_CACHE_KEY: "liaBackgroundDerivativeMetadata:v1",
     setTimeout: (fn) => {
       timerId += 1;
       timers.set(timerId, fn);
@@ -154,7 +161,10 @@ test("a failed background cache metadata write logs instead of surfacing the sto
     clearTimeout: (id) => {
       timers.delete(id);
     },
+    storageGet: async () => null,
     storageSet: () => Promise.reject(new Error("boom")),
+    isValidBackgroundCacheEntry: () => true,
+    backgroundSourceIdentity: () => "",
     console: {
       warn: (message, error) => {
         warned.push([message, error]);
@@ -164,7 +174,7 @@ test("a failed background cache metadata write logs instead of surfacing the sto
 
   harness.policy.scheduleBackgroundCacheSave();
   timers.get(1)();
-  await Promise.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(warned.length, 1);
   assert.equal(warned[0][0], "Failed to persist background cache metadata");
   assert.equal(warned[0][1].message, "boom");

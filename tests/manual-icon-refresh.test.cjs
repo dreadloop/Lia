@@ -9,7 +9,7 @@ test("manual refresh bypasses failed-URL backoff but keeps the shared queue", as
   const calls = [];
   let saves = 0;
   const context = {
-    state: { failedIconUrls: new Map([[imageUrl, Date.now()]]) },
+    state: { failedIconUrls: new Map([[imageUrl, Date.now()]]), temporaryIconFailures: new Map() },
     scheduleFailedIconUrlsSave: () => { saves += 1; },
     queueIconRefresh: (url, options) => {
       calls.push([url, options]);
@@ -17,6 +17,7 @@ test("manual refresh bypasses failed-URL backoff but keeps the shared queue", as
     }
   };
   vm.runInNewContext([
+    extractFunction("clearIconFailures"),
     extractFunction("requestManualIconRefresh"),
     "this.policy = { requestManualIconRefresh };"
   ].join("\n"), context);
@@ -43,7 +44,8 @@ test("same-URL refreshes share one queued completion", async () => {
   const context = {
     state,
     MAX_CONCURRENT_ICON_FETCHES: 0,
-    iconUrlIsNeeded: (url) => state.activeIconViewUrls.has(url)
+    iconUrlIsNeeded: (url) => state.activeIconViewUrls.has(url),
+    iconUrlIsBlocked: (url) => state.failedIconUrls.has(url)
   };
   vm.runInNewContext([
     extractFunction("settleIconRequest"),
@@ -84,7 +86,8 @@ test("queue dedupe ignores queued entries whose URL is no longer pending", async
   const context = {
     state,
     MAX_CONCURRENT_ICON_FETCHES: 0,
-    iconUrlIsNeeded: (url) => state.activeIconViewUrls.has(url)
+    iconUrlIsNeeded: (url) => state.activeIconViewUrls.has(url),
+    iconUrlIsBlocked: (url) => state.failedIconUrls.has(url)
   };
   vm.runInNewContext([
     extractFunction("settleIconRequest"),
@@ -123,7 +126,8 @@ test("queue dedupe resolves through the pending-request map index", async () => 
   const context = {
     state,
     MAX_CONCURRENT_ICON_FETCHES: 0,
-    iconUrlIsNeeded: (url) => state.activeIconViewUrls.has(url)
+    iconUrlIsNeeded: (url) => state.activeIconViewUrls.has(url),
+    iconUrlIsBlocked: (url) => state.failedIconUrls.has(url)
   };
   vm.runInNewContext([
     extractFunction("settleIconRequest"),
@@ -163,6 +167,7 @@ test("pruning auxiliary work drops stale queue entries from the pending map", as
     state,
     MAX_CONCURRENT_ICON_FETCHES: 0,
     iconUrlIsNeeded: () => needed,
+    iconUrlIsBlocked: (url) => state.failedIconUrls.has(url),
     releaseInactiveIconObjectUrls: () => {},
     processIconFetchQueue: () => {}
   };
@@ -225,115 +230,100 @@ test("stopping all icon work clears the pending-request index", async () => {
   assert.equal(state.pendingIconRequests.size, 0);
 });
 
-test("icon cache metadata writes are skipped when their content is unchanged", async () => {
-  const writes = [];
+function loadIconMetadataSaver({ storage, storageSet, warned = [] }) {
   const timers = new Map();
   let timerId = 0;
-  const state = {
-    iconCacheSaveTimer: 0,
-    iconCacheMetadataFingerprint: ""
+  const state = { iconCacheSaveTimer: 0, cacheMetadataBaselines: {}, iconCache: {} };
+  const { loadFunctions } = require("./app-source-helper.cjs");
+  const { mergeCacheMetadata } = require("../cache-policy.js");
+  const harness = loadFunctions([
+    "scheduleIconCacheSave", "saveCacheMetadata", "syncCacheMetadata", "cacheMetadataKind",
+    "withCacheMetadataLock", "recordCacheMetadataBaseline", "iconCacheMetadata", "storageValueFingerprint"
+  ], {
+    state, mergeCacheMetadata, ICON_CACHE_KEY: "liaIconCacheMetadata:v2",
+    BACKGROUND_CACHE_KEY: "liaBackgroundCacheMetadata:v2",
+    BACKGROUND_DERIVATIVE_CACHE_KEY: "liaBackgroundDerivativeMetadata:v1",
+    setTimeout: (fn) => { timerId += 1; timers.set(timerId, fn); return timerId; },
+    clearTimeout: (id) => { timers.delete(id); },
+    storageGet: async (key) => storage[key] ?? null,
+    storageSet,
+    isValidIconCacheEntry: () => true,
+    visibleRemoteIconUrls: () => new Set(),
+    stagedIconViewUrls: new Set(),
+    console: { warn: (message, error) => warned.push([message, error]) }
+  });
+  Object.assign(state, { stagedIconViewUrls: new Set(), activeIconViewUrls: new Set(), activeIconRequests: new Map() });
+  const flush = async () => {
+    const [id, run] = [...timers].pop();
+    timers.delete(id);
+    run();
+    await new Promise((resolve) => setImmediate(resolve));
   };
-  const context = {
-    state,
-    ICON_CACHE_KEY: "liaIconCacheMetadata:v2",
-    setTimeout: (fn) => {
-      timerId += 1;
-      timers.set(timerId, fn);
-      return timerId;
-    },
-    clearTimeout: (id) => {
-      timers.delete(id);
-    },
-    storageSet: (key, value) => {
-      writes.push([key, value]);
-      return Promise.resolve();
-    }
-  };
-  vm.runInNewContext([
-    extractFunction("scheduleIconCacheSave"),
-    "this.policy = { scheduleIconCacheSave };"
-  ].join("\n"), context);
+  return { state, schedule: harness.policy.scheduleIconCacheSave, flush };
+}
+
+test("icon cache metadata writes are skipped when the stored content already matches", async () => {
+  const storage = {};
+  const writes = [];
+  const { state, schedule, flush } = loadIconMetadataSaver({
+    storage,
+    storageSet: async (key, value) => { writes.push(value); storage[key] = value; }
+  });
 
   state.iconCache = {
     "https://a.example/icon.png": { cachedAt: 1, byteSize: 10, contentType: "image/png" }
   };
-  context.policy.scheduleIconCacheSave();
-  timers.get(1)();
-  await Promise.resolve();
+  schedule();
+  await flush();
   assert.equal(writes.length, 1);
 
-  context.policy.scheduleIconCacheSave();
-  timers.get(2)();
-  await Promise.resolve();
+  schedule();
+  await flush();
   assert.equal(writes.length, 1);
 
   state.iconCache["https://a.example/icon.png"].byteSize = 20;
-  context.policy.scheduleIconCacheSave();
-  timers.get(3)();
-  await Promise.resolve();
+  schedule();
+  await flush();
   assert.equal(writes.length, 2);
 });
 
-test("a failed icon cache write keeps the fingerprint but logs instead of alerting", async () => {
-  const writes = [];
-  const timers = new Map();
-  let timerId = 0;
+test("a failed icon cache write logs instead of alerting, and a later save retries it", async () => {
+  const storage = {};
   const warned = [];
-  const state = {
-    iconCacheSaveTimer: 0,
-    iconCacheMetadataFingerprint: ""
-  };
-  const context = {
-    state,
-    ICON_CACHE_KEY: "liaIconCacheMetadata:v2",
-    setTimeout: (fn) => {
-      timerId += 1;
-      timers.set(timerId, fn);
-      return timerId;
-    },
-    clearTimeout: (id) => {
-      timers.delete(id);
-    },
-    storageSet: (key, value) => {
-      if (writes.length > 0) return Promise.reject(new Error("boom"));
-      writes.push([key, value]);
-      return Promise.resolve();
-    },
-    console: {
-      warn: (message, error) => {
-        warned.push([message, error]);
-      }
+  const writes = [];
+  let failWrites = false;
+  const { state, schedule, flush } = loadIconMetadataSaver({
+    storage, warned,
+    storageSet: async (key, value) => {
+      if (failWrites) throw new Error("boom");
+      writes.push(value);
+      storage[key] = value;
     }
-  };
-  vm.runInNewContext([
-    extractFunction("scheduleIconCacheSave"),
-    "this.policy = { scheduleIconCacheSave };"
-  ].join("\n"), context);
+  });
 
   state.iconCache = {
     "https://a.example/icon.png": { cachedAt: 1, byteSize: 10, contentType: "image/png" }
   };
-  context.policy.scheduleIconCacheSave();
-  timers.get(1)();
-  await Promise.resolve();
+  schedule();
+  await flush();
   assert.equal(writes.length, 1);
-  assert.equal(state.iconCacheMetadataFingerprint.length > 0, true);
 
+  failWrites = true;
   state.iconCache["https://a.example/icon.png"].byteSize = 20;
-  context.policy.scheduleIconCacheSave();
-  timers.get(2)();
-  await Promise.resolve();
+  schedule();
+  await flush();
   assert.equal(writes.length, 1);
   assert.equal(warned.length, 1);
   assert.equal(warned[0][0], "Failed to persist icon cache metadata");
-  assert.equal(state.iconCacheMetadataFingerprint, JSON.stringify(Object.fromEntries([
-    ["https://a.example/icon.png", { cachedAt: 1, byteSize: 10, contentType: "image/png" }]
-  ])));
 
-  context.policy.scheduleIconCacheSave();
-  timers.get(3)();
-  await Promise.resolve();
-  assert.equal(warned.length, 2);
+  schedule();
+  await flush();
+  assert.equal(warned.length, 2, "the unchanged failure is retried, not skipped");
+  failWrites = false;
+  schedule();
+  await flush();
+  assert.equal(writes.length, 2);
+  assert.equal(storage["liaIconCacheMetadata:v2"]["https://a.example/icon.png"].byteSize, 20);
 });
 
 test("a failed failed-icon-URLs write logs instead of surfacing the storage alert", async () => {

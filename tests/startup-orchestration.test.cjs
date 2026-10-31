@@ -27,6 +27,8 @@ test("cache storage opens start before profile state is awaited", async () => {
   };
   const harness = loadFunctions(["loadStartupPrerequisites"], {
     state: {},
+    ICON_CACHE_KEY: "icons-metadata",
+    recordStoredCacheMetadata() {},
     ICON_RESPONSE_CACHE_NAME: "icons",
     BACKGROUND_RESPONSE_CACHE_NAME: "backgrounds",
     console,

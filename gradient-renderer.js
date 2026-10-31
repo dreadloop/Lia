@@ -140,7 +140,8 @@ void main() {
 
   // Returns null when WebGL is unavailable so the caller keeps the CSS
   // gradient. `onContextChange` runs after the context is lost or restored;
-  // draw() returns false while no context is usable.
+  // draw() returns false while no context is usable, and isContextLost()
+  // reports it.
   function createGradientRenderer(canvas, onContextChange) {
     const options = { alpha: true, antialias: false, depth: false, stencil: false, powerPreference: "low-power" };
     const gl = canvas.getContext("webgl", options);
@@ -188,7 +189,11 @@ void main() {
       canvas.height = 0;
     }
 
-    return Object.freeze({ draw, release });
+    function isContextLost() {
+      return lost || gl.isContextLost();
+    }
+
+    return Object.freeze({ draw, release, isContextLost });
   }
 
   return Object.freeze({

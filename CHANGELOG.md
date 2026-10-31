@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A gradient background that fell back to the plain CSS version after you opened many Lia tabs (Chromium keeps at most 16 WebGL contexts) now comes back when you return to that tab.
+- Icons that failed to download because of a network problem, a timeout, or a server error now retry after five minutes, or at once when you come back online. Only answers that will not change (such as 404, or an image Lia rejects) still stop retries for 24 hours.
+- Open Lia tabs now share their cached icon and background lists. A tab no longer erases another tab's entries when it saves, no longer deletes a background another tab just cached, and uses an icon another tab downloaded instead of downloading it again.
 - Use the muted text color for placeholders in every dialog field. They were Chromium's default gray, about 3:1 against dark Glass.
 - Bulk add now keeps the dialog open when it skips lines. It adds the URLs that fit, leaves only the skipped lines in the box, and says under the box how many were invalid and how many did not fit.
 - Draw overlapping gradient clouds on the WebGL canvas in the same order as the CSS fallback, where the first cloud paints on top. Overlaps shift by up to about 4% of the color range, so they match the look the presets were tuned against.

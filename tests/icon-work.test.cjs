@@ -275,14 +275,17 @@ for (const timesOut of [true, false]) {
     const previous = { objectUrl: "blob:previous", static: true };
     const state = {
       iconCache: { [url]: previous }, activeIconRequests: new Map(),
-      failedIconUrls: new Map(), transientIconObjectUrls: new Map(), remoteIconElements: new Map()
+      failedIconUrls: new Map(), temporaryIconFailures: new Map(),
+      transientIconObjectUrls: new Map(), remoteIconElements: new Map()
     };
     const timers = new Map();
     let signal, finishRead, reads = 0, released = false, decoded = false;
     let notifyReadStarted;
     const readStarted = new Promise(resolve => { notifyReadStarted = resolve; });
-    const { policy } = loadFunctions(["refreshIconCache", "readLimitedImageBlob"], {
-      state, AbortController, Blob, Response, Uint8Array,
+    const { policy } = loadFunctions([
+      "refreshIconCache", "readLimitedImageBlob", "recordIconFailure", "clearIconFailures"
+    ], {
+      state, AbortController, ...require("../cache-policy.js"), MAX_FAILED_ICON_URLS: 150, Blob, Response, Uint8Array,
       connectedFeaturesEnabled: () => true,
       ICON_FETCH_TIMEOUT_MS: 1000, MAX_ICON_SOURCE_BYTES: 100, MAX_STORED_ICON_BYTES: 100,
       SUPPORTED_ICON_TYPES: new Set(["image/png"]), ICON_CACHE_BYTE_SIZE_HEADER: "size",
@@ -327,7 +330,8 @@ for (const timesOut of [true, false]) {
     assert.equal(released, true);
     assert.equal(timers.size, 0);
     assert.equal(state.activeIconRequests.size, 0);
-    assert.equal(state.failedIconUrls.has(url), timesOut);
+    assert.equal(state.failedIconUrls.size, 0, "a timeout is never persisted");
+    assert.equal(state.temporaryIconFailures.has(url), timesOut);
     if (timesOut) assert.equal(state.iconCache[url], previous);
     else assert.equal(state.iconCache[url].objectUrl, "blob:replacement");
   });
@@ -409,13 +413,14 @@ test("an icon cache write failure logs once, releases its decoded replacement, a
   const previous = { objectUrl: "blob:previous" };
   const state = {
     activeIconRequests: new Map(), iconCache: { [url]: previous },
-    failedIconUrls: new Map(), remoteIconElements: new Map(), transientIconObjectUrls: new Map()
+    failedIconUrls: new Map(), temporaryIconFailures: new Map(),
+    remoteIconElements: new Map(), transientIconObjectUrls: new Map()
   };
   const warnings = [], revoked = [];
   const failure = new Error("cache unavailable");
   const blob = new Blob([new Uint8Array([1])], { type: "image/png" });
-  const { policy } = loadFunctions(["refreshIconCache"], {
-    state, AbortController, Response,
+  const { policy } = loadFunctions(["refreshIconCache", "recordIconFailure", "clearIconFailures"], {
+    state, AbortController, Response, ...require("../cache-policy.js"), MAX_FAILED_ICON_URLS: 150,
     connectedFeaturesEnabled: () => true, iconRequestIsCurrent: () => true,
     setTimeout: () => 1, clearTimeout() {}, ICON_FETCH_TIMEOUT_MS: 100,
     MAX_ICON_SOURCE_BYTES: 100, MAX_STORED_ICON_BYTES: 100,

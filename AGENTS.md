@@ -221,10 +221,12 @@ Remote icon and background bytes are caches. Keep them bounded and recoverable.
 Remote icons use stale-while-revalidate behavior: retain the last valid icon
 until a validated replacement succeeds. Cache eviction must prefer
 unreferenced, then inactive-profile, then protected active or staged data.
-A failed cache metadata write must never surface through the single-shot
-storage alert, so a recoverable cache miss can never mask a real profile-data
-save failure. Do not re-route these failures to `reportStorageError` without a
-product decision.
+Cache metadata is shared across tabs. Saves merge with the stored copy instead
+of replacing it, and a tab deletes an orphaned response only after checking the
+freshly stored metadata. A failed cache metadata write must never surface
+through the single-shot storage alert, so a recoverable cache miss can never
+mask a real profile-data save failure. Do not re-route these failures to
+`reportStorageError` without a product decision.
 
 (Mechanism: [ARCHITECTURE.md, Uploaded-asset pipeline](docs/ARCHITECTURE.md#uploaded-asset-pipeline),
 [Shortcut deletion and Undo](docs/ARCHITECTURE.md#shortcut-deletion-and-undo),
@@ -338,15 +340,15 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | --- | --- |
 | Startup or rendering | One atomic initial grid render; cached and uploaded images present; empty-profile tip reflects shortcut count, widget overlap, and installation-local dismissal |
 | Profile switching | Rapid switches cannot commit stale work; destination commits atomically; re-selecting the visible profile cancels a pending switch, including after its storage write |
-| Storage writes | Failed writes do not mutate committed live state; the hot record follows the stored-active profile; identical keys are skipped, not rewritten |
+| Storage writes | Failed writes do not mutate committed live state; the hot record follows the stored-active profile; identical keys are skipped, not rewritten; cache metadata saves merge with other tabs' entries |
 | Shortcut drag | Invalid drops revert; occupied cells swap; persistence failure reverts |
 | Shortcut delete and Undo | The removal persists before it commits; Undo restores the uploaded bytes under the same asset ID with the shortcut in one storage batch |
 | Link drop | Only HTTP(S) links add to empty cells; text fields keep native drops; preview clears on exit and drop |
 | Search widget | Fixed 5×1 occupancy; covered shortcuts move into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
 | Notes widget | Fixed 3×3 occupancy; defaults off; local text autosaves; theme/custom color, position, and text persist; never overlaps Search |
-| Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup; atlas fallback, invalidation, profile-switch guards, and shared cache budget |
+| Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup; atlas fallback, invalidation, profile-switch guards, and shared cache budget; lasting failures block for 24 hours, temporary ones back off five minutes in memory and clear on `online` |
 | Monograms | The explicit Monogram mode makes no icon request; the chosen color persists across icon-source changes, import, and duplication |
-| Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup; gradient presets follow the effective theme, keep their own pattern, and survive reload, profile switch, and failed saves; the WebGL drawing stays dithered, stacks overlapping clouds like the CSS fallback (first layer on top), and falls back to CSS without WebGL |
+| Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup; gradient presets follow the effective theme, keep their own pattern, and survive reload, profile switch, and failed saves; the WebGL drawing stays dithered, stacks overlapping clouds like the CSS fallback (first layer on top), falls back to CSS without WebGL, and recovers a lost context when the tab becomes visible; orphan deletion checks stored metadata |
 | Label colors | Automatic solid/image contrast; White, Black, and retained Custom values |
 | Theme | Auto follows the OS scheme; per-profile Light/Dark override persists before commit and survives import and profile switch; label colors track the effective theme |
 | Glass effect | Glass/Opaque persists per profile before commit; both themes honor the setting; survives import and profile switch |

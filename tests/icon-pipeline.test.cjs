@@ -11,13 +11,14 @@ const png = (size) => new Blob([new Uint8Array(size)], { type: "image/png" });
 // call that swaps the source and stored ceilings shows up in the recorded arguments.
 function refreshHarness({ contentLength, request = { url: ICON_URL } } = {}) {
   const state = {
-    activeIconRequests: new Map(), iconCache: {}, failedIconUrls: new Map(),
+    activeIconRequests: new Map(), iconCache: {}, failedIconUrls: new Map(), temporaryIconFailures: new Map(),
     remoteIconElements: new Map(), transientIconObjectUrls: new Map()
   };
   const calls = { fetch: [], read: [], normalize: [], put: [] };
   const normalized = png(30);
-  const { policy } = loadFunctions(["refreshIconCache"], {
+  const { policy } = loadFunctions(["refreshIconCache", "recordIconFailure", "clearIconFailures"], {
     state, AbortController, Response, URL: { revokeObjectURL() {} },
+    ...require("../cache-policy.js"), MAX_FAILED_ICON_URLS: 150,
     MAX_ICON_SOURCE_BYTES: 100, MAX_STORED_ICON_BYTES: 30,
     SUPPORTED_ICON_TYPES: new Set(["image/png"]), ICON_CACHE_BYTE_SIZE_HEADER: "x-size",
     ICON_FETCH_TIMEOUT_MS: 100, setTimeout: () => 1, clearTimeout() {},
@@ -350,20 +351,14 @@ test("every icon cache write site records the validated-static verdict", async (
   await preloaded.run(png(10));
   assert.equal(preloaded.entry.static, true);
 
-  let written;
-  const timers = [];
-  const { policy } = loadFunctions(["scheduleIconCacheSave"], {
+  const { policy } = loadFunctions(["iconCacheMetadata"], {
     state: { iconCache: {
       verified: { cachedAt: 1, byteSize: 2, contentType: "image/png", static: true },
       truthy: { cachedAt: 1, byteSize: 2, contentType: "image/png", static: "yes" },
       unknown: { cachedAt: 1, byteSize: 2, contentType: "image/png" }
-    } },
-    ICON_CACHE_KEY: "icons", clearTimeout() {}, console,
-    setTimeout: (callback) => { timers.push(callback); return 1; },
-    storageSet: async (_key, metadata) => { written = metadata; }
+    } }
   });
-  policy.scheduleIconCacheSave();
-  timers[0]();
+  const written = policy.iconCacheMetadata();
   assert.equal(written.verified.static, true);
   assert.equal("static" in written.truthy, false);
   assert.equal("static" in written.unknown, false);
