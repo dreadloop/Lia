@@ -60,8 +60,9 @@ Select **Save** to commit the shortcut.
 ### Add many URLs
 
 In the first add dialog, select **Add multiple shortcuts** (the list icon beside
-**Cancel**), enter one URL per line, and submit. Valid URLs fill the first available grid cells. Lia reports entries
-it skipped because they were invalid or the grid was full. Adding multiple shortcuts uses
+**Cancel**), enter one URL per line, and submit. Valid URLs fill the first available grid cells.
+Lines Lia skips stay in the box, with a count of how many were invalid and how
+many did not fit. Fix them or increase the grid size, then submit again. Adding multiple shortcuts uses
 hostname-derived titles and default favicons; edit individual shortcuts
 afterward when needed.
 

@@ -446,6 +446,7 @@ const bulkAddButton = document.querySelector("#bulkAddButton");
 const bulkAddDialog = document.querySelector("#bulkAddDialog");
 const bulkAddForm = document.querySelector("#bulkAddForm");
 const bulkUrlsInput = document.querySelector("#bulkUrlsInput");
+const bulkUrlsHint = document.querySelector("#bulkUrlsHint");
 const bulkAddSubmitButton = document.querySelector("#bulkAddSubmitButton");
 const controlBar = document.querySelector("#controlBar");
 const profilesContainer = document.querySelector("#profilesContainer");
@@ -1087,7 +1088,7 @@ async function persistDroppedShortcut(url, title, position) {
 async function refineDroppedShortcutTitle(id, url, provisionalTitle) {
   if (!connectedFeaturesEnabled()) return;
   const controller = new AbortController();
-  // Tracked so turning online features off aborts the read, not only the result.
+  // Tracked so disabling online features aborts the read, not only the result.
   state.droppedTitleControllers.add(controller);
   const timeoutId = setTimeout(() => controller.abort(), TITLE_FETCH_TIMEOUT_MS);
   let title = "";
@@ -3888,7 +3889,7 @@ async function chooseOnboardingConnection(consent) {
   connectedOnboardingButton.disabled = false;
   if (!saved) return;
   onboardingReadyMessage.textContent = consent === CONNECTED_FEATURES_DECLINED
-    ? "Search, chat, and remote image downloads are off. You can turn online features on in Settings."
+    ? "Search, chat, and remote image downloads are off. You can enable online features in Settings."
     : "";
   onboardingReadyMessage.hidden = !onboardingReadyMessage.textContent;
   showOnboardingStep("ready");
@@ -11774,6 +11775,7 @@ function openBulkAddDialog() {
   closeSettingsMenu();
   closeUrlPrompt();
   bulkUrlsInput.value = "";
+  bulkUrlsHint.textContent = BULK_URLS_HINT;
 
   if (typeof bulkAddDialog.showModal === "function") {
     bulkAddDialog.showModal();
@@ -11793,6 +11795,17 @@ function closeBulkAddDialog() {
   }
 
   document.body.classList.remove("modal-open");
+}
+
+// The status takes the hint's slot so the dialog keeps its height. "Invalid"
+// and "didn't fit" read the same in the singular and plural.
+const BULK_URLS_HINT = "One URL per line";
+
+function bulkAddStatus(added, invalid, overflow) {
+  const parts = [];
+  if (invalid > 0) parts.push(`${invalid} invalid`);
+  if (overflow > 0) parts.push(`${overflow} didn't fit`);
+  return `${added > 0 ? `Added ${added}. ` : ""}${parts.join(", ")}.${overflow > 0 ? " Increase the grid size." : ""}`;
 }
 
 async function handleBulkAdd(event) {
@@ -11815,10 +11828,14 @@ async function handleBulkAdd(event) {
     for (const rawUrl of urls) {
       const url = normalizeUrl(rawUrl);
       const parsed = parseUrl(url);
-      const position = findAvailablePositionInSet(occupied);
+      if (!isSupportedShortcutUrl(url) || !parsed) {
+        skipped.push({ line: rawUrl, fits: true });
+        continue;
+      }
 
-      if (!isSupportedShortcutUrl(url) || !parsed || !position) {
-        skipped.push(rawUrl);
+      const position = findAvailablePositionInSet(occupied);
+      if (!position) {
+        skipped.push({ line: rawUrl, fits: false });
         continue;
       }
 
@@ -11829,16 +11846,20 @@ async function handleBulkAdd(event) {
     if (additions.length > 0) {
       const nextTiles = [...state.tiles, ...additions];
       assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
-      await saveTiles(nextTiles);
+      if (await saveTiles(nextTiles) === false) return;
       updateGridLayout();
       renderChangedTiles(additions);
     }
 
-    closeBulkAddDialog();
-
-    if (skipped.length > 0) {
-      alert(`Skipped ${skipped.length} URL${skipped.length === 1 ? "" : "s"}. Check that the URLs are valid and the grid has space.`);
+    if (skipped.length === 0) {
+      closeBulkAddDialog();
+      return;
     }
+
+    const overflow = skipped.filter((entry) => !entry.fits).length;
+    bulkUrlsInput.value = skipped.map((entry) => entry.line).join("\n");
+    bulkUrlsHint.textContent = bulkAddStatus(additions.length, skipped.length - overflow, overflow);
+    bulkUrlsInput.focus();
   } finally {
     bulkAddSubmitButton.disabled = false;
   }

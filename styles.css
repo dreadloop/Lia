@@ -1423,6 +1423,14 @@ body.hide-labels .tile-title {
   box-shadow: none;
 }
 
+/* Chromium's default placeholder gray is about 3:1 on dark Glass. The Search
+   and Notes overrides below come later and keep their own colors. */
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .search-widget-input::placeholder {
   color: var(--muted);
   opacity: 1;

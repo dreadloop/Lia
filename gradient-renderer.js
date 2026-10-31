@@ -42,6 +42,21 @@
     return [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
   }
 
+  // The shader blends the clouds in array order, so the last one ends on top.
+  // CSS paints the first background layer on top, so the arrays hold the
+  // clouds in reverse to give the canvas the same overlaps as the fallback.
+  function shaderUniforms(presetColors, width, height) {
+    const [base, ...clouds] = presetColors.map(hexToRgb);
+    const geometry = cloudGeometry(width, height);
+    const bottomFirst = (list) => [...list].reverse();
+    return {
+      base,
+      colors: bottomFirst(clouds).flat(),
+      centers: bottomFirst(geometry).flatMap((cloud) => [cloud.x, cloud.y]),
+      inverseRadii: bottomFirst(geometry).flatMap((cloud) => [1 / cloud.radiusX, 1 / cloud.radiusY])
+    };
+  }
+
   const VERTEX_SHADER = `
 attribute vec2 position;
 void main() {
@@ -155,14 +170,13 @@ void main() {
       if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
       if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
 
-      const [base, ...clouds] = presetColors.map(hexToRgb);
-      const geometry = cloudGeometry(pixelWidth, pixelHeight);
+      const values = shaderUniforms(presetColors, pixelWidth, pixelHeight);
       gl.viewport(0, 0, pixelWidth, pixelHeight);
       gl.uniform1f(uniforms.height, pixelHeight);
-      gl.uniform3fv(uniforms.base, base);
-      gl.uniform3fv(uniforms.colors, clouds.flat());
-      gl.uniform2fv(uniforms.centers, geometry.flatMap((cloud) => [cloud.x, cloud.y]));
-      gl.uniform2fv(uniforms.inverseRadii, geometry.flatMap((cloud) => [1 / cloud.radiusX, 1 / cloud.radiusY]));
+      gl.uniform3fv(uniforms.base, values.base);
+      gl.uniform3fv(uniforms.colors, values.colors);
+      gl.uniform2fv(uniforms.centers, values.centers);
+      gl.uniform2fv(uniforms.inverseRadii, values.inverseRadii);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return true;
     }
@@ -180,6 +194,7 @@ void main() {
   return Object.freeze({
     GRADIENT_CLOUDS,
     cloudGeometry,
+    shaderUniforms,
     createGradientRenderer
   });
 }));
