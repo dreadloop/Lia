@@ -583,3 +583,28 @@ function pngChunk(type, data) {
 function pngFile(chunks = [], { header = pngChunk("IHDR", [...be32(1), ...be32(1), 8, 6, 0, 0, 0]), end = pngChunk("IEND", []) } = {}) {
   return [137, 80, 78, 71, 13, 10, 26, 10, ...header, ...chunks.flat(), ...end];
 }
+
+test('ICO embedded PNG rejects animation and validates every directory entry', () => {
+  const chunk = (type, data = Buffer.alloc(0)) => {
+    const result = Buffer.alloc(data.length + 12);
+    result.writeUInt32BE(data.length); result.write(type, 4); data.copy(result, 8);
+    return result;
+  };
+  const png = animated => Buffer.concat([
+    Buffer.from([137,80,78,71,13,10,26,10]), chunk('IHDR', Buffer.alloc(13)),
+    ...(animated ? [chunk('acTL', Buffer.alloc(8))] : []), chunk('IEND')
+  ]);
+  const ico = payloads => {
+    const directory = Buffer.alloc(6 + payloads.length * 16);
+    directory.writeUInt16LE(1, 2); directory.writeUInt16LE(payloads.length, 4);
+    let offset = directory.length;
+    payloads.forEach((payload, i) => {
+      directory.writeUInt32LE(payload.length, 6 + i * 16 + 8);
+      directory.writeUInt32LE(offset, 6 + i * 16 + 12); offset += payload.length;
+    });
+    return Buffer.concat([directory, ...payloads]);
+  };
+  assert.equal(isIco(ico([png(false)])), true);
+  assert.equal(isIco(ico([png(false), png(true)])), false);
+  assert.equal(isIco(ico([png(false)]).subarray(0, 30)), false);
+});

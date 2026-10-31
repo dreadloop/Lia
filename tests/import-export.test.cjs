@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const { dataUrlDecodedByteSize } = require("../transfer-policy.js");
 
-const { appSource, extractFunction, loadFunctions } = require("./app-source-helper.cjs");
+const { appSource, extractFunction, loadFunctions, readSource: read } = require("./app-source-helper.cjs");
 
 test("shared uploaded assets are materialized only once", async () => {
   let reads = 0;
@@ -193,4 +193,141 @@ test("export warnings name unreadable profiles with correct plurals and keep the
   assert.equal(alerts[1], "2 profiles could not be read and are not in this backup.");
   assert.equal(alerts.length, 3);
   assert.match(alerts[2], /^1 profile could not be read and is not in this backup\.\n\nExport created with one missing uploaded image\./);
+});
+
+test('size labels use decimal MB matching the enforced byte limits', () => {
+  const { policy } = loadFunctions(['formatByteLimit']);
+  for (const mb of [5, 10, 40, 75, 150]) {
+    assert.equal(policy.formatByteLimit(mb * 1_000_000), `${mb} MB`);
+  }
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../newtab.html'), 'utf8');
+  assert.match(html, /JSON files only, up to 150 MB/);
+});
+
+test("whole-store imports invalidate staged profile switches before persistence", () => {
+  const source = read("app.js");
+  const region = source.slice(source.indexOf("async function applyImportedConfig"), source.indexOf("function uniqueProfileName"));
+  assert.match(region, /profileSwitchRequestId \+= 1;[\s\S]*clearStagedIconView\(\);[\s\S]*saveAllProfileRecords/);
+});
+
+test('imported images are prepared with bounded decoder concurrency', async () => {
+  const profiles = [{ settings: {}, tiles: Array.from({ length: 12 }, (_, id) => ({ image: `data:${id}` })) }];
+  let active = 0, maximum = 0, writes = 0;
+  const { policy } = loadFunctions(['externalizeProfilesAssets'], {
+    MAX_CONCURRENT_ICON_FETCHES: 4,
+    prepareProfileAssetFromDataUrl: async dataUrl => {
+      active++;
+      maximum = Math.max(maximum, active);
+      await new Promise(resolve => setImmediate(resolve));
+      active--;
+      return { ref: `ref:${dataUrl}`, storageKey: dataUrl, dataUrlForStorage: dataUrl };
+    },
+    storageSetItems: async () => { writes++; }, getProfileAssetCache: async () => null
+  });
+  await policy.externalizeProfilesAssets(profiles);
+  assert.equal(maximum, 4);
+  assert.equal(writes, 1);
+  assert.ok(profiles[0].tiles.every(tile => tile.image.startsWith('ref:')));
+});
+
+test('a failed import decode leaves candidates unchanged and performs no asset write', async () => {
+  const profiles = [{ settings: {}, tiles: [{ image: 'data:good' }, { image: 'data:bad' }] }];
+  const before = structuredClone(profiles);
+  const { policy } = loadFunctions(['externalizeProfilesAssets'], {
+    MAX_CONCURRENT_ICON_FETCHES: 4,
+    prepareProfileAssetFromDataUrl: async dataUrl => {
+      if (dataUrl === 'data:bad') throw new Error('image cannot decode');
+      return { ref: 'ref:good', storageKey: 'good', dataUrlForStorage: dataUrl };
+    },
+    storageSetItems: async () => assert.fail('Invalid imports must not store any assets'),
+    getProfileAssetCache: async () => assert.fail('Invalid imports must not touch caches')
+  });
+  await assert.rejects(policy.externalizeProfilesAssets(profiles), /image cannot decode/);
+  assert.deepEqual(profiles, before);
+});
+
+test('an import decode failure stops workers from starting remaining assets', async () => {
+  const profiles = [{ settings: {}, tiles: Array.from({ length: 12 }, (_, id) => ({ image: `data:${id}` })) }];
+  let prepared = 0;
+  const { policy } = loadFunctions(['externalizeProfilesAssets'], {
+    MAX_CONCURRENT_ICON_FETCHES: 4,
+    prepareProfileAssetFromDataUrl: async dataUrl => {
+      prepared++;
+      if (dataUrl === 'data:0') throw new Error('invalid first image');
+      await new Promise(resolve => setImmediate(resolve));
+      return { ref: 'ref', storageKey: dataUrl, dataUrlForStorage: dataUrl };
+    },
+    storageSetItems: async () => assert.fail('Failed imports must not persist assets'),
+    getProfileAssetCache: async () => null
+  });
+  await assert.rejects(policy.externalizeProfilesAssets(profiles), /invalid first image/);
+  assert.ok(prepared <= 4, `Started ${prepared} assets after an early failure`);
+});
+
+test('prepared import assets enter the supplied guarded write before caches', async () => {
+  const profiles = [{ settings: {}, tiles: [{ image: 'data:test' }] }];
+  const { policy } = loadFunctions(['externalizeProfilesAssets'], {
+    MAX_CONCURRENT_ICON_FETCHES: 4,
+    prepareProfileAssetFromDataUrl: async () => ({ ref: 'ref:new', storageKey: 'asset:new', dataUrlForStorage: 'bytes' }),
+    storageSetItems: async () => assert.fail('Must not write assets outside the guard'),
+    getProfileAssetCache: async () => assert.fail('Rejected imports must not cache assets')
+  });
+  await assert.rejects(policy.externalizeProfilesAssets(profiles, {
+    persistPreparedAssets: async items => {
+      assert.equal(items['asset:new'], 'bytes');
+      assert.equal(profiles[0].tiles[0].image, 'ref:new');
+      throw new Error('profile conflict');
+    }
+  }), /profile conflict/);
+});
+
+test('asset-free imports still execute the supplied profile write', async () => {
+  let written = false;
+  const { policy } = loadFunctions(['externalizeProfilesAssets'], { MAX_CONCURRENT_ICON_FETCHES: 4 });
+  await policy.externalizeProfilesAssets([{ settings: {}, tiles: [] }], {
+    persistPreparedAssets: async items => { assert.equal(Object.keys(items).length, 0); written = true; }
+  });
+  assert.equal(written, true);
+});
+
+test("a configuration import cancelled by Notes cannot announce success or advance onboarding", async () => {
+  const alerts = [];
+  const input = { value: "selected file" };
+  const { policy } = loadFunctions(["handleImportFile"], {
+    importKind: "config", importReturnToOnboarding: true,
+    MAX_IMPORT_FILE_BYTES: 1000, LARGE_TRANSFER_INDICATOR_BYTES: 1000,
+    importFileInput: input, confirm: () => true, alert: message => alerts.push(message),
+    runDataTransfer: async (_message, operation) => operation(),
+    validateConfigExport: payload => payload, applyImportedConfig: async () => false,
+    closeImportDialog: () => assert.fail("A cancelled import must stay open"),
+    showOnboardingStep: () => assert.fail("A cancelled import cannot advance onboarding")
+  });
+  await policy.handleImportFile({ size: 2, text: async () => "{}" });
+  assert.deepEqual(alerts, []);
+  assert.equal(input.value, "");
+});
+
+test("a blocked Notes flush cancels configuration replacement before entering its save queue", async () => {
+  const { policy } = loadFunctions(["applyImportedConfig"], {
+    editorSessionId: 0, flushNotesDraft: async () => false,
+    enqueueActiveProfileSave: () => assert.fail("Replacement must not be queued")
+  });
+  assert.equal(await policy.applyImportedConfig({}), false);
+});
+
+test("an immediate transfer can complete in a hidden document without an animation frame", async () => {
+  const controls = Array.from({ length: 5 }, () => ({ disabled: false }));
+  const status = { open: false, showModal() { this.open = true; }, close() { this.open = false; } };
+  const { policy } = loadFunctions(["runDataTransfer", "scheduleProfileViewCommit"], {
+    dataTransferInProgress: false,
+    exportConfigButton: controls[0], exportProfileButton: controls[1], importConfigButton: controls[2],
+    importProfileButton: controls[3], importDropzone: controls[4], dataTransferStatus: status,
+    dataTransferStatusMessage: {},
+    document: { visibilityState: "hidden", querySelectorAll: () => [], removeEventListener() {},
+      body: { setAttribute() {}, removeAttribute() {} } },
+    requestAnimationFrame: () => assert.fail("Hidden transfers cannot wait for a frame")
+  });
+  assert.equal(await policy.runDataTransfer("Importing", async () => "complete", { showImmediately: true }), "complete");
+  assert.equal(status.open, false);
+  assert.equal(controls.every(control => !control.disabled), true);
 });

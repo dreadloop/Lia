@@ -162,3 +162,16 @@ test("a failed auto-hide write rolls the preview back to the committed value", a
   // The optimistic preview is applied, then rolled back to the committed value.
   assert.deepEqual(appliedValues, [false, true]);
 });
+
+test("a global control-bar position change also repositions the open Widgets menu", () => {
+  let positions = 0;
+  const bar = { dataset: {} };
+  const { policy } = loadFunctions(["applyControlBarPosition"], {
+    state: { controlBarPosition: "bottom" }, controlBar: bar,
+    settingsMenu: { hidden: true }, profilesMenu: { hidden: true }, widgetsMenu: { hidden: false },
+    syncControlBarPositionToUI() {}, positionOpenControlFlyouts: () => positions++
+  });
+  policy.applyControlBarPosition();
+  assert.equal(bar.dataset.position, "bottom");
+  assert.equal(positions, 1);
+});

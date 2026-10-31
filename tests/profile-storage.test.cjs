@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadFunctions } = require('./app-source-helper.cjs');
+const { loadFunctions, readSource: read } = require('./app-source-helper.cjs');
 
 function createHarness() {
   const active = { id: 'a', name: 'Default', tiles: [], settings: {} };
@@ -216,3 +216,105 @@ for (const phase of ['before queue', 'lock wait', 'baseline read', 'initializati
     assert.equal(h.state.profileIndexBaseline, baseline);
   });
 }
+
+test('store replacement cancels already queued active and index mutations even with reused IDs', async () => {
+  const state = { activeProfileId: 'same-id' };
+  const { policy } = loadFunctions(['enqueueActiveProfileSave', 'enqueueProfileIndexMutation'], {
+    state, console, activeProfileSaveOperation: Promise.resolve(), profileSwitchStorageOperation: Promise.resolve()
+  });
+  let release;
+  const barrier = new Promise(resolve => { release = resolve; });
+  const events = [];
+  const replacement = policy.enqueueActiveProfileSave(async () => {
+    await barrier; state.profileStoreGeneration = 1; events.push('import');
+  });
+  const staleSave = policy.enqueueActiveProfileSave(() => events.push('stale save'));
+  const staleRename = policy.enqueueProfileIndexMutation(() => events.push('stale rename'));
+  release();
+  await Promise.all([replacement, staleSave, staleRename]);
+  await policy.enqueueActiveProfileSave(() => events.push('fresh save'));
+  assert.deepEqual(events, ['import', 'fresh save']);
+});
+
+test('a replaced-store save releases any resources owned by its cancellation callback', async () => {
+  const state = {};
+  const { policy } = loadFunctions(['enqueueActiveProfileSave'], {
+    state, console, activeProfileSaveOperation: Promise.resolve(), profileSwitchStorageOperation: Promise.resolve()
+  });
+  let released = 0;
+  const pending = policy.enqueueActiveProfileSave(() => assert.fail('stale save ran'), () => { released += 1; return false; });
+  state.profileStoreGeneration = 1;
+  assert.equal(await pending, false);
+  assert.equal(released, 1);
+});
+
+test("profile index mutations share one serialization boundary", () => {
+  const source = read("app.js");
+  assert.match(source, /function enqueueProfileIndexMutation/);
+  assert.match(source, /async function reorderProfiles[\s\S]*enqueueProfileIndexMutation/);
+  assert.match(source, /async function renameProfile[\s\S]*enqueueProfileIndexMutation/);
+});
+
+test('queued shortcut deltas retain new fields and additions without resurrecting deleted tiles', () => {
+  const { policy } = loadFunctions(['rebaseTileChanges']);
+  const base = [{ id: 'a', title: 'A', x: 0 }, { id: 'b', title: 'B', x: 1 }];
+  const proposed = [{ id: 'a', title: 'A', x: 2 }, { id: 'b', title: 'Edited', x: 1 }];
+  const current = [{ id: 'a', title: 'Newer A', x: 0 }, { id: 'c', title: 'Added', x: 3 }];
+  assert.deepEqual(JSON.parse(JSON.stringify(policy.rebaseTileChanges(base, proposed, current))), [
+    { id: 'a', title: 'Newer A', x: 2 }, { id: 'c', title: 'Added', x: 3 }
+  ]);
+});
+
+test('a queued field edit preserves a preceding reorder and applies field removals', () => {
+  const { policy } = loadFunctions(['rebaseTileChanges']);
+  const base = [{ id: 'a', title: 'A', pendingAddRequestId: 'acknowledged' }, { id: 'b', title: 'B' }];
+  const proposed = [{ id: 'a', title: 'Edited' }, { id: 'b', title: 'B' }];
+  const current = [base[1], { ...base[0], image: 'newer image' }];
+  assert.deepEqual(JSON.parse(JSON.stringify(policy.rebaseTileChanges(base, proposed, current))), [
+    { id: 'b', title: 'B' }, { id: 'a', title: 'Edited', image: 'newer image' }
+  ]);
+});
+
+test('an explicitly requested shortcut reorder remains a delta', () => {
+  const { policy } = loadFunctions(['rebaseTileChanges']);
+  const base = [{ id: 'a' }, { id: 'b' }];
+  assert.deepEqual(Array.from(policy.rebaseTileChanges(base, [base[1], base[0]], base), tile => tile.id), ['b', 'a']);
+});
+
+test("preview reads retain valid records when another record contains malformed JSON", async () => {
+  const records = new Map([["broken", "{"], ["valid", '{"id":"saved"}']]);
+  const warnings = [];
+  const { policy } = loadFunctions(["storageGetItems"], {
+    localStorage: { getItem: key => records.get(key) ?? null },
+    console: { warn: message => warnings.push(message) }
+  });
+  const result = await policy.storageGetItems(["broken", "valid", "missing"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { valid: { id: "saved" } });
+  assert.equal(warnings.length, 1);
+  assert.equal(records.get("broken"), "{");
+});
+
+test("preview writes preserve quota identity as a StorageError cause", async () => {
+  const cause = new DOMException("Speicher voll", "QuotaExceededError");
+  const { policy } = loadFunctions(["storageSetItems"], {
+    localStorage: { setItem: () => { throw cause; } }
+  });
+  await assert.rejects(policy.storageSetItems({ saved: true }), error => {
+    assert.equal(error.name, "StorageError");
+    assert.equal(error.cause, cause);
+    return true;
+  });
+});
+
+test("preview batches serialize all values before replacing stored records", async () => {
+  const writes = [];
+  const { policy } = loadFunctions(["storageSetItems"], {
+    localStorage: { setItem: (key, value) => writes.push([key, value]) }
+  });
+  const circular = {};
+  circular.self = circular;
+  await assert.rejects(policy.storageSetItems({ valid: true, invalid: circular }), { name: "TypeError" });
+  assert.deepEqual(writes, []);
+  await policy.storageSetItems({ valid: true });
+  assert.deepEqual(writes, [["valid", "true"]]);
+});

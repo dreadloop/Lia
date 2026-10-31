@@ -4,6 +4,7 @@ const { spawnSync } = require('node:child_process');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 const test = require('node:test');
+const { readSource: read } = require('./app-source-helper.cjs');
 
 const {
   RUNTIME_FILES,
@@ -194,4 +195,12 @@ test('release validation rejects symlinked runtime inputs', () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("syntax gate covers packaged JavaScript and release scripts", () => {
+  const packageJson = JSON.parse(read("package.json"));
+  assert.match(packageJson.scripts["test:all"], /test:syntax/);
+  const checker = read("scripts/check-syntax.cjs");
+  assert.match(checker, /RUNTIME_FILES/);
+  assert.match(checker, /readdirSync\(__dirname\)/);
 });

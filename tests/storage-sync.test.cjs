@@ -662,3 +662,72 @@ test("an identical profile write registers no expectation, so an external A to B
   assert.deepEqual(Object.keys(forward), ["index"]);
   assert.deepEqual(Object.keys(back), ["index"]);
 });
+
+test('failed Notes save retains external refresh and retries after successful draft persistence', async () => {
+  const state = { notesDraft: 'draft', notesWidget: { text: '' }, notesSaveFailed: true };
+  let attempts = 0;
+  const failure = new Error('Synthetic save failure');
+  const sandbox = loadFunctions(['processExternalStorageChanges', 'retainExternalStorageChanges', 'flushNotesDraft'], {
+    state, clearTimeout, PROFILES_INDEX_KEY: 'index', PENDING_ADD_REQUESTS_KEY: 'pending', storageChangeProcessing: Promise.resolve(),
+    synchronizeExternalStorageChanges: async () => { if (++attempts === 1) throw failure; },
+    reportStorageChangeError() {}, renderNotesSaveStatus() {},
+    saveNotesDraftWithRetry: async () => { state.notesSaveFailed = false; return true; }
+  });
+  await sandbox.policy.processExternalStorageChanges({ active: { newValue: 'B' } });
+  assert.equal(attempts, 1);
+  await sandbox.policy.flushNotesDraft();
+  await sandbox.storageChangeProcessing;
+  assert.equal(attempts, 2);
+  assert.equal(state.deferredExternalStorageChanges, null);
+});
+
+test("unsupported notification values remain external without stopping other notifications", () => {
+  const { policy } = loadFunctions([
+    "trackExpectedLocalStorageChange", "filterExpectedLocalStorageChanges",
+    "storageChangeFingerprint", "storageValueFingerprint"
+  ], { expectedLocalStorageChanges: new Map(), LOCAL_STORAGE_CHANGE_TTL_MS: 1000 });
+  const circular = {};
+  circular.self = circular;
+  policy.trackExpectedLocalStorageChange("circular", circular);
+  policy.trackExpectedLocalStorageChange("bigint", 1n);
+  policy.trackExpectedLocalStorageChange("valid", { name: "Saved" });
+  const changes = {
+    circular: { newValue: circular }, bigint: { newValue: 1n },
+    valid: { newValue: { name: "Saved" } }, external: { newValue: true }
+  };
+  const external = policy.filterExpectedLocalStorageChanges(changes);
+  assert.deepEqual(Object.keys(external), ["circular", "bigint", "external"]);
+  assert.equal(external.circular, changes.circular);
+  assert.equal(external.bigint, changes.bigint);
+});
+
+test("an external candidate holds the shared storage lock across its index and canonical record reads", async () => {
+  let locked = false;
+  const reads = [];
+  const profile = { id: "active", name: "Current" };
+  const { policy } = loadFunctions(["loadExternalProfileStateCandidate"], {
+    PROFILES_INDEX_KEY: "index", ACTIVE_PROFILE_KEY: "active",
+    withProfileStorageLock: async operation => {
+      assert.equal(locked, false);
+      locked = true;
+      try { return await operation(); } finally { locked = false; }
+    },
+    storageGetItems: async keys => {
+      assert.equal(locked, true);
+      reads.push([...keys]);
+      return { index: [{ id: "active", name: "Current" }], active: "active" };
+    },
+    storageGet: async key => { assert.equal(locked, true); reads.push(key); return profile; },
+    profileRecordKey: id => `profile:${id}`,
+    normalizeProfilesIndex: index => index,
+    profilesIndexIsComplete: () => true,
+    profileIndexFingerprint: () => "index-baseline",
+    sanitizeProfileRecord: raw => raw,
+    profileSummaryFromRecord: raw => ({ id: raw.id, name: raw.name })
+  });
+  const candidate = await policy.loadExternalProfileStateCandidate();
+  assert.equal(candidate.activeProfile, profile);
+  assert.equal(candidate.indexBaseline, "index-baseline");
+  assert.deepEqual(reads, [["index", "active"], "profile:active"]);
+  assert.equal(locked, false);
+});

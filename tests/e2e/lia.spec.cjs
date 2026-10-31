@@ -161,6 +161,81 @@ test("a service-worker pending add is routed, persisted, and acknowledged", asyn
   expect(profile.tiles.some((tile) => tile.pendingAddRequestId === "e2e-context-request")).toBe(true);
 });
 
+test('pending context-menu additions drain immediately after an overlapping configuration import', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const previousId = state.activeProfileId;
+    const incoming = structuredClone(state.activeProfile);
+    incoming.id = crypto.randomUUID();
+    incoming.tiles = [];
+    const config = {
+      profiles: [incoming], activeProfileId: incoming.id, profilesEnabled: false,
+      controlBarPosition: state.controlBarPosition, autoHideControlBar: false,
+      profileKeyboardShortcutsEnabled: true
+    };
+    const original = externalizeProfilesAssets;
+    let release, entered;
+    const gate = new Promise(resolve => { release = resolve; });
+    const started = new Promise(resolve => { entered = resolve; });
+    externalizeProfilesAssets = async (...args) => { entered(); await gate; return original(...args); };
+    try {
+      const importing = applyImportedConfig(config);
+      await started;
+      await storageSet(PENDING_ADD_REQUESTS_KEY, [{
+        id: 'import-overlap-request', profileId: previousId,
+        title: 'Queued during import', url: 'https://import-overlap.test/'
+      }]);
+      const draining = processPendingAddRequests();
+      release();
+      await Promise.all([importing, draining]);
+      const stored = await storageGet(profileRecordKey(incoming.id));
+      return {
+        pending: await storageGet(PENDING_ADD_REQUESTS_KEY),
+        ids: stored.tiles.map(tile => tile.pendingAddRequestId),
+        activeId: state.activeProfileId, importedId: incoming.id
+      };
+    } finally { externalizeProfilesAssets = original; }
+  });
+  expect(result.pending).toEqual([]);
+  expect(result.ids).toEqual(['import-overlap-request']);
+  expect(result.activeId).toBe(result.importedId);
+  await expect(liaPage.getByText('Queued during import', { exact: true })).toBeVisible();
+});
+
+test('a context-menu conflict retries with fresh storage and acknowledges once', async ({ liaPage, context }) => {
+  const second = await context.newPage();
+  await second.goto(liaPage.url());
+  await second.locator('#controlBar:not(.is-loading)').waitFor();
+  await second.evaluate(() => { storageChangeProcessing = new Promise(resolve => { globalThis.releaseChanges = resolve; }); });
+  await liaPage.evaluate(async () => {
+    const originalRead = storageGetItems;
+    let paused = false;
+    storageGetItems = async keys => {
+      const stored = await originalRead(keys);
+      if (!paused && keys.length === 2 && keys.includes(PROFILES_INDEX_KEY) && keys.includes(ACTIVE_PROFILE_KEY)) {
+        paused = true;
+        globalThis.readPaused = true;
+        await new Promise(resolve => { globalThis.releaseRead = resolve; });
+      }
+      return stored;
+    };
+    await storageSet(PENDING_ADD_REQUESTS_KEY, [{ id: 'conflict-retry', profileId: state.activeProfileId,
+      url: 'https://queued.example.invalid', title: 'Queued addition' }]);
+    globalThis.drainOutcome = processPendingAddRequests().then(() => 'saved', error => error.name);
+  });
+  await liaPage.waitForFunction(() => globalThis.readPaused);
+  await second.evaluate(() => saveTiles(state.tiles.map((tile, index) => index ? tile : { ...tile, title: 'External longer title' })));
+  const result = await liaPage.evaluate(async () => {
+    releaseRead();
+    const outcome = await drainOutcome;
+    const stored = await storageGet(profileRecordKey(state.activeProfileId));
+    const pending = await storageGet(PENDING_ADD_REQUESTS_KEY);
+    return { outcome, title: stored.tiles[0].title,
+      additions: stored.tiles.filter(tile => tile.pendingAddRequestId === 'conflict-retry').length, pending: pending.length };
+  });
+  await second.evaluate(() => releaseChanges());
+  expect(result).toEqual({ outcome: 'saved', title: 'External longer title', additions: 1, pending: 0 });
+});
+
 test("a queued batch including Unicode titles survives reload without overlaps", async ({ liaPage }) => {
   await liaPage.evaluate(async () => {
     await storageSet(PENDING_ADD_REQUESTS_KEY, [0, 1, 2].map(index => ({
@@ -572,6 +647,34 @@ test("closing the shortcut editor cancels title autofill", async ({ liaPage }) =
   }
 });
 
+test("URL prompt padding stays open after required-field validation", async ({ liaPage }) => {
+  await liaPage.evaluate(() => openUrlPrompt());
+  const modal = liaPage.locator("#urlPromptDialog");
+  await modal.getByRole("button", { name: "Next", exact: true }).click();
+  expect(await liaPage.locator("#urlPromptInput").evaluate(input => input.validity.valueMissing)).toBe(true);
+  const bounds = await modal.boundingBox();
+  await liaPage.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height - 8);
+  await expect(modal).toBeVisible();
+  await liaPage.mouse.click(bounds.x - 20, bounds.y + bounds.height / 2);
+  await expect(modal).toBeHidden();
+});
+
+test("URL fields fade the edge that hides scrolled text", async ({ liaPage }) => {
+  await liaPage.evaluate(() => openUrlPrompt());
+  const input = liaPage.locator("#urlPromptInput");
+  const fades = () => input.evaluate(element => {
+    const style = getComputedStyle(element);
+    return [style.getPropertyValue("--scroll-fade-start"), style.getPropertyValue("--scroll-fade-end")];
+  });
+  await input.fill("short.example");
+  await expect.poll(fades).toEqual(["0px", "0px"]);
+  // Typing leaves the caret at the end, so the hidden text is at the start.
+  await input.fill(`https://example.com/${"long-path-segment/".repeat(6)}icon.png`);
+  await expect.poll(fades).toEqual(["24px", "0px"]);
+  await input.press("Home");
+  await expect.poll(fades).toEqual(["0px", "24px"]);
+});
+
 test("segmented settings stack without clipping in a narrow flyout", async ({ liaPage }) => {
   await liaPage.setViewportSize({ width: 360, height: 720 });
   await liaPage.locator("#settingsButton").click();
@@ -806,6 +909,20 @@ test("hidden search starts at the auto-hiding control bar and supports an empty 
   await expect(liaPage.locator("#widgetsButton")).toBeFocused();
 });
 
+test("the search bar's end fade stops short of its clear button", async ({ liaPage }) => {
+  const input = liaPage.locator("#searchInput");
+  const inset = () => input.evaluate(element => getComputedStyle(element).getPropertyValue("--fade-inset-end"));
+  const fadeEnd = () => input.evaluate(element => getComputedStyle(element).getPropertyValue("--scroll-fade-end"));
+  await input.fill(`a long draft ${"that keeps going ".repeat(6)}`);
+  await input.press("Home");
+  await input.blur();
+  // Chrome keeps the hidden clear button's space while a draft exists.
+  await expect.poll(inset).toBe("26px");
+  await expect.poll(fadeEnd).toBe("24px");
+  await input.fill("");
+  await expect.poll(inset).toBe("0px");
+});
+
 test("an incomplete v3 index is recovered into the current baseline", async ({
     context,
     extensionId,
@@ -920,6 +1037,36 @@ test("label colors resolve against backgrounds and retain a custom profile color
   await liaPage.locator("#settingsButton").click();
   await expect(liaPage.locator("#labelColorModeSelect")).toHaveValue("custom");
   await expect(liaPage.locator("#labelCustomColorInput")).toHaveValue("#336699");
+});
+
+async function expectColorInputToggles(input) {
+  const pickerOpen = () => input.evaluate((element) => element.matches(":open"));
+  await input.click();
+  await expect.poll(pickerOpen).toBe(true);
+  await input.click();
+  await expect.poll(pickerOpen).toBe(false);
+  // Closing the picker keeps the input in place and focused.
+  await expect(input).toBeFocused();
+  await input.click();
+  await expect.poll(pickerOpen).toBe(true);
+  await input.click();
+  await expect.poll(pickerOpen).toBe(false);
+}
+
+test("pressing an open Settings or Notes color picker again dismisses it", async ({ liaPage }) => {
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#bgTypeSelect").selectOption("solid");
+  await expectColorInputToggles(liaPage.locator("#bgColorInput"));
+  await liaPage.locator("#labelColorModeSelect").selectOption("custom");
+  await expectColorInputToggles(liaPage.locator("#labelCustomColorInput"));
+  await liaPage.keyboard.press("Escape");
+
+  await liaPage.locator("#widgetsButton").click();
+  await liaPage.locator(".settings-row").filter({ hasText: "Notes" }).locator("label.switch").click();
+  await liaPage.keyboard.press("Escape");
+  await liaPage.locator("#notesConfigButton").click();
+  await liaPage.locator("#notesConfigDialog").getByRole("radio", { name: "Custom", exact: true }).check();
+  await expectColorInputToggles(liaPage.locator("#notesCustomColorInput"));
 });
 
 test("search submission replaces the Lia tab without opening another tab", async ({
@@ -1069,6 +1216,46 @@ test("active mode icons open a persistent, keyboard-accessible provider switcher
   );
 });
 
+test("panning keeps the quick-provider menu attached to its trigger", async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const input = settingsElement("columnsInput");
+    input.value = "25";
+    await updateGridDimension("columns", input);
+    boardWrap.scrollLeft = 0;
+    openSearchProviderMenu("search");
+    const before = parseFloat(searchProviderMenu.style.left);
+    boardWrap.scrollLeft = 100;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return { moved: parseFloat(searchProviderMenu.style.left) !== before,
+      open: !searchProviderMenu.hidden, scroll: boardWrap.scrollLeft };
+  });
+  expect(result.scroll).toBeGreaterThan(0);
+  expect(result.open).toBe(true);
+  expect(result.moved).toBe(true);
+});
+
+test("search and chat provider menus open at the same place under the mode switch", async ({ liaPage }) => {
+  const menu = liaPage.locator("#searchProviderMenu");
+  const menuLeft = () => menu.evaluate((element) => parseFloat(element.style.left));
+  const switchLeft = await liaPage.locator(".search-widget-mode-switch")
+    .evaluate((element) => element.getBoundingClientRect().left);
+
+  await liaPage.locator("#searchModeButton").click();
+  await expect(menu).toBeVisible();
+  const searchLeft = await menuLeft();
+  await liaPage.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+
+  await liaPage.locator("#chatModeButton").click();
+  await expect(liaPage.locator("#chatModeButton")).toHaveAttribute("aria-pressed", "true");
+  await liaPage.locator("#chatModeButton").click();
+  await expect(menu).toBeVisible();
+  const chatLeft = await menuLeft();
+
+  expect(searchLeft).toBeCloseTo(switchLeft, 1);
+  expect(chatLeft).toBeCloseTo(searchLeft, 1);
+});
+
 test("chat provider changes only after the settings are confirmed", async ({
   liaPage
 }) => {
@@ -1176,6 +1363,33 @@ test("reset restores search mode and both provider defaults", async ({ liaPage }
     chatbot: "chatgpt"
   });
 });
+
+for (const widget of ["Search", "Notes"]) {
+  test(`Escape cannot dismiss ${widget} settings while they save`, async ({ liaPage }) => {
+    const lower = widget.toLowerCase();
+    await liaPage.evaluate(widget => {
+      const pause = original => async (...args) => {
+        await new Promise(resolve => { globalThis.releaseConfigSave = resolve; });
+        return original(...args);
+      };
+      if (widget === "Search") {
+        persistSearchLayout = pause(persistSearchLayout);
+        openSearchConfigDialog();
+        searchConfigForm.requestSubmit();
+      } else {
+        persistWidgetLayout = pause(persistWidgetLayout);
+        openNotesConfigDialog();
+        notesConfigForm.requestSubmit();
+      }
+    }, widget);
+    await liaPage.waitForFunction(() => typeof globalThis.releaseConfigSave === "function");
+    const modal = liaPage.locator(`#${lower}ConfigDialog`);
+    await liaPage.keyboard.press("Escape");
+    await expect(modal).toBeVisible();
+    await liaPage.evaluate(() => releaseConfigSave());
+    await expect(modal).toBeHidden();
+  });
+}
 
 test("moving search relocates covered shortcuts into its previous cells", async ({ liaPage }) => {
   await addShortcut(liaPage, "one.test", "One");
@@ -1755,6 +1969,16 @@ test("control bar auto-hide can be enabled, disabled, and persists", async ({ li
   await expect(controlBar).not.toHaveClass(/is-auto-hiding/);
 });
 
+test('external auto-hide preference updates the second installed-extension tab', async ({ liaPage, context }) => {
+  const second = await context.newPage();
+  await second.goto(liaPage.url());
+  await second.locator('#controlBar:not(.is-loading)').waitFor();
+  await liaPage.evaluate(() => storageSet(AUTO_HIDE_CONTROL_BAR_KEY, true));
+  await expect.poll(() => second.evaluate(() => state.autoHideControlBar)).toBe(true);
+  await liaPage.evaluate(() => storageSet(AUTO_HIDE_CONTROL_BAR_KEY, false));
+  await expect.poll(() => second.evaluate(() => state.autoHideControlBar)).toBe(false);
+});
+
 test("control bar position supports every edge, centers flyouts, and persists", async ({
   liaPage
 }) => {
@@ -2034,6 +2258,67 @@ test("shortcut dragging reveals the grid and reports valid, blocked, and outside
   })).toEqual({ gap: 6, overlayInset: -3 });
 });
 
+test("a same-profile refresh restores and cancels an active shortcut drag", async ({ liaPage }) => {
+  const tile = liaPage.locator(".tile").first();
+  const original = await tile.boundingBox();
+  await liaPage.mouse.move(original.x + 30, original.y + 30);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(original.x + 170, original.y + 30, { steps: 5 });
+  await expect(tile).toHaveClass(/dragging/);
+  await liaPage.evaluate(() => commitProfileView(state.activeProfile, prepareProfileView(state.activeProfile)));
+  await expect(tile).not.toHaveClass(/dragging/);
+  await expect.poll(async () => (await tile.boundingBox()).x).toBeCloseTo(original.x, 1);
+  await expect.poll(async () => (await tile.boundingBox()).y).toBeCloseTo(original.y, 1);
+  await liaPage.mouse.move(1, 1);
+  await liaPage.mouse.up();
+  expect(await liaPage.evaluate(() => state.dragging)).toBeNull();
+});
+
+test("releasing a shortcut outside the grid leaves the next details click usable", async ({ liaPage }) => {
+  const tile = liaPage.locator(".tile").first();
+  const bounds = await tile.boundingBox();
+  await liaPage.mouse.move(bounds.x + 30, bounds.y + 30);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(1, 1, { steps: 8 });
+  await liaPage.mouse.up();
+  await expect(tile).not.toHaveClass(/dragging/);
+  await tile.hover();
+  await tile.locator(".tile-edit").click();
+  await expect(liaPage.locator("#tileDialog")).toBeVisible();
+});
+
+test("Escape cancels a shortcut drag and restores its position", async ({ liaPage }) => {
+  const tile = liaPage.locator(".tile").first();
+  const original = await tile.boundingBox();
+  await liaPage.mouse.move(original.x + 30, original.y + 30);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(original.x + 180, original.y + 30, { steps: 5 });
+  await liaPage.keyboard.press("Escape");
+  await expect(tile).not.toHaveClass(/dragging/);
+  await expect.poll(async () => (await tile.boundingBox()).x).toBeCloseTo(original.x, 1);
+  await liaPage.mouse.move(1, 1);
+  await liaPage.mouse.up();
+});
+
+test("Escape after a short drag suppresses the release click over the original shortcut", async ({ liaPage }) => {
+  const tile = liaPage.locator(".tile").first();
+  const bounds = await tile.boundingBox();
+  await tile.locator(".tile-link").evaluate(link => {
+    globalThis.shortcutClicks = 0;
+    link.addEventListener("click", event => { event.preventDefault(); globalThis.shortcutClicks++; });
+  });
+  await liaPage.mouse.move(bounds.x + 30, bounds.y + 30);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(bounds.x + 40, bounds.y + 30);
+  await expect(tile).toHaveClass(/dragging/);
+  await liaPage.keyboard.press("Escape");
+  await liaPage.mouse.up();
+  expect(await liaPage.evaluate(() => globalThis.shortcutClicks)).toBe(0);
+  await tile.hover();
+  await tile.locator(".tile-edit").click();
+  await expect(liaPage.locator("#tileDialog")).toBeVisible();
+});
+
 test("search dragging previews its full footprint and shortcuts that will relocate", async ({ liaPage }) => {
   await liaPage.evaluate(async () => {
     await saveTiles(state.tiles.map((tile, index) => ({ ...tile, x: index, y: 0 })));
@@ -2085,6 +2370,32 @@ test("search dragging previews its full footprint and shortcuts that will reloca
   await expect(searchWidget).toHaveCSS("--search-y", "0px");
 });
 
+test("a profile switch cancels both widget drag snapshots without saving their destinations", async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const source = state.activeProfileId;
+    await handleAddProfile();
+    const destination = state.activeProfileId;
+    await switchProfile(source);
+    const searchBefore = { ...state.searchWidget };
+    handleSearchPointerDown({ button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+    handleSearchPointerMove({ pointerId: 1, clientX: 100, clientY: 0, preventDefault() {} });
+    await switchProfile(destination);
+    await handleSearchPointerUp({ pointerId: 1, clientX: 100, clientY: 0, preventDefault() {} });
+    await persistWidgetLayout(profile => ({ notesWidget: { ...profile.notesWidget, enabled: true } }));
+    const notesBefore = { ...state.notesWidget };
+    handleNotesPointerDown({ button: 0, pointerId: 2, clientX: 0, clientY: 0 });
+    handleNotesPointerMove({ pointerId: 2, clientX: 100, clientY: 0 });
+    await switchProfile(source);
+    await handleNotesPointerUp({ pointerId: 2, clientX: 100, clientY: 0, preventDefault() {} });
+    const storedSearch = (await storageGet(profileRecordKey(source))).searchWidget;
+    const storedNotes = (await storageGet(profileRecordKey(destination))).notesWidget;
+    return { searchCancelled: state.searchDragging === null, notesCancelled: state.notesDragging === null,
+      searchUnmoved: storedSearch.x === searchBefore.x && storedSearch.y === searchBefore.y,
+      notesUnmoved: storedNotes.x === notesBefore.x && storedNotes.y === notesBefore.y };
+  });
+  expect(result).toEqual({ searchCancelled: true, notesCancelled: true, searchUnmoved: true, notesUnmoved: true });
+});
+
 test("profiles preserve independent shortcut collections", async ({ liaPage }) => {
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();
@@ -2128,6 +2439,38 @@ test("profiles preserve independent shortcut collections", async ({ liaPage }) =
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
   await expect(liaPage.getByText("Profile two shortcut", { exact: true })).toBeVisible();
+});
+
+test('duplicating the active profile includes its latest Notes draft', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const sourceId = state.activeProfileId;
+    state.notesDraft = 'Copy this latest draft';
+    state.notesDraftRevision++;
+    await handleDuplicateProfile(sourceId);
+    const source = await storageGet(profileRecordKey(sourceId));
+    const copy = await storageGet(profileRecordKey(state.activeProfileId));
+    return { sourceText: source.notesWidget.text, copyText: copy.notesWidget.text, copied: copy.id !== sourceId };
+  });
+  expect(result).toEqual({ sourceText: 'Copy this latest draft', copyText: 'Copy this latest draft', copied: true });
+});
+
+test("profile duplication waits for a queued rename", async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const id = state.activeProfileId;
+    let release, entered;
+    const started = new Promise(resolve => { entered = resolve; });
+    const blocker = enqueueProfileIndexMutation(async () => {
+      entered();
+      await new Promise(resolve => { release = resolve; });
+    });
+    await started;
+    const renaming = renameProfile(id, "Renamed profile");
+    const copying = handleDuplicateProfile(id);
+    release();
+    await Promise.all([blocker, renaming, copying]);
+    return state.activeProfile.name;
+  });
+  expect(result).toBe("Renamed profile copy");
 });
 
 test("the default-on Option or Alt number shortcut can be disabled and remains safe", async ({ liaPage }) => {
@@ -2296,6 +2639,47 @@ test("a stale storage refresh cannot repaint the profile selected by keyboard", 
   ]);
 });
 
+for (const kind of ['summaries', 'view']) {
+  for (const initiallyHidden of [true, false]) {
+    test(`${kind} commits release the save queue with suspended frames (${initiallyHidden ? 'already hidden' : 'becomes hidden'})`, async ({ liaPage }) => {
+      try {
+        await liaPage.evaluate(async ({ kind, initiallyHidden }) => {
+          const fixture = globalThis.hiddenCommitFixture = {
+            originalRAF: requestAnimationFrame, originalCancel: cancelAnimationFrame,
+            hidden: initiallyHidden, callback: null, result: null
+          };
+          Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => fixture.hidden ? 'hidden' : 'visible' });
+          globalThis.requestAnimationFrame = fn => { fixture.callback = fn; return 99999; };
+          globalThis.cancelAnimationFrame = () => {};
+          const commit = enqueueActiveProfileSave(() => kind === 'summaries'
+            ? commitExternalProfileSummaries(state.profiles)
+            : commitProfileView(state.activeProfile, prepareProfileView(state.activeProfile)));
+          await Promise.resolve(); await Promise.resolve();
+          fixture.hidden = true;
+          document.dispatchEvent(new Event('visibilitychange'));
+          const save = saveTiles(state.tiles.map((tile, index) => index ? tile : { ...tile, title: 'After hidden commit' }));
+          fixture.completion = Promise.all([commit, save]).then(() => {
+            fixture.result = { settled: true, title: state.tiles[0].title };
+          });
+        }, { kind, initiallyHidden });
+        await expect.poll(() => liaPage.evaluate(() => hiddenCommitFixture.result))
+          .toEqual({ settled: true, title: 'After hidden commit' });
+      } finally {
+        await liaPage.evaluate(async () => {
+          const fixture = globalThis.hiddenCommitFixture;
+          if (!fixture) return;
+          globalThis.requestAnimationFrame = fixture.originalRAF;
+          globalThis.cancelAnimationFrame = fixture.originalCancel;
+          delete document.visibilityState;
+          fixture.callback?.();
+          await fixture.completion;
+          delete globalThis.hiddenCommitFixture;
+        });
+      }
+    });
+  }
+}
+
 test("an external active-profile preload cannot mix profile identity and content", async ({
   context,
   extensionId,
@@ -2390,6 +2774,39 @@ test("an external active-profile preload cannot mix profile identity and content
   expect(records["Profile 3"]).toEqual([]);
 });
 
+test('a save started during destination preload finishes before the profile view commits', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const sourceId = state.activeProfileId;
+    await handleAddProfile();
+    const destinationId = state.activeProfileId;
+    await switchProfile(sourceId);
+    const originalPreload = preloadActiveIcons;
+    const originalSave = saveProfileRecord;
+    let releasePreload, startedPreload, releaseSave, startedSave;
+    const preloadGate = new Promise(resolve => { releasePreload = resolve; });
+    const preloadStarted = new Promise(resolve => { startedPreload = resolve; });
+    const saveGate = new Promise(resolve => { releaseSave = resolve; });
+    const saveStarted = new Promise(resolve => { startedSave = resolve; });
+    preloadActiveIcons = async (...args) => { startedPreload(); await preloadGate; return originalPreload(...args); };
+    saveProfileRecord = async (...args) => { startedSave(); await saveGate; return originalSave(...args); };
+    try {
+      const switching = switchProfile(destinationId);
+      await preloadStarted;
+      const saving = saveTiles(state.tiles.map((tile, index) => index ? tile : { ...tile, title: 'Saved during preload' }));
+      await saveStarted;
+      releasePreload();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      releaseSave();
+      await Promise.all([switching, saving]);
+      const source = await storageGet(profileRecordKey(sourceId));
+      return { identity: state.activeProfileId === destinationId && state.activeProfile.id === destinationId,
+        tiles: state.tiles.map(tile => tile.id).join(',') === state.activeProfile.tiles.map(tile => tile.id).join(','),
+        saved: source.tiles[0].title };
+    } finally { preloadActiveIcons = originalPreload; saveProfileRecord = originalSave; }
+  });
+  expect(result).toEqual({ identity: true, tiles: true, saved: 'Saved during preload' });
+});
+
 test("changes from one Lia tab synchronize into another", async ({ context, extensionId, liaPage }) => {
   const secondPage = await context.newPage();
   await secondPage.goto(`chrome-extension://${extensionId}/newtab.html`);
@@ -2435,6 +2852,141 @@ test("an invalid configuration import leaves the current profile untouched", asy
 
   await expect.poll(() => alertMessage).not.toBe("");
   await expect(liaPage.locator(".tile")).toHaveCount(5);
+});
+
+test('configuration validators reject an invalid-input matrix without changing storage', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const profile = structuredClone(state.activeProfile);
+    profile.searchWidget.enabled = false;
+    profile.notesWidget.enabled = false;
+    const baseline = { format: EXPORT_FORMAT, version: EXPORT_VERSION, type: 'config', assets: [],
+      activeProfileId: profile.id, profiles: [profile] };
+    const changes = [
+      p => { p.version = 999; },
+      p => { p.format = 'other'; },
+      p => { p.profiles = []; },
+      p => { p.profiles.push(structuredClone(p.profiles[0])); },
+      p => { p.profiles[0].tiles[1].id = p.profiles[0].tiles[0].id; },
+      p => { p.profiles[0].tiles[0].url = 'javascript:alert(1)'; },
+      p => { p.profiles[0].tiles[0].x = 1000; },
+      p => { Object.assign(p.profiles[0].tiles[1], { x: p.profiles[0].tiles[0].x, y: p.profiles[0].tiles[0].y }); },
+      p => { p.profiles[0].searchWidget.customSearchUrl = 'https://example.test/?q=missing'; p.profiles[0].searchWidget.engine = 'custom'; },
+      p => { p.assets = [{ id: 'asset-1', dataUrl: 'data:image/png;base64,AQID' }]; },
+      p => { p.profiles[0].tiles[0].imageAssetId = 'asset-99'; },
+      p => { p.profiles[0].notesWidget.text = 'x'.repeat(10001); }
+    ];
+    const before = JSON.stringify(await chrome.storage.local.get(null));
+    const valid = validateConfigExport(baseline).profiles[0].id === profile.id;
+    const rejected = changes.map(change => {
+      const payload = structuredClone(baseline); change(payload);
+      try { validateConfigExport(payload); return false; } catch { return true; }
+    });
+    return { valid, rejected, unchanged: before === JSON.stringify(await chrome.storage.local.get(null)) };
+  });
+  expect(result.valid).toBe(true);
+  expect(result.rejected).toEqual(Array(12).fill(true));
+  expect(result.unchanged).toBe(true);
+});
+
+test('configuration replacement wins over saves queued during asset preparation with reused IDs', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const incoming = structuredClone(state.activeProfile);
+    incoming.settings.theme = 'dark';
+    const config = {
+      profiles: [incoming], activeProfileId: incoming.id, profilesEnabled: false,
+      controlBarPosition: state.controlBarPosition, autoHideControlBar: false,
+      profileKeyboardShortcutsEnabled: true
+    };
+    const original = externalizeProfilesAssets;
+    let release, entered;
+    const gate = new Promise(resolve => { release = resolve; });
+    const started = new Promise(resolve => { entered = resolve; });
+    externalizeProfilesAssets = async (...args) => { entered(); await gate; return original(...args); };
+    try {
+      const importing = applyImportedConfig(config);
+      await started;
+      state.settings.theme = 'light';
+      const staleSave = saveSettings();
+      const staleRename = renameProfile(incoming.id, 'Stale name');
+      release();
+      await Promise.all([importing, staleSave, staleRename]);
+      const stored = await storageGet(profileRecordKey(incoming.id));
+      return { live: state.settings.theme, stored: stored.settings.theme, name: stored.name, expectedName: incoming.name };
+    } finally { externalizeProfilesAssets = original; }
+  });
+  expect(result.live).toBe('dark');
+  expect(result.stored).toBe('dark');
+  expect(result.name).toBe(result.expectedName);
+});
+
+test('confirmed configuration replacement works after reload with unopened inactive profiles', async ({ liaPage }) => {
+  const payload = await liaPage.evaluate(async () => {
+    await handleAddProfile();
+    const profiles = structuredClone(await loadAllProfileRecords());
+    profiles[0].tiles[0].title = 'Imported title';
+    return { format: 'lia-export', version: 2, type: 'config', assets: [], profiles,
+      activeProfileId: state.activeProfileId, profilesEnabled: true, controlBarPosition: state.controlBarPosition,
+      autoHideControlBar: state.autoHideControlBar, profileKeyboardShortcutsEnabled: true };
+  });
+  await liaPage.reload();
+  await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
+  const result = await liaPage.evaluate(async payload => {
+    const messages = [], originalAlert = alert, originalConfirm = confirm;
+    globalThis.alert = message => messages.push(message);
+    globalThis.confirm = () => true;
+    try {
+      importKind = 'config';
+      await handleImportFile(new File([JSON.stringify(payload)], 'synthetic.json', { type: 'application/json' }));
+      const stored = await storageGet(profileRecordKey(payload.profiles[0].id));
+      return { messages, title: stored.tiles[0].title };
+    } finally { globalThis.alert = originalAlert; globalThis.confirm = originalConfirm; }
+  }, payload);
+  expect(result).toEqual({ messages: ['Configuration imported.'], title: 'Imported title' });
+});
+
+test('a rejected asset-bearing configuration import writes no orphan asset batch', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const profile = structuredClone(state.activeProfile);
+    profile.tiles[0].image = 'data:image/png;base64,synthetic';
+    const before = await chrome.storage.local.get(null);
+    const originalPrepare = prepareProfileAssetFromDataUrl, originalPersist = persistProfileStorage;
+    prepareProfileAssetFromDataUrl = async () => ({ ref: profileAssetRef('synthetic-test', 1),
+      storageKey: profileAssetStorageKey('synthetic-test'), dataUrlForStorage: 'synthetic bytes' });
+    let combined = false;
+    persistProfileStorage = async items => {
+      combined = items[profileAssetStorageKey('synthetic-test')] === 'synthetic bytes'
+        && items[profileRecordKey(profile.id)].tiles[0].image === profileAssetRef('synthetic-test', 1);
+      throw namedError('StorageConflictError', 'Synthetic concurrent change', 'external-storage');
+    };
+    let error;
+    try { await applyImportedConfig({ profiles: [profile], activeProfileId: profile.id }); }
+    catch (failure) { error = failure.name; }
+    finally { prepareProfileAssetFromDataUrl = originalPrepare; persistProfileStorage = originalPersist; }
+    return { error, combined, unchanged: JSON.stringify(await chrome.storage.local.get(null)) === JSON.stringify(before) };
+  });
+  expect(result).toEqual({ error: 'StorageConflictError', combined: true, unchanged: true });
+});
+
+test("a cancelled configuration import keeps the existing view and reports no success", async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const oldProfile = state.activeProfileId;
+    const profiles = structuredClone(await loadAllProfileRecords());
+    const payload = { format: EXPORT_FORMAT, version: EXPORT_VERSION, type: "config", assets: [], profiles,
+      activeProfileId: oldProfile, profilesEnabled: state.profilesEnabled,
+      controlBarPosition: state.controlBarPosition, autoHideControlBar: state.autoHideControlBar,
+      profileKeyboardShortcutsEnabled: state.profileKeyboardShortcutsEnabled };
+    const originalFlush = flushNotesDraft, originalAlert = alert, originalConfirm = confirm;
+    const messages = [];
+    flushNotesDraft = async () => false;
+    globalThis.alert = message => messages.push(message);
+    globalThis.confirm = () => true;
+    try {
+      openImportDialog("config");
+      await handleImportFile(new File([JSON.stringify(payload)], "synthetic.json"));
+      return { messages, sameProfile: state.activeProfileId === oldProfile, stillOpen: importDialog.open };
+    } finally { flushNotesDraft = originalFlush; globalThis.alert = originalAlert; globalThis.confirm = originalConfirm; }
+  });
+  expect(result).toEqual({ messages: [], sameProfile: true, stillOpen: true });
 });
 
 test("a configuration export round-trips multiple profiles and widget state", async ({ liaPage }) => {
@@ -2486,6 +3038,40 @@ test("a configuration export round-trips multiple profiles and widget state", as
   expect(restored.settings.glassMode).toBe("glass");
 });
 
+test('an unsuccessful Notes save prevents an incomplete export', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    let downloaded = false;
+    const originalSave = saveProfileRecord, originalDownload = downloadExport, originalAlert = alert;
+    saveProfileRecord = async () => { throw namedError('StorageError', 'Quota exceeded'); };
+    downloadExport = () => { downloaded = true; };
+    globalThis.alert = () => {};
+    try {
+      state.notesDraft = 'Keep this draft';
+      state.notesDraftRevision++;
+      await exportConfig();
+      return { downloaded, draft: state.notesDraft, committed: state.notesWidget.text, failed: state.notesSaveFailed };
+    } finally { saveProfileRecord = originalSave; downloadExport = originalDownload; globalThis.alert = originalAlert; }
+  });
+  expect(result).toEqual({ downloaded: false, draft: 'Keep this draft', committed: '', failed: true });
+});
+
+test('exports wait for the latest Notes draft and pending profile writes', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    let payload;
+    const originalDownload = downloadExport;
+    downloadExport = value => { payload = value; };
+    try {
+      state.notesDraft = 'Latest unsaved draft';
+      state.notesDraftRevision++;
+      const saving = saveTiles(state.tiles.map((tile, index) => index ? tile : { ...tile, title: 'Pending edit' }));
+      await exportProfile();
+      await saving;
+      return { text: payload.profile.notesWidget.text, title: payload.profile.tiles[0].title };
+    } finally { downloadExport = originalDownload; }
+  });
+  expect(result).toEqual({ text: 'Latest unsaved draft', title: 'Pending edit' });
+});
+
 test("the theme override forces a palette that survives reload and returns to Auto", async ({ liaPage }) => {
   await liaPage.emulateMedia({ colorScheme: "light" });
   await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(230, 232, 237)");
@@ -2511,6 +3097,22 @@ test("the theme override forces a palette that survives reload and returns to Au
   await liaPage.getByRole("radio", { name: "Light", exact: true }).check();
   await expect(liaPage.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(liaPage.locator("body")).toHaveCSS("background-color", "rgb(230, 232, 237)");
+});
+
+test('resize followed by a failed theme save preserves committed settings', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    await setTheme('light');
+    const input = settingsElement('columnsInput');
+    input.value = '13';
+    await updateGridDimension('columns', input);
+    const separate = state.settings !== state.activeProfile.settings;
+    const original = saveProfileRecord;
+    saveProfileRecord = async () => { throw new Error('Injected save failure'); };
+    try { await setTheme('dark'); } catch {} finally { saveProfileRecord = original; }
+    const stored = await storageGet(profileRecordKey(state.activeProfileId));
+    return { separate, live: state.settings.theme, committed: state.activeProfile.settings.theme, stored: stored.settings.theme };
+  });
+  expect(result).toEqual({ separate: true, live: 'light', committed: 'light', stored: 'light' });
 });
 
 test("the glass effect toggle persists per profile and survives reload", async ({ liaPage }) => {
@@ -2577,6 +3179,35 @@ test("a typed background URL survives switching to another background type and b
   await liaPage.locator("#bgTypeSelect").selectOption("solid");
   await liaPage.locator("#bgTypeSelect").selectOption("url");
   await expect(liaPage.locator("#bgUrlInput")).toHaveValue("");
+});
+
+test("background field captions only activate their control over the caption text", async ({ liaPage }) => {
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#bgTypeSelect").selectOption("url");
+  const caption = liaPage.locator("label[for=bgUrlInput]");
+  const input = liaPage.locator("#bgUrlInput");
+  await expect(liaPage.getByRole("textbox", { name: "Image URL", exact: true })).toBeVisible();
+
+  const captionBox = await caption.boundingBox();
+  const inputBox = await input.boundingBox();
+  expect(captionBox.width).toBeLessThan(inputBox.width / 2);
+
+  await liaPage.mouse.click(inputBox.x + inputBox.width - 8, captionBox.y + captionBox.height / 2);
+  await expect(input).not.toBeFocused();
+
+  await caption.click();
+  await expect(input).toBeFocused();
+
+  await liaPage.locator("#bgTypeSelect").selectOption("upload");
+  const uploadCaption = liaPage.locator("label[for=bgUploadInput]");
+  await expect(uploadCaption).toHaveText("Image file");
+  const uploadBox = await uploadCaption.boundingBox();
+  const textWidth = await uploadCaption.evaluate(label => {
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    return range.getBoundingClientRect().width;
+  });
+  expect(uploadBox.width).toBeLessThanOrEqual(textWidth + 1);
 });
 
 test("a malformed HTTP background prefix is rejected without breaking settings or reload", async ({ liaPage }) => {
@@ -3032,4 +3663,24 @@ test('a profile switch waits for the silent Notes retry to persist its latest dr
   await liaPage.evaluate(id => switchProfile(id), ids.first);
   await liaPage.reload();
   await expect(liaPage.locator('#notesInput')).toHaveValue('Save before switching');
+});
+
+test('Notes preserves imported code points and restores a failed hide toggle', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    await persistWidgetLayout(profile => ({ notesWidget: { ...profile.notesWidget, enabled: true, text: profile.notesWidget.text } }));
+    state.notesDraft = '😀'.repeat(MAX_NOTES_TEXT_LENGTH);
+    state.notesDraftRevision++;
+    await flushNotesDraft();
+    const length = [...state.notesWidget.text].length;
+    state.notesDraft += 'x';
+    state.notesDraft = 'new draft';
+    state.notesDraftRevision++;
+    const original = saveProfileRecord;
+    saveProfileRecord = async () => { throw new Error('Injected save failure'); };
+    showNotesWidgetToggle.checked = false;
+    let failed = false;
+    try { await handleNotesVisibilityChange(); } catch { failed = true; } finally { saveProfileRecord = original; }
+    return { length, failed, checked: showNotesWidgetToggle.checked, enabled: state.notesWidget.enabled };
+  });
+  expect(result).toEqual({ length: 10000, failed: true, checked: true, enabled: true });
 });

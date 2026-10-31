@@ -551,3 +551,34 @@ test("a failed restore write is reported to the caller", async () => {
   assert.equal(await switching, false);
   assert.equal(state.activeProfileId, "A");
 });
+
+test('commit scheduling rejects callback errors and removes its visibility listener', async () => {
+  let frame, listener, removed = 0;
+  const { policy } = loadFunctions(['scheduleProfileViewCommit'], {
+    document: { visibilityState: 'visible', addEventListener: (_name, fn) => { listener = fn; },
+      removeEventListener: (_name, fn) => { assert.equal(fn, listener); removed++; } },
+    requestAnimationFrame: fn => { frame = fn; return 1; }, cancelAnimationFrame() {}
+  });
+  const result = policy.scheduleProfileViewCommit(() => { throw new Error('render failure'); });
+  frame();
+  await assert.rejects(result, /render failure/);
+  frame();
+  assert.equal(removed, 1);
+});
+
+test("both same-profile refreshes and switches cancel a drag before committing the new view", async () => {
+  for (const nextId of ["A", "B"]) {
+    const state = { activeProfileId: "A", dragging: {} };
+    const { policy } = loadFunctions(["commitProfileView"], {
+      state, editorSessionId: 0,
+      scheduleProfileViewCommit: async callback => callback(),
+      cancelGridDrags: () => { assert.equal(state.activeProfileId, "A"); state.dragging = null; },
+      activateIconView() {}, replaceActiveIconAtlas() {}, releaseInactiveProfileAssetObjectUrls() {},
+      releaseInactiveIconObjectUrls() {}, syncSettingsToUI() {}, updateBackgroundSettingsUI() {},
+      updateGridLayout() {}, renderBackground() {}, renderTiles: () => assert.equal(state.dragging, null),
+      renderSearchWidget() {}, renderProfilesMenu() {}, scheduleActiveIconAtlasBuild() {}
+    });
+    assert.equal(await policy.commitProfileView({ id: nextId }, { settings: {}, tiles: [], searchWidget: {} }), true);
+    assert.equal(state.activeProfileId, nextId);
+  }
+});

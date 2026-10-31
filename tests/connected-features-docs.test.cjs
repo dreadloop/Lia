@@ -17,3 +17,7 @@ test("publication privacy materials include required declarations", () => {
   assert.match(store, /Remote code/i);
   assert.match(store, /Privacy policy URL/i);
 });
+
+test("release documentation does not pin a stale archive version", () => {
+  assert.doesNotMatch(read("docs/CHROME_WEB_STORE.md"), /dist\/lia-1\.0\.0\.zip/);
+});

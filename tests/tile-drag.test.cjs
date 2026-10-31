@@ -268,3 +268,94 @@ test("a persistence failure after dragging restores the original rendered positi
     options: { forcePosition: true }
   }]);
 });
+
+test("an outside-grid release suppresses its click but permits the next intentional click", async () => {
+  const state = { dragging: { pointerId: 1, tile: {}, start: { moved: true, pointerX: 0, pointerY: 0 } } };
+  let expire;
+  const { policy } = loadFunctions(["handlePointerUp", "handleGridClick"], {
+    state,
+    stopTileDrag: () => { state.dragging = null; },
+    setTimeout: (callback, delay) => { assert.equal(delay, 0); expire = callback; },
+    prepareTileDrop: () => null
+  });
+  let prevented = 0;
+  await policy.handlePointerUp({ pointerId: 1, clientX: -100, clientY: 0, preventDefault: () => prevented++ });
+  policy.handleGridClick({ preventDefault: () => prevented++ });
+  assert.equal(prevented, 2);
+  expire();
+  policy.handleGridClick({ target: { closest: () => null }, preventDefault: () => assert.fail("Click must remain usable") });
+  assert.equal(state.suppressNextClick, false);
+});
+
+test("an outside-grid release without a generated click expires its suppression", async () => {
+  const state = { dragging: { tile: {}, start: { moved: true, pointerX: 0, pointerY: 0 } } };
+  let expire;
+  const { policy } = loadFunctions(["handlePointerUp", "handleGridClick"], {
+    state, stopTileDrag: () => { state.dragging = null; },
+    setTimeout: callback => { expire = callback; }, prepareTileDrop: () => null
+  });
+  await policy.handlePointerUp({ clientX: -100, clientY: 0, preventDefault() {} });
+  expire();
+  policy.handleGridClick({ target: { closest: () => null }, preventDefault: () => assert.fail() });
+  assert.equal(state.suppressNextClick, false);
+});
+
+test("Escape restores all active grid drags without persisting a drop", () => {
+  const state = { dragging: {}, searchDragging: {}, notesDragging: {} };
+  const restored = [];
+  const { policy } = loadFunctions(["handleGridDragEscape", "cancelGridDrags"], {
+    state,
+    handlePointerCancel: () => { restored.push("tile"); state.dragging = null; },
+    handleSearchPointerCancel: () => { restored.push("search"); state.searchDragging = null; },
+    handleNotesPointerCancel: () => { restored.push("notes"); state.notesDragging = null; }
+  });
+  let prevented = false;
+  policy.handleGridDragEscape({ key: "Escape", preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.deepEqual(restored, ["tile", "search", "notes"]);
+});
+
+test("forced cancellation suppresses only the cancelled pointer's terminal click", () => {
+  const handlers = new Map();
+  const state = {};
+  let expire;
+  const { policy } = loadFunctions(["suppressCancelledDragClick"], {
+    state,
+    document: { addEventListener: (name, handler) => handlers.set(name, handler),
+      removeEventListener: name => handlers.delete(name) },
+    setTimeout: callback => { expire = callback; return 1; }, clearTimeout() {}
+  });
+  policy.suppressCancelledDragClick(1);
+  handlers.get("pointerup")({ type: "pointerup", pointerId: 2 });
+  handlers.get("click")({ preventDefault: () => assert.fail("An unrelated click must remain usable") });
+  assert.equal(expire, undefined, "The guard must survive until the original pointer ends");
+  handlers.get("pointerup")({ type: "pointerup", pointerId: 1 });
+  let prevented = false, stopped = false;
+  handlers.get("click")({ preventDefault: () => { prevented = true; }, stopImmediatePropagation: () => { stopped = true; } });
+  assert.equal(prevented, true);
+  assert.equal(stopped, true);
+  assert.equal(handlers.size, 0);
+  assert.equal(state.cancelledDragCleanup, null);
+  policy.suppressCancelledDragClick(1);
+  handlers.get("pointerdown")({ pointerId: 1 });
+  assert.equal(handlers.size, 0, "A fresh press must recover from a release outside the document");
+});
+
+for (const kind of ["dragging", "searchDragging", "notesDragging"]) {
+  test(`a second pointer cannot replace or finish ${kind}`, async () => {
+    const drag = { pointerId: 1 };
+    const state = { [kind]: drag, searchWidget: { enabled: true }, notesWidget: { enabled: true } };
+    const { policy } = loadFunctions([
+      "handlePointerDown", "handleSearchPointerDown", "handleNotesPointerDown",
+      "handlePointerUp", "handleSearchPointerUp", "handleNotesPointerUp"
+    ], { state });
+    const event = { button: 0, pointerId: 2 };
+    policy.handlePointerDown(event);
+    policy.handleSearchPointerDown(event);
+    policy.handleNotesPointerDown(event);
+    await policy.handlePointerUp(event);
+    await policy.handleSearchPointerUp(event);
+    await policy.handleNotesPointerUp(event);
+    assert.equal(state[kind], drag);
+  });
+}

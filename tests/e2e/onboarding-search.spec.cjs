@@ -121,3 +121,66 @@ test("onboarding imports keep custom search providers and separate connected-fea
   await expect(page.locator("#onboardingConnectedStep")).toBeVisible();
   expect(await page.evaluate(async () => (await storageGet(profileRecordKey(state.activeProfileId))).searchWidget.customSearchUrl)).toBe("https://search.example/?q=%s");
 });
+
+test.describe("with saved shortcuts", () => {
+  test.use({ seedShortcuts: true });
+
+  test('onboarding rebases choices on preceding queued shortcut edits', async ({ liaPage }) => {
+    const result = await liaPage.evaluate(async () => {
+      let release, entered;
+      const started = new Promise(resolve => { entered = resolve; });
+      const blocker = enqueueActiveProfileSave(() => new Promise(resolve => { release = resolve; entered(); }));
+      await started;
+      onboardingDraft = { ...prepareOnboardingDraftFromControls(), settings: { ...state.settings, theme: 'dark' },
+        searchWidget: { ...state.searchWidget, engine: 'google' } };
+      const edit = saveTiles(state.tiles.map((tile, index) => index ? tile : { ...tile, title: 'Queued edit' }));
+      const setup = applyOnboardingSetup().then(() => 'saved', error => error.name);
+      release();
+      await Promise.all([blocker, edit]);
+      const outcome = await setup;
+      return { outcome, title: state.tiles[0].title, theme: state.settings.theme,
+        engine: state.searchWidget.engine, storedEngine: (await storageGet(profileRecordKey(state.activeProfileId))).searchWidget.engine };
+    });
+    expect(result).toEqual({ outcome: 'saved', title: 'Queued edit', theme: 'dark', engine: 'google', storedEngine: 'google' });
+  });
+
+  test('onboarding reports cancellation when a queued import replaces its store generation', async ({ liaPage }) => {
+    const result = await liaPage.evaluate(async () => {
+      let release, entered;
+      const started = new Promise(resolve => { entered = resolve; });
+      const blocker = enqueueActiveProfileSave(() => new Promise(resolve => { release = resolve; entered(); }));
+      await started;
+      const config = { profiles: [structuredClone(state.activeProfile)], activeProfileId: state.activeProfileId,
+        profilesEnabled: false, controlBarPosition: state.controlBarPosition, autoHideControlBar: true,
+        profileKeyboardShortcutsEnabled: true };
+      const importing = applyImportedConfig(config);
+      await Promise.resolve();
+      await Promise.resolve();
+      onboardingDraft = prepareOnboardingDraftFromControls();
+      const setup = applyOnboardingSetup().then(() => 'saved', error => error.name);
+      release();
+      await Promise.all([blocker, importing]);
+      return { outcome: await setup, visibleError: !onboardingSetupError.hidden };
+    });
+    expect(result).toEqual({ outcome: 'StorageConflictError', visibleError: true });
+  });
+
+  test('stale onboarding choices cannot overwrite another tab’s profile edit', async ({ liaPage, context }) => {
+    const second = await context.newPage();
+    await second.goto(liaPage.url());
+    await second.locator('#controlBar:not(.is-loading)').waitFor();
+    await second.evaluate(() => {
+      storageChangeProcessing = new Promise(resolve => { globalThis.releaseStorageChanges = resolve; });
+      onboardingDraft = { ...prepareOnboardingDraftFromControls(), settings: { ...state.settings, theme: 'dark' } };
+    });
+    await liaPage.evaluate(() => saveTiles(state.tiles.map((tile, index) => index ? tile : { ...tile, title: 'Newer edit' })));
+    const result = await second.evaluate(async () => {
+      let outcome;
+      try { await applyOnboardingSetup(); outcome = 'saved'; } catch (error) { outcome = error.name; }
+      const stored = await storageGet(profileRecordKey(state.activeProfileId));
+      releaseStorageChanges();
+      return { outcome, title: stored.tiles[0].title, theme: stored.settings.theme };
+    });
+    expect(result).toEqual({ outcome: 'StorageConflictError', title: 'Newer edit', theme: 'auto' });
+  });
+});

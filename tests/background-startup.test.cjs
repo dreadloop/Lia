@@ -219,3 +219,19 @@ test("derived image hints do not enter live profile state before persistence", a
   assert.equal(state.activeProfile.settings.bgColorHint, "#123456");
   assert.equal(labelColorApplications, 1);
 });
+
+for (const bgType of ["upload", "url"]) {
+  test(`a cached ${bgType} derivative keeps the profile's validated background color hint`, async () => {
+    const bgVal = bgType === "upload" ? "lia-asset:v1:test:8" : "https://example.test/source.png";
+    const state = { backgroundPreloadRequestId: 0, backgroundCache: { [bgVal]: {} } };
+    const { policy } = loadFunctions(["preloadActiveBackground"], {
+      state, releasePreloadedBackground() {},
+      isProfileAssetRef: () => true, backgroundSourceIdentity: () => `${bgType}:${bgVal}`,
+      backgroundCacheKey: value => value, currentBackgroundDerivativeRequirement: () => ({}),
+      readBackgroundDerivative: async () => ({ objectUrl: "blob:derivative", colorHint: "" })
+    });
+    await policy.preloadActiveBackground({ bgType, bgVal, bgColorHint: "#123456" });
+    assert.equal(state.preloadedBackground.colorHint, "#123456");
+    assert.equal(state.preloadedBackground.objectUrl, "blob:derivative");
+  });
+}

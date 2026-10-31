@@ -213,3 +213,14 @@ test("Alt plus a number switches profiles only while profiles are on", () => {
   assert.deepEqual(off.calls.switched, []);
   assert.equal(off.calls.prevented, 0);
 });
+
+for (const kind of ["dragging", "searchDragging", "notesDragging"]) {
+  test(`profile hotkeys stay inactive during ${kind}`, () => {
+    const state = { profileKeyboardShortcutsEnabled: true, [kind]: {} };
+    const { policy } = loadFunctions(["handleProfileKeyboardShortcut"], {
+      state, document: { querySelector: () => null },
+      profileIdForKeyboardShortcut: () => assert.fail("An active drag must block profile switching")
+    });
+    policy.handleProfileKeyboardShortcut({});
+  });
+}

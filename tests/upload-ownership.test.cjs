@@ -203,3 +203,14 @@ test('invalid uploaded icons unlock the editor without writing', async () => {
   assert.equal(h.form.dataset.saving, 'false');
   assert.deepEqual(h.alerts, ['invalid icon']);
 });
+
+for (const stage of ['read', 'write']) {
+  test(`uploaded icon ${stage} failures reach the editor instead of falling back`, async () => {
+    const failure = new Error('Synthetic I/O failure');
+    const { policy } = loadFunctions(['persistUploadedIcon'], {
+      normalizeUploadedIcon: async () => { if (stage === 'read') throw failure; return {}; },
+      storeProfileAssetBlob: async () => { throw failure; }
+    });
+    await assert.rejects(policy.persistUploadedIcon({}), failure);
+  });
+}

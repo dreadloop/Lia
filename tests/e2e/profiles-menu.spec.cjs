@@ -91,4 +91,34 @@ test("dragging a profile row's handle reorders profiles and keeps the menu open"
   await expect.poll(() => storedProfileOrder(liaPage)).toEqual(expected);
   await expect.poll(() => renderedProfileOrder(liaPage)).toEqual(expected);
   await expect(liaPage.locator("#profilesMenu")).toBeVisible();
+  expect(await liaPage.evaluate(() => draggedProfileId)).toBeNull();
+});
+
+test("a profile drag dropped outside the rows clears its drag state and changes nothing", async ({ liaPage }) => {
+  await openProfilesMenuWith(liaPage, 3);
+  const storedBefore = await storedProfileOrder(liaPage);
+
+  await liaPage.locator(".profile-row").nth(0).locator(".profile-drag-handle")
+    .dragTo(liaPage.locator("#addProfileButton"));
+
+  await expect(liaPage.locator("#profilesMenu")).toBeVisible();
+  await expect(liaPage.locator(".profile-row.dragging, .profile-row.drag-over")).toHaveCount(0);
+  expect(await liaPage.evaluate(() => draggedProfileId)).toBeNull();
+  expect(await storedProfileOrder(liaPage)).toEqual(storedBefore);
+});
+
+test("a profile row's duplicate and delete buttons each act once per click", async ({ liaPage }) => {
+  await openProfilesMenuWith(liaPage, 2);
+  await liaPage.locator(".profile-row").nth(0).locator('[data-profile-action="delete"]').click();
+  await expect(liaPage.locator("#profileDeleteDialog")).toBeVisible();
+  await liaPage.keyboard.press("Escape");
+  await expect(liaPage.locator("#profileDeleteDialog")).toBeHidden();
+
+  await liaPage.locator("#profilesButton").click();
+  await liaPage.locator(".profile-row").nth(0).locator('[data-profile-action="duplicate"]').click();
+  await expect.poll(() => liaPage.evaluate(() => state.profiles.length)).toBe(3);
+  // A second registered click handler would add a second copy shortly after.
+  await liaPage.waitForTimeout(500);
+  expect(await liaPage.evaluate(() => state.profiles.length)).toBe(3);
+  expect(await storedProfileOrder(liaPage)).toHaveLength(3);
 });

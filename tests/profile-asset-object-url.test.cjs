@@ -130,3 +130,26 @@ test("unused uploaded URLs are revoked while active staged and open-editor refs 
   ]);
   assert.deepEqual(revoked, [`blob:${closedRef}`, `blob:${unusedRef}`]);
 });
+
+for (const failureAt of ['match', 'body']) {
+  test(`uploaded assets read their durable copy after a cache ${failureAt} failure`, async () => {
+    const blob = new Blob(['image'], { type: 'image/png' });
+    let reads = 0;
+    const { policy } = loadFunctions(['readProfileAssetBlob'], {
+      profileAssetId: () => 'uploaded',
+      profileAssetRequestUrl: id => `https://assets.invalid/${id}`,
+      profileAssetStorageKey: id => `asset:${id}`,
+      getProfileAssetCache: async () => ({ match: async () => {
+        if (failureAt === 'match') throw new Error('cache unavailable');
+        return { blob: async () => { throw new Error('cache body unavailable'); } };
+      } }),
+      storageGet: async () => { reads++; return 'durable image'; },
+      dataUrlToBlob: () => blob,
+      profileAssetBlobMatchesRef: value => value === blob,
+      cacheProfileAssetBlob: async () => { throw new Error('cache unavailable'); },
+      console: { warn() {} }
+    });
+    assert.equal(await policy.readProfileAssetBlob('uploaded-ref'), blob);
+    assert.equal(reads, 1);
+  });
+}

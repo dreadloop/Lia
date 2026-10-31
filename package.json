@@ -19,7 +19,7 @@
     "test:release": "node --test tests/release-package.test.cjs",
     "release:package": "node scripts/package-release.cjs",
     "release:verify": "node scripts/package-release.cjs --verify",
-    "release:check": "npm run test:all && npm run test:coverage && npm run release:package && npm run release:verify"
+    "release:check": "npm run test:syntax && npm run test:coverage && npm run test:e2e && npm run release:package && npm run release:verify"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.0"

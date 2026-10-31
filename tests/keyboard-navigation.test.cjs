@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { appSource, loadFunctions } = require("./app-source-helper.cjs");
+const { appSource, loadFunctions, readSource: read } = require("./app-source-helper.cjs");
 
 const htmlSource = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
 
@@ -80,4 +80,10 @@ test("shortcut reconciliation uses row-major order and retains existing nodes", 
 // order fix in handleControlFlyoutTab depends on this placement.
 test("flyouts stay at the end of the body", () => {
   assert.match(appSource, /document\.body\.append\(settingsMenu, profilesMenu, widgetsMenu\)/);
+});
+
+test("profile controls expose current state and semantic icon choices", () => {
+  const source = read("app.js");
+  assert.match(source, /setAttribute\("aria-current", "true"\)/);
+  assert.match(read("newtab.html"), /<fieldset class="field-group">\s*<legend>Icon<\/legend>/);
 });

@@ -403,3 +403,34 @@ test("fetchRemote always omits credentials and keeps the caller's other options"
   assert.equal(calls[0].options.signal, signal);
   assert.equal(calls[1].options.headers.Accept, "text/html");
 });
+
+test("an icon cache write failure logs once, releases its decoded replacement, and keeps the last valid icon", async () => {
+  const url = "https://example.test/icon.png";
+  const previous = { objectUrl: "blob:previous" };
+  const state = {
+    activeIconRequests: new Map(), iconCache: { [url]: previous },
+    failedIconUrls: new Map(), remoteIconElements: new Map(), transientIconObjectUrls: new Map()
+  };
+  const warnings = [], revoked = [];
+  const failure = new Error("cache unavailable");
+  const blob = new Blob([new Uint8Array([1])], { type: "image/png" });
+  const { policy } = loadFunctions(["refreshIconCache"], {
+    state, AbortController, Response,
+    connectedFeaturesEnabled: () => true, iconRequestIsCurrent: () => true,
+    setTimeout: () => 1, clearTimeout() {}, ICON_FETCH_TIMEOUT_MS: 100,
+    MAX_ICON_SOURCE_BYTES: 100, MAX_STORED_ICON_BYTES: 100,
+    SUPPORTED_ICON_TYPES: new Set(["image/png"]), ICON_CACHE_BYTE_SIZE_HEADER: "size",
+    fetchRemote: async () => new Response(blob), readLimitedImageBlob: async () => blob,
+    isSupportedStaticIconBytes: () => true, normalizeIconBlob: async () => blob,
+    decodeIconBlob: async () => "blob:replacement",
+    getIconResponseCache: async () => ({ put: async () => { throw failure; } }),
+    URL: { revokeObjectURL: value => revoked.push(value) },
+    console: { warn: (...args) => warnings.push(args) }, scheduleFailedIconUrlsSave() {}
+  });
+  assert.equal(await policy.refreshIconCache({ url }), "failed");
+  assert.equal(state.iconCache[url], previous);
+  assert.deepEqual(revoked, ["blob:replacement"]);
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0][1], failure);
+  assert.equal(state.activeIconRequests.size, 0);
+});

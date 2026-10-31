@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
-const { extractFunction } = require("./app-source-helper.cjs");
+const { extractFunction, loadFunctions } = require("./app-source-helper.cjs");
 
 function deferred() {
   let resolve;
@@ -156,4 +156,40 @@ test('inactive deletion derives summaries after preceding queued mutations', asy
   assert.deepEqual(Array.from(written, p => p.id), ['B', 'A']);
   assert.equal(written[0].name, 'Renamed');
   assert.deepEqual(removedRecords, ['liaProfile:v2:C']);
+});
+
+for (const complete of [true, false]) {
+  test(`deferred record cleanup respects the current ${complete ? 'complete' : 'incomplete'} index`, async () => {
+    const removed = [];
+    const { policy } = loadFunctions(['removeUnreferencedProfileRecords'], {
+      state: { profileRecordCleanupCandidates: new Set() },
+      PROFILES_INDEX_KEY: 'index',
+      withProfileStorageLock: operation => operation(),
+      storageGet: async () => [{ id: 'restored' }],
+      normalizeProfilesIndex: raw => raw,
+      profilesIndexIsComplete: () => complete,
+      profileRecordKey: id => `profile:${id}`,
+      storageRemoveItems: async keys => removed.push(...keys)
+    });
+    await policy.removeUnreferencedProfileRecords(['profile:restored', 'profile:deleted']);
+    assert.deepEqual(removed, complete ? ['profile:deleted'] : []);
+  });
+}
+
+test('deferred cleanup retains candidates until a complete index can be reread', async () => {
+  const state = { profileRecordCleanupCandidates: new Set() };
+  let complete = false;
+  const removed = [];
+  const { policy } = loadFunctions(['removeUnreferencedProfileRecords'], {
+    state, PROFILES_INDEX_KEY: 'index', withProfileStorageLock: operation => operation(),
+    storageGet: async () => [{ id: 'restored' }], normalizeProfilesIndex: raw => raw,
+    profilesIndexIsComplete: () => complete, profileRecordKey: id => `profile:${id}`,
+    storageRemoveItems: async keys => removed.push(...keys)
+  });
+  await policy.removeUnreferencedProfileRecords(['profile:restored', 'profile:deleted']);
+  assert.equal(state.profileRecordCleanupCandidates.size, 2);
+  complete = true;
+  await policy.removeUnreferencedProfileRecords([]);
+  assert.deepEqual(removed, ['profile:deleted']);
+  assert.equal(state.profileRecordCleanupCandidates.size, 0);
 });

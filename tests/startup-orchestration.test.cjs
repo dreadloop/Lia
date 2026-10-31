@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { extractFunction, loadFunctions } = require("./app-source-helper.cjs");
+const { extractFunction, loadFunctions, readSource: read } = require("./app-source-helper.cjs");
 
 function deferred() {
   let resolve;
@@ -206,4 +206,13 @@ test("startup reads the full record when the mirror belongs to another profile",
   await h.policy.loadProfilesState({ includeCacheState: true });
   assert.equal(h.state.activeProfile.id, "b");
   assert.deepEqual(h.reads[1], ["profile:b"]);
+});
+
+test("startup failures and persisted page lifecycle have visible guarded handling", () => {
+  const source = read("app.js");
+  const html = read("newtab.html");
+  assert.match(source, /showFatalStartupError/);
+  assert.match(source, /pagehide[\s\S]*event\.persisted/);
+  assert.match(source, /pageshow[\s\S]*event\.persisted/);
+  assert.match(html, /<noscript>[\s\S]*fatal-startup-notice/);
 });

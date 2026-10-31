@@ -705,3 +705,127 @@ test("unvalidated legacy source headers must pass before opaque JPEG encoding", 
   assert.equal(fixture.state.backgroundObjectUrl, "blob:displayed");
   assert.deepEqual(fixture.revoked, []);
 });
+
+for (const constraint of ['count', 'bytes']) {
+  test(`background eviction honors reference tiers under the ${constraint} limit`, async () => {
+    const active = 'https://example.test/active.png';
+    const inactive = 'https://example.test/inactive.png';
+    const unused = 'https://example.test/unused.png';
+    const staged = 'https://example.test/staged.png';
+    const state = { settings: { bgType: 'url', bgVal: active }, backgroundCache: {
+      [active]: { cachedAt: 1, byteSize: 10 },
+      [inactive]: { cachedAt: 2, byteSize: 10 },
+      [unused]: { cachedAt: 99, byteSize: 10 },
+      [staged]: { cachedAt: 0, byteSize: 10 }
+    }, backgroundDerivatives: {} };
+    const { policy } = loadFunctions(['enforceBackgroundCacheLimit', 'backgroundEntryByteSize'], {
+      state, MAX_BACKGROUND_CACHE_ENTRIES: constraint === 'count' ? 2 : 10,
+      MAX_BACKGROUND_CACHE_BYTES: constraint === 'bytes' ? 20 : 100,
+      backgroundSourceIdentity: (type, value) => type === 'url' ? `url:${value}` : '',
+      loadAllProfileRecords: async () => [active, inactive].map(bgVal => ({ settings: { bgType: 'url', bgVal } }))
+    });
+    assert.deepEqual([...await policy.enforceBackgroundCacheLimit(`url:${staged}`)], [unused, inactive]);
+    assert.deepEqual(Object.keys(state.backgroundCache), [active, staged]);
+  });
+}
+
+test('an unreferenced source is evicted before a protected derivative', async () => {
+  const url = 'https://example.test/unused.png';
+  const state = { settings: {}, backgroundCache: { [url]: { cachedAt: 10, byteSize: 10 } },
+    backgroundDerivatives: { 'asset:active': { cachedAt: 1, byteSize: 8, cacheKey: 'derivative' } } };
+  const { policy } = loadFunctions(['enforceBackgroundCacheLimit', 'backgroundEntryByteSize'], {
+    state, MAX_BACKGROUND_CACHE_ENTRIES: 5, MAX_BACKGROUND_CACHE_BYTES: 10,
+    backgroundSourceIdentity: () => 'asset:active', loadAllProfileRecords: async () => []
+  });
+  assert.deepEqual([...await policy.enforceBackgroundCacheLimit()], [url]);
+  assert.ok(state.backgroundDerivatives['asset:active']);
+});
+
+for (const failureAt of ['match', 'body', 'delete']) {
+  test(`a background derivative cache ${failureAt} failure permits original-image fallback`, async () => {
+    const entry = { cacheKey: 'old', byteSize: 5, contentType: 'image/png' };
+    const state = { backgroundDerivatives: { source: entry } };
+    const { policy } = loadFunctions(['readBackgroundDerivative'], {
+      state,
+      backgroundDerivativeCovers: () => true,
+      getBackgroundResponseCache: async () => ({
+        match: async () => {
+          if (failureAt === 'match') throw new Error('unavailable');
+          return { blob: async () => {
+            if (failureAt === 'body') throw new Error('unavailable');
+            return { size: 0 };
+          } };
+        },
+        delete: async () => { throw new Error('unavailable'); }
+      }),
+      scheduleBackgroundDerivativeSave() {},
+      MAX_REMOTE_BACKGROUND_BYTES: 100,
+      console: { warn() {} }
+    });
+    assert.equal(await policy.readBackgroundDerivative('source', {}), null);
+  });
+}
+
+test('an old failed derivative decode cannot remove its newer replacement', async () => {
+  const old = { cacheKey: 'old', byteSize: 5, contentType: 'image/png' };
+  const replacement = { cacheKey: 'new', byteSize: 6, contentType: 'image/png' };
+  const state = { backgroundDerivatives: { source: old } };
+  const removed = [];
+  const { policy } = loadFunctions(['readBackgroundDerivative'], {
+    state, backgroundDerivativeCovers: () => true,
+    getBackgroundResponseCache: async () => ({
+      match: async () => ({ blob: async () => ({ size: 5, type: 'image/png' }) }),
+      delete: async key => removed.push(key)
+    }),
+    decodeBackgroundBlob: async () => {
+      state.backgroundDerivatives.source = replacement;
+      throw new Error('old decode failed');
+    },
+    scheduleBackgroundDerivativeSave() {}, MAX_REMOTE_BACKGROUND_BYTES: 100,
+    console: { warn() {} }
+  });
+  assert.equal(await policy.readBackgroundDerivative('source', {}), null);
+  assert.equal(state.backgroundDerivatives.source, replacement);
+  assert.deepEqual(removed, ['old']);
+});
+
+test("background reconciliation keeps a derivative adopted while a previous orphan deletion yields", async () => {
+  const derivativeKey = "https://lia-background-derivatives.invalid/v1/new";
+  const state = { backgroundCache: {}, backgroundDerivatives: {} };
+  const deleted = [];
+  const { policy } = loadFunctions(["reconcileBackgroundCache"], {
+    state, Date: { now: () => 100 },
+    getBackgroundResponseCache: async () => ({
+      keys: async () => [{ url: "https://example.test/orphan.png" }, { url: derivativeKey }],
+      delete: async request => {
+        deleted.push(request.url);
+        state.backgroundDerivatives["asset:new"] = { cacheKey: derivativeKey, cachedAt: 101 };
+      }
+    }),
+    scheduleBackgroundCacheSave: () => assert.fail("Fresh data must remain unchanged"),
+    scheduleBackgroundDerivativeSave: () => assert.fail("Fresh data must remain unchanged")
+  });
+  await policy.reconcileBackgroundCache();
+  assert.deepEqual(deleted, ["https://example.test/orphan.png"]);
+  assert.equal(state.backgroundDerivatives["asset:new"].cacheKey, derivativeKey);
+});
+
+test("background reconciliation retains a fresh derivative when an older source is absent from the snapshot", async () => {
+  const source = "https://example.test/source.png";
+  const derivativeKey = "https://lia-background-derivatives.invalid/v1/new";
+  const state = {
+    backgroundCache: { [source]: { cachedAt: 1 } },
+    backgroundDerivatives: { [`url:${source}`]: { cacheKey: derivativeKey, cachedAt: 101 } }
+  };
+  const deleted = [];
+  const { policy } = loadFunctions(["reconcileBackgroundCache"], {
+    state, Date: { now: () => 100 },
+    getBackgroundResponseCache: async () => ({
+      keys: async () => [{ url: derivativeKey }], delete: async request => deleted.push(request.url)
+    }), scheduleBackgroundCacheSave() {}, scheduleBackgroundDerivativeSave() {}
+  });
+  await policy.reconcileBackgroundCache();
+  assert.equal(state.backgroundCache[source], undefined);
+  assert.ok(state.backgroundDerivatives[`url:${source}`]);
+  assert.deepEqual(deleted, []);
+});
