@@ -688,6 +688,23 @@ async function init() {
   searchConfigButton.addEventListener("pointerdown", handleSearchPointerDown);
   searchConfigButton.addEventListener("click", handleSearchConfigClick);
   notesInput.addEventListener("input", handleNotesInput);
+  // Chromium extends a drag selection through whatever element is under the
+  // pointer. Over the grid or Search, that maps to unrelated offsets, so the
+  // selection jumps to the end or collapses. Capture keeps the textarea as the
+  // target, which maps outside points by position. Capturing on pointerdown
+  // instead would put a click's caret at the start of the text.
+  let notesSelectionPointerId = null;
+  notesInput.addEventListener("pointerdown", (event) => {
+    notesSelectionPointerId = event.button === 0 ? event.pointerId : null;
+  });
+  notesInput.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== notesSelectionPointerId || !(event.buttons & 1)) return;
+    notesSelectionPointerId = null;
+    if (!notesInput.hasPointerCapture(event.pointerId)) notesInput.setPointerCapture(event.pointerId);
+  });
+  const endNotesSelectionPress = () => { notesSelectionPointerId = null; };
+  document.addEventListener("pointerup", endNotesSelectionPress, true);
+  document.addEventListener("pointercancel", endNotesSelectionPress, true);
   notesRetryButton.addEventListener("click", () => {
     void flushNotesDraft().catch(reportStorageChangeError);
   });

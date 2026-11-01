@@ -437,6 +437,12 @@ immediately. Concurrent flushes share the result; profile transitions wait for
 the latest draft, while the delay leaves the storage queue free. A failed text
 save keeps the draft; a failed Notes drop restores the committed position.
 
+A text selection dragged out of the text area captures the pointer on its first
+movement with the button held. Without capture, Chromium maps the pointer
+through the grid or Search under it, and the selection jumps to the end of the
+note or collapses. Capturing on `pointerdown` instead would place a click's
+caret at the start of the text.
+
 ### Shortcut reconciliation and drag
 
 `renderTiles()` reconciles by shortcut ID:
