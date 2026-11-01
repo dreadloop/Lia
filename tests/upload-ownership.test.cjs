@@ -17,7 +17,7 @@ function backgroundHarness({ store, save, decode } = {}) {
   let decodedId = 0;
   const context = loadFunctions(['handleBackgroundUpload', 'formatByteLimit'], {
     state, Blob, Uint8Array, Error, settingsElement: id => fieldElements[id],
-    BACKGROUND_UPLOAD_TYPES: new Set(['image/png']), MAX_BACKGROUND_UPLOAD_BYTES: 1024,
+    BACKGROUND_UPLOAD_TYPES: new Set(['image/png']), MAX_BACKGROUND_UPLOAD_BYTES: 1024, MAX_BACKGROUND_SOURCE_BYTES: 4096,
     staticBackgroundFormatContentType: () => 'image/png',
     backgroundDimensionsAreSafe: () => true,
     decodeBackgroundBlob: decode || (async () => ({ objectUrl: `blob:${++decodedId}`, colorHint: '#112233' })),
@@ -113,7 +113,7 @@ for (const errorName of ['StorageError', 'DataLimitError']) {
 
 test('invalid and undecodable backgrounds do not change settings or leak decoded images', async () => {
   const h = backgroundHarness();
-  h.file.size = 2048;
+  h.file.size = 8192;
   await h.policy.handleBackgroundUpload(h.file, 'bg.png');
   assert.equal(h.writes.length, 0);
   assert.match(h.messages[0], /static PNG, JPEG, or WebP background no larger than/);
@@ -123,6 +123,36 @@ test('invalid and undecodable backgrounds do not change settings or leak decoded
   assert.equal(h.writes.length, 0);
   assert.equal(h.state.settings.bgVal, 'asset:old');
   assert.match(h.messages[1], /could not read this background image/);
+});
+
+test('a background over the stored limit is saved as its compacted copy', async () => {
+  const stored = [];
+  const h = backgroundHarness({ store: async (blob) => { stored.push(blob); return 'asset:new'; } });
+  const compacted = new Blob([new Uint8Array(512)], { type: 'image/jpeg' });
+  const sources = [];
+  h.context.compactBackgroundUpload = async (blob) => { sources.push(blob); return compacted; };
+  h.file.size = 2048;
+  h.file.arrayBuffer = async () => new Uint8Array(2048).buffer;
+  await h.policy.handleBackgroundUpload(h.file, 'Pasted image');
+  assert.equal(sources.length, 1);
+  assert.equal(sources[0].size, 2048);
+  assert.deepEqual(stored, [compacted]);
+  assert.equal(h.state.settings.bgVal, 'asset:new');
+  assert.deepEqual(h.messages, []);
+});
+
+test('a background that cannot be compacted reports in the field and keeps the current one', async () => {
+  const h = backgroundHarness();
+  h.context.compactBackgroundUpload = async () => {
+    throw new Error('This image is still larger than 1 MB after compression. Use a smaller or less detailed image.');
+  };
+  h.file.size = 2048;
+  h.file.arrayBuffer = async () => new Uint8Array(2048).buffer;
+  await h.policy.handleBackgroundUpload(h.file, 'Pasted image');
+  assert.equal(h.writes.length, 0);
+  assert.equal(h.state.settings.bgVal, 'asset:old');
+  assert.match(h.messages[0], /still larger than .* after compression/);
+  assert.equal(h.statuses.at(-1), '');
 });
 
 function editorHarness({ upload, save, localIcon = { blob: {}, image: 'data:image/png;base64,AA==', name: 'icon.png' } } = {}) {

@@ -81,6 +81,9 @@ const MAX_ICON_URL_LENGTH = 2048;
 const MAX_TILE_ICON_DATA_URL_LENGTH = Math.ceil(MAX_STORED_ASSET_ICON_READ_BYTES / 3) * 4 + 64;
 const MAX_BACKGROUND_UPLOAD_BYTES = 10_000_000;
 const MAX_REMOTE_BACKGROUND_BYTES = MAX_BACKGROUND_UPLOAD_BYTES;
+// A local image above the stored limit is re-encoded to fit (see
+// compactBackgroundUpload). This bounds how much Lia reads to try.
+const MAX_BACKGROUND_SOURCE_BYTES = 100_000_000;
 const BACKGROUND_DIMENSION_LIMITS = Object.freeze({
   // Standard 8K UHD (7680 × 4320) remains comfortably supported. The
   // independent side limit also permits high-resolution panoramic images.
@@ -6416,8 +6419,8 @@ async function handleBackgroundUpload(file, name) {
   let assetRef = "";
   let adopted = false;
   try {
-    if (!BACKGROUND_UPLOAD_TYPES.has(file.type) || file.size > MAX_BACKGROUND_UPLOAD_BYTES) {
-      throw new Error(`Use a static PNG, JPEG, or WebP background no larger than ${formatByteLimit(MAX_BACKGROUND_UPLOAD_BYTES)}.`);
+    if (!BACKGROUND_UPLOAD_TYPES.has(file.type) || file.size > MAX_BACKGROUND_SOURCE_BYTES) {
+      throw new Error(`Use a static PNG, JPEG, or WebP background no larger than ${formatByteLimit(MAX_BACKGROUND_SOURCE_BYTES)}.`);
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (!isCurrent()) return;
@@ -6426,8 +6429,13 @@ async function handleBackgroundUpload(file, name) {
     if (!backgroundDimensionsAreSafe(bytes, contentType)) {
       throw new Error("Use a background no larger than 40 megapixels, with neither side longer than 16,384 pixels.");
     }
-    setBackgroundStatus("Loading background…", "loading");
-    const blob = new Blob([bytes], { type: contentType });
+    let blob = new Blob([bytes], { type: contentType });
+    const needsCompaction = blob.size > MAX_BACKGROUND_UPLOAD_BYTES;
+    setBackgroundStatus(needsCompaction ? "Processing image…" : "Loading background…", "loading");
+    if (needsCompaction) {
+      blob = await compactBackgroundUpload(blob);
+      if (!isCurrent()) return;
+    }
     decoded = await decodeBackgroundBlob(blob, { deriveColorHint: true });
     if (!isCurrent()) return;
     assetRef = await storeProfileAssetBlob(blob);
@@ -6482,6 +6490,60 @@ async function handleBackgroundUpload(file, name) {
       if (assetRef) scheduleProfileAssetCleanup(assetRef);
     }
   }
+}
+
+// Chrome puts a copied image on the clipboard as a PNG, often several times
+// the size of the JPEG it came from. Instead of rejecting a local image over
+// the stored limit, Lia stores a full-resolution lossy copy of it. JPEG
+// encodes a 40-megapixel image in a fraction of a second, where WebP takes
+// several seconds, so only an image with transparency becomes WebP. The
+// caller has already checked the source's format and pre-decode dimensions.
+async function compactBackgroundUpload(blob) {
+  const objectUrl = URL.createObjectURL(blob);
+  const canvas = document.createElement("canvas");
+  try {
+    let image;
+    try {
+      image = await decodeBackgroundSource(objectUrl);
+    } catch {
+      throw new Error("Lia could not read this background image. Try another static PNG, JPEG, or WebP.");
+    }
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Lia could not prepare this background image. Try a smaller image.");
+    context.drawImage(image, 0, 0);
+    const contentType = blob.type === "image/jpeg" || canvasIsOpaque(context)
+      ? "image/jpeg"
+      : "image/webp";
+    for (const quality of [0.92, 0.85, 0.75]) {
+      const compacted = await canvasToBlob(canvas, contentType, quality);
+      // Chrome encodes a format it cannot produce, such as WebP wider than
+      // 16,383 pixels, as PNG instead.
+      if (compacted?.type !== contentType) break;
+      if (compacted.size <= MAX_BACKGROUND_UPLOAD_BYTES) return compacted;
+    }
+    throw new Error(`This image is still larger than ${formatByteLimit(MAX_BACKGROUND_UPLOAD_BYTES)} after compression. Use a smaller or less detailed image.`);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+    // Release the bitmap now instead of when the canvas is collected.
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+// Reads alpha in strips of about 16 MB so a 40-megapixel image never needs a
+// second full-size pixel buffer.
+function canvasIsOpaque(context) {
+  const { width, height } = context.canvas;
+  const rows = Math.max(1, Math.floor(4_194_304 / width));
+  for (let y = 0; y < height; y += rows) {
+    const { data } = context.getImageData(0, y, width, Math.min(rows, height - y));
+    for (let index = 3; index < data.length; index += 4) {
+      if (data[index] !== 255) return false;
+    }
+  }
+  return true;
 }
 
 function updateBackgroundSettingsUI() {

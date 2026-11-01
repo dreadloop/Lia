@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A background image over 10 MB that you paste, drop, or choose is now saved as a compressed copy instead of being rejected, with "Processing image…" shown while Lia compresses it. Copying a large wallpaper with Chrome's **Copy Image** often produces such a file, because Chrome puts the image on the clipboard as a PNG. The copy keeps the full resolution. Images up to 100 MB are accepted.
 - A text field no longer fades the start or end of its text after a long value that scrolled is cleared or replaced with one that fits.
 - Turning on Online features from the keyboard (Space on the Settings switch) now returns focus to the Settings button when you close the dialog. Focus was lost before.
 - Bulk add now skips a URL that repeats an earlier line or matches a shortcut already in the profile. Skipped duplicates leave the box, take no grid cell, and appear in the count under the box as "already added".

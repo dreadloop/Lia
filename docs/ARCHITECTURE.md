@@ -637,7 +637,13 @@ to the size the decoder allocates. ICO entries are read from their embedded PNG
 or bitmap header (the bitmap's stored height covers the AND mask, so it is
 halved), and the directory's one-byte sizes, where 0 means 256, apply only when
 that header cannot be read. Uploaded
-backgrounds are validated but not resized. Binary data is stored under an
+backgrounds are validated but not resized. A local background over the 10 MB
+stored limit (up to a 100 MB source) is re-encoded at full resolution after its
+header checks, because Chrome copies an image to the clipboard as a PNG that is
+often several times larger than the original. An opaque image becomes a JPEG
+at quality 0.92, falling back to 0.85 and then 0.75. An image with any
+transparency becomes WebP, which keeps alpha but takes seconds to encode at
+40 megapixels. A copy that still exceeds 10 MB is rejected. Binary data is stored under an
 opaque asset reference in browser-local storage, with an optional Cache Storage
 read-through copy and object URL for display.
 

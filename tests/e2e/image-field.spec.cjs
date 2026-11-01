@@ -232,6 +232,93 @@ test("a rejected background reports in the field and keeps the current one", asy
   await expect(liaPage.locator("#bgImageHint")).toHaveText(IMAGE_FIELD_HINT);
 });
 
+// Pastes a 5K PNG with a fine dark texture, like a wallpaper copied with
+// Chrome's Copy Image. As a PNG it is about 16 MB, over the 10 MB stored limit.
+async function pasteLargePng(page, { transparent = false } = {}) {
+  return page.locator("#bgUrlInput").evaluate(async (input, transparent) => {
+    const width = 5120;
+    const height = 2880;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    const pixels = context.createImageData(width, height);
+    let seed = 1;
+    for (let index = 0, pixel = 0; index < pixels.data.length; index += 4, pixel += 1) {
+      const x = pixel % width;
+      const y = (pixel / width) | 0;
+      seed = (seed * 1_103_515_245 + 12_345) >>> 0;
+      const value = 20 + 18 * Math.sin(x * 0.05 + Math.sin(y * 0.03) * 4) + (seed >>> 28);
+      pixels.data[index] = pixels.data[index + 1] = pixels.data[index + 2] = value;
+      pixels.data[index + 3] = transparent && x < width / 2 ? 128 : 255;
+    }
+    context.putImageData(pixels, 0, 0);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], "image.png", { type: "image/png" }));
+    input.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer }));
+    return blob.size;
+  }, transparent);
+}
+
+async function readStoredBackground(page) {
+  const assetRef = (await readActiveProfile(page)).settings.bgVal;
+  return page.evaluate(async (ref) => {
+    const key = profileAssetStorageKey(profileAssetId(ref));
+    const dataUrl = (await chrome.storage.local.get(key))[key];
+    const blob = await (await fetch(dataUrl)).blob();
+    const bitmap = await createImageBitmap(blob);
+    const context = new OffscreenCanvas(1, 1).getContext("2d");
+    context.drawImage(bitmap, 0, 0);
+    return {
+      type: blob.type,
+      size: blob.size,
+      width: bitmap.width,
+      height: bitmap.height,
+      cornerAlpha: context.getImageData(0, 0, 1, 1).data[3]
+    };
+  }, assetRef);
+}
+
+test("a pasted image over 10 MB is stored as a full-size JPEG", async ({ liaPage }) => {
+  await openBackgroundImageSettings(liaPage);
+  expect(await pasteLargePng(liaPage)).toBeGreaterThan(10_000_000);
+
+  await expect(liaPage.locator("#bgImageName")).toHaveText("Pasted image");
+  await expect.poll(async () => (await readActiveProfile(liaPage)).settings.bgType).toBe("upload");
+  await expect(liaPage.locator("#bgImageHint")).toHaveText(IMAGE_FIELD_HINT);
+  const stored = await readStoredBackground(liaPage);
+  expect(stored).toMatchObject({ type: "image/jpeg", width: 5120, height: 2880, cornerAlpha: 255 });
+  expect(stored.size).toBeLessThanOrEqual(10_000_000);
+});
+
+test("a pasted image over 10 MB with transparency keeps it as WebP", async ({ liaPage }) => {
+  await openBackgroundImageSettings(liaPage);
+  expect(await pasteLargePng(liaPage, { transparent: true })).toBeGreaterThan(10_000_000);
+
+  // WebP takes over a second to encode at this size, so the status is visible.
+  await expect(liaPage.locator("#bgStatus")).toHaveText("Processing image…");
+  await expect(liaPage.locator("#bgImageName")).toHaveText("Pasted image", { timeout: 15_000 });
+  await expect(liaPage.locator("#bgStatus")).toBeHidden();
+  const stored = await readStoredBackground(liaPage);
+  expect(stored).toMatchObject({ type: "image/webp", width: 5120, height: 2880 });
+  expect(stored.cornerAlpha).toBeLessThan(255);
+  expect(stored.size).toBeLessThanOrEqual(10_000_000);
+});
+
+test("an image over 100 MB is rejected before Lia reads it", async ({ liaPage }) => {
+  await openBackgroundImageSettings(liaPage);
+  const before = (await readActiveProfile(liaPage)).settings;
+  await liaPage.locator("#bgUrlInput").evaluate((input) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(100_000_001)], "huge.png", { type: "image/png" }));
+    input.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: transfer }));
+  });
+  await expect(liaPage.locator("#bgImageHint"))
+    .toHaveText("Use a static PNG, JPEG, or WebP background no larger than 100 MB.");
+  expect((await readActiveProfile(liaPage)).settings).toEqual(before);
+});
+
 test("a file dropped beside an image field does not replace Lia", async ({ liaPage }) => {
   await openNewShortcutEditor(liaPage, "https://missed-drop.test/");
   const prevented = await liaPage.locator("#tileTitle").evaluate((input) => {

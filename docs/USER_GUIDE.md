@@ -376,8 +376,10 @@ so export a backup first.
 
 Local and remote icons support static PNG, JPEG, WebP, and ICO. Local
 icons may be normalized to fit storage limits. Backgrounds support static PNG,
-JPEG, and WebP. Lia retains the original background and may generate a
-disposable display-sized copy to make later new tabs faster. Animated PNG and
+JPEG, and WebP. Lia retains the original background, unless a local image is
+over 10 MB, in which case Lia saves a full-resolution compressed copy instead.
+Lia may also generate a disposable display-sized copy to make later new tabs
+faster. Animated PNG and
 WebP, plus GIF, AVIF, and SVG, are not supported.
 
 For the exact byte, pixel, profile, cache, and transfer ceilings, see

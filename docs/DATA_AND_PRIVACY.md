@@ -316,6 +316,7 @@ privacy change, not a drop-in replacement for the choice about online features.
 | Pre-decode icon source | 4,096 px per side, 4 megapixels |
 | Previously accepted uploaded icon | Up to 750,000 bytes remains readable |
 | Uploaded/remote background | 10 MB, 16,384 px per side, 40 megapixels |
+| Local background image before compression | 100 MB; Lia stores a lossy copy of one over 10 MB |
 | Combined unique uploaded assets | 75 MB of decoded image bytes |
 | Saved profile metadata | 40 MB |
 | Import/export JSON file | 150 MB |
