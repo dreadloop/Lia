@@ -4,7 +4,10 @@ module.exports = defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
-  workers: 1,
+  // Each test launches its own browser with a disposable profile, so files
+  // run in parallel. Tests within a file stay in order: some measure timing or
+  // layout and fail under the extra load of splitting them.
+  workers: 6,
   timeout: 30_000,
   expect: {
     timeout: 8_000

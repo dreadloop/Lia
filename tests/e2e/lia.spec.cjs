@@ -310,7 +310,9 @@ test("an eligible cached-icon view builds and atomically reuses a disposable atl
     (await (await caches.open("lia-icons-v2")).keys())
       .filter((request) => request.url.startsWith("https://lia-icon-atlases.invalid/"))
       .length
-  )), { timeout: 10_000 }).toBe(1);
+    // The build waits up to 5 seconds for idle time, then decodes every icon,
+    // which takes longer while other test workers load the CPU.
+  )), { timeout: 20_000 }).toBe(1);
 
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
