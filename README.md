@@ -7,7 +7,7 @@ optional profiles.
 Lia is plain HTML, CSS, and JavaScript packaged as a Manifest V3 extension. It
 has no build step, runtime dependencies, analytics, or tracking code.
 
-The current version is **1.0.0**. Download the extension ZIP from
+The current version is **1.1.0**. Download the extension ZIP from
 [GitHub Releases](https://github.com/dreadloop/Lia/releases/latest). This is a
 personal project maintained in a private repository; downloads require repository
 access.
@@ -41,7 +41,7 @@ Shortcut destinations are intentionally limited to valid HTTP and HTTPS URLs.
 Lia targets desktop Chromium-based browsers, including Chrome, Edge, and Brave,
 with Chromium 111 or newer.
 
-1. Download and extract `lia-1.0.0.zip` from GitHub Releases. You can also
+1. Download and extract `lia-1.1.0.zip` from GitHub Releases. You can also
    download and extract this repository, or clone it.
 2. Open your browser's extensions page: `chrome://extensions` in Chrome or
    Chromium, `edge://extensions` in Edge, or `brave://extensions` in Brave.

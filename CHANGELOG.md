@@ -2,69 +2,88 @@
 
 ## Unreleased
 
-- Reopening a shortcut's details right after closing them no longer leaves the **Refresh icon** button disabled.
-- Selecting text in Notes and dragging past the edge of the note now keeps extending the selection toward the pointer. Before, the highlight jumped to the end of the note or disappeared.
-- A shortcut you switch from an Image URL to Favicon or Monogram now remembers that URL. Choosing Image again, even after a reload, puts it back in the field. Clearing the field with **×** forgets it, as it does for backgrounds.
-- A local image in an Image field now shows a thumbnail, "Custom image", and its size in pixels, such as "5120 × 2880", instead of its file name. The field reads the same after a reload; before, the file name changed to "Local image". An empty Image field now says "Paste an image or URL" instead of showing an example address. For a background, the size is that of the saved image, so you can see that a compressed copy kept its full resolution.
-- A background image over 10 MB that you paste, drop, or choose is now saved as a compressed copy instead of being rejected, with "Processing image…" shown while Lia compresses it. Copying a large wallpaper with Chrome's **Copy Image** often produces such a file, because Chrome puts the image on the clipboard as a PNG. The copy keeps the full resolution. Images up to 100 MB are accepted.
-- A text field no longer fades the start or end of its text after a long value that scrolled is cleared or replaced with one that fits.
-- Turning on Online features from the keyboard (Space on the Settings switch) now returns focus to the Settings button when you close the dialog. Focus was lost before.
-- Bulk add now skips a URL that repeats an earlier line or matches a shortcut already in the profile. Skipped duplicates leave the box, take no grid cell, and appear in the count under the box as "already added".
+## 1.1.0 (2026-10-31)
+
+### Shortcuts and icons
+
 - Shortcut icons and Image backgrounds share one **Image** field. Type or paste an image URL, or paste, drop, or choose an image from your device. Lia checks a local image as soon as you add it and keeps the previous image if it is rejected. The icon sources are now Favicon, Monogram, and Image, and the background types are Gradient, Solid color, and Image. Clearing an Image background also forgets its remembered URL.
-- Secondary text in light Glass dialogs is darker. Over a dark wallpaper it measured about 3.2:1, and it now keeps 4.5:1 over any wallpaper. Flyouts, Opaque, and dark dialogs are unchanged.
+- A local image in an Image field now shows a thumbnail, "Custom image", and its size in pixels, such as "5120 × 2880", instead of its file name. The field reads the same after a reload; before, the file name changed to "Local image". An empty Image field now says "Paste an image or URL" instead of showing an example address. For a background, the size is that of the saved image, so you can see that a compressed copy kept its full resolution.
+- A shortcut you switch from an Image URL to Favicon or Monogram now remembers that URL. Choosing Image again, even after a reload, puts it back in the field. Clearing the field with **×** forgets it, as it does for backgrounds.
+- Add a persistent Monogram icon choice. The color button on the icon preview chooses its color, including for favicon fallbacks; the saved color survives icon-source changes.
+- Replace the grey globe on shortcuts without an icon with a colored monogram: the title's first letter on a fixed color picked from the hostname.
+- Show the shortcut editor's color and refresh actions as visible corner buttons on the icon preview, with a second button to retry a failed favicon download.
+- Show only the selected icon source's field in the shortcut editor.
+- Disable icon refresh and favicon retry when online features are off.
+- Open the shortcut editor without focusing Name when you click its edit button.
+- Reopening a shortcut's details right after closing them no longer leaves the **Refresh icon** button disabled.
 - The shortcut editor now saves addresses in the same canonical form as bulk add, link drops, and the context menu. `HTTP://EX.COM` becomes `http://ex.com/`, and `//ex.com` becomes `https://ex.com/`. A host typed with non-ASCII letters, such as `bücher.de`, stays readable when you edit the shortcut again.
-- The **Add page to Lia** context-menu item is now greyed out, and reads "(grid is full)", while the active profile's grid has no free cell. If the grid fills just after you open the menu, the "Grid is full" message now appears in the Lia tab you are viewing, once, instead of in a later new tab.
-- A gradient background that fell back to the plain CSS version after you opened many Lia tabs (Chromium keeps at most 16 WebGL contexts) now comes back when you return to that tab.
-- Icons that failed to download because of a network problem, a timeout, or a server error now retry after five minutes, or at once when you come back online. Only answers that will not change (such as 404, or an image Lia rejects) still stop retries for 24 hours.
-- Open Lia tabs now share their cached icon and background lists. A tab no longer erases another tab's entries when it saves, no longer deletes a background another tab just cached, and uses an icon another tab downloaded instead of downloading it again.
-- Use the muted text color for placeholders in every dialog field. They were Chromium's default gray, about 3:1 against dark Glass.
+- Add shortcuts by dropping a link from a page, the bookmarks bar, or the address bar onto an empty grid cell. With online features on, Lia then replaces the link text with the page's title.
 - Bulk add now keeps the dialog open when it skips lines. It adds the URLs that fit, leaves only the skipped lines in the box, and says under the box how many were invalid and how many did not fit.
-- Draw overlapping gradient clouds on the WebGL canvas in the same order as the CSS fallback, where the first cloud paints on top. Overlaps shift by up to about 4% of the color range, so they match the look the presets were tuned against.
-- Reject extended WebP images whose declared canvas size differs from the size inside the image data, and those with no image data, as icons and backgrounds.
-- Titles of pages that declare their text encoding only in the page (`<meta charset>`) now decode correctly instead of showing replacement characters.
-- Renaming or editing a profile from a tab that has not yet followed another tab's profile switch no longer reverts after the next new tab opens.
-- A configuration export now says when a profile could not be read and is missing from the file. Selecting a damaged profile shows a message and stays on the current one, and shortcuts added from the context menu go to the active profile.
-- Remove uploaded icons and backgrounds that nothing uses even when the page was closed before cleanup ran. Lia now saves a local list of images to clean up and finishes the job on the next new tab.
+- Bulk add now skips a URL that repeats an earlier line or matches a shortcut already in the profile. Skipped duplicates leave the box, take no grid cell, and appear in the count under the box as "already added".
+- The **Add page to Lia** context-menu item is now greyed out, and reads "(grid is full)", while the active profile's grid has no free cell. If the grid fills just after you open the menu, the "Grid is full" message now appears in the Lia tab you are viewing, once, instead of in a later new tab.
+- Drag a shortcut by its three-dot control as well as its icon.
 - Shrinking the grid now moves only the shortcuts that no longer fit. Shortcuts still inside the new grid stay put, and the "Releasing will move" count matches.
+- Default new profiles to a 70px icon size so the default 11×7 grid fits a 1440×900 window. Existing profiles keep their saved size.
+- Give shortcut labels a medium weight and a soft shadow in the opposite tone so they stay legible over images and patterns.
+- Scale shortcut icon corners with the icon size.
+- Icons that failed to download because of a network problem, a timeout, or a server error now retry after five minutes, or at once when you come back online. Only answers that will not change (such as 404, or an image Lia rejects) still stop retries for 24 hours.
+- Read up to 2 MB of a page when looking up its title, so pages that place the title after long scripts, such as YouTube watch pages, no longer fall back to the hostname.
+- Titles of pages that declare their text encoding only in the page (`<meta charset>`) now decode correctly instead of showing replacement characters.
+- Start the first profile without shortcuts. Empty profiles show a tip about adding shortcuts with the **Add shortcut** button or by right-clicking a webpage, and **Dismiss tip** hides it on this installation.
+
+### Backgrounds
+
+- Replace the Default background type with Gradient, which offers seven color presets (Default, Berry, Ocean, Ember, Forest, Sorbet, and Slate). Each preset has a light and a dark version that follows the theme, and Automatic label color follows the theme too.
+- Draw gradient backgrounds with dithered WebGL to remove visible banding in dark themes. Browsers without WebGL fall back to CSS gradients.
+- Draw overlapping gradient clouds on the WebGL canvas in the same order as the CSS fallback, where the first cloud paints on top. Overlaps shift by up to about 4% of the color range, so they match the look the presets were tuned against.
+- A gradient background that fell back to the plain CSS version after you opened many Lia tabs (Chromium keeps at most 16 WebGL contexts) now comes back when you return to that tab.
+- Remove the Plaid pattern; profiles that used it now show no pattern. Gradient and Solid color each keep their own pattern choice.
+- A background image over 10 MB that you paste, drop, or choose is now saved as a compressed copy instead of being rejected, with "Processing image…" shown while Lia compresses it. Copying a large wallpaper with Chrome's **Copy Image** often produces such a file, because Chrome puts the image on the clipboard as a PNG. The copy keeps the full resolution. Images up to 100 MB are accepted.
+- When a site blocks a background download (HTTP 401 or 403), the error now suggests saving the image and adding it in the Image field. A rate limit (HTTP 429) suggests trying later or adding the saved image.
+
+### Search, Notes, and widgets
+
+- Show an arrow button in Search once you type. Click it to search in the current tab, or Cmd/Ctrl-click or middle-click it to open a background tab.
+- Open a search in a background tab with Cmd+Enter on macOS or Ctrl+Enter on Windows and Linux, keeping Lia and your draft.
+- Add a search engine choice to quick setup.
+- Make the Notes **Auto** background match the profile's Style (Glass or Opaque) in every theme, add a **Yellow** background with separate light and dark palettes, and keep **Custom**. Notes appearance changes preview live and revert if you cancel or the save fails.
+- Selecting text in Notes and dragging past the edge of the note now keeps extending the selection toward the pointer. Before, the highlight jumped to the end of the note or disappeared.
 - Shortcuts covered by a moved or newly shown Search or Notes keep their on-screen order in the cells they move to.
 - When Search or Notes cannot be shown or fit after a resize because the other widget is in the way, the message names that widget and says to move it. A grid that is simply too small now says to increase its size instead of suggesting removing shortcuts.
-- Make Tab enter an open Settings, Profiles, or Widgets menu from its button and continue to the next bar control, and return keyboard focus to the opener, or the menu's button, when a dialog closes. Pointer-opened dialogs still release focus.
-- Send remote icon, background, and page-title requests without cookies or saved credentials. Images that need a sign-in no longer load, and titles of sign-in-only pages may be generic.
-- Abort an in-flight dropped-link title lookup when online features are disabled.
-- Re-selecting the visible profile while another profile is loading cancels the pending switch.
-- Ignore Option/Alt + number profile shortcuts while profiles are off. Renaming a profile no longer saves on the Enter that confirms an IME conversion, and Escape cancels only the rename.
+
+### Look and feel
+
 - Use a more saturated brand purple (#7f3bfe) for the extension icon and the light-theme accent. Filled buttons, switches, and slider thumbs use it in both themes. The dark-theme accent for focus rings and tints is #9d82fe. Filled-button hovers mix 10% toward the text color.
-- Add a persistent Monogram icon choice. Click a monogram preview to choose its color, including favicon fallbacks; the saved color survives icon-source changes.
 - Use the system font with one type scale (six sizes, three weights) and shared corner-radius tokens. The declared Inter family never loaded, and unsized text fell to the browser's 12px extension default.
 - Replace text-character glyphs with one SVG icon set, including a sliders icon for Settings and a clearer bulk-add icon.
 - Use one segmented control for every choice group, align Settings controls to one column with sliders on the label's line, and restyle selects, color wells, and file pickers to match.
-- Default new profiles to a 70px icon size so the default 11×7 grid fits a 1440×900 window. Existing profiles keep their saved size.
-- Give shortcut labels a medium weight and a soft shadow in the opposite tone so they stay legible over images and patterns.
-- Show only the selected icon source's field in the shortcut editor, and rename the sources to Favicon, Image URL, and Upload.
+- Make Opaque surfaces solid, with a neutral charcoal in dark themes, and frost Glass more heavily.
+- Secondary text in light Glass dialogs is darker. Over a dark wallpaper it measured about 3.2:1, and it now keeps 4.5:1 over any wallpaper. Flyouts, Opaque, and dark dialogs are unchanged.
+- Use the muted text color for placeholders in every dialog field. They were Chromium's default gray, about 3:1 against dark Glass.
 - Group import and export by scope (everything or one profile), right-align dialog actions, and fill the destructive confirmation button.
 - Use sentence case and a real ellipsis throughout the interface.
-- Replace the grey globe on shortcuts without an icon with a colored monogram: the title's first letter on a fixed color picked from the hostname.
-- Replace the Default background type with Gradient, which offers seven color presets (Default, Berry, Ocean, Ember, Forest, Sorbet, and Slate). Each preset has a light and a dark version that follows the theme, and Automatic label color follows the theme too.
-- Draw gradient backgrounds with dithered WebGL to remove visible banding in dark themes. Browsers without WebGL fall back to CSS gradients.
-- Remove the Plaid pattern; profiles that used it now show no pattern. Gradient and Solid color each keep their own pattern choice.
-- Add shortcuts by dropping a link from a page, the bookmarks bar, or the address bar onto an empty grid cell. With online features on, Lia then replaces the link text with the page's title.
-- Read up to 2 MB of a page when looking up its title, so pages that place the title after long scripts, such as YouTube watch pages, no longer fall back to the hostname.
-- Start the first profile without shortcuts. Empty profiles show a tip about adding shortcuts with + or the context menu, and **Dismiss tip** hides it on this installation.
-- Add a search engine choice to quick setup.
-- Make the Notes **Auto** background match the profile's Style (Glass or Opaque) in every theme, add a **Yellow** background with separate light and dark palettes, and keep **Custom**. Notes appearance changes preview live and revert if you cancel or the save fails.
-- Make Opaque surfaces solid, with a neutral charcoal in dark themes, and frost Glass more heavily.
-- Show an arrow button in Search once you type. Click it to search in the current tab, or Cmd/Ctrl-click or middle-click it to open a background tab.
-- Open a search in a background tab with Cmd+Enter on macOS or Ctrl+Enter on Windows and Linux, keeping Lia and your draft.
+- A text field no longer fades the start or end of its text after a long value that scrolled is cleared or replaced with one that fits.
+
+### Keyboard and menus
+
+- Make Tab enter an open Settings, Profiles, or Widgets menu from its button and continue to the next bar control, and return keyboard focus to the opener, or the menu's button, when a dialog closes. Pointer-opened dialogs still release focus.
+- Turning on Online features from the keyboard (Space on the Settings switch) now returns focus to the Settings button when you close the dialog. Focus was lost before.
 - Keep control-bar menus open when you switch windows with auto-hide on. Returning to Lia no longer reveals the hidden bar unless the pointer reaches its edge or keyboard focus does.
 - Stop the auto-hidden control bar from appearing while you drag a shortcut or widget, and close open menus when a drag starts.
-- Drag a shortcut by its three-dot control as well as its icon.
-- Use decimal MB and KB for every size limit. Limits shrink by 2.3 to 4.6 percent, so data within that margin of a limit may now be rejected or trimmed.
-- Show the shortcut editor's color and refresh actions as visible corner buttons on the icon preview, with a second button to retry a failed favicon download.
-- Disable icon refresh and favicon retry when online features are off.
-- When a site blocks a background download (HTTP 401 or 403), the error now suggests saving the image and adding it in the Image field. A rate limit (HTTP 429) suggests trying later or adding the saved image.
 - Keep Settings flyouts open when a text selection ends outside them, and keep dialogs open when you click their padding.
-- Open the shortcut editor without focusing Name when you click its edit button.
-- Scale shortcut icon corners with the icon size.
+- Ignore Option/Alt + number profile shortcuts while profiles are off. Renaming a profile no longer saves on the Enter that confirms an IME conversion, and Escape cancels only the rename.
+
+### Privacy and data
+
+- Send remote icon, background, and page-title requests without cookies or saved credentials. Images that need a sign-in no longer load, and titles of sign-in-only pages may be generic.
+- Abort an in-flight dropped-link title lookup when online features are disabled.
+- Reject extended WebP images whose declared canvas size differs from the size inside the image data, and those with no image data, as icons and backgrounds.
+- Use decimal MB and KB for every size limit. Limits shrink by 2.3 to 4.6 percent, so data within that margin of a limit may now be rejected or trimmed.
+- Open Lia tabs now share their cached icon and background lists. A tab no longer erases another tab's entries when it saves, no longer deletes a background another tab just cached, and uses an icon another tab downloaded instead of downloading it again.
+- Renaming or editing a profile from a tab that has not yet followed another tab's profile switch no longer reverts after the next new tab opens.
+- A configuration export now says when a profile could not be read and is missing from the file. Selecting a damaged profile shows a message and stays on the current one, and shortcuts added from the context menu go to the active profile.
+- Re-selecting the visible profile while another profile is loading cancels the pending switch.
+- Remove uploaded icons and backgrounds that nothing uses even when the page was closed before cleanup ran. Lia now saves a local list of images to clean up and finishes the job on the next new tab.
 
 ## 1.0.0 (2026-10-11)
 
