@@ -68,6 +68,9 @@ test("a click with small pointer movement and keyboard activation still open sho
   await expect(liaPage.locator("#tileDialog")).toBeVisible();
   await liaPage.keyboard.press("Escape");
   const button = tile.locator(".tile-edit");
+  // A frame after a pointer-opened dialog closes, Lia blurs its opener.
+  await expect(liaPage.locator("#tileDialog")).not.toBeVisible();
+  await expect(button).not.toBeFocused();
   for (const key of ["Enter", "Space"]) {
     await button.focus();
     await liaPage.keyboard.press(key);
