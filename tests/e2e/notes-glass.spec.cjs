@@ -27,6 +27,7 @@ test("Notes Auto follows Style and theme while Custom stays solid and retains it
   await selectBackground(liaPage, "Custom");
   await liaPage.locator("#notesCustomColorInput").fill("#204060");
   await liaPage.locator("#saveNotesConfigButton").click();
+  await expect(liaPage.locator("#notesConfigDialog")).toBeHidden();
   await selectStyle(liaPage, "Glass");
   await expect(widget).toHaveCSS("background-color", "rgb(32, 64, 96)");
   await expect(widget).toHaveCSS("backdrop-filter", "none");
@@ -36,6 +37,8 @@ test("Notes Auto follows Style and theme while Custom stays solid and retains it
   await expect(liaPage.locator("#notesConfigDialog").getByRole("radio")).toHaveCount(3);
   await expect(liaPage.locator("#notesCustomColorField")).toBeHidden();
   await liaPage.locator("#saveNotesConfigButton").click();
+  // The dialog previews colors before the write finishes; it closes on commit.
+  await expect(liaPage.locator("#notesConfigDialog")).toBeHidden();
   await expect(widget).toHaveCSS("background-color", "rgba(28, 28, 28, 0.8)");
   await expect(widget).toHaveCSS("backdrop-filter", "blur(40px) saturate(1.5)");
   await liaPage.reload();

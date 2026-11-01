@@ -348,8 +348,10 @@ test("a pasted image over 10 MB is stored as a full-size JPEG", async ({ liaPage
 
   // After a reload Lia paints a screen-sized copy, but the chip still
   // reports the stored original.
-  await expect.poll(() => liaPage.evaluate(() => Object.keys(state.backgroundDerivatives).length))
-    .toBeGreaterThan(0);
+  // The copy's metadata saves on a short timer; reload only once it is stored.
+  await expect.poll(() => liaPage.evaluate(async () => Object.keys(
+    (await chrome.storage.local.get("liaBackgroundDerivativeMetadata:v1"))["liaBackgroundDerivativeMetadata:v1"] || {}
+  ).length)).toBeGreaterThan(0);
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   expect(await liaPage.evaluate(() => state.displayedBackgroundDerivative?.width)).toBeLessThan(5120);

@@ -127,6 +127,8 @@ for (const [name, click] of [
     await liaPage.locator("#customSearchUrl").fill("https://search.example/?q=%s");
     await liaPage.locator("#customSearchName").fill("Example Search");
     await liaPage.locator("#saveSearchConfigButton").click();
+    // The modal dialog makes the search field inert until the save commits.
+    await expect(liaPage.locator("#searchConfigDialog")).toBeHidden();
     const input = liaPage.locator("#searchInput");
     await input.fill("Disposable draft");
     const liaUrl = liaPage.url();

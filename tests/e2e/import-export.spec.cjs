@@ -120,7 +120,13 @@ test('a rejected asset-bearing configuration import writes no orphan asset batch
   const result = await liaPage.evaluate(async () => {
     const profile = structuredClone(state.activeProfile);
     profile.tiles[0].image = 'data:image/png;base64,synthetic';
-    const before = await chrome.storage.local.get(null);
+    // Startup keeps saving disposable caches (failed icons, cache metadata) on
+    // timers, so compare everything except those.
+    const disposable = new Set([ICON_CACHE_KEY, BACKGROUND_CACHE_KEY, BACKGROUND_DERIVATIVE_CACHE_KEY,
+      FAILED_ICON_URLS_KEY, CONTEXT_MENU_STATE_KEY]);
+    const snapshot = async () => JSON.stringify(Object.entries(await chrome.storage.local.get(null))
+      .filter(([key]) => !disposable.has(key)));
+    const before = await snapshot();
     const originalPrepare = prepareProfileAssetFromDataUrl, originalPersist = persistProfileStorage;
     prepareProfileAssetFromDataUrl = async () => ({ ref: profileAssetRef('synthetic-test', 1),
       storageKey: profileAssetStorageKey('synthetic-test'), dataUrlForStorage: 'synthetic bytes' });
@@ -134,7 +140,7 @@ test('a rejected asset-bearing configuration import writes no orphan asset batch
     try { await applyImportedConfig({ profiles: [profile], activeProfileId: profile.id }); }
     catch (failure) { error = failure.name; }
     finally { prepareProfileAssetFromDataUrl = originalPrepare; persistProfileStorage = originalPersist; }
-    return { error, combined, unchanged: JSON.stringify(await chrome.storage.local.get(null)) === JSON.stringify(before) };
+    return { error, combined, unchanged: await snapshot() === before };
   });
   expect(result).toEqual({ error: 'StorageConflictError', combined: true, unchanged: true });
 });

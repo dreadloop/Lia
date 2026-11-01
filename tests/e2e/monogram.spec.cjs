@@ -473,8 +473,12 @@ test("pressing the color button again dismisses the open picker", async ({ liaPa
   await liaPage.keyboard.press("Enter");
   await expect.poll(pickerOpen).toBe(true);
   // A key that closes the picker from inside it leaves the next press able to reopen it.
-  await liaPage.keyboard.press("Enter");
-  await expect.poll(pickerOpen).toBe(false);
+  // Chrome's chooser on Linux can ignore a key pressed just after it opens, so
+  // press again only while it is still open.
+  await expect(async () => {
+    if (await pickerOpen()) await liaPage.keyboard.press("Enter");
+    await expect.poll(pickerOpen, { timeout: 1_000 }).toBe(false);
+  }).toPass();
   await action.focus();
   await liaPage.keyboard.press("Enter");
   await expect.poll(pickerOpen).toBe(true);

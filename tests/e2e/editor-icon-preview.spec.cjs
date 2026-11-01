@@ -79,6 +79,8 @@ test("shortcut details focuses Name only when opened from the keyboard", async (
   await expect(title).toBeFocused();
   await liaPage.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  // A frame after a pointer-opened dialog closes, Lia blurs its opener.
+  await expect(editButton).not.toBeFocused();
 
   await editButton.focus();
   await liaPage.keyboard.press("Enter");

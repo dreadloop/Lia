@@ -260,9 +260,14 @@ test("editor preview debounces keystrokes and fetches only the stabilized URL", 
   await liaPage.getByRole("radio", { name: "Image", exact: true }).click();
 
   const tileImage = liaPage.locator("#tileImage");
-  await tileImage.fill(partialUrl);
-  await tileImage.fill(secondUrl);
-  await tileImage.fill(finalUrl);
+  // Type all three in one task; separate fills can land more than one debounce
+  // interval apart on a slow machine.
+  await tileImage.evaluate((input, urls) => {
+    for (const url of urls) {
+      input.value = url;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }, [partialUrl, secondUrl, finalUrl]);
 
   await expect.poll(() => counts[finalUrl]).toBe(1);
   expect(counts[partialUrl]).toBe(0);
