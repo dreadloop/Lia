@@ -1,8 +1,12 @@
 name: Tests
 
+# Runs only for version tags and on demand. The browser suite takes about 20
+# minutes, and this private repository's Actions minutes are limited; run
+# `npm run test:all` locally for everyday changes.
 on:
   push:
-  pull_request:
+    tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read

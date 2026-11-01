@@ -273,9 +273,16 @@ a single worker and sets the length of the whole run.
 Keep this suite focused on high-value user journeys rather than duplicating
 every fast policy test in a browser.
 
-The GitHub Actions workflow runs both suites on pushes and pull requests.
-It retains Playwright screenshots and traces for 14 days when a
-browser test fails.
+The GitHub Actions workflow runs the release gate (`npm run release:check`)
+when a `v*` tag is pushed, or when started from the repository's Actions tab
+(`gh workflow run Tests`). Ordinary pushes and pull requests do not run it,
+because Actions minutes are limited; run `npm run test:all` locally instead.
+On CI, Playwright uses two workers to match the runner's two CPU cores and
+retries a failed browser test once. A test that passes only on the retry is
+reported as flaky; check the run's flaky list before publishing a release, and
+fix any test that keeps appearing there. Local runs never retry. The
+workflow retains Playwright screenshots and traces for 14 days when a browser
+test fails.
 
 Coverage percentages currently describe only directly imported policy modules.
 Functions evaluated from `app.js` and real-browser execution are not included,
@@ -574,8 +581,9 @@ GitHub's automatic source archives include development files; use the attached
 - Commit the release documentation and changelog, then run the release gate and
   build from that exact commit. Review the outgoing history, tag identity,
   release notes, archive contents, and metadata for privacy.
-- Push the reviewed commit, verify GitHub CI, and create an annotated version tag
-  pointing to that commit. Keep the repository private.
+- Create an annotated version tag pointing to the reviewed commit, and push the
+  commit and tag. The tag starts GitHub CI; verify that it passes before
+  creating the release. Keep the repository private.
 - Create a draft with the verified ZIP and `SHA256SUMS`. Include the minimum
   Chromium version, extraction and **Load unpacked** steps, manual update
   instructions, and a configuration-backup reminder.
@@ -611,7 +619,8 @@ Before the first push, or changing repository visibility:
   inventory. Include runtime files, tests, development scripts, the lockfile,
   license, maintained documentation, and the CI workflow.
 - Inspect the remote configuration, push only the intended branch or tags, and
-  confirm the uploaded commit and GitHub Actions result. Clone into a fresh
+  confirm the uploaded commit. Ordinary pushes do not run GitHub Actions; start
+  the Tests workflow manually when you need a CI result. Clone into a fresh
   temporary directory and verify that the documented installation and test
   commands work from that clone.
 
