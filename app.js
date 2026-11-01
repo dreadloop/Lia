@@ -11887,7 +11887,9 @@ async function handleSave(event) {
   if (form.dataset.saving === "true") return;
   const profileId = state.activeProfileId;
   const sessionId = editorSessionId;
-  const isCurrent = () => state.activeProfileId === profileId && editorSessionId === sessionId;
+  // The close event that ends the session arrives a task after Escape closes
+  // the dialog, so a closed dialog also ends this save.
+  const isCurrent = () => dialog.open && state.activeProfileId === profileId && editorSessionId === sessionId;
   const existing = findTile(fields.id.value);
   const previousImage = existing?.image || "";
   // The limit applies to the stored form, which can be longer than the input.

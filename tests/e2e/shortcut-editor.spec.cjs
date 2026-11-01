@@ -335,6 +335,34 @@ for (const failureType of ['StorageError', 'DataLimitError']) {
   });
 }
 
+test('closing the editor while an uploaded icon saves discards the shortcut before the close event', async ({ liaPage }) => {
+  await openShortcutEditor(liaPage, 'https://close-race.test');
+  await liaPage.locator('#tileTitle').fill('Closed race');
+  await liaPage.getByRole('radio', { name: 'Image', exact: true }).click();
+  await liaPage.locator('#tileFile').setInputFiles(syntheticPngUpload());
+  await liaPage.waitForFunction(() => Boolean(editorLocalIcon?.blob));
+  await liaPage.evaluate(() => {
+    const original = storeProfileAssetBlob;
+    // Store first, then hold the result, so releasing it resumes the save
+    // within the same task.
+    storeProfileAssetBlob = async (...args) => {
+      const ref = await original(...args);
+      await new Promise(resolve => { globalThis.releaseIconUpload = resolve; });
+      return ref;
+    };
+    const cleanup = scheduleProfileAssetCleanup;
+    scheduleProfileAssetCleanup = ref => { globalThis.abandonedIcon = ref; cleanup(ref); };
+  });
+  await liaPage.locator('#saveTileButton').click();
+  await liaPage.waitForFunction(() => Boolean(globalThis.releaseIconUpload));
+  // Escape closes the dialog at once, but its close event is queued as a task.
+  await liaPage.evaluate(() => { dialog.close(); releaseIconUpload(); });
+  await liaPage.waitForFunction(() => Boolean(globalThis.abandonedIcon));
+  await liaPage.reload();
+  await expect(liaPage.locator('.tile')).toHaveCount(5);
+  expect((await readActiveProfile(liaPage)).tiles.some(tile => tile.title === 'Closed race')).toBe(false);
+});
+
 for (const cancel of [false, true]) {
   test(`uploaded shortcut ${cancel ? 'cancels safely' : 'ignores repeated submissions and uses current placement'}`, async ({ liaPage }) => {
     await openShortcutEditor(liaPage, 'https://upload-race.test');

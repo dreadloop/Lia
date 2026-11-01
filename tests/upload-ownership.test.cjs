@@ -165,7 +165,7 @@ function editorHarness({ upload, save, localIcon = { blob: {}, image: 'data:imag
   fields.title.value = 'Synthetic upload'; fields.url.value = 'https://example.test';
   const cleaned = [], writes = [], paints = [], alerts = [];
   const context = loadFunctions(['handleSave', 'persistEditorTile'], {
-    state, form, fields, editorSessionId: 1, editorMonogramColor: '', editorLocalIcon: localIcon, URL, Error,
+    state, form, fields, dialog: { open: true }, editorSessionId: 1, editorMonogramColor: '', editorLocalIcon: localIcon, URL, Error,
     crypto: { randomUUID: () => 'new-tile' },
     document: { querySelector: () => ({ value: 'image' }) },
     findTile: id => state.tiles.find(tile => tile.id === id), normalizeUrl: value => value, canonicalShortcutUrl: value => value,
@@ -204,7 +204,7 @@ test('editor locks before image processing and rebases placement before writing'
   assert.equal(h.form.dataset.saving, 'false');
 });
 
-for (const change of ['close', 'profile', 'deleted']) {
+for (const change of ['close', 'dialog close before its close event', 'profile', 'deleted']) {
   test(`editor abandons pending image processing after ${change}`, async () => {
     const gate = deferred();
     const h = editorHarness({ upload: () => gate.promise });
@@ -214,6 +214,7 @@ for (const change of ['close', 'profile', 'deleted']) {
     }
     const pending = h.policy.handleSave({ preventDefault() {} });
     if (change === 'close') h.context.editorSessionId++;
+    else if (change.startsWith('dialog close')) h.context.dialog.open = false;
     else if (change === 'profile') h.state.activeProfileId = 'b';
     else h.state.tiles = [];
     gate.resolve('asset:new');
@@ -276,7 +277,7 @@ test('uploaded icon write failures are surfaced by the editor instead of falling
   const saves = [];
   const form = { dataset: {} };
   const { policy } = loadFunctions(['handleSave'], {
-    state: { activeProfileId: 'a' }, form, Error, editorSessionId: 1, editorMonogramColor: '',
+    state: { activeProfileId: 'a' }, form, dialog: { open: true }, Error, editorSessionId: 1, editorMonogramColor: '',
     fields: { id: { value: '' }, title: { value: 'Title' }, url: { value: 'https://example.test' }, image: { value: '' } },
     editorLocalIcon: { blob: {}, image: 'data:image/png;base64,AA==', name: 'icon.png' },
     document: { querySelector: () => ({ value: 'image' }) },
