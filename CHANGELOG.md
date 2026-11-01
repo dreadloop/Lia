@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reopening a shortcut's details right after closing them no longer leaves the **Refresh icon** button disabled.
 - Selecting text in Notes and dragging past the edge of the note now keeps extending the selection toward the pointer. Before, the highlight jumped to the end of the note or disappeared.
 - A shortcut you switch from an Image URL to Favicon or Monogram now remembers that URL. Choosing Image again, even after a reload, puts it back in the field. Clearing the field with **×** forgets it, as it does for backgrounds.
 - A local image in an Image field now shows a thumbnail, "Custom image", and its size in pixels, such as "5120 × 2880", instead of its file name. The field reads the same after a reload; before, the file name changed to "Local image". An empty Image field now says "Paste an image or URL" instead of showing an example address. For a background, the size is that of the saved image, so you can see that a compressed copy kept its full resolution.

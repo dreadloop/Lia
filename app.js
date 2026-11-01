@@ -12453,6 +12453,9 @@ dialog.addEventListener("keydown", (event) => {
 // Native dialogs can be dismissed with Escape, which does not invoke the
 // button handlers above. Keep the page state in sync for every close path.
 dialog.addEventListener("close", () => {
+  // The close event arrives a task after close(). If the editor reopened in
+  // between, openEditor already reset this state for the new session.
+  if (dialog.open) return;
   editorSessionId += 1;
   setTileEditorSaving(false);
   cancelTitleFetch();

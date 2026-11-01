@@ -51,6 +51,23 @@ test("cached icon refresh follows Online features while retaining the preview", 
   expect(requests).toBe(cachedRequests + 1);
 });
 
+test("reopening shortcut details before the close event keeps the new session", async ({ context, liaPage }) => {
+  const image = "https://icons.example/reopen-preview.png";
+  await context.route(image, (route) => route.fulfill({
+    contentType: "image/png",
+    body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64")
+  }));
+  // The dialog's close event is queued as a task, so it fires after the reopen.
+  await liaPage.evaluate((image) => {
+    openEditor({ ...state.tiles[0], image });
+    closeEditor();
+    openEditor({ ...state.tiles[0], image });
+  }, image);
+  await expect(liaPage.locator("#tileDialog")).toBeVisible();
+  await expect(liaPage.locator("#dialogIconActionButton")).toBeEnabled();
+  await expect(liaPage.locator("body")).toHaveClass(/modal-open/);
+});
+
 test("offline favicon retry is disabled while monogram color remains available", async ({ liaPage }) => {
   await liaPage.locator(".tile").filter({ hasText: "Wikipedia" }).locator(".tile-edit").click();
   const retry = liaPage.locator("#dialogIconRetryButton");
