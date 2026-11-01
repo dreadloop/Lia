@@ -132,6 +132,56 @@ test("an icon field keeps typing out of a local image and accepts only URL text"
   await expect(liaPage.locator("#tileImageHint")).toHaveText(IMAGE_FIELD_HINT);
 });
 
+async function editShortcut(page, title) {
+  await revealControls(page);
+  const tile = page.locator(".tile", { hasText: title });
+  await tile.hover();
+  await tile.locator(".tile-edit").click();
+  await expect(page.locator("#tileDialog")).toHaveAttribute("open", "");
+}
+
+async function saveShortcut(page) {
+  await page.locator("#saveTileButton").click();
+  await expect(page.locator("#tileDialog")).not.toHaveAttribute("open", "");
+}
+
+test("an icon URL comes back after the shortcut is saved on another source", async ({ liaPage }) => {
+  const iconUrl = "https://icons.example/remembered.png";
+  await openNewShortcutEditor(liaPage, "https://remembered-icon.test/");
+  await liaPage.locator("#tileTitle").fill("Remembered");
+  await liaPage.locator("#tileImage").fill(iconUrl);
+  await saveShortcut(liaPage);
+
+  await editShortcut(liaPage, "Remembered");
+  await liaPage.getByRole("radio", { name: "Favicon" }).check({ force: true });
+  await saveShortcut(liaPage);
+  const tile = (await readActiveProfile(liaPage)).tiles.find((candidate) => candidate.title === "Remembered");
+  expect(tile.image).not.toBe(iconUrl);
+  expect(tile.lastImageUrl).toBe(iconUrl);
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await editShortcut(liaPage, "Remembered");
+  await expect(liaPage.getByRole("radio", { name: "Favicon" })).toBeChecked();
+  await liaPage.getByRole("radio", { name: "Image" }).check({ force: true });
+  await expect(liaPage.locator("#tileImage")).toHaveValue(iconUrl);
+  await saveShortcut(liaPage);
+  const restored = (await readActiveProfile(liaPage)).tiles.find((candidate) => candidate.title === "Remembered");
+  expect(restored.image).toBe(iconUrl);
+  expect(restored).not.toHaveProperty("lastImageUrl");
+
+  // Clearing the field forgets the URL, as it does for a background.
+  await editShortcut(liaPage, "Remembered");
+  await liaPage.locator("#tileImageField").getByRole("button", { name: "Clear image" }).click();
+  await liaPage.getByRole("radio", { name: "Monogram" }).check({ force: true });
+  await saveShortcut(liaPage);
+  const cleared = (await readActiveProfile(liaPage)).tiles.find((candidate) => candidate.title === "Remembered");
+  expect(cleared).not.toHaveProperty("lastImageUrl");
+  await editShortcut(liaPage, "Remembered");
+  await liaPage.getByRole("radio", { name: "Image" }).check({ force: true });
+  await expect(liaPage.locator("#tileImage")).toHaveValue("");
+});
+
 test("text pastes into the shortcut name stay native", async ({ liaPage }) => {
   await openNewShortcutEditor(liaPage, "https://native-paste.test/");
   await copyTextToClipboard(liaPage, "Pasted name");

@@ -357,6 +357,9 @@ test("an automatic monogram still follows its hostname", async ({ liaPage }) => 
 test("configuration export and import preserve explicit monogram fields", async ({ liaPage }) => {
   await openNewShortcutEditor(liaPage, "mono-roundtrip.test");
   await liaPage.locator("#tileTitle").fill("Mono Roundtrip");
+  // The Image field's URL is remembered while Monogram is chosen.
+  await liaPage.getByRole("radio", { name: "Image" }).click();
+  await liaPage.locator("#tileImage").fill("https://icons.example/roundtrip.png");
   await liaPage.getByRole("radio", { name: "Monogram" }).click();
   await simulateColorChoice(liaPage, "#5b4bdb");
   await saveEditor(liaPage);
@@ -373,7 +376,9 @@ test("configuration export and import preserve explicit monogram fields", async 
   const exported = payload.profiles
     .flatMap((profile) => profile.tiles)
     .find((tile) => tile.title === "Mono Roundtrip");
-  expect(exported).toMatchObject({ image: "", iconMode: "monogram", monogramColor: "#5b4bdb" });
+  expect(exported).toMatchObject({
+    image: "", iconMode: "monogram", monogramColor: "#5b4bdb", lastImageUrl: "https://icons.example/roundtrip.png"
+  });
 
   // Remove the tile so the import visibly restores it.
   await liaPage.locator(".tile").filter({ hasText: "Mono Roundtrip" }).locator(".tile-edit").click();
@@ -389,7 +394,7 @@ test("configuration export and import preserve explicit monogram fields", async 
 
   await expect(liaPage.locator(".tile").filter({ hasText: "Mono Roundtrip" })).toHaveCount(1);
   expect(await storedTileByTitle(liaPage, "Mono Roundtrip")).toMatchObject({
-    image: "", iconMode: "monogram", monogramColor: "#5b4bdb"
+    image: "", iconMode: "monogram", monogramColor: "#5b4bdb", lastImageUrl: "https://icons.example/roundtrip.png"
   });
   await expect.poll(() => gridMonogramFill(liaPage, "Mono Roundtrip")).toBe(hexToRgb("#5b4bdb"));
 });

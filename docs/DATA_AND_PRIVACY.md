@@ -149,8 +149,13 @@ Shortcuts may also store `iconMode` (`"monogram"` or an empty string) and
 `monogramColor` (a six-digit hex color or an empty string). Missing fields keep
 the existing image behavior and automatic hostname color. Explicit Monogram
 mode stores an empty image and makes no icon request. A chosen color remains
-stored when another icon source is selected. Both fields survive profile copies
-and version 2 exports and imports; no new storage keys are needed.
+stored when another icon source is selected. A shortcut saved on Favicon or
+Monogram may also store `lastImageUrl`, the HTTP(S) URL left in its Image field
+(at most 2,048 characters), so choosing Image again restores it. Lia never
+requests it while another source is selected. Clearing the Image field or adding
+a local image removes it, and a shortcut showing that URL omits the field. These
+fields survive profile copies and version 2 exports and imports; no new storage
+keys are needed.
 
 The Gradient background type is stored as `bgType: "default"`, the value used
 before gradient presets existed. Its `bgVal` is a preset ID (`berry`, `ocean`,

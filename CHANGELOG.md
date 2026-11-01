@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A shortcut you switch from an Image URL to Favicon or Monogram now remembers that URL. Choosing Image again, even after a reload, puts it back in the field. Clearing the field with **×** forgets it, as it does for backgrounds.
 - A local image in an Image field now shows a thumbnail, "Custom image", and its size in pixels, such as "5120 × 2880", instead of its file name. The field reads the same after a reload; before, the file name changed to "Local image". An empty Image field now says "Paste an image or URL" instead of showing an example address. For a background, the size is that of the saved image, so you can see that a compressed copy kept its full resolution.
 - A background image over 10 MB that you paste, drop, or choose is now saved as a compressed copy instead of being rejected, with "Processing image…" shown while Lia compresses it. Copying a large wallpaper with Chrome's **Copy Image** often produces such a file, because Chrome puts the image on the clipboard as a PNG. The copy keeps the full resolution. Images up to 100 MB are accepted.
 - A text field no longer fades the start or end of its text after a long value that scrolled is cleared or replaced with one that fits.

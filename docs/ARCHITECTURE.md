@@ -886,7 +886,10 @@ that original's dimensions only while Settings is open, from the image's load
 event, which reports them without decoding pixels.
 
 The editor validates and normalizes a local icon when it is added and keeps the
-blob in `editorLocalIcon` until Save stores it. A background image runs through
+blob in `editorLocalIcon` until Save stores it. Saving on Favicon or Monogram
+keeps the Image field's URL in the shortcut's `lastImageUrl`, which the editor
+puts back in the field when it opens; a local icon is not kept that way, because
+its asset is released when the shortcut stops using it. A background image runs through
 `handleBackgroundUpload` immediately, flushing any pending URL edit first, and
 saves the `upload` type, asset, and an emptied `lastBgUrl` in one write.
 

@@ -9067,6 +9067,7 @@ function sanitizeImportedTile(
     url,
     image: normalizeTileImage(rawTile.image, trustedUploadedIcons),
     ...sanitizeTileMonogram(rawTile),
+    ...sanitizeTileLastImageUrl(rawTile),
     x: rawTile.x,
     y: rawTile.y
   };
@@ -9599,6 +9600,7 @@ function storedProfileMatches(rawProfile, profile) {
       && rawTile.image === tile.image
       && rawTile.iconMode === tile.iconMode
       && rawTile.monogramColor === tile.monogramColor
+      && rawTile.lastImageUrl === tile.lastImageUrl
       && rawTile.x === tile.x
       && rawTile.y === tile.y
       && rawTile.pendingAddRequestId === tile.pendingAddRequestId;
@@ -9698,6 +9700,7 @@ function sanitizeStoredTiles(rawTiles, settings, embeddedImageBudget) {
       url,
       image,
       ...monogram,
+      ...sanitizeTileLastImageUrl(rawTile),
       x,
       y
     };
@@ -10759,6 +10762,7 @@ function profileViewNeedsCommit(currentName, currentSettings, currentTiles, curr
         || current.image !== tile.image
         || current.iconMode !== tile.iconMode
         || current.monogramColor !== tile.monogramColor
+        || current.lastImageUrl !== tile.lastImageUrl
         || current.x !== tile.x
         || current.y !== tile.y
         || current.pendingAddRequestId !== tile.pendingAddRequestId) {
@@ -11532,7 +11536,8 @@ function openEditor(tile = null, { focusTitle = true } = {}) {
   const hasUploadedImage = tile?.image?.startsWith("data:") || isProfileAssetRef(tile?.image);
   const isCustomUrl = tile?.image && !hasUploadedImage && !tile.image.includes("google.com/s2/favicons");
   // Only a chosen icon URL fills the field; a favicon's lookup URL is not one.
-  fields.image.value = isCustomUrl ? tile.image : "";
+  // A shortcut saved on another source offers its last icon URL again.
+  fields.image.value = isCustomUrl ? tile.image : (tile?.lastImageUrl || "");
   editorLocalIconRequestId += 1;
   editorLocalIcon = hasUploadedImage ? { image: tile.image } : null;
   void showEditorLocalIcon(editorLocalIcon);
@@ -11906,7 +11911,8 @@ async function handleSave(event) {
     const savedTile = await persistEditorTile({
       id: existing?.id || crypto.randomUUID(), title, url: tileUrl, image,
       iconMode: usesMonogram ? "monogram" : "",
-      monogramColor: editorMonogramColor
+      monogramColor: editorMonogramColor,
+      lastImageUrl: selectedSource === "image" ? "" : rememberedIconUrl(fields.image.value)
     }, existing?.id || null, isCurrent);
     if (!savedTile) return;
     committed = true;
@@ -11919,6 +11925,19 @@ async function handleSave(event) {
     if (!committed && uploadedImage) scheduleProfileAssetCleanup(uploadedImage);
     if (editorSessionId === sessionId) setTileEditorSaving(false);
   }
+}
+
+// Switching a shortcut to Favicon or Monogram keeps the URL in its Image field,
+// so choosing Image again later restores it, as a background keeps lastBgUrl.
+// Clearing the field or adding a local image forgets it.
+function rememberedIconUrl(value) {
+  const url = String(value || "").trim();
+  return url.length <= MAX_ICON_URL_LENGTH && isHttpUrl(url) ? url : "";
+}
+
+function sanitizeTileLastImageUrl(rawTile) {
+  const url = typeof rawTile.lastImageUrl === "string" ? rememberedIconUrl(rawTile.lastImageUrl) : "";
+  return url && url === rawTile.lastImageUrl ? { lastImageUrl: url } : {};
 }
 
 async function persistEditorTile(tile, existingId, retainIf) {
@@ -11941,6 +11960,7 @@ async function persistEditorTile(tile, existingId, retainIf) {
     }
     if (!position) { showGridFullMessage(); return null; }
     const savedTile = { ...existing, ...tile, ...position };
+    if (!savedTile.lastImageUrl) delete savedTile.lastImageUrl;
     const tiles = existing
       ? state.tiles.map(candidate => candidate.id === existingId ? savedTile : candidate)
       : [...state.tiles, savedTile];

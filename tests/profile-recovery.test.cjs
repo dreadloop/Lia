@@ -46,6 +46,8 @@ function createHarness() {
     "parseUrl",
     "titleFromUrl",
     "isHttpUrl",
+    "rememberedIconUrl",
+    "sanitizeTileLastImageUrl",
     "clampInteger",
     "clamp",
     "positionKey",
@@ -72,6 +74,7 @@ function createHarness() {
     ICON_SIZE_MIN: 50,
     ICON_SIZE_MAX: 200,
     MAX_SHORTCUT_URL_LENGTH: 2048,
+    MAX_ICON_URL_LENGTH: 2048,
     MAX_SHORTCUT_TITLE_LENGTH: 48,
     MAX_STORED_ID_LENGTH: 128,
     MAX_PROFILES: 5,
@@ -114,6 +117,29 @@ test("recovery retains monogram choices, repairs unsafe colors, and detects colo
   assert.equal(profile.tiles[2].monogramColor, "");
   assert.equal(policy.storedProfileMatches(profile, profile), true);
   assert.equal(policy.storedProfileMatches({ ...profile, tiles: profile.tiles.map((tile, index) => index ? tile : { ...tile, monogramColor: "#000000" }) }, profile), false);
+});
+
+test("recovery keeps a valid remembered icon URL and drops an unsafe one", () => {
+  const { policy } = createHarness();
+  const original = { id: "kept", title: "Garden", url: "https://garden.example/", image: "", x: 0, y: 0 };
+  const remembered = "https://icons.example/garden.png";
+  const result = policy.recoverStoredProfiles([{
+    id: "profile", name: "Default", settings: { ...DEFAULT_SETTINGS },
+    tiles: [
+      { ...original, iconMode: "monogram", lastImageUrl: remembered },
+      { ...original, id: "script", x: 1, lastImageUrl: "javascript:alert(1)" },
+      { ...original, id: "long", x: 2, lastImageUrl: `https://icons.example/${"a".repeat(2048)}` },
+      { ...original, id: "object", x: 3, lastImageUrl: {} }
+    ]
+  }], "profile");
+  const [kept, ...dropped] = result.profiles[0].tiles;
+  assert.equal(kept.lastImageUrl, remembered);
+  for (const tile of dropped) assert.equal(Object.hasOwn(tile, "lastImageUrl"), false);
+  const profile = result.profiles[0];
+  assert.equal(policy.storedProfileMatches(profile, profile), true);
+  assert.equal(policy.storedProfileMatches({
+    ...profile, tiles: profile.tiles.map((tile, index) => index ? tile : { ...tile, lastImageUrl: "https://icons.example/other.png" })
+  }, profile), false);
 });
 
 test("discarded monogram images cannot consume the recovery budget for uploaded icons", () => {
