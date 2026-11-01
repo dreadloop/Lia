@@ -43,7 +43,7 @@ test("corner radii come from the shared tokens", () => {
   const allowed = new Set([
     "0", "50%", "999px", "inherit",
     "var(--radius-sm)", "var(--radius)", "var(--radius-md)", "var(--radius-lg)",
-    "calc(var(--radius-md) - 3px)", "calc(var(--icon-art-size) * 16 / 90)"
+    "calc(var(--radius-md) - 3px)", "calc(var(--radius-sm) - 2px)", "calc(var(--icon-art-size) * 16 / 90)"
   ]);
   for (const value of declaredValues("border-radius")) {
     assert.ok(allowed.has(value), `unexpected border-radius ${value}`);

@@ -321,7 +321,8 @@ Chromium version and list any checks you could not perform:
   **Choose…**. Copy images from a screenshot, a web page, and a file manager.
   Confirm typing cannot change a local image, pasted URL text replaces it,
   other text and unsupported files show an error under the field without
-  changing the image, the × clears it, and a cleared background URL does not
+  changing the image, the chip shows a thumbnail and the same dimensions
+  before and after a reload, the × clears it, and a cleared background URL does not
   return after switching background types. Drop a file just outside the field;
   Lia must stay open.
 - Select Monogram in the shortcut editor. Confirm the preview's corner button

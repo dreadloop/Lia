@@ -273,9 +273,7 @@ const BACKGROUND_UPLOAD_TYPES = new Set([
   "image/webp"
 ]);
 const IMAGE_FIELD_HINT = "Paste or drop an image, or choose a file.";
-// A local image's original file name is not stored, so a saved one shows this.
-const LOCAL_IMAGE_NAME = "Local image";
-const PASTED_IMAGE_NAME = "Pasted image";
+const CUSTOM_IMAGE_NAME = "Custom image";
 
 let committedActiveProfile = null;
 let contextMenuStateSyncActive = false;
@@ -557,8 +555,10 @@ const tileImageField = document.querySelector("#tileImageField");
 // or a validated, normalized blob that Save stores.
 let editorLocalIcon = null;
 let editorLocalIconRequestId = 0;
-// Names the background image adopted in this page, until it is replaced.
-let backgroundLocalImage = { assetRef: "", name: "" };
+// Dimensions of the current local background, read once per asset. A failed
+// read is recorded without dimensions so the field stops waiting.
+let backgroundLocalImage = { assetRef: "", width: 0, height: 0 };
+let backgroundLocalImageRequest = "";
 let titleFetchController = null;
 let titleFetchRequestId = 0;
 let titleInputRevision = 0;
@@ -6376,10 +6376,10 @@ function applySettings() {
 
   bindImageField(bgImageField, {
     isBusy: () => false,
-    onImage: (file, name) => {
+    onImage: (file) => {
       // Commit a pending URL edit first so the image replaces what is shown.
       scheduleRemoteBackgroundUpdate.flush();
-      void handleBackgroundUpload(file, name).catch(reportStorageChangeError);
+      void handleBackgroundUpload(file).catch(reportStorageChangeError);
     },
     onUrlPaste: (url) => {
       scheduleRemoteBackgroundUpdate.cancel();
@@ -6401,7 +6401,7 @@ function backgroundUrlFieldValue(settings) {
     : (settings.lastBgUrl || "");
 }
 
-async function handleBackgroundUpload(file, name) {
+async function handleBackgroundUpload(file) {
   const requestId = ++state.backgroundUploadRequestId;
   const profileId = state.activeProfileId;
   const sourceSettings = state.settings;
@@ -6464,7 +6464,11 @@ async function handleBackgroundUpload(file, name) {
         ...decoded
       };
       adopted = true;
-      backgroundLocalImage = { assetRef, name };
+      backgroundLocalImage = {
+        assetRef,
+        width: decoded.image.naturalWidth,
+        height: decoded.image.naturalHeight
+      };
       state.backgroundPreloadError = "";
       setBackgroundStatus("");
       settingsElement("bgUrlInput").value = "";
@@ -6555,11 +6559,62 @@ function updateBackgroundSettingsUI() {
   document.getElementById("bgSolidOptions").hidden = type !== "solid";
   document.getElementById("bgImageOptions").hidden = type !== "url" && type !== "upload";
   document.getElementById("bgGradientOptions").hidden = type !== "default";
-  const localImage = type === "upload" && state.settings.bgVal;
-  setImageFieldLocal(settingsElement("bgImageField"), localImage
-    ? (backgroundLocalImage.assetRef === state.settings.bgVal ? backgroundLocalImage.name : LOCAL_IMAGE_NAME)
-    : "");
+  syncBackgroundImageField();
   syncGradientSwatches();
+}
+
+// The thumbnail mirrors the background layer, so it never decodes the image
+// again. Dimensions come from the stored original, not a display-sized copy,
+// and are read only while Settings is open.
+function syncBackgroundImageField() {
+  const field = settingsElement("bgImageField");
+  if (!field) return;
+  const assetRef = state.settings.bgType === "upload" ? state.settings.bgVal : "";
+  if (!assetRef) {
+    setImageFieldLocal(field, null);
+    return;
+  }
+  const known = backgroundLocalImage.assetRef === assetRef ? backgroundLocalImage : null;
+  setImageFieldLocal(field, {
+    thumbnailUrl: state.displayedBackgroundKey === `upload:${assetRef}` ? state.backgroundObjectUrl : "",
+    width: known?.width,
+    height: known?.height,
+    loading: !known
+  });
+  if (!known && !settingsMenu.hidden) void loadBackgroundImageDimensions(assetRef);
+}
+
+async function loadBackgroundImageDimensions(assetRef) {
+  if (backgroundLocalImageRequest === assetRef) return;
+  backgroundLocalImageRequest = assetRef;
+  let dimensions = { width: 0, height: 0 };
+  try {
+    const blob = await readProfileAssetBlob(assetRef);
+    await validateStoredBackgroundBlob(blob);
+    dimensions = await readImageDimensions(URL.createObjectURL(blob), { revoke: true });
+  } catch (error) {
+    console.warn("Unable to read the background image's dimensions", error);
+  } finally {
+    if (backgroundLocalImageRequest === assetRef) backgroundLocalImageRequest = "";
+  }
+  backgroundLocalImage = { assetRef, ...dimensions };
+  syncBackgroundImageField();
+}
+
+// The load event reports natural dimensions, with EXIF orientation applied,
+// before the browser decodes any pixels.
+async function readImageDimensions(url, { revoke = false } = {}) {
+  const image = new Image();
+  try {
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = reject;
+      image.src = url;
+    });
+    return { width: image.naturalWidth, height: image.naturalHeight };
+  } finally {
+    if (revoke) URL.revokeObjectURL(url);
+  }
 }
 
 // Each swatch carries its preset's light and dark colors, so styles.css shows
@@ -6777,10 +6832,12 @@ function renderBackground() {
   if ((bgType === "default" || bgType === "solid") && bgTexture && bgTexture !== "none") {
     document.body.classList.add(`bg-texture-${bgTexture}`);
   }
+  syncBackgroundImageField();
 }
 
 function rememberDisplayedBackground(bgType, bgVal) {
   state.displayedBackgroundKey = `${bgType}:${bgVal}`;
+  syncBackgroundImageField();
 }
 
 function applyBackgroundImage(imageUrl) {
@@ -7820,6 +7877,7 @@ async function regenerateBackgroundDerivative(bgType, bgVal, sourceIdentity, req
       sourceIdentity, width: created.entry.width, height: created.entry.height
     };
     applyBackgroundImage(decodedDerivative.objectUrl);
+    syncBackgroundImageField();
   } finally {
     URL.revokeObjectURL(decodedSource.objectUrl);
   }
@@ -8095,7 +8153,10 @@ function toggleSettingsMenu() {
     closeWidgetsMenu();
   }
   settingsMenu.hidden = !willOpen;
-  if (willOpen) positionControlFlyout(settingsMenu);
+  if (willOpen) {
+    positionControlFlyout(settingsMenu);
+    syncBackgroundImageField();
+  }
   settingsButton.setAttribute("aria-expanded", String(willOpen));
   if (!willOpen) scheduleControlBarHide();
 }
@@ -11473,8 +11534,8 @@ function openEditor(tile = null, { focusTitle = true } = {}) {
   // Only a chosen icon URL fills the field; a favicon's lookup URL is not one.
   fields.image.value = isCustomUrl ? tile.image : "";
   editorLocalIconRequestId += 1;
-  editorLocalIcon = hasUploadedImage ? { image: tile.image, name: LOCAL_IMAGE_NAME } : null;
-  setImageFieldLocal(tileImageField, editorLocalIcon?.name);
+  editorLocalIcon = hasUploadedImage ? { image: tile.image } : null;
+  void showEditorLocalIcon(editorLocalIcon);
   setImageFieldMessage(tileImageField, "");
   form.dataset.x = String(tile?.x ?? nextPosition.x);
   form.dataset.y = String(tile?.y ?? nextPosition.y);
@@ -12669,8 +12730,8 @@ function bindImageField(root, { isBusy, onImage, onUrlPaste, onClear }) {
   const input = root.querySelector(".image-field-box > input");
   const fileInput = root.querySelector(".image-field-file");
   const isLocal = () => root.dataset.state === "local";
-  const acceptFile = (file, name) => {
-    if (file && !isBusy()) onImage(file, name);
+  const acceptFile = (file) => {
+    if (file && !isBusy()) onImage(file);
   };
   root.querySelector(".image-field-choose").addEventListener("click", () => {
     if (!isBusy()) fileInput.click();
@@ -12678,13 +12739,13 @@ function bindImageField(root, { isBusy, onImage, onUrlPaste, onClear }) {
   fileInput.addEventListener("change", () => {
     const file = fileInput.files?.[0];
     fileInput.value = "";
-    acceptFile(file, file?.name);
+    acceptFile(file);
   });
   input.addEventListener("paste", (event) => {
     const file = event.clipboardData?.files?.[0];
     if (file) {
       event.preventDefault();
-      acceptFile(file, PASTED_IMAGE_NAME);
+      acceptFile(file);
       return;
     }
     if (!isLocal()) return;
@@ -12725,8 +12786,7 @@ function bindImageField(root, { isBusy, onImage, onUrlPaste, onClear }) {
     root.classList.remove("is-dragging");
     if (!isFileDrag(event)) return;
     event.preventDefault();
-    const file = event.dataTransfer.files?.[0];
-    acceptFile(file, file?.name);
+    acceptFile(event.dataTransfer.files?.[0]);
   });
   // A file that misses the field would otherwise make the browser open it in
   // place of Lia, discarding the dialog.
@@ -12740,11 +12800,30 @@ function bindImageField(root, { isBusy, onImage, onUrlPaste, onClear }) {
   }
 }
 
-function setImageFieldLocal(root, name) {
-  root.dataset.state = name ? "local" : "url";
-  root.querySelector(".image-field-chip").hidden = !name;
-  root.querySelector(".image-field-name").textContent = name || "";
-  if (name) root.querySelector(".image-field-box > input").value = "";
+// A local image shows as a thumbnail, "Custom image", and its stored
+// dimensions. Lia does not keep file names, so the chip reads the same before
+// and after a reload. It appears once its dimensions are read, never partly
+// filled in.
+function setImageFieldLocal(root, image) {
+  root.dataset.state = image ? "local" : "url";
+  const chip = root.querySelector(".image-field-chip");
+  chip.hidden = !image || Boolean(image.loading);
+  chip.classList.toggle("has-thumbnail", Boolean(image?.thumbnailUrl));
+  chip.querySelector(".image-field-thumbnail").style.backgroundImage = image?.thumbnailUrl
+    ? `url("${cssUrl(image.thumbnailUrl)}")`
+    : "";
+  const name = root.querySelector(".image-field-name");
+  if (!image) {
+    name.replaceChildren();
+  } else if (image.width && image.height) {
+    const dimensions = document.createElement("span");
+    dimensions.className = "image-field-dimensions";
+    dimensions.textContent = `${image.width} × ${image.height}`;
+    name.replaceChildren(`${CUSTOM_IMAGE_NAME} `, dimensions);
+  } else {
+    name.replaceChildren(CUSTOM_IMAGE_NAME);
+  }
+  if (image) root.querySelector(".image-field-box > input").value = "";
   syncImageFieldClear(root);
 }
 
@@ -12760,7 +12839,7 @@ function setImageFieldMessage(root, message) {
   else delete hint.dataset.tone;
 }
 
-async function handleEditorLocalIcon(file, name) {
+async function handleEditorLocalIcon(file) {
   const requestId = ++editorLocalIconRequestId;
   const isCurrent = () => requestId === editorLocalIconRequestId && dialog.open;
   setImageFieldMessage(tileImageField, "");
@@ -12783,16 +12862,37 @@ async function handleEditorLocalIcon(file, name) {
     if (requestId === editorLocalIconRequestId) saveButton.disabled = form.dataset.saving === "true";
   }
   if (!isCurrent()) return;
-  editorLocalIcon = { blob, image, name };
-  setImageFieldLocal(tileImageField, name);
+  editorLocalIcon = { blob, image };
+  void showEditorLocalIcon(editorLocalIcon);
   updateFaviconPreview();
+}
+
+// Shows the icon Lia will store, so a new and a saved icon read the same.
+async function showEditorLocalIcon(icon) {
+  if (!icon) {
+    setImageFieldLocal(tileImageField, null);
+    return;
+  }
+  const isCurrent = () => editorLocalIcon === icon;
+  setImageFieldLocal(tileImageField, { loading: true });
+  let thumbnailUrl = "";
+  let dimensions = {};
+  try {
+    thumbnailUrl = isProfileAssetRef(icon.image)
+      ? await getProfileAssetObjectUrl(icon.image)
+      : icon.image;
+    dimensions = await readImageDimensions(thumbnailUrl);
+  } catch (error) {
+    console.warn("Unable to read the icon's dimensions", error);
+  }
+  if (isCurrent()) setImageFieldLocal(tileImageField, { thumbnailUrl, ...dimensions });
 }
 
 function clearEditorLocalIcon() {
   editorLocalIconRequestId += 1;
   saveButton.disabled = form.dataset.saving === "true";
   editorLocalIcon = null;
-  setImageFieldLocal(tileImageField, "");
+  setImageFieldLocal(tileImageField, null);
 }
 
 async function normalizeUploadedIcon(file) {

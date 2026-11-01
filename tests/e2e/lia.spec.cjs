@@ -1516,7 +1516,7 @@ test("remote icon previews show result glyphs and retain the current icon on fai
 
   // A local image has no remote source, so there is nothing to refresh.
   await liaPage.locator("#tileFile").setInputFiles(syntheticPngUpload());
-  await expect(liaPage.locator("#tileImageName")).toHaveText("synthetic.png");
+  await expect(liaPage.locator("#tileImageName")).toHaveText("Custom image 1 × 1");
   await expect(action).toBeDisabled();
   await expect(preview).toHaveAttribute("data-refresh-state", "unavailable");
 });

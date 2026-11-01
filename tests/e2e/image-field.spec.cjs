@@ -84,7 +84,8 @@ test("a pasted icon saves as a local image, and clearing it saves the monogram",
   await copyImageToClipboard(liaPage);
   await liaPage.locator("#tileImage").focus();
   await liaPage.keyboard.press("ControlOrMeta+V");
-  await expect(liaPage.locator("#tileImageName")).toHaveText("Pasted image");
+  await expect(liaPage.locator("#tileImageName")).toHaveText("Custom image 40 × 30");
+  await expect(liaPage.locator("#tileImageField .image-field-chip")).toHaveClass(/has-thumbnail/);
   await expect(liaPage.getByRole("button", { name: "Clear image" })).toBeVisible();
   await liaPage.locator("#saveTileButton").click();
   await expect(liaPage.locator("#tileDialog")).not.toHaveAttribute("open", "");
@@ -95,7 +96,9 @@ test("a pasted icon saves as a local image, and clearing it saves the monogram",
   await liaPage.locator(".tile", { hasText: "Pasted icon" }).hover();
   await liaPage.locator(".tile", { hasText: "Pasted icon" }).locator(".tile-edit").click();
   await expect(liaPage.getByRole("radio", { name: "Image" })).toBeChecked();
-  await expect(liaPage.locator("#tileImageName")).toHaveText("Local image");
+  // A saved icon reads the same as it did before saving.
+  await expect(liaPage.locator("#tileImageName")).toHaveText("Custom image 40 × 30");
+  await expect(liaPage.locator("#tileImageField .image-field-chip")).toHaveClass(/has-thumbnail/);
   await liaPage.getByRole("button", { name: "Clear image" }).click();
   await expect(liaPage.locator("#tileImageField .image-field-chip")).toBeHidden();
   await expect(liaPage.locator("#tileImage")).toBeFocused();
@@ -110,17 +113,17 @@ test("a pasted icon saves as a local image, and clearing it saves the monogram",
 test("an icon field keeps typing out of a local image and accepts only URL text", async ({ liaPage }) => {
   await openNewShortcutEditor(liaPage, "https://icon-text.test/");
   await dispatchFileEvent(liaPage, "#tileImage", "paste", pngFile());
-  await expect(liaPage.locator("#tileImageName")).toHaveText("Pasted image");
+  await expect(liaPage.locator("#tileImageName")).toHaveText("Custom image 1 × 1");
 
   await liaPage.locator("#tileImage").focus();
   await liaPage.keyboard.type("abc");
   await expect(liaPage.locator("#tileImage")).toHaveValue("");
-  await expect(liaPage.locator("#tileImageName")).toHaveText("Pasted image");
+  await expect(liaPage.locator("#tileImageName")).toHaveText("Custom image 1 × 1");
 
   await copyTextToClipboard(liaPage, "not a link");
   await liaPage.keyboard.press("ControlOrMeta+V");
   await expect(liaPage.locator("#tileImageHint")).toHaveText("Paste an image or an HTTP(S) image URL.");
-  await expect(liaPage.locator("#tileImageName")).toHaveText("Pasted image");
+  await expect(liaPage.locator("#tileImageName")).toHaveText("Custom image 1 × 1");
 
   await copyTextToClipboard(liaPage, "https://icons.example/replacement.png");
   await liaPage.keyboard.press("ControlOrMeta+V");
@@ -143,14 +146,14 @@ test("a rejected icon reports in the field and keeps the current image", async (
   await liaPage.locator("#tileFile").setInputFiles({
     name: "first.png", mimeType: "image/png", buffer: Buffer.from(pngFile().bytes)
   });
-  await expect(liaPage.locator("#tileImageName")).toHaveText("first.png");
+  await expect(liaPage.locator("#tileImageName")).toHaveText("Custom image 1 × 1");
 
   await liaPage.locator("#tileFile").setInputFiles({
     name: "animated.gif", mimeType: "image/gif", buffer: Buffer.from("GIF89a")
   });
   await expect(liaPage.locator("#tileImageHint")).toHaveText("Use a static PNG, JPEG, WebP, or ICO icon.");
   await expect(liaPage.locator("#tileImageHint")).toHaveAttribute("data-tone", "error");
-  await expect(liaPage.locator("#tileImageName")).toHaveText("first.png");
+  await expect(liaPage.locator("#tileImageName")).toHaveText("Custom image 1 × 1");
 });
 
 test("a file dropped on the icon field becomes the local image", async ({ liaPage }) => {
@@ -159,7 +162,7 @@ test("a file dropped on the icon field becomes the local image", async ({ liaPag
   await expect(liaPage.locator("#tileImageField")).toHaveClass(/is-dragging/);
   await dispatchFileEvent(liaPage, "#tileImageField", "drop", pngFile("dropped.png"));
   await expect(liaPage.locator("#tileImageField")).not.toHaveClass(/is-dragging/);
-  await expect(liaPage.locator("#tileImageName")).toHaveText("dropped.png");
+  await expect(liaPage.locator("#tileImageName")).toHaveText("Custom image 1 × 1");
 });
 
 test("a pasted background replaces the URL and clearing it forgets both", async ({ liaPage }) => {
@@ -172,7 +175,7 @@ test("a pasted background replaces the URL and clearing it forgets both", async 
   await copyImageToClipboard(liaPage);
   await liaPage.locator("#bgUrlInput").focus();
   await liaPage.keyboard.press("ControlOrMeta+V");
-  await expect(liaPage.locator("#bgImageName")).toHaveText("Pasted image");
+  await expect(liaPage.locator("#bgImageName")).toHaveText("Custom image 40 × 30");
   await expect.poll(async () => (await readActiveProfile(liaPage)).settings)
     .toMatchObject({ bgType: "upload", lastBgUrl: "" });
   const assetRef = (await readActiveProfile(liaPage)).settings.bgVal;
@@ -215,12 +218,12 @@ test("a rejected background reports in the field and keeps the current one", asy
   await liaPage.locator("#bgUploadInput").setInputFiles({
     name: "kept.png", mimeType: "image/png", buffer: Buffer.from(pngFile().bytes)
   });
-  await expect(liaPage.locator("#bgImageName")).toHaveText("kept.png");
+  await expect(liaPage.locator("#bgImageName")).toHaveText("Custom image 1 × 1");
   const before = (await readActiveProfile(liaPage)).settings;
 
   await dispatchFileEvent(liaPage, "#bgUrlInput", "paste", { name: "notes.txt", type: "text/plain", bytes: [104, 105] });
   await expect(liaPage.locator("#bgImageHint")).toHaveText(/Use a static PNG, JPEG, or WebP background/);
-  await expect(liaPage.locator("#bgImageName")).toHaveText("kept.png");
+  await expect(liaPage.locator("#bgImageName")).toHaveText("Custom image 1 × 1");
   expect((await readActiveProfile(liaPage)).settings).toEqual(before);
 
   await liaPage.reload();
@@ -228,7 +231,9 @@ test("a rejected background reports in the field and keeps the current one", asy
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();
   await expect(liaPage.locator("#bgTypeSelect")).toHaveValue("image");
-  await expect(liaPage.locator("#bgImageName")).toHaveText("Local image");
+  // The chip reads the same after a reload as when the image was added.
+  await expect(liaPage.locator("#bgImageName")).toHaveText("Custom image 1 × 1");
+  await expect(liaPage.locator("#bgImageField .image-field-chip")).toHaveClass(/has-thumbnail/);
   await expect(liaPage.locator("#bgImageHint")).toHaveText(IMAGE_FIELD_HINT);
 });
 
@@ -284,12 +289,24 @@ test("a pasted image over 10 MB is stored as a full-size JPEG", async ({ liaPage
   await openBackgroundImageSettings(liaPage);
   expect(await pasteLargePng(liaPage)).toBeGreaterThan(10_000_000);
 
-  await expect(liaPage.locator("#bgImageName")).toHaveText("Pasted image");
+  await expect(liaPage.locator("#bgImageName")).toHaveText("Custom image 5120 × 2880");
   await expect.poll(async () => (await readActiveProfile(liaPage)).settings.bgType).toBe("upload");
   await expect(liaPage.locator("#bgImageHint")).toHaveText(IMAGE_FIELD_HINT);
   const stored = await readStoredBackground(liaPage);
   expect(stored).toMatchObject({ type: "image/jpeg", width: 5120, height: 2880, cornerAlpha: 255 });
   expect(stored.size).toBeLessThanOrEqual(10_000_000);
+
+  // After a reload Lia paints a screen-sized copy, but the chip still
+  // reports the stored original.
+  await expect.poll(() => liaPage.evaluate(() => Object.keys(state.backgroundDerivatives).length))
+    .toBeGreaterThan(0);
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  expect(await liaPage.evaluate(() => state.displayedBackgroundDerivative?.width)).toBeLessThan(5120);
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await expect(liaPage.locator("#bgImageName")).toHaveText("Custom image 5120 × 2880");
+  await expect(liaPage.locator("#bgImageField .image-field-chip")).toHaveClass(/has-thumbnail/);
 });
 
 test("a pasted image over 10 MB with transparency keeps it as WebP", async ({ liaPage }) => {
@@ -298,7 +315,7 @@ test("a pasted image over 10 MB with transparency keeps it as WebP", async ({ li
 
   // WebP takes over a second to encode at this size, so the status is visible.
   await expect(liaPage.locator("#bgStatus")).toHaveText("Processing image…");
-  await expect(liaPage.locator("#bgImageName")).toHaveText("Pasted image", { timeout: 15_000 });
+  await expect(liaPage.locator("#bgImageName")).toHaveText("Custom image 5120 × 2880", { timeout: 15_000 });
   await expect(liaPage.locator("#bgStatus")).toBeHidden();
   const stored = await readStoredBackground(liaPage);
   expect(stored).toMatchObject({ type: "image/webp", width: 5120, height: 2880 });

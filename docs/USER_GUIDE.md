@@ -62,7 +62,8 @@ Choose one icon source:
 
 Lia checks a local image as soon as you add it and shows any problem below the
 field, keeping the previous image. A local image appears as a chip in the
-field, and typing does not change it; paste, drop, or choose another image to
+field with a thumbnail and the image's size in pixels, and typing does not
+change it; paste, drop, or choose another image to
 replace it. Select the **×** in the field to clear it. A shortcut saved with an
 empty Image field shows its monogram.
 

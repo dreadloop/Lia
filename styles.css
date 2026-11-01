@@ -2444,10 +2444,31 @@ select:focus {
   color: var(--muted);
 }
 
+/* The inset ring keeps a dark or light thumbnail's edge visible on the chip. */
+.image-field-thumbnail {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: center / cover no-repeat;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+.image-field-chip:not(.has-thumbnail) .image-field-thumbnail,
+.image-field-chip.has-thumbnail svg {
+  display: none;
+}
+
 .image-field-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.image-field-dimensions {
+  margin-left: 2px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* With a local image, the input only receives pastes and drops. */
@@ -2539,6 +2560,11 @@ select:focus {
   height: 22px;
   margin-left: 4px;
   padding: 0 8px 0 6px;
+}
+
+.settings-text-field .image-field-thumbnail {
+  width: 14px;
+  height: 14px;
 }
 
 .settings-text-field .image-field-clear {

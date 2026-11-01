@@ -20,7 +20,9 @@ function backgroundHarness({ store, save, decode } = {}) {
     BACKGROUND_UPLOAD_TYPES: new Set(['image/png']), MAX_BACKGROUND_UPLOAD_BYTES: 1024, MAX_BACKGROUND_SOURCE_BYTES: 4096,
     staticBackgroundFormatContentType: () => 'image/png',
     backgroundDimensionsAreSafe: () => true,
-    decodeBackgroundBlob: decode || (async () => ({ objectUrl: `blob:${++decodedId}`, colorHint: '#112233' })),
+    decodeBackgroundBlob: decode || (async () => ({
+      objectUrl: `blob:${++decodedId}`, colorHint: '#112233', image: { naturalWidth: 1, naturalHeight: 1 }
+    })),
     storeProfileAssetBlob: store || (async () => 'asset:new'),
     enqueueActiveProfileSave: operation => operation(), sanitizeSettings: value => ({ ...value }),
     assertActiveProfileWithinStorageLimit() {},
@@ -31,7 +33,7 @@ function backgroundHarness({ store, save, decode } = {}) {
     scheduleProfileAssetCleanup: ref => cleaned.push(ref),
     setBackgroundStatus: text => statuses.push(text),
     setImageFieldMessage: (field, text) => { if (text) messages.push(text); },
-    setImageFieldLocal() {}, updateBackgroundSettingsUI() {}, LOCAL_IMAGE_NAME: 'Local image',
+    setImageFieldLocal() {}, updateBackgroundSettingsUI() {},
     backgroundLocalImage: {},
     URL: { revokeObjectURL: url => revoked.push(url) }
   });
@@ -241,7 +243,7 @@ test('an icon storage failure alerts, unlocks the editor, and writes nothing', a
 test('an already stored local icon saves without writing a new asset', async () => {
   const h = editorHarness({
     upload: async () => assert.fail('No new asset is stored'),
-    localIcon: { image: 'asset:existing', name: 'Local image' }
+    localIcon: { image: 'asset:existing' }
   });
   await h.policy.handleSave({ preventDefault() {} });
   assert.equal(h.writes.length, 1);

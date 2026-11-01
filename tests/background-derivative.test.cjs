@@ -631,6 +631,7 @@ function createRegenerationHarness({ type = "image/jpeg", byteSize = 8, knownPro
     },
     releaseBackgroundObjectUrl: () => calls.push("release-displayed"),
     applyBackgroundImage: url => calls.push(["apply", url]),
+    syncBackgroundImageField() {},
     scheduleBackgroundDerivativeSave: () => saves.push(true)
   });
   return { state, existing, calls, revoked, saves, run: covered => harness.policy.regenerateBackgroundDerivative(

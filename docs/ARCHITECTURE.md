@@ -875,6 +875,16 @@ text becomes the URL, and other text is rejected in the field's hint. File drops
 outside the field but inside its dialog or the Settings menu are swallowed so
 the browser does not open the file in place of Lia.
 
+The chip shows a thumbnail, "Custom image", and the stored image's dimensions
+(`setImageFieldLocal`). Lia does not keep file names, so a new image and a
+saved one read the same, before and after a reload. The chip stays hidden until
+its dimensions are known instead of filling in. The icon chip reads the stored
+(normalized) icon. The background chip's thumbnail reuses the background
+layer's object URL, so it decodes nothing, while its dimensions come from the
+stored original, because the layer may show a smaller display copy. Lia reads
+that original's dimensions only while Settings is open, from the image's load
+event, which reports them without decoding pixels.
+
 The editor validates and normalizes a local icon when it is added and keeps the
 blob in `editorLocalIcon` until Save stores it. A background image runs through
 `handleBackgroundUpload` immediately, flushing any pending URL edit first, and
