@@ -1,0 +1,410 @@
+const { test, expect } = require("./fixtures.cjs");
+const { addShortcut, readActiveProfile } = require("./page-helpers.cjs");
+
+// The search widget: providers, custom templates, settings, and moving it.
+// These scenarios require saved shortcuts rather than a fresh empty profile.
+test.use({ seedShortcuts: true });
+
+test("search submission replaces the Lia tab without opening another tab", async ({
+  liaPage
+}) => {
+  await liaPage.route("https://duckduckgo.com/**", (route) => route.fulfill({
+    contentType: "text/html",
+    body: "<!doctype html><title>Search destination</title>"
+  }));
+  const pagesBeforeSubmission = liaPage.context().pages().length;
+
+  await liaPage.locator("#searchInput").fill("Lia current tab");
+  await Promise.all([
+    liaPage.waitForURL("https://duckduckgo.com/?q=Lia%20current%20tab"),
+    liaPage.locator("#searchInput").press("Enter")
+  ]);
+
+  expect(liaPage.context().pages()).toHaveLength(pagesBeforeSubmission);
+  await expect(liaPage).toHaveTitle("Search destination");
+});
+
+test("search and chat settings survive removal and restoration", async ({ liaPage }) => {
+  await liaPage.locator("#searchConfigButton").click();
+  await expect(liaPage.locator("#searchConfigDialog")).toHaveAttribute("open", "");
+  await expect(liaPage.locator("#chatbotLoginNote")).toBeHidden();
+  await liaPage.locator("#searchEngineSelect").selectOption("brave");
+  await liaPage.locator("#chatbotSelect").selectOption("claude");
+  await expect(liaPage.locator("#chatbotLoginNote")).toHaveText(
+    "Sign in to Claude to use it."
+  );
+  await expect(liaPage.locator("#chatbotLoginNote")).toBeVisible();
+  await expect(liaPage.locator("#searchOpenCurrent")).toHaveCount(0);
+  await expect(liaPage.locator("#searchOpenNew")).toHaveCount(0);
+  await liaPage.locator("#saveSearchConfigButton").click();
+  await expect(liaPage.locator("#searchConfigDialog")).not.toHaveAttribute("open", "");
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Search with Brave Search"
+  );
+
+  await liaPage.locator("#searchInput").fill("Keep this draft");
+  await liaPage.locator("#chatModeButton").click();
+  await expect(liaPage.locator("#searchInput")).toBeFocused();
+  await liaPage.keyboard.type(" while switching");
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Chat with Claude"
+  );
+  await expect(liaPage.locator("#searchInput")).toHaveValue("Keep this draft while switching");
+  await expect(liaPage.locator("#searchModeButton")).toHaveAttribute("aria-pressed", "false");
+  await expect(liaPage.locator("#chatModeButton")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
+    mode: "chat",
+    engine: "brave",
+    chatbot: "claude"
+  });
+
+  await liaPage.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+  await liaPage.locator("#widgetsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ has: liaPage.locator("#showSearchWidgetLabel") })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#searchWidget")).toBeHidden();
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("#searchWidget")).toBeHidden();
+  await expect(liaPage.locator("#showSearchWidgetToggle")).not.toBeChecked();
+
+  await liaPage.locator("#widgetsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ has: liaPage.locator("#showSearchWidgetLabel") })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#searchWidget")).toBeVisible();
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Chat with Claude"
+  );
+
+  await liaPage.locator("#widgetsButton").click();
+  await liaPage.locator("#searchConfigButton").click();
+  await expect(liaPage.locator("#searchEngineSelect")).toHaveValue("brave");
+  await expect(liaPage.locator("#chatbotSelect")).toHaveValue("claude");
+  await expect(liaPage.locator("#chatbotLoginNote")).toBeVisible();
+});
+
+test("active mode icons open a persistent, keyboard-accessible provider switcher", async ({
+  liaPage
+}) => {
+  const providerMenu = liaPage.locator("#searchProviderMenu");
+  const searchButton = liaPage.locator("#searchModeButton");
+  const chatButton = liaPage.locator("#chatModeButton");
+
+  await liaPage.locator("#searchInput").fill("Keep this draft");
+  await searchButton.click();
+  await expect(providerMenu).toBeVisible();
+  await expect(searchButton).toHaveAttribute("aria-expanded", "true");
+  await expect(providerMenu.getByRole("menuitemradio")).toHaveCount(7);
+  await expect(providerMenu.getByRole("menuitemradio", { name: "DuckDuckGo" }))
+    .toHaveAttribute("aria-checked", "true");
+
+  await searchButton.click();
+  await expect(providerMenu).toBeHidden();
+  await expect(liaPage.locator("#searchInput")).toBeFocused();
+  await searchButton.click();
+  await expect(providerMenu).toBeVisible();
+
+  await providerMenu.getByRole("menuitemradio", { name: "Brave Search" }).click();
+  await expect(providerMenu).toBeHidden();
+  await expect(liaPage.locator("#searchInput")).toBeFocused();
+  await expect(liaPage.locator("#searchInput")).toHaveValue("Keep this draft");
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Search with Brave Search"
+  );
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget.engine)
+    .toBe("brave");
+
+  await chatButton.click();
+  await expect(providerMenu).toBeHidden();
+  await expect(liaPage.locator("#searchInput")).toHaveValue("Keep this draft");
+  await chatButton.click();
+  await expect(providerMenu).toBeVisible();
+  await expect(providerMenu.getByRole("menuitemradio")).toHaveCount(4);
+  await expect(providerMenu.getByRole("menuitemradio", { name: "ChatGPT" })).toBeFocused();
+  await liaPage.keyboard.press("ArrowDown");
+  await expect(providerMenu.getByRole("menuitemradio", { name: "Claude" })).toBeFocused();
+  await liaPage.keyboard.press("Escape");
+  await expect(providerMenu).toBeHidden();
+  await expect(chatButton).toBeFocused();
+
+  await chatButton.click();
+  await providerMenu.getByRole("menuitemradio", { name: "Perplexity" }).click();
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
+    mode: "chat",
+    engine: "brave",
+    chatbot: "perplexity"
+  });
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Chat with Perplexity"
+  );
+});
+
+test("panning keeps the quick-provider menu attached to its trigger", async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const input = settingsElement("columnsInput");
+    input.value = "25";
+    await updateGridDimension("columns", input);
+    boardWrap.scrollLeft = 0;
+    openSearchProviderMenu("search");
+    const before = parseFloat(searchProviderMenu.style.left);
+    boardWrap.scrollLeft = 100;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return { moved: parseFloat(searchProviderMenu.style.left) !== before,
+      open: !searchProviderMenu.hidden, scroll: boardWrap.scrollLeft };
+  });
+  expect(result.scroll).toBeGreaterThan(0);
+  expect(result.open).toBe(true);
+  expect(result.moved).toBe(true);
+});
+
+test("search and chat provider menus open at the same place under the mode switch", async ({ liaPage }) => {
+  const menu = liaPage.locator("#searchProviderMenu");
+  const menuLeft = () => menu.evaluate((element) => parseFloat(element.style.left));
+  const switchLeft = await liaPage.locator(".search-widget-mode-switch")
+    .evaluate((element) => element.getBoundingClientRect().left);
+
+  await liaPage.locator("#searchModeButton").click();
+  await expect(menu).toBeVisible();
+  const searchLeft = await menuLeft();
+  await liaPage.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+
+  await liaPage.locator("#chatModeButton").click();
+  await expect(liaPage.locator("#chatModeButton")).toHaveAttribute("aria-pressed", "true");
+  await liaPage.locator("#chatModeButton").click();
+  await expect(menu).toBeVisible();
+  const chatLeft = await menuLeft();
+
+  expect(searchLeft).toBeCloseTo(switchLeft, 1);
+  expect(chatLeft).toBeCloseTo(searchLeft, 1);
+});
+
+test("chat provider changes only after the settings are confirmed", async ({
+  liaPage
+}) => {
+  await liaPage.locator("#searchConfigButton").click();
+  await liaPage.locator("#chatbotSelect").selectOption("grok");
+  await expect(liaPage.locator("#chatbotLoginNote")).toHaveText(
+    "Sign in to Grok to use it."
+  );
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget.chatbot).toBe(
+    "chatgpt"
+  );
+  await liaPage.locator("#saveSearchConfigButton").click();
+  await liaPage.locator("#chatModeButton").click();
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Chat with Grok"
+  );
+});
+
+test("custom search and chatbot URLs are validated, named, and retained", async ({
+  liaPage
+}) => {
+  await liaPage.locator("#searchConfigButton").click();
+  await liaPage.locator("#searchEngineSelect").selectOption("custom");
+  await expect(liaPage.locator("#customSearchFields")).toBeVisible();
+  await expect(liaPage.locator("#customChatbotFields")).toBeHidden();
+
+  await liaPage.locator("#customSearchUrl").fill("http://search.private-finder.com/?q=%s");
+  await liaPage.locator("#saveSearchConfigButton").click();
+  await expect(liaPage.locator("#searchConfigDialog")).toHaveAttribute("open", "");
+  await expect(liaPage.locator("#customSearchUrl")).toHaveJSProperty(
+    "validationMessage",
+    "Enter a valid HTTPS URL."
+  );
+
+  await liaPage.locator("#customSearchUrl").fill("https://search.private-finder.com/?q=%s");
+  await expect(liaPage.locator("#customSearchName")).toHaveValue("Private Finder");
+  await liaPage.locator("#chatbotSelect").selectOption("custom");
+  await expect(liaPage.locator("#customChatbotFields")).toBeVisible();
+  await liaPage.locator("#customChatbotUrl").fill("https://assistant.example/chat?q=%s");
+  await expect(liaPage.locator("#customChatbotName")).toHaveValue("Assistant");
+  await liaPage.locator("#customChatbotName").fill("My Assistant");
+  await liaPage.locator("#saveSearchConfigButton").click();
+
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Search with Private Finder"
+  );
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
+    engine: "custom",
+    chatbot: "custom",
+    customSearchName: "Private Finder",
+    customSearchUrl: "https://search.private-finder.com/?q=%s",
+    customChatbotName: "My Assistant",
+    customChatbotUrl: "https://assistant.example/chat?q=%s"
+  });
+
+  await liaPage.locator("#searchModeButton").click();
+  await expect(liaPage.getByRole("menuitemradio", { name: "Private Finder" }))
+    .toHaveAttribute("aria-checked", "true");
+  await liaPage.keyboard.press("Escape");
+
+  await liaPage.locator("#chatModeButton").click();
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Chat with My Assistant"
+  );
+  await liaPage.locator("#chatModeButton").click();
+  await expect(liaPage.getByRole("menuitemradio", { name: "My Assistant" }))
+    .toHaveAttribute("aria-checked", "true");
+  await liaPage.keyboard.press("Escape");
+
+  await liaPage.locator("#searchConfigButton").click();
+  await liaPage.locator("#searchEngineSelect").selectOption("duckduckgo");
+  await liaPage.locator("#chatbotSelect").selectOption("chatgpt");
+  await liaPage.locator("#saveSearchConfigButton").click();
+  await liaPage.locator("#searchConfigButton").click();
+  await liaPage.locator("#searchEngineSelect").selectOption("custom");
+  await expect(liaPage.locator("#customSearchUrl")).toHaveValue(
+    "https://search.private-finder.com/?q=%s"
+  );
+  await liaPage.locator("#chatbotSelect").selectOption("custom");
+  await expect(liaPage.locator("#customChatbotName")).toHaveValue("My Assistant");
+});
+
+test("reset restores search mode and both provider defaults", async ({ liaPage }) => {
+  await liaPage.locator("#chatModeButton").click();
+  await liaPage.locator("#searchConfigButton").click();
+  await liaPage.locator("#searchEngineSelect").selectOption("brave");
+  await liaPage.locator("#chatbotSelect").selectOption("claude");
+  await expect(liaPage.locator("#chatbotLoginNote")).toBeVisible();
+  await liaPage.locator("#resetSearchConfigButton").click();
+  await expect(liaPage.locator("#searchEngineSelect")).toHaveValue("duckduckgo");
+  await expect(liaPage.locator("#chatbotSelect")).toHaveValue("chatgpt");
+  await expect(liaPage.locator("#chatbotLoginNote")).toBeHidden();
+  await liaPage.locator("#saveSearchConfigButton").click();
+
+  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
+    "placeholder",
+    "Search with DuckDuckGo"
+  );
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
+    mode: "search",
+    engine: "duckduckgo",
+    chatbot: "chatgpt"
+  });
+});
+
+for (const widget of ["Search", "Notes"]) {
+  test(`Escape cannot dismiss ${widget} settings while they save`, async ({ liaPage }) => {
+    const lower = widget.toLowerCase();
+    await liaPage.evaluate(widget => {
+      const pause = original => async (...args) => {
+        await new Promise(resolve => { globalThis.releaseConfigSave = resolve; });
+        return original(...args);
+      };
+      if (widget === "Search") {
+        persistSearchLayout = pause(persistSearchLayout);
+        openSearchConfigDialog();
+        searchConfigForm.requestSubmit();
+      } else {
+        persistWidgetLayout = pause(persistWidgetLayout);
+        openNotesConfigDialog();
+        notesConfigForm.requestSubmit();
+      }
+    }, widget);
+    await liaPage.waitForFunction(() => typeof globalThis.releaseConfigSave === "function");
+    const modal = liaPage.locator(`#${lower}ConfigDialog`);
+    await liaPage.keyboard.press("Escape");
+    await expect(modal).toBeVisible();
+    await liaPage.evaluate(() => releaseConfigSave());
+    await expect(modal).toBeHidden();
+  });
+}
+
+test("moving search relocates covered shortcuts into its previous cells", async ({ liaPage }) => {
+  await addShortcut(liaPage, "one.test", "One");
+  await addShortcut(liaPage, "two.test", "Two");
+  await addShortcut(liaPage, "three.test", "Three");
+
+  const searchBox = await liaPage.locator("#searchWidget").boundingBox();
+  const configBox = await liaPage.locator("#searchConfigButton").boundingBox();
+  const firstTileBox = await liaPage.locator(".tile").filter({ hasText: "One" }).boundingBox();
+  if (!searchBox || !configBox || !firstTileBox) throw new Error("Expected visible grid items");
+  const deltaX = firstTileBox.x - searchBox.x;
+  const deltaY = firstTileBox.y - searchBox.y;
+  const startX = configBox.x + configBox.width / 2;
+  const startY = configBox.y + configBox.height / 2;
+
+  await liaPage.mouse.move(startX, startY);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(startX + deltaX, startY + deltaY, { steps: 8 });
+  await liaPage.mouse.up();
+
+  await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
+    enabled: true,
+    x: 0,
+    y: 0
+  });
+  const profile = await readActiveProfile(liaPage);
+  const positions = profile.tiles.map(({ x, y }) => `${x}:${y}`).sort();
+  expect(positions).toEqual([
+    "3:2", "3:3", "4:2", "4:3", "5:2", "5:3", "6:3", "7:3"
+  ]);
+});
+
+test("search dragging previews its full footprint and shortcuts that will relocate", async ({ liaPage }) => {
+  await liaPage.evaluate(async () => {
+    await saveTiles(state.tiles.map((tile, index) => ({ ...tile, x: index, y: 0 })));
+    renderTiles();
+  });
+  const grid = liaPage.locator("#grid");
+  const searchWidget = liaPage.locator("#searchWidget");
+  const searchHandle = liaPage.locator("#searchConfigButton");
+  const widgetBox = await searchWidget.boundingBox();
+  const handleBox = await searchHandle.boundingBox();
+  const gridBox = await grid.boundingBox();
+  const searchWidth = await searchWidget.evaluate((element) => element.offsetWidth);
+  const searchHeight = await searchWidget.evaluate((element) => element.offsetHeight);
+  expect(widgetBox).not.toBeNull();
+  expect(handleBox).not.toBeNull();
+  expect(gridBox).not.toBeNull();
+
+  const handleCenter = {
+    x: handleBox.x + handleBox.width / 2,
+    y: handleBox.y + handleBox.height / 2
+  };
+  await liaPage.mouse.move(handleCenter.x, handleCenter.y);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(
+    handleCenter.x + gridBox.x - widgetBox.x,
+    handleCenter.y + gridBox.y - widgetBox.y,
+    { steps: 8 }
+  );
+
+  await expect(grid).toHaveClass(/is-drop-previewing/);
+  await expect(grid).toHaveClass(/has-drop-target/);
+  await expect(grid).not.toHaveClass(/has-invalid-drop-target/);
+  await expect(grid).toHaveCSS("--drop-preview-width", `${searchWidth}px`);
+  await expect(grid).toHaveCSS("--drop-preview-x", "0px");
+  await expect(grid).toHaveCSS("--drop-preview-y", "0px");
+  expect(await grid.evaluate((element) => {
+    const preview = getComputedStyle(element, "::after");
+    return { width: preview.width, height: preview.height };
+  })).toEqual({
+    width: `${searchWidth}px`,
+    height: `${searchHeight}px`
+  });
+  await expect(liaPage.locator(".tile.will-relocate")).toHaveCount(5);
+  await liaPage.mouse.up();
+
+  await expect(grid).not.toHaveClass(/is-drop-previewing/);
+  await expect(liaPage.locator(".tile.will-relocate")).toHaveCount(0);
+  await expect(searchWidget).toHaveCSS("--search-x", "0px");
+  await expect(searchWidget).toHaveCSS("--search-y", "0px");
+});

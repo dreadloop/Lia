@@ -262,10 +262,14 @@ tab destinations and activity, focus and draft retention, ignored composition
 and repeat events, and tab-creation failure recovery. Windows/Linux platform
 values are simulated; these checks do not replace native OS or IME testing.
 
-`tests/e2e/lia.spec.cjs` covers a clean initial render, search/chat switching
-and submission routing, shortcut and settings persistence, real drag swapping,
-independent profiles, two-tab synchronization, and invalid-import rollback.
-Every browser test shares the disposable-browser setup in `fixtures.cjs`.
+The other browser tests are split by feature, for example
+`startup-and-consent.spec.cjs`, `search-widget.spec.cjs`,
+`shortcut-drag.spec.cjs`, `profiles.spec.cjs`, and `import-export.spec.cjs`.
+Every browser test shares the disposable-browser setup in `fixtures.cjs`;
+`page-helpers.cjs` holds common page actions such as revealing the control bar
+and adding a shortcut. Playwright runs test files in parallel and the tests in
+each file in order, so keep files to one feature: one very large file runs in
+a single worker and sets the length of the whole run.
 Keep this suite focused on high-value user journeys rather than duplicating
 every fast policy test in a browser.
 

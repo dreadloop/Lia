@@ -1,0 +1,297 @@
+const { test, expect } = require("./fixtures.cjs");
+const { revealControls, addShortcut, openShortcutEditor, readActiveProfile } = require("./page-helpers.cjs");
+
+// Configuration import and export.
+// These scenarios require saved shortcuts rather than a fresh empty profile.
+test.use({ seedShortcuts: true });
+
+test("an invalid configuration import leaves the current profile untouched", async ({ liaPage }) => {
+  let alertMessage = "";
+  liaPage.once("dialog", async (dialog) => {
+    alertMessage = dialog.message();
+    await dialog.accept();
+  });
+
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#importExportButton").click();
+  await liaPage.locator("#importConfigButton").click();
+  await liaPage.locator("#importFileInput").setInputFiles({
+    name: "invalid-lia-config.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"format":"not-lia","version":2}')
+  });
+
+  await expect.poll(() => alertMessage).not.toBe("");
+  await expect(liaPage.locator(".tile")).toHaveCount(5);
+});
+
+test('configuration validators reject an invalid-input matrix without changing storage', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const profile = structuredClone(state.activeProfile);
+    profile.searchWidget.enabled = false;
+    profile.notesWidget.enabled = false;
+    const baseline = { format: EXPORT_FORMAT, version: EXPORT_VERSION, type: 'config', assets: [],
+      activeProfileId: profile.id, profiles: [profile] };
+    const changes = [
+      p => { p.version = 999; },
+      p => { p.format = 'other'; },
+      p => { p.profiles = []; },
+      p => { p.profiles.push(structuredClone(p.profiles[0])); },
+      p => { p.profiles[0].tiles[1].id = p.profiles[0].tiles[0].id; },
+      p => { p.profiles[0].tiles[0].url = 'javascript:alert(1)'; },
+      p => { p.profiles[0].tiles[0].x = 1000; },
+      p => { Object.assign(p.profiles[0].tiles[1], { x: p.profiles[0].tiles[0].x, y: p.profiles[0].tiles[0].y }); },
+      p => { p.profiles[0].searchWidget.customSearchUrl = 'https://example.test/?q=missing'; p.profiles[0].searchWidget.engine = 'custom'; },
+      p => { p.assets = [{ id: 'asset-1', dataUrl: 'data:image/png;base64,AQID' }]; },
+      p => { p.profiles[0].tiles[0].imageAssetId = 'asset-99'; },
+      p => { p.profiles[0].notesWidget.text = 'x'.repeat(10001); }
+    ];
+    const before = JSON.stringify(await chrome.storage.local.get(null));
+    const valid = validateConfigExport(baseline).profiles[0].id === profile.id;
+    const rejected = changes.map(change => {
+      const payload = structuredClone(baseline); change(payload);
+      try { validateConfigExport(payload); return false; } catch { return true; }
+    });
+    return { valid, rejected, unchanged: before === JSON.stringify(await chrome.storage.local.get(null)) };
+  });
+  expect(result.valid).toBe(true);
+  expect(result.rejected).toEqual(Array(12).fill(true));
+  expect(result.unchanged).toBe(true);
+});
+
+test('configuration replacement wins over saves queued during asset preparation with reused IDs', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const incoming = structuredClone(state.activeProfile);
+    incoming.settings.theme = 'dark';
+    const config = {
+      profiles: [incoming], activeProfileId: incoming.id, profilesEnabled: false,
+      controlBarPosition: state.controlBarPosition, autoHideControlBar: false,
+      profileKeyboardShortcutsEnabled: true
+    };
+    const original = externalizeProfilesAssets;
+    let release, entered;
+    const gate = new Promise(resolve => { release = resolve; });
+    const started = new Promise(resolve => { entered = resolve; });
+    externalizeProfilesAssets = async (...args) => { entered(); await gate; return original(...args); };
+    try {
+      const importing = applyImportedConfig(config);
+      await started;
+      state.settings.theme = 'light';
+      const staleSave = saveSettings();
+      const staleRename = renameProfile(incoming.id, 'Stale name');
+      release();
+      await Promise.all([importing, staleSave, staleRename]);
+      const stored = await storageGet(profileRecordKey(incoming.id));
+      return { live: state.settings.theme, stored: stored.settings.theme, name: stored.name, expectedName: incoming.name };
+    } finally { externalizeProfilesAssets = original; }
+  });
+  expect(result.live).toBe('dark');
+  expect(result.stored).toBe('dark');
+  expect(result.name).toBe(result.expectedName);
+});
+
+test('confirmed configuration replacement works after reload with unopened inactive profiles', async ({ liaPage }) => {
+  const payload = await liaPage.evaluate(async () => {
+    await handleAddProfile();
+    const profiles = structuredClone(await loadAllProfileRecords());
+    profiles[0].tiles[0].title = 'Imported title';
+    return { format: 'lia-export', version: 2, type: 'config', assets: [], profiles,
+      activeProfileId: state.activeProfileId, profilesEnabled: true, controlBarPosition: state.controlBarPosition,
+      autoHideControlBar: state.autoHideControlBar, profileKeyboardShortcutsEnabled: true };
+  });
+  await liaPage.reload();
+  await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
+  const result = await liaPage.evaluate(async payload => {
+    const messages = [], originalAlert = alert, originalConfirm = confirm;
+    globalThis.alert = message => messages.push(message);
+    globalThis.confirm = () => true;
+    try {
+      importKind = 'config';
+      await handleImportFile(new File([JSON.stringify(payload)], 'synthetic.json', { type: 'application/json' }));
+      const stored = await storageGet(profileRecordKey(payload.profiles[0].id));
+      return { messages, title: stored.tiles[0].title };
+    } finally { globalThis.alert = originalAlert; globalThis.confirm = originalConfirm; }
+  }, payload);
+  expect(result).toEqual({ messages: ['Configuration imported.'], title: 'Imported title' });
+});
+
+test('a rejected asset-bearing configuration import writes no orphan asset batch', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const profile = structuredClone(state.activeProfile);
+    profile.tiles[0].image = 'data:image/png;base64,synthetic';
+    const before = await chrome.storage.local.get(null);
+    const originalPrepare = prepareProfileAssetFromDataUrl, originalPersist = persistProfileStorage;
+    prepareProfileAssetFromDataUrl = async () => ({ ref: profileAssetRef('synthetic-test', 1),
+      storageKey: profileAssetStorageKey('synthetic-test'), dataUrlForStorage: 'synthetic bytes' });
+    let combined = false;
+    persistProfileStorage = async items => {
+      combined = items[profileAssetStorageKey('synthetic-test')] === 'synthetic bytes'
+        && items[profileRecordKey(profile.id)].tiles[0].image === profileAssetRef('synthetic-test', 1);
+      throw namedError('StorageConflictError', 'Synthetic concurrent change', 'external-storage');
+    };
+    let error;
+    try { await applyImportedConfig({ profiles: [profile], activeProfileId: profile.id }); }
+    catch (failure) { error = failure.name; }
+    finally { prepareProfileAssetFromDataUrl = originalPrepare; persistProfileStorage = originalPersist; }
+    return { error, combined, unchanged: JSON.stringify(await chrome.storage.local.get(null)) === JSON.stringify(before) };
+  });
+  expect(result).toEqual({ error: 'StorageConflictError', combined: true, unchanged: true });
+});
+
+test("a cancelled configuration import keeps the existing view and reports no success", async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    const oldProfile = state.activeProfileId;
+    const profiles = structuredClone(await loadAllProfileRecords());
+    const payload = { format: EXPORT_FORMAT, version: EXPORT_VERSION, type: "config", assets: [], profiles,
+      activeProfileId: oldProfile, profilesEnabled: state.profilesEnabled,
+      controlBarPosition: state.controlBarPosition, autoHideControlBar: state.autoHideControlBar,
+      profileKeyboardShortcutsEnabled: state.profileKeyboardShortcutsEnabled };
+    const originalFlush = flushNotesDraft, originalAlert = alert, originalConfirm = confirm;
+    const messages = [];
+    flushNotesDraft = async () => false;
+    globalThis.alert = message => messages.push(message);
+    globalThis.confirm = () => true;
+    try {
+      openImportDialog("config");
+      await handleImportFile(new File([JSON.stringify(payload)], "synthetic.json"));
+      return { messages, sameProfile: state.activeProfileId === oldProfile, stillOpen: importDialog.open };
+    } finally { flushNotesDraft = originalFlush; globalThis.alert = originalAlert; globalThis.confirm = originalConfirm; }
+  });
+  expect(result).toEqual({ messages: [], sameProfile: true, stillOpen: true });
+});
+
+test("a configuration export round-trips multiple profiles and widget state", async ({ liaPage }) => {
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator(".settings-row")
+    .filter({ hasText: "Enable profiles" })
+    .locator("label.switch")
+    .click();
+  await expect(liaPage.locator("#profilesContainer")).toBeVisible();
+  await liaPage.locator("#profilesButton").click();
+  await liaPage.locator("#addProfileButton").click();
+  await expect(liaPage.locator(".profile-row")).toHaveCount(2);
+  await liaPage.evaluate(async () => {
+    state.settings.glassMode = "glass";
+    applyGlassMode();
+    await saveSettings();
+    await persistWidgetLayout(profile => ({
+      notesWidget: { ...profile.notesWidget, colorMode: "default", customColor: "#204060" }
+    }));
+  });
+
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#importExportButton").click();
+  const downloadPromise = liaPage.waitForEvent("download");
+  await liaPage.locator("#exportConfigButton").click();
+  const download = await downloadPromise;
+  const exportPath = await download.path();
+  expect(exportPath).toBeTruthy();
+
+  await addShortcut(liaPage, "roundtrip-change.test", "Temporary change");
+  liaPage.on("dialog", async (dialog) => dialog.accept());
+  await revealControls(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#importExportButton").click();
+  await liaPage.locator("#importConfigButton").click();
+  await liaPage.locator("#importFileInput").setInputFiles(exportPath);
+
+  await expect.poll(() => liaPage.evaluate(async () => {
+    const values = await chrome.storage.local.get("liaProfilesIndex:v3");
+    return values["liaProfilesIndex:v3"]?.length;
+  })).toBe(2);
+  await expect(liaPage.getByText("Temporary change", { exact: true })).toHaveCount(0);
+  const restored = await readActiveProfile(liaPage);
+  expect(restored.searchWidget.enabled).toBe(true);
+  expect(restored.notesWidget.enabled).toBe(false);
+  expect(restored.notesWidget).toMatchObject({ colorMode: "default", customColor: "#204060" });
+  expect(restored.settings.glassMode).toBe("glass");
+});
+
+test('an unsuccessful Notes save prevents an incomplete export', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    let downloaded = false;
+    const originalSave = saveProfileRecord, originalDownload = downloadExport, originalAlert = alert;
+    saveProfileRecord = async () => { throw namedError('StorageError', 'Quota exceeded'); };
+    downloadExport = () => { downloaded = true; };
+    globalThis.alert = () => {};
+    try {
+      state.notesDraft = 'Keep this draft';
+      state.notesDraftRevision++;
+      await exportConfig();
+      return { downloaded, draft: state.notesDraft, committed: state.notesWidget.text, failed: state.notesSaveFailed };
+    } finally { saveProfileRecord = originalSave; downloadExport = originalDownload; globalThis.alert = originalAlert; }
+  });
+  expect(result).toEqual({ downloaded: false, draft: 'Keep this draft', committed: '', failed: true });
+});
+
+test('exports wait for the latest Notes draft and pending profile writes', async ({ liaPage }) => {
+  const result = await liaPage.evaluate(async () => {
+    let payload;
+    const originalDownload = downloadExport;
+    downloadExport = value => { payload = value; };
+    try {
+      state.notesDraft = 'Latest unsaved draft';
+      state.notesDraftRevision++;
+      const saving = saveTiles(state.tiles.map((tile, index) => index ? tile : { ...tile, title: 'Pending edit' }));
+      await exportProfile();
+      await saving;
+      return { text: payload.profile.notesWidget.text, title: payload.profile.tiles[0].title };
+    } finally { downloadExport = originalDownload; }
+  });
+  expect(result).toEqual({ text: 'Latest unsaved draft', title: 'Pending edit' });
+});
+
+test('padded JPEG uploads survive reload and a failed configuration write', async ({ liaPage }) => {
+  const jpeg = await liaPage.evaluate(async () => {
+    const canvas = document.createElement('canvas'); canvas.width = 8; canvas.height = 8;
+    const ctx = canvas.getContext('2d'); ctx.fillStyle = '#426780'; ctx.fillRect(0, 0, 8, 8);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg'));
+    return [...new Uint8Array(await blob.arrayBuffer()), 0, 255, 0, 255];
+  });
+  const upload = { name: 'padded.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg) };
+  await openShortcutEditor(liaPage, 'https://padded-jpeg.test/');
+  await liaPage.locator('#tileTitle').fill('Padded JPEG');
+  await liaPage.getByRole('radio', { name: 'Image', exact: true }).click();
+  await liaPage.locator('#tileFile').setInputFiles(upload);
+  await liaPage.waitForFunction(() => Boolean(editorLocalIcon?.blob));
+  await liaPage.locator('#saveTileButton').click();
+  await expect(liaPage.locator('#tileDialog')).not.toHaveAttribute('open', '');
+  await liaPage.reload();
+  await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
+  await revealControls(liaPage);
+  await liaPage.locator('#settingsButton').click();
+  await liaPage.locator('#bgTypeSelect').selectOption('image');
+  await liaPage.locator('#bgUploadInput').setInputFiles(upload);
+  await expect.poll(() => liaPage.evaluate(() => document.querySelector('#backgroundImageLayer').style.backgroundImage)).toContain('blob:');
+  await expect.poll(async () => (await readActiveProfile(liaPage)).settings.bgVal).toMatch(/^lia-asset:/);
+  const baseline = await readActiveProfile(liaPage);
+  expect(baseline.tiles.find(tile => tile.title === 'Padded JPEG').image).toMatch(/^lia-asset:/);
+
+  const result = await liaPage.evaluate(async () => {
+    const keys = [PROFILES_INDEX_KEY, ACTIVE_PROFILE_KEY, HOT_PROFILE_RECORD_KEY, profileRecordKey(state.activeProfileId)];
+    const before = await chrome.storage.local.get(keys);
+    const original = structuredClone(state.activeProfile);
+    const incoming = { ...structuredClone(original), id: 'synthetic-import', name: 'Incoming', tiles: [] };
+    const write = storageSetItems;
+    storageSetItems = async () => { throw namedError('StorageError', 'Synthetic import failure'); };
+    let errorName;
+    try { await applyImportedConfig({ profiles: [incoming], activeProfileId: incoming.id }); }
+    catch (error) { errorName = error.name; }
+    finally { storageSetItems = write; }
+    const refs = [original.settings.bgVal, original.tiles.find(tile => tile.title === 'Padded JPEG').image];
+    const readable = await Promise.all(refs.map(async ref => (await readProfileAssetBlob(ref)).size > 0));
+    return { before, after: await chrome.storage.local.get(keys), errorName, readable, activeId: state.activeProfileId };
+  });
+  expect(result.errorName).toBe('StorageError');
+  expect(result.after).toEqual(result.before);
+  expect(result.activeId).toBe(baseline.id);
+  expect(result.readable).toEqual([true, true]);
+  await liaPage.reload();
+  await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
+  expect(await readActiveProfile(liaPage)).toEqual(baseline);
+  await expect(liaPage.getByText('Padded JPEG', { exact: true })).toBeVisible();
+  expect(await liaPage.evaluate(() => document.querySelector('#backgroundImageLayer').style.backgroundImage)).toContain('blob:');
+});
