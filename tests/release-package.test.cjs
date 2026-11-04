@@ -72,7 +72,7 @@ test('release validation rejects unlisted worker dependencies, including transit
     writeFileSync(join(directory, 'url-policy.js'), 'importScripts("missing-nested.js");');
     assert.throws(() => validateReleaseInputs(directory), /not allowlisted: missing-nested\.js/);
     writeFileSync(join(directory, 'url-policy.js'), 'importScripts("background.js");');
-    assert.equal(validateReleaseInputs(directory).manifest.version, '1.1.0');
+    assert.equal(validateReleaseInputs(directory).manifest.version, '1.1.1');
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

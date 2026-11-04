@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.1.1 (2026-11-03)
+
 - Pressing Escape while a shortcut with an uploaded icon is saving now always cancels it. Before, on a slow computer, the shortcut could be added anyway.
 
 ## 1.1.0 (2026-10-31)
