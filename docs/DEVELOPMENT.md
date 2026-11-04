@@ -585,8 +585,8 @@ GitHub's automatic source archives include development files; use the attached
   commit and tag. The tag starts GitHub CI; verify that it passes before
   creating the release. Keep the repository private.
 - Create a draft with the verified ZIP and `SHA256SUMS`. Include the minimum
-  Chromium version, extraction and **Load unpacked** steps, manual update
-  instructions, and a configuration-backup reminder.
+  Chromium version, extraction and **Load unpacked** steps, and manual update
+  instructions that match the README, including its same-folder warning.
 - Download the draft assets into a new directory. Verify their checksums, exact
   bytes, archive contents, and an extracted-extension smoke test before
   publishing the authorized release.

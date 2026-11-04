@@ -49,9 +49,11 @@ with Chromium 111 or newer.
 4. Select **Load unpacked** and choose the folder containing `manifest.json`.
 5. Open a new tab.
 
-Keep the extracted folder while Lia is installed. For a manual update, replace
-its contents with the new extension files, return to the extensions page and
-reload Lia, then open a fresh tab. Export your configuration before updating.
+Keep the extracted folder while Lia is installed. To update, replace the files
+in that folder with the new version, reload Lia on the extensions page, and
+open a new tab. Loading Lia from a different folder or removing it from the
+extensions page starts it as a fresh install with no data, so export your
+configuration first if you need to do either.
 
 ## Use Lia
 
