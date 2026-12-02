@@ -12,6 +12,11 @@ The current version is **1.1.1**. Download the extension ZIP from
 personal project maintained in a private repository; downloads require repository
 access.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/new-tab-dark.webp">
+  <img src="docs/images/new-tab-light.webp" width="900" alt="A Lia new tab with a search bar, a Notes widget, and three rows of website shortcuts">
+</picture>
+
 ## What Lia does
 
 - Adds, edits, duplicates, deletes, and drag-reorders website shortcuts.
@@ -70,6 +75,8 @@ configuration first if you need to do either.
   the control bar, or back up and restore your data.
 - Right-click an HTTP(S) page and choose **Add page to Lia**. Lia adds it to the
   profile that was active when the command was used.
+
+![Dragging a shortcut onto another to swap them, then switching from the Home profile to the Work profile](docs/images/arrange-and-switch.gif)
 
 See the [user guide](docs/USER_GUIDE.md) for complete workflows, constraints,
 and backup behavior.
@@ -136,6 +143,11 @@ See [GitHub preparation](docs/DEVELOPMENT.md#github-preparation) for that workfl
 
 The [documentation index](docs/README.md) explains which source is authoritative
 when documentation and code disagree.
+
+## AI-assisted development
+
+AI coding tools helped write and review this project's code, tests, and
+documentation. dreadloop directs the work and is responsible for the result.
 
 ## License
 
