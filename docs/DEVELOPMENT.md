@@ -551,6 +551,8 @@ below.
   ZIP comments and extra metadata fields.
 - Run `npm audit` separately while online and record the result.
 - Review any retained Playwright screenshots or traces.
+- Compare the README images with the release build and recapture any that no
+  longer match, following [the capture notes](images/CAPTURE.md).
 - Complete the manual smoke test in a supported Chromium-based browser, such
   as Chrome, Edge, or Brave. Record which browser and version you checked.
 - Test upgrade behavior using a browser profile with existing Lia data.

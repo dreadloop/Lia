@@ -302,6 +302,10 @@ with the globals consumed by `app.js`.
    claims changed.
 8. For a user-visible behavior change, add one line under `## Unreleased` in
    `CHANGELOG.md`.
+9. If a change alters anything shown in a README image (`docs/images/`),
+   recapture that image in the same change following
+   [docs/images/CAPTURE.md](docs/images/CAPTURE.md), or say in the handoff
+   which image is now stale.
 
 In managed environments, run installed-extension browser tests with
 browser-launch permission on the first attempt; Chromium is known to abort in
