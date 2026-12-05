@@ -112,6 +112,12 @@ test("v2 imports accept legacy search widgets but reject invalid provider settin
     customSearchUrl: "https://search.private-finder.example/?q=%s"
   };
   assert.equal(context.matches(custom, custom), true);
+  const wide = { ...sanitized, width: 8 };
+  assert.equal(context.matches(legacy, { ...sanitized, width: 5 }), true);
+  assert.equal(context.matches(wide, wide), true);
+  // A width outside the grid or below the minimum sanitizes to another value.
+  assert.equal(context.matches({ ...wide, width: 40 }, wide), false);
+  assert.equal(context.matches({ ...wide, width: "8" }, wide), false);
 });
 
 test("v2 Notes data must exactly match its sanitized bounded representation", () => {
@@ -140,6 +146,11 @@ test("v2 Notes data must exactly match its sanitized bounded representation", ()
   assert.equal(context.matches({ ...notes, customColor: "navy" }, notes), false);
   assert.equal(context.matches({ ...notes, text: `${notes.text} ` }, notes), false);
   assert.equal(context.matches({ ...notes, x: 99 }, notes), false);
+  const sized = { ...notes, width: 4, height: 2 };
+  assert.equal(context.matches(notes, { ...notes, width: 3, height: 3 }), true);
+  assert.equal(context.matches(sized, sized), true);
+  assert.equal(context.matches({ ...sized, height: 1 }, sized), false);
+  assert.equal(context.matches({ ...sized, width: 30 }, sized), false);
   assert.equal(context.matches(null, notes), false);
   assert.match(appSource, /const hasNotesWidget = Object\.prototype\.hasOwnProperty\.call\(raw, "notesWidget"\);/);
   assert.match(appSource, /hasNotesWidget \? notesWidget : \{ \.\.\.notesWidget, enabled: false \}/);

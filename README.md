@@ -27,10 +27,11 @@ access.
   monogram in the shortcut editor to change its color.
 - Adjusts grid dimensions, icon size, label size, label color, and label
   visibility.
-- Provides a profile-specific 5×1 bar that switches between seven built-in
+- Provides a profile-specific search bar that switches between seven built-in
   search engines, four built-in chatbots, one custom HTTPS search engine, and
   one custom HTTPS chatbot.
-- Provides an optional local 3×3 Notes widget with automatic saving.
+- Provides an optional local Notes widget with automatic saving.
+- Lets you resize Search and Notes from their settings.
 - Uses one of seven theme-matched soft gradients or a solid color with optional
   patterns, or an image from a URL or your device.
 - Maintains up to five independent profiles that can be renamed, reordered,
@@ -67,9 +68,9 @@ configuration first if you need to do either.
 - Open a shortcut's three-dot control to edit, duplicate, or delete it.
 - Drag a shortcut onto an empty cell to move it, or onto another shortcut to
   swap them.
-- Search directly from the 5×1 grid widget. Select its three-dot handle to
-  configure it, or drag that handle to move it.
-- Open **Widgets** to show or hide Search and the local 3×3 plain-text Notes
+- Search directly from the grid widget. Select its three-dot handle to
+  configure or resize it, or drag that handle to move it.
+- Open **Widgets** to show or hide Search and the local plain-text Notes
   widget. Notes follows the profile style or uses a custom solid color.
 - Open **Settings** to customize the active profile, enable profiles, position
   the control bar, or back up and restore your data.

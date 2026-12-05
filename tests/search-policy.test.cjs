@@ -36,7 +36,8 @@ test("new search widgets default on, centered, and use web search defaults", () 
     customChatbotName: "",
     customChatbotUrl: "",
     x: 3,
-    y: 2
+    y: 2,
+    width: 5
   });
 });
 
@@ -178,7 +179,8 @@ test("invalid search settings recover to bounded defaults", () => {
     customChatbotName: "",
     customChatbotUrl: "",
     x: 7,
-    y: 0
+    y: 0,
+    width: 5
   });
 });
 
@@ -208,6 +210,7 @@ test("legacy widgets gain chat defaults and discard the removed opening preferen
     x: 2,
     y: 1
   }, bounds), {
+    width: 5,
     enabled: false,
     mode: "search",
     engine: "kagi",

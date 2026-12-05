@@ -139,7 +139,7 @@ Keyboard access remains available for opening shortcuts and their settings.
 
 ## Search the web or chat with AI
 
-Every new profile starts with a 5×1 search bar centered in its grid. Enter a
+Every new profile starts with a search bar five cells wide, centered in its grid. Enter a
 query and submit it to search with your selected engine (DuckDuckGo by default).
 The search bar can also use Google, Brave Search, Bing, Startpage, Kagi, or
 Yandex.
@@ -187,24 +187,26 @@ menu, while creating or editing one remains in Search settings.
 Select the search bar's three-dot control to open its settings. The same
 control is its drag handle:
 
-- click or keyboard-activate it to choose the search engine and chatbot service;
-- drag it to move the complete 5×1 search bar;
-- use the outlined 5×1 preview to see whether its current destination is valid;
+- click or keyboard-activate it to choose the search engine and chatbot service,
+  or to change its width;
+- drag it to move the complete search bar;
+- use the outlined preview to see whether its current destination is valid;
 - when a valid destination covers shortcuts, Lia moves those shortcuts into
   the cells the search bar just vacated. Those shortcuts are outlined before
   the drop.
 
-The search bar occupies five contiguous cells. Shortcuts cannot be placed
-inside it, and a visible search bar requires at least five grid columns. Lia
-rejects a grid size that cannot hold both the bar and every shortcut.
+The search bar occupies one row of cells, five by default. Shortcuts cannot be
+placed inside it. Lia rejects a grid size that cannot hold both the bar and
+every shortcut, or that has fewer than four columns while the bar is visible.
+A narrower grid makes a wide bar narrower to fit.
 
 Use **Widgets → Search** to hide or restore it. Hiding the bar frees its
-five cells but retains its mode, both
-providers, and last position. If shortcuts later occupy
+its cells but retains its mode, both
+providers, width, and last position. If shortcuts later occupy
 that position, Lia moves them to available cells when the bar is restored.
 **Restore defaults** in the search settings modal selects search mode, DuckDuckGo,
-and ChatGPT without moving, hiding, or erasing either retained custom
-definition. The change applies when you select **Save**.
+ChatGPT, and a width of five cells without hiding the bar or erasing either
+retained custom definition. The width stays as it is if Notes is in the way. The change applies when you select **Save**.
 
 Press Enter or select the arrow button to open a search or prompt in the
 current tab. Press Cmd+Enter on macOS or Ctrl+Enter on Windows/Linux, or
@@ -222,11 +224,11 @@ provider-specific automation.
 
 ## Notes
 
-Open **Widgets** from the control bar and enable **Notes** to add a 3×3 plain-text
-note to the active profile. Notes starts off in every new profile. Text saves
-automatically after a short pause and when focus leaves the note; hiding Notes
-retains its text, color, and position. Lia retries a temporary save failure once
-automatically. If saving still fails, the draft stays visible
+Open **Widgets** from the control bar and enable **Notes** to add a plain-text
+note, three cells square, to the active profile. Notes starts off in every new
+profile. Text saves automatically after a short pause and when focus leaves the
+note; hiding Notes retains its text, color, size, and position. Lia retries a
+temporary save failure once automatically. If saving still fails, the draft stays visible
 with **Not saved** and a **Retry** button. Keep the tab open until the save
 succeeds, or copy the text before reloading.
 
@@ -237,13 +239,34 @@ Choose **Auto** to match the search bar in every theme and style. Choose
 styles. Switching backgrounds keeps your custom color available.
 
 Search and Notes cannot overlap or move one another. A valid widget move may
-relocate only shortcuts covered by that widget into cells it vacated, and Lia
+relocate only shortcuts covered by that widget into cells it vacated (resizing
+moves them to the nearest empty cells instead), and Lia
 rejects a move or grid size that cannot preserve all visible widgets and
 shortcuts. Moved shortcuts keep their on-screen order. On a short grid, a Search
-bar on a middle row can leave no 3×3 area for Notes. Lia then names Search and
-suggests moving it. It never moves a widget for you.
+bar on a middle row can leave no room for Notes at its size. Lia then names
+Search and suggests moving it. It never moves a widget for you.
 Notes text stays in local profile storage and is never part of
 online features.
+
+## Resize Search and Notes
+
+Open a widget's settings from its three-dot control and use **Size**. Notes has
+**Width** and **Height**, from 2×2 up to the size of the grid. Search has
+**Width**, from four cells up to the full row. The map below the buttons shows
+the whole grid: the widget you are resizing, the other widget, your shortcuts,
+and outlined cells where shortcuts would move. The widget behind the dialog
+shows the new size too. **Save** keeps it; **Cancel** puts everything back.
+
+Notes grows right and down, and Search grows evenly on both sides. If the grid
+edge or the other widget is in the way, the widget grows the other way.
+Shortcuts the bigger widget covers move to the nearest empty cells, outlined
+in the map, and the dialog says how many will move. A button is unavailable
+when the next size would overlap the other widget, go past the grid edge, or
+need more empty cells than the grid has; the line under the map says which. Widgets never push
+each other, so move one first to make room.
+
+If you make the grid smaller than a widget, the widget shrinks to fit and keeps
+that smaller size.
 
 ## Customize appearance
 

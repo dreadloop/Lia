@@ -2,6 +2,8 @@
   color-scheme: light dark;
   --bg: #dce2e9;
   --ink: #252b34;
+  /* Light surfaces need a darker shortcut tone in the size map. */
+  --map-tile-mix: 28%;
   /* Secondary text keeps 4.5:1 on Opaque and over a mid-gray wallpaper behind
      Glass, which covers the control bar, flyouts, and Search. Light Glass
      dialogs sit under the dark modal backdrop, which lets the darkest
@@ -63,7 +65,6 @@
   --icon: 70px;
   /* Align widget edges with the icons in their first and last columns. */
   --widget-inline-inset: calc((var(--cell) - var(--icon)) / 2);
-  --search-width: 522px;
   --label-size: 14px;
   --tile-label-color: var(--ink);
   /* --accent-fill is the brand purple for solid shapes in both themes:
@@ -111,6 +112,7 @@
     color-scheme: dark;
     --bg: #101010;
     --ink: #ededed;
+    --map-tile-mix: 18%;
     --muted: #b0b0b0;
     --panel: rgba(255, 255, 255, 0.06);
     --selected-fill: rgba(255, 255, 255, 0.12);
@@ -155,6 +157,7 @@
   color-scheme: dark;
   --bg: #101010;
   --ink: #ededed;
+  --map-tile-mix: 18%;
   --muted: #b0b0b0;
   --panel: rgba(255, 255, 255, 0.06);
   --selected-fill: rgba(255, 255, 255, 0.12);
@@ -1321,7 +1324,8 @@ body.hide-labels .tile-title {
   z-index: 2;
   display: grid;
   place-items: center;
-  width: var(--search-width);
+  /* --search-span is the widget's width in cells, set when it renders. */
+  width: calc(var(--search-span, 5) * var(--cell) + (var(--search-span, 5) - 1) * var(--gap));
   height: var(--cell);
   transform: translate(var(--search-x, 0), var(--search-y, 0)) scale(var(--search-scale, 1));
   touch-action: none;
@@ -1594,6 +1598,9 @@ textarea::placeholder {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 40px;
   grid-template-rows: 40px minmax(0, 1fr);
+  /* --notes-columns and --notes-rows are the widget's size in cells, set when it renders. */
+  --notes-width: calc(var(--notes-columns, 3) * var(--cell) + (var(--notes-columns, 3) - 1) * var(--gap));
+  --notes-height: calc(var(--notes-rows, 3) * var(--cell) + (var(--notes-rows, 3) - 1) * var(--gap));
   width: calc(var(--notes-width) - 2 * var(--widget-inline-inset));
   height: calc(var(--notes-height) - 8px);
   overflow: hidden;
@@ -2129,6 +2136,97 @@ textarea::placeholder {
   color: var(--muted);
   font-size: 13px;
   font-weight: 500;
+}
+
+/* Size steppers and the grid map in the Notes and Search settings dialogs. */
+.widget-size-steppers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.widget-size-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.widget-size-stepper > span {
+  /* Lines up the Width and Height rows when the steppers wrap. */
+  min-width: 3.4em;
+}
+
+.widget-size-stepper .icon-button {
+  width: 30px;
+  height: 30px;
+}
+
+/* Dims the glyph and border only. Focus stays on a button at its limit, so its
+   focus ring must keep full contrast. */
+.widget-size-stepper .icon-button[aria-disabled="true"] {
+  cursor: default;
+  border-color: color-mix(in srgb, var(--line) 40%, transparent);
+}
+
+.widget-size-stepper .icon-button[aria-disabled="true"] > svg {
+  opacity: 0.4;
+}
+
+.widget-size-stepper .icon-button[aria-disabled="true"]:hover {
+  border-color: color-mix(in srgb, var(--line) 40%, transparent);
+  background: var(--panel);
+}
+
+.widget-size-stepper output {
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: center;
+}
+
+.widget-size-map {
+  display: grid;
+  grid-template-columns: repeat(var(--map-columns, 11), var(--map-cell, 16px));
+  grid-auto-rows: var(--map-cell, 16px);
+  gap: var(--map-gap, 2px);
+  justify-content: start;
+  margin-top: 12px;
+}
+
+.widget-size-map span {
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: var(--control-track);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.widget-size-map .is-own {
+  background: var(--accent-fill);
+  box-shadow: none;
+}
+
+.widget-size-map .is-peer {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 55%, transparent);
+}
+
+.widget-size-map .is-tile {
+  background: color-mix(in srgb, var(--ink) var(--map-tile-mix), transparent);
+  box-shadow: none;
+}
+
+/* Matches the outline on shortcuts that a grid resize will move. */
+.widget-size-map .is-moved {
+  background: color-mix(in srgb, #f0b400 30%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, #f0b400 82%, var(--ink));
+}
+
+.widget-size-status {
+  margin: 10px 0 0;
+}
+
+.widget-size-status[hidden] {
+  display: none;
 }
 
 .notes-custom-color {

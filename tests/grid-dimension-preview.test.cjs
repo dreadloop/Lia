@@ -14,17 +14,19 @@ function createCandidateHarness({ layout, canFit = true } = {}) {
       { id: "a", x: 5, y: 3 },
       { id: "b", x: 1, y: 1 }
     ],
-    searchWidget: { enabled: true, x: 1, y: 0 },
-    notesWidget: { enabled: false, text: "", colorMode: "default", customColor: "#f2e4b8", x: 0, y: 1 }
+    searchWidget: { enabled: true, x: 1, y: 0, width: 5 },
+    notesWidget: {
+      enabled: false, text: "", colorMode: "default", customColor: "#f2e4b8", x: 0, y: 1, width: 3, height: 3
+    }
   };
   const harness = loadFunctions([
     "prepareGridDimensionCandidate",
-    "gridDimensionPreviewMessage"
+    "gridDimensionPreviewMessage",
+    "joinNames"
   ], {
     state,
-    SEARCH_WIDGET_WIDTH: 5,
-    NOTES_WIDGET_WIDTH: 3,
-    NOTES_WIDGET_HEIGHT: 3,
+    MIN_SEARCH_WIDGET_WIDTH: 4,
+    MIN_NOTES_WIDGET_SIZE: 2,
     clampInteger: (value, minimum, maximum, fallback) => {
       const parsed = Number.parseInt(value, 10);
       return Number.isFinite(parsed)
@@ -33,7 +35,8 @@ function createCandidateHarness({ layout, canFit = true } = {}) {
     },
     sanitizeSearchWidget: (widget, bounds) => ({
       ...widget,
-      x: Math.min(widget.x, bounds.columns - 5),
+      width: Math.min(widget.width, bounds.columns),
+      x: Math.min(widget.x, bounds.columns - Math.min(widget.width, bounds.columns)),
       y: Math.min(widget.y, bounds.rows - 1)
     }),
     sanitizeNotesWidget: (widget) => ({ ...widget }),
@@ -68,7 +71,7 @@ test("dimension candidates are detached and report shortcut and search relocatio
   );
   assert.deepEqual(state.settings, { columns: 6, rows: 4 });
   assert.deepEqual(state.tiles[0], { id: "a", x: 5, y: 3 });
-  assert.deepEqual(state.searchWidget, { enabled: true, x: 1, y: 0 });
+  assert.deepEqual(state.searchWidget, { enabled: true, x: 1, y: 0, width: 5 });
 });
 
 test("dimension preview warning pluralizes relocated shortcuts", () => {
@@ -88,9 +91,9 @@ test("dimension preview warning pluralizes relocated shortcuts", () => {
 
 test("too-narrow and over-capacity candidates are invalid without normalization", () => {
   const tooNarrow = createCandidateHarness();
-  const narrowCandidate = tooNarrow.policy.prepareGridDimensionCandidate("columns", 4);
+  const narrowCandidate = tooNarrow.policy.prepareGridDimensionCandidate("columns", 3);
   assert.equal(narrowCandidate.valid, false);
-  assert.equal(narrowCandidate.message, "Search needs at least 5 columns.");
+  assert.equal(narrowCandidate.message, "Search needs at least 4 columns.");
 
   const tooSmall = createCandidateHarness({ canFit: false });
   const smallCandidate = tooSmall.policy.prepareGridDimensionCandidate("rows", 1);
@@ -171,6 +174,7 @@ function createRealPolicyHarness({ columns, rows, tiles, searchWidget, notesWidg
   const harness = loadFunctions([
     "prepareGridDimensionCandidate",
     "gridDimensionPreviewMessage",
+    "joinNames",
     "gridCanFitTiles",
     "normalizeTilePositions",
     "findAvailablePositionInSet",
@@ -179,10 +183,11 @@ function createRealPolicyHarness({ columns, rows, tiles, searchWidget, notesWidg
     "clampInteger"
   ], {
     state,
-    SEARCH_WIDGET_WIDTH: search.SEARCH_WIDGET_WIDTH,
     SEARCH_WIDGET_HEIGHT: search.SEARCH_WIDGET_HEIGHT,
-    NOTES_WIDGET_WIDTH: notes.NOTES_WIDGET_WIDTH,
-    NOTES_WIDGET_HEIGHT: notes.NOTES_WIDGET_HEIGHT,
+    MIN_SEARCH_WIDGET_WIDTH: search.MIN_SEARCH_WIDGET_WIDTH,
+    MIN_NOTES_WIDGET_SIZE: notes.MIN_NOTES_WIDGET_SIZE,
+    searchWidgetWidth: search.searchWidgetWidth,
+    notesWidgetSize: notes.notesWidgetSize,
     sanitizeSearchWidget: search.sanitizeSearchWidget,
     sanitizeNotesWidget: notes.sanitizeNotesWidget,
     normalizeSearchLayout: search.normalizeSearchLayout,
@@ -234,6 +239,29 @@ test("shrinking a full row reports only the overflow shortcut as moved", () => {
   assert.equal(candidate.valid, true);
   assert.deepEqual([...candidate.movedTileIds], ["overflow"]);
   assert.equal(policy.gridDimensionPreviewMessage(candidate), "Releasing will move 1 shortcut.");
+});
+
+test("a narrower grid shrinks an oversized widget to fit instead of refusing", () => {
+  const policy = createRealPolicyHarness({
+    columns: 11,
+    rows: 7,
+    tiles: [],
+    searchWidget: { ...hiddenSearch, enabled: true, x: 4, y: 0, width: 7 },
+    notesWidget: { ...hiddenNotes, enabled: true, x: 0, y: 2, width: 3, height: 5 }
+  });
+  const narrower = policy.prepareGridDimensionCandidate("columns", 6);
+  assert.equal(narrower.valid, true, narrower.message);
+  assert.equal(narrower.searchWidget.width, 6);
+  assert.equal(narrower.searchWidget.x, 0);
+  assert.equal(policy.gridDimensionPreviewMessage(narrower), "Releasing will shrink Search.");
+
+  const shorter = policy.prepareGridDimensionCandidate("rows", 4);
+  assert.equal(shorter.valid, true);
+  assert.deepEqual([shorter.notesWidget.width, shorter.notesWidget.height], [3, 4]);
+  assert.equal(policy.gridDimensionPreviewMessage(shorter), "Releasing will shrink Notes.");
+
+  const tooSmall = policy.prepareGridDimensionCandidate("columns", 3);
+  assert.equal(tooSmall.message, "Search needs at least 4 columns.");
 });
 
 test("refusing a shrink names Search when its row is what blocks Notes", () => {

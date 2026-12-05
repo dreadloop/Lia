@@ -3,7 +3,10 @@
   if (typeof module === "object" && module.exports) module.exports = policy;
   else root.LiaSearchPolicy = policy;
 }(typeof globalThis === "object" ? globalThis : this, () => {
-  const SEARCH_WIDGET_WIDTH = 5;
+  const DEFAULT_SEARCH_WIDGET_WIDTH = 5;
+  // Four cells is the narrowest bar whose controls all fit at the smallest
+  // icon size, with room left to type.
+  const MIN_SEARCH_WIDGET_WIDTH = 4;
   const SEARCH_WIDGET_HEIGHT = 1;
   const DEFAULT_SEARCH_MODE = "search";
   const DEFAULT_SEARCH_ENGINE = "duckduckgo";
@@ -169,11 +172,16 @@
     };
   }
 
+  // Records without a width predate resizable Search and keep the original 5.
+  function searchWidgetWidth(widget) {
+    return Number.isInteger(widget?.width) ? widget.width : DEFAULT_SEARCH_WIDGET_WIDTH;
+  }
+
   function defaultSearchPosition(bounds) {
     const columns = Math.max(1, Math.trunc(Number(bounds?.columns)) || 1);
     const rows = Math.max(1, Math.trunc(Number(bounds?.rows)) || 1);
     return {
-      x: Math.max(0, Math.floor((columns - SEARCH_WIDGET_WIDTH) / 2)),
+      x: Math.max(0, Math.floor((columns - DEFAULT_SEARCH_WIDGET_WIDTH) / 2)),
       y: Math.max(0, Math.trunc(rows / 2) - 1)
     };
   }
@@ -188,7 +196,8 @@
       customSearchUrl: "",
       customChatbotName: "",
       customChatbotUrl: "",
-      ...defaultSearchPosition(bounds)
+      ...defaultSearchPosition(bounds),
+      width: DEFAULT_SEARCH_WIDGET_WIDTH
     };
   }
 
@@ -197,7 +206,15 @@
     const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     const columns = Math.max(1, Math.trunc(Number(bounds?.columns)) || 1);
     const rows = Math.max(1, Math.trunc(Number(bounds?.rows)) || 1);
-    const maxX = Math.max(0, columns - SEARCH_WIDGET_WIDTH);
+    // A width larger than the grid shrinks to fit, but never below the minimum.
+    const widthLimit = Math.max(MIN_SEARCH_WIDGET_WIDTH, columns);
+    const width = clampInteger(
+      source.width,
+      MIN_SEARCH_WIDGET_WIDTH,
+      widthLimit,
+      Math.min(DEFAULT_SEARCH_WIDGET_WIDTH, widthLimit)
+    );
+    const maxX = Math.max(0, columns - width);
     const maxY = Math.max(0, rows - SEARCH_WIDGET_HEIGHT);
     const customSearch = sanitizeCustomProvider(source.customSearchName, source.customSearchUrl);
     const customChatbot = sanitizeCustomProvider(
@@ -217,17 +234,18 @@
       customSearchUrl: customSearch.url,
       customChatbotName: customChatbot.name,
       customChatbotUrl: customChatbot.url,
-      x: clampInteger(source.x, 0, maxX, defaults.x),
-      y: clampInteger(source.y, 0, maxY, defaults.y)
+      x: clampInteger(source.x, 0, maxX, Math.min(defaults.x, maxX)),
+      y: clampInteger(source.y, 0, maxY, defaults.y),
+      width
     };
   }
 
-  function searchPositionFits(position, bounds) {
+  function searchPositionFits(position, bounds, width = searchWidgetWidth(position)) {
     return Number.isInteger(position?.x)
       && Number.isInteger(position?.y)
       && position.x >= 0
       && position.y >= 0
-      && position.x + SEARCH_WIDGET_WIDTH <= bounds.columns
+      && position.x + width <= bounds.columns
       && position.y + SEARCH_WIDGET_HEIGHT <= bounds.rows;
   }
 
@@ -238,8 +256,9 @@
   function searchCellKeys(widget) {
     const cells = new Set();
     if (!widget?.enabled) return cells;
+    const width = searchWidgetWidth(widget);
     for (let y = widget.y; y < widget.y + SEARCH_WIDGET_HEIGHT; y += 1) {
-      for (let x = widget.x; x < widget.x + SEARCH_WIDGET_WIDTH; x += 1) {
+      for (let x = widget.x; x < widget.x + width; x += 1) {
         cells.add(positionKey(x, y));
       }
     }
@@ -255,12 +274,13 @@
   }
 
   function profileLayoutHasSpace(tiles, widget, bounds) {
-    const reserved = widget?.enabled ? SEARCH_WIDGET_WIDTH * SEARCH_WIDGET_HEIGHT : 0;
+    const width = searchWidgetWidth(widget);
+    const reserved = widget?.enabled ? width * SEARCH_WIDGET_HEIGHT : 0;
     return Number.isInteger(bounds?.columns)
       && Number.isInteger(bounds?.rows)
       && bounds.columns >= 1
       && bounds.rows >= 1
-      && (!widget?.enabled || bounds.columns >= SEARCH_WIDGET_WIDTH)
+      && (!widget?.enabled || bounds.columns >= width)
       && tiles.length + reserved <= bounds.columns * bounds.rows;
   }
 
@@ -327,9 +347,10 @@
       target = peerCells;
       peerCells = new Set();
     }
-    if (!widget?.enabled || !searchPositionFits(target, bounds)) return null;
+    const width = searchWidgetWidth(widget);
+    if (!widget?.enabled || !searchPositionFits(target, bounds, width)) return null;
     for (let y = target.y; y < target.y + SEARCH_WIDGET_HEIGHT; y += 1) {
-      for (let x = target.x; x < target.x + SEARCH_WIDGET_WIDTH; x += 1) {
+      for (let x = target.x; x < target.x + width; x += 1) {
         if (peerCells.has(positionKey(x, y))) return null;
       }
     }
@@ -421,11 +442,12 @@
     DEFAULT_CHATBOT,
     DEFAULT_SEARCH_ENGINE,
     DEFAULT_SEARCH_MODE,
+    DEFAULT_SEARCH_WIDGET_WIDTH,
     MAX_CUSTOM_PROVIDER_NAME_LENGTH,
     MAX_CUSTOM_PROVIDER_URL_LENGTH,
+    MIN_SEARCH_WIDGET_WIDTH,
     SEARCH_ENGINES,
     SEARCH_WIDGET_HEIGHT,
-    SEARCH_WIDGET_WIDTH,
     chatUrl,
     chatbot,
     chatbotProvider,
@@ -443,6 +465,7 @@
     searchPositionFits,
     searchProvider,
     searchUrl,
-    searchWidgetUrl
+    searchWidgetUrl,
+    searchWidgetWidth
   });
 }));

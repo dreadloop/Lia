@@ -294,10 +294,10 @@ test("a Notes drag follows its snapped drop target", async ({ liaPage }) => {
     return {
       x: position.x,
       startY: 0,
-      overlapY: hintRow - NOTES_WIDGET_HEIGHT + 1,
-      height: NOTES_WIDGET_HEIGHT,
+      overlapY: hintRow - DEFAULT_NOTES_WIDGET_HEIGHT + 1,
+      height: DEFAULT_NOTES_WIDGET_HEIGHT,
       rows: gridBounds().rows,
-      startClearsHintRow: NOTES_WIDGET_HEIGHT <= hintRow
+      startClearsHintRow: DEFAULT_NOTES_WIDGET_HEIGHT <= hintRow
     };
   });
   expect(geometry.startClearsHintRow).toBe(true);

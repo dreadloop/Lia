@@ -9,7 +9,9 @@ test("notes defaults off at 3x3-safe profile position", () => {
     colorMode: "default",
     customColor: "#f2e4b8",
     x: 0,
-    y: 2
+    y: 2,
+    width: 3,
+    height: 3
   });
 });
 
@@ -131,7 +133,7 @@ test("enabling Notes keeps relocated shortcuts in on-screen order whatever the a
     { id: "D", x: 0, y: 1 }, { id: "B", x: 1, y: 0 }, { id: "A", x: 0, y: 0 }, { id: "C", x: 2, y: 0 }
   ];
   const placement = policy.findRectanglePlacement(
-    tiles, widget, new Set(), bounds, policy.NOTES_WIDGET_WIDTH, policy.NOTES_WIDGET_HEIGHT
+    tiles, widget, new Set(), bounds, widget.width, widget.height
   );
   assert.deepEqual({ x: placement.widget.x, y: placement.widget.y }, { x: 0, y: 0 });
   const byId = Object.fromEntries(placement.tiles.map((item) => [item.id, `${item.x},${item.y}`]));

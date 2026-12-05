@@ -131,7 +131,8 @@ A current profile record is conceptually:
     "customChatbotName": "",
     "customChatbotUrl": "",
     "x": 3,
-    "y": 2
+    "y": 2,
+    "width": 5
   },
   "notesWidget": {
     "enabled": false,
@@ -139,7 +140,9 @@ A current profile record is conceptually:
     "colorMode": "default",
     "customColor": "#f2e4b8",
     "x": 0,
-    "y": 2
+    "y": 2,
+    "width": 3,
+    "height": 3
   }
 }
 ```
@@ -159,6 +162,12 @@ requests it while another source is selected. Clearing the Image field or adding
 a local image removes it, and a shortcut showing that URL omits the field. These
 fields survive profile copies and version 2 exports and imports; no new storage
 keys are needed.
+
+The widget `width` and `height` fields are sizes in grid cells. Records and
+version 2 exports without them keep 5×1 Search and 3×3 Notes, so profiles
+stored in the v1.0.0 layout load unchanged. An import whose size is not an
+integer within the widget's limits is rejected; a stored record's size is
+clamped to those limits instead.
 
 The Gradient background type is stored as `bgType: "default"`, the value used
 before gradient presets existed. Its `bgVal` is a preset ID (`berry`, `ocean`,
@@ -317,8 +326,8 @@ privacy change, not a drop-in replacement for the choice about online features.
 | Profiles | 1–5 |
 | Profile name | 32 characters |
 | Grid | 1–25 columns and 1–25 rows |
-| Search widget | One per profile, fixed at 5×1 cells |
-| Notes widget | One local plain-text note per profile, fixed at 3×3 cells and bounded to 10,000 Unicode code points; `colorMode` is `default` (Auto, follows Style and theme), `yellow` (theme-aware sticky-note colors), or `custom` (solid color); former `glass` values become Auto, with the custom color retained |
+| Search widget | One per profile, one row tall, 4 cells wide up to the grid's column count (5 by default) |
+| Notes widget | One local plain-text note per profile, 2×2 cells up to the grid's size (3×3 by default) and bounded to 10,000 Unicode code points; `colorMode` is `default` (Auto, follows Style and theme), `yellow` (theme-aware sticky-note colors), or `custom` (solid color); former `glass` values become Auto, with the custom color retained |
 | Shortcut title | 48 characters |
 | Shortcut or image URL | 2,048 characters |
 | Uploaded/remote icon source | 5 MB |

@@ -325,16 +325,19 @@ See [data and privacy](DATA_AND_PRIVACY.md) for exact keys and record shapes.
 ## Grid rendering
 
 Shortcut positions are integer cells. The optional search widget is a separate
-profile record that reserves a fixed 5×1 rectangle; it is not represented as a
-shortcut. Invalid or overlapping stored positions are normalized into
+profile record that reserves a rectangle one row tall (5×1 by default); it is
+not represented as a shortcut. Invalid or overlapping stored positions are normalized into
 available cells in two passes. Every in-bounds shortcut keeps its cell, and the
 first of two shortcuts on one cell wins. Only overflow and duplicate shortcuts
 then move, in stored order, each to its clamped cell or else the first free
 cell. A shrink therefore moves just the shortcuts that no longer fit. Shrinking
 a grid is allowed only when its cells can hold every shortcut plus both visible
-widget footprints. When Notes cannot fit because Search sits on a row that
-leaves no 3×3 area, the refusal names Search and says to move it; moving
-widgets automatically is deliberately not done.
+widget footprints. A widget larger than the new grid shrinks to fit it, never
+below its minimum size, and the preview says so; the smaller size is saved with
+the grid. Below a widget's minimum the shrink is refused. When Notes cannot fit
+because Search sits on a row that leaves no area of Notes' size, the refusal
+names Search and says to move it; moving widgets automatically is deliberately
+not done.
 
 Search and Notes inset their visible horizontal edges by the same margin as
 shortcut icons. Their reserved cell rectangles and drag destinations stay
@@ -354,13 +357,65 @@ places shortcuts must reserve both visible widget footprints. That includes
 shortcut creation, Undo, context-menu additions, grid resizing, profile loading
 and copying, recovery, and imports. A widget drop or enablement moves only the
 shortcuts that the widget now covers, into cells it vacated or free cells, and
-never shuffles unrelated shortcuts.
+never shuffles unrelated shortcuts. Resizing a widget is the one place where
+covered shortcuts go elsewhere: they move to the nearest empty cells (see
+[Widget sizes](#widget-sizes)).
+
+### Widget sizes
+
+Each widget record stores its size in cells: `width` for Search (height is
+always one row) and `width` and `height` for Notes. Records and version-2
+exports without a size keep the original 5×1 and 3×3. Search is at least 4
+cells wide, the narrowest bar whose controls all fit at the smallest icon size;
+Notes is at least 2×2. Neither may exceed the grid. Sanitation clamps a stored
+size to those bounds, so a smaller grid shrinks an oversized widget. The
+widget elements take their size from `--search-span`, `--notes-columns`, and
+`--notes-rows`, which CSS multiplies by the live cell and gap.
+
+The Size field in each widget's settings dialog has Width (and for Notes,
+Height) steppers and a map of the whole grid. `prepareWidgetResize` in
+`widget-layout-policy.js` computes every draft from the committed widget, so
+stepping back returns the widget and its shortcuts to where they were:
+
+- The resized rectangle always contains the old one when growing, or lies
+  inside it when shrinking. Notes keeps its top-left corner and grows right and
+  down. Search splits growth across both sides, alternating, so it stays
+  centered.
+- When the preferred side meets the grid edge or the other widget, the next
+  nearest position is used, so growth turns toward the open side. Widgets never
+  push each other; if no position avoids the peer, that size is blocked.
+- Shortcuts the new rectangle covers move, in reading order, to the nearest
+  empty cell by straight-line distance. Shortcut positions do not decide the
+  growth direction. If the grid lacks enough empty cells, the size is blocked.
+
+A blocked step marks its button `aria-disabled` rather than `disabled`, so
+focus stays on it: a held or repeated key stops at the limit instead of moving
+to the partner button and stepping back. The status line under the map says why
+(the other widget, too few empty cells, or the grid edge) and how many
+shortcuts the draft moves, and each increase button uses it as its
+description. Another tab's change to the widget while the dialog is open
+rebases an untouched draft silently and resets an edited one with a notice;
+Save writes a size only if the stored widget still matches the rectangle the
+draft started from. In the map, each widget is one block, and moved
+shortcuts are outlined at their new cells. The map is hidden from assistive
+technology, and the value outputs are not live regions; each step instead
+updates one hidden status region with the new value, the move count, and any
+block reason, so opening the dialog announces nothing. The widget itself previews the draft
+behind the dialog, and the shortcuts it would move take the relocation outline
+used by drags. Closing the dialog without saving restores the committed view.
+Save recomputes the resize against the profile in the save queue and rejects it
+as a conflict if the grid changed so that it no longer fits. The steppers are
+ordinary buttons; when one becomes disabled under keyboard focus, focus moves to
+the other button in its pair.
+
+When "Search with …" does not fit a narrow bar, the placeholder shows only the
+provider name. The input's accessible name always keeps the full text.
 
 ### Search widget
 
-The search widget is a fixed 5×1 occupant that defaults on in web-search mode.
-Its mode, search engine, chatbot service, custom definitions, and last position
-remain stored while it is hidden.
+The search widget is a one-row occupant, 5 cells wide by default, that defaults
+on in web-search mode. Its mode, search engine, chatbot service, custom
+definitions, width, and last position remain stored while it is hidden.
 
 `search-policy.js` owns the browser-neutral search-engine and chatbot catalogs,
 custom-template validation and hostname-derived names, encoded destination
@@ -404,19 +459,20 @@ place in both modes. Selecting a provider preserves the draft and returns focus
 to the input. If the form is submitted while a mode or provider change is still
 being persisted, submission waits and proceeds only after the candidate commits.
 The mode, both selected providers, optional custom names and templates,
-position, and visibility remain in the profile. Selecting a built-in provider
+width, position, and visibility remain in the profile. Restore defaults in
+Search settings also returns the width to 5 unless Notes is in the way. Selecting a built-in provider
 does not erase a retained custom definition. Legacy stored records and version-2
 exports without chatbot or custom-provider fields gain safe defaults during
 sanitation.
 
 ### Notes widget
 
-Notes is a fixed 3×3 plain-text occupant that defaults off. Its text, color
-configuration, and position remain stored while it is hidden. It never
+Notes is a plain-text occupant, 3×3 by default, that defaults off. Its text,
+color configuration, size, and position remain stored while it is hidden. It never
 participates in online features.
 
 `widget-layout-policy.js` supplies the shared rectangular primitives used by the
-fixed 5×1 Search and 3×3 Notes occupants. The widgets are hard peers: neither
+Search and Notes occupants, including resizing. The widgets are hard peers: neither
 may overlap or relocate the other. When a widget has no placement,
 `placementBlocker` classifies the cause with shortcuts ignored. It reports
 `shortcuts` if the widget would fit beside the peer where it is now, `peer` if
@@ -472,9 +528,9 @@ pending release click until that pointer ends, and ordinary drag-click
 suppression expires after release even when the click lands outside the grid.
 The transient grid and landing-cell preview reuse the same target evaluation as
 the final shortcut drop. Search dragging calls `prepareSearchDrop()` only when
-its rounded target changes, previews the full 5×1 footprint, and marks only
+its rounded target changes, previews its full footprint, and marks only
 shortcuts that the prepared drop would relocate. Notes uses the same
-target-change check and outside-grid boundary feedback for its 3×3 footprint.
+target-change check and outside-grid boundary feedback for its footprint.
 The grid lattice is CSS-generated, so pointer movement does not create or
 rebuild per-cell DOM nodes.
 
@@ -989,11 +1045,11 @@ trims them; it keeps at most 50, matching the queue limit.
 The page records whether the active profile's grid has no free cell in
 `liaContextMenuState:v1` as `{ profileId, full }`. The `state.activeProfile`
 setter schedules the write after every commit of the active profile record, so
-shortcut adds, removals, Undo, grid resizes, widget visibility and moves,
+shortcut adds, removals, Undo, grid resizes, widget visibility, moves, and sizes,
 profile switches, imports, and cross-tab applies all update it. The first
 sync waits until the first view has painted. The write computes fullness from
 that committed record with the same `findOpenPositionForProfile` logic as the
-drain, so the Search 5×1 and Notes 3×3 footprints count. It skips the write when
+drain, so the Search and Notes footprints count at their stored sizes. It skips the write when
 the stored value already matches. A failed write goes to `console.warn`, never
 to `reportStorageError`, so derived state cannot mask a profile-data save
 failure.

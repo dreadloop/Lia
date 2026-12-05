@@ -92,9 +92,37 @@ function createHarness() {
     searchCellKeys: searchPolicy.searchCellKeys,
     normalizeNotesLayout: widgetLayoutPolicy.normalizeNotesLayout,
     notesCellKeys: widgetLayoutPolicy.notesCellKeys,
-    sanitizeNotesWidget: widgetLayoutPolicy.sanitizeNotesWidget
+    sanitizeNotesWidget: widgetLayoutPolicy.sanitizeNotesWidget,
+    DEFAULT_SEARCH_WIDGET_WIDTH: searchPolicy.DEFAULT_SEARCH_WIDGET_WIDTH,
+    DEFAULT_NOTES_WIDGET_WIDTH: widgetLayoutPolicy.DEFAULT_NOTES_WIDGET_WIDTH,
+    DEFAULT_NOTES_WIDGET_HEIGHT: widgetLayoutPolicy.DEFAULT_NOTES_WIDGET_HEIGHT
   });
 }
+
+test("records without widget sizes keep 5×1 and 3×3 without a repair", () => {
+  const { policy } = createHarness();
+  const raw = {
+    id: "profile", name: "Default", settings: { ...DEFAULT_SETTINGS }, tiles: [],
+    searchWidget: { enabled: true, mode: "search", engine: "duckduckgo", chatbot: "chatgpt", x: 3, y: 2 },
+    notesWidget: { enabled: true, text: "", colorMode: "default", customColor: "#f2e4b8", x: 0, y: 3 }
+  };
+  const result = policy.recoverStoredProfiles([raw], "profile");
+  const profile = result.profiles[0];
+  assert.equal(profile.searchWidget.width, 5);
+  assert.deepEqual([profile.notesWidget.width, profile.notesWidget.height], [3, 3]);
+  // Settings repair is unrelated; this checks only that missing sizes match.
+  const stored = { ...raw, settings: profile.settings };
+  assert.equal(policy.storedProfileMatches(stored, profile), true);
+
+  const resized = policy.recoverStoredProfiles([{
+    ...raw,
+    searchWidget: { ...raw.searchWidget, x: 0, width: 40 },
+    notesWidget: { ...raw.notesWidget, width: 1, height: 4 }
+  }], "profile").profiles[0];
+  assert.equal(resized.searchWidget.width, DEFAULT_SETTINGS.columns);
+  assert.deepEqual([resized.notesWidget.width, resized.notesWidget.height], [2, 4]);
+  assert.equal(policy.storedProfileMatches({ ...stored, searchWidget: { ...raw.searchWidget, width: 6 } }, profile), false);
+});
 
 test("recovery retains monogram choices, repairs unsafe colors, and detects color-only changes", () => {
   const { policy } = createHarness();

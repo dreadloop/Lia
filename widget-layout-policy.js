@@ -3,8 +3,9 @@
   if (typeof module === "object" && module.exports) module.exports = policy;
   else root.LiaWidgetLayoutPolicy = policy;
 }(typeof globalThis === "object" ? globalThis : this, () => {
-  const NOTES_WIDGET_WIDTH = 3;
-  const NOTES_WIDGET_HEIGHT = 3;
+  const DEFAULT_NOTES_WIDGET_WIDTH = 3;
+  const DEFAULT_NOTES_WIDGET_HEIGHT = 3;
+  const MIN_NOTES_WIDGET_SIZE = 2;
   const MAX_NOTES_TEXT_LENGTH = 10_000;
   const DEFAULT_NOTES_CUSTOM_COLOR = "#f2e4b8";
 
@@ -20,12 +21,25 @@
   }
 
   function defaultNotesPosition(bounds) {
-    const columns = Math.max(1, Math.trunc(Number(bounds?.columns)) || 1);
     const rows = Math.max(1, Math.trunc(Number(bounds?.rows)) || 1);
     return {
       x: 0,
-      y: Math.max(0, Math.min(rows - NOTES_WIDGET_HEIGHT, Math.trunc(rows / 2) - 1))
+      y: Math.max(0, Math.min(rows - DEFAULT_NOTES_WIDGET_HEIGHT, Math.trunc(rows / 2) - 1))
     };
+  }
+
+  // Records without a size predate resizable Notes and keep the original 3×3.
+  function notesWidgetSize(widget) {
+    return {
+      width: Number.isInteger(widget?.width) ? widget.width : DEFAULT_NOTES_WIDGET_WIDTH,
+      height: Number.isInteger(widget?.height) ? widget.height : DEFAULT_NOTES_WIDGET_HEIGHT
+    };
+  }
+
+  // A size larger than the grid shrinks to fit, but never below the minimum.
+  function sanitizeWidgetLength(value, fallback, minimum, limit) {
+    const maximum = Math.max(minimum, limit);
+    return clampInteger(value, minimum, maximum, Math.min(fallback, maximum));
   }
 
   function createDefaultNotesWidget(bounds) {
@@ -34,7 +48,9 @@
       text: "",
       colorMode: "default",
       customColor: DEFAULT_NOTES_CUSTOM_COLOR,
-      ...defaultNotesPosition(bounds)
+      ...defaultNotesPosition(bounds),
+      width: DEFAULT_NOTES_WIDGET_WIDTH,
+      height: DEFAULT_NOTES_WIDGET_HEIGHT
     };
   }
 
@@ -43,8 +59,14 @@
     const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     const columns = Math.max(1, Math.trunc(Number(bounds?.columns)) || 1);
     const rows = Math.max(1, Math.trunc(Number(bounds?.rows)) || 1);
-    const maxX = Math.max(0, columns - NOTES_WIDGET_WIDTH);
-    const maxY = Math.max(0, rows - NOTES_WIDGET_HEIGHT);
+    const width = sanitizeWidgetLength(
+      source.width, DEFAULT_NOTES_WIDGET_WIDTH, MIN_NOTES_WIDGET_SIZE, columns
+    );
+    const height = sanitizeWidgetLength(
+      source.height, DEFAULT_NOTES_WIDGET_HEIGHT, MIN_NOTES_WIDGET_SIZE, rows
+    );
+    const maxX = Math.max(0, columns - width);
+    const maxY = Math.max(0, rows - height);
     const customColor = typeof source.customColor === "string"
       && /^#[\da-f]{6}$/i.test(source.customColor)
       ? source.customColor.toLowerCase()
@@ -59,8 +81,10 @@
         ? source.colorMode
         : "default",
       customColor,
-      x: clampInteger(source.x, 0, maxX, defaults.x),
-      y: clampInteger(source.y, 0, maxY, defaults.y)
+      x: clampInteger(source.x, 0, maxX, Math.min(defaults.x, maxX)),
+      y: clampInteger(source.y, 0, maxY, Math.min(defaults.y, maxY)),
+      width,
+      height
     };
   }
 
@@ -93,7 +117,8 @@
   }
 
   function notesCellKeys(widget) {
-    return rectangleCellKeys(widget, NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT);
+    const { width, height } = notesWidgetSize(widget);
+    return rectangleCellKeys(widget, width, height);
   }
 
   // Covered shortcuts pair with vacated cells in on-screen reading order, so
@@ -212,7 +237,7 @@
     const sanitized = sanitizeNotesWidget(notesWidget, bounds);
     if (!sanitized.enabled) return { tiles: tiles.map((tile) => ({ ...tile })), notesWidget: sanitized };
     const placement = findRectanglePlacement(
-      tiles, sanitized, peerCells, bounds, NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT
+      tiles, sanitized, peerCells, bounds, sanitized.width, sanitized.height
     );
     if (!placement) {
       return { tiles: tiles.map((tile) => ({ ...tile })), notesWidget: { ...sanitized, enabled: false } };
@@ -221,7 +246,8 @@
   }
 
   function prepareNotesDrop(tiles, widget, peerCells, target, bounds) {
-    if (!widget?.enabled || !rectangleFits(target, NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT, bounds)) return null;
+    const { width, height } = notesWidgetSize(widget);
+    if (!widget?.enabled || !rectangleFits(target, width, height, bounds)) return null;
     if (target.x === widget.x && target.y === widget.y) return null;
     const nextWidget = { ...widget, ...target };
     const targetCells = notesCellKeys(nextWidget);
@@ -248,6 +274,92 @@
     return { tiles: nextTiles, notesWidget: nextWidget, changedTiles };
   }
 
+  // Start positions along one axis for a widget changing from `length` to
+  // `nextLength` cells, best first. The new span always contains the old one
+  // (or lies within it when shrinking), so a resize never moves a widget off
+  // its own cells. "start" keeps the leading edge (Notes grows right and
+  // down); "center" splits the change across both sides (Search). Remaining
+  // starts follow by distance, so growth turns toward the open side when the
+  // preferred side meets the grid edge or the peer widget.
+  function resizeAxisStarts(start, length, nextLength, limit, anchor) {
+    if (nextLength > limit) return [];
+    const preferred = anchor === "center" ? start - Math.floor((nextLength - length) / 2) : start;
+    const low = Math.max(0, Math.min(start, start + length - nextLength));
+    const high = Math.min(limit - nextLength, Math.max(start, start + length - nextLength));
+    const starts = [];
+    for (let value = low; value <= high; value += 1) starts.push(value);
+    // Ties keep the extra cell on the right or bottom.
+    return starts.sort((left, right) => (
+      Math.abs(left - preferred) - Math.abs(right - preferred) || right - left
+    ));
+  }
+
+  // Covered shortcuts take the nearest free cell by straight-line distance,
+  // in on-screen reading order, with reading order also breaking ties.
+  function relocateTilesToNearest(tiles, widgetCells, peerCells, bounds) {
+    const colliding = collidingTilesInReadingOrder(tiles, widgetCells);
+    const occupied = new Set([...peerCells, ...widgetCells]);
+    for (const tile of tiles) occupied.add(positionKey(tile.x, tile.y));
+    const free = [];
+    for (let y = 0; y < bounds.rows; y += 1) {
+      for (let x = 0; x < bounds.columns; x += 1) {
+        if (!occupied.has(positionKey(x, y))) free.push({ x, y });
+      }
+    }
+    if (free.length < colliding.length) return null;
+    const destinationById = new Map();
+    for (const tile of colliding) {
+      let bestIndex = 0;
+      let bestDistance = Infinity;
+      free.forEach((cell, index) => {
+        const distance = (cell.x - tile.x) ** 2 + (cell.y - tile.y) ** 2;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestIndex = index;
+        }
+      });
+      destinationById.set(tile.id, free.splice(bestIndex, 1)[0]);
+    }
+    const changedTiles = [];
+    const nextTiles = tiles.map((tile) => {
+      const destination = destinationById.get(tile.id);
+      if (!destination) return { ...tile };
+      const moved = { ...tile, ...destination };
+      changedTiles.push(moved);
+      return moved;
+    });
+    return { tiles: nextTiles, changedTiles };
+  }
+
+  /**
+   * Resizes a visible widget from its committed rectangle. Returns
+   * `{ widget, tiles, changedTiles }`, or `{ blocked }` where blocked is:
+   * - "edge": the size exceeds the grid.
+   * - "peer": every position for the new size overlaps the other widget.
+   *   Widgets never push each other.
+   * - "space": too few free cells for the shortcuts the widget would cover.
+   */
+  function prepareWidgetResize(tiles, widget, size, peerCells, bounds, anchor) {
+    const xs = resizeAxisStarts(widget.x, widget.width, size.width, bounds.columns, anchor.x);
+    const ys = resizeAxisStarts(widget.y, widget.height, size.height, bounds.rows, anchor.y);
+    if (!xs.length || !ys.length) return { blocked: "edge" };
+    const candidates = [];
+    xs.forEach((x, xRank) => ys.forEach((y, yRank) => candidates.push({ x, y, rank: xRank + yRank })));
+    candidates.sort((left, right) => left.rank - right.rank);
+    for (const { x, y } of candidates) {
+      const nextWidget = { ...widget, x, y, width: size.width, height: size.height };
+      const cells = rectangleCellKeys(nextWidget, size.width, size.height);
+      if ([...cells].some((key) => peerCells.has(key))) continue;
+      const relocated = relocateTilesToNearest(tiles, cells, peerCells, bounds);
+      // Room does not depend on placement: every candidate has the same area
+      // and avoids the peer, so the free cells left over always equal the grid
+      // minus both widgets minus all shortcuts. One failure means all fail.
+      if (!relocated) return { blocked: "space" };
+      return { widget: nextWidget, ...relocated };
+    }
+    return { blocked: "peer" };
+  }
+
   function profileLayoutHasSpace(tiles, rectangles, bounds) {
     const reserved = rectangles.reduce((total, rectangle) => (
       total + (rectangle.widget?.enabled ? rectangle.width * rectangle.height : 0)
@@ -263,19 +375,23 @@
 
   return Object.freeze({
     DEFAULT_NOTES_CUSTOM_COLOR,
+    DEFAULT_NOTES_WIDGET_HEIGHT,
+    DEFAULT_NOTES_WIDGET_WIDTH,
     MAX_NOTES_TEXT_LENGTH,
-    NOTES_WIDGET_HEIGHT,
-    NOTES_WIDGET_WIDTH,
+    MIN_NOTES_WIDGET_SIZE,
     createDefaultNotesWidget,
     findRectanglePlacement,
     normalizeNotesLayout,
     notesCellKeys,
+    notesWidgetSize,
     placementBlocker,
     prepareNotesDrop,
+    prepareWidgetResize,
     profileLayoutHasSpace,
     rectangleCellKeys,
     rectangleFits,
     rectanglesOverlap,
-    sanitizeNotesWidget
+    sanitizeNotesWidget,
+    sanitizeWidgetLength
   });
 }));

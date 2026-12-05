@@ -61,9 +61,10 @@ not run.
 
 ### Search is a rectangular grid occupant
 
-The profile search bar is a separate, fixed 5×1 widget, not a shortcut with a
-special URL. It defaults on in web-search mode, while its mode, search engine,
-chatbot service, and last position remain stored when hidden. Ordinary
+The profile search bar is a separate one-row widget, not a shortcut with a
+special URL. It is 5 cells wide by default and resizable from 4 cells up to the
+grid's width. It defaults on in web-search mode, while its mode, search engine,
+chatbot service, width, and last position remain stored when hidden. Ordinary
 submissions replace the current new-tab page; Cmd+Enter on macOS and Ctrl+Enter
 on Windows/Linux open a background tab while retaining Lia and its draft. Both
 paths share destination validation, online-features checks, and cancellation
@@ -90,12 +91,14 @@ and [Grid rendering](docs/ARCHITECTURE.md#grid-rendering).)
 
 ### Notes is a local rectangular grid occupant
 
-The profile Notes widget is a separate fixed 3×3 plain-text occupant. It defaults
-off, retains text, color configuration, and position while hidden, and never
-participates in online features. Search and Notes are hard peer boundaries:
-neither may overlap or relocate the other. A widget drop may move only shortcuts
-covered by that widget into cells it vacated. All grid, profile, import, recovery,
-undo, and context-menu paths must reserve both visible footprints.
+The profile Notes widget is a separate plain-text occupant, 3×3 by default and
+resizable from 2×2 up to the grid's size. It defaults off, retains text, color
+configuration, size, and position while hidden, and never participates in online
+features. Search and Notes are hard peer boundaries: neither may overlap,
+relocate, or push the other, including while resizing. A widget drop may move
+only shortcuts covered by that widget into cells it vacated. All grid, profile,
+import, recovery, undo, and context-menu paths must reserve both visible
+footprints at their stored sizes.
 
 Notes presentation updates must preserve unsaved drafts regardless of focus.
 Failed text saves retry once silently for transient storage errors, then retain
@@ -104,6 +107,20 @@ immediately. Failed moves restore the committed position without resetting the
 draft.
 
 (Mechanism: [ARCHITECTURE.md, Notes widget](docs/ARCHITECTURE.md#notes-widget).)
+
+### Widget sizes
+
+Search and Notes sizes change only from their settings dialogs, which preview
+the draft and persist it only on Save. Resizing is the one deliberate exception
+to moving covered shortcuts only into vacated cells: shortcuts a resized widget
+covers move to the nearest empty cells, the dialog's map shows where, and its
+status line says how many move. A size that would overlap the other widget or
+needs more empty cells than exist is blocked, with the reason shown. Shrinking
+the grid shrinks an oversized widget to fit, never below its minimum, and saves
+that size. Records and version 2 exports without a size keep 5×1 and 3×3, and
+imports reject out-of-range sizes.
+
+(Mechanism: [ARCHITECTURE.md, Widget sizes](docs/ARCHITECTURE.md#widget-sizes).)
 
 ### Single-tab persistence
 
@@ -256,8 +273,8 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `background.js` | Context-menu registration, durable pending-add queue, and favicon prefetch |
 | `remote-fetch.js` | Credential-free `fetchRemote` and bounded image reads for the page and worker |
 | `url-policy.js` | URL normalization, allowed shortcut protocols, and the default favicon address |
-| `search-policy.js` | Search providers, widget sanitation, rectangular occupancy and relocation |
-| `widget-layout-policy.js` | Shared rectangular widget placement, Notes sanitation and relocation |
+| `search-policy.js` | Search providers, widget sanitation and width, rectangular occupancy and relocation |
+| `widget-layout-policy.js` | Shared rectangular widget placement and resizing, Notes sanitation and relocation |
 | `label-color-policy.js` | Label-color sanitation and background contrast selection |
 | `theme-policy.js` | Theme sanitation and effective (Auto/Light/Dark) resolution |
 | `gradient-policy.js` | Gradient background presets, preset ID sanitation, and per-theme colors |
@@ -353,8 +370,9 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Shortcut drag | Invalid drops revert; occupied cells swap; persistence failure reverts |
 | Shortcut delete and Undo | The removal persists before it commits; Undo restores the uploaded bytes under the same asset ID with the shortcut in one storage batch |
 | Link drop | Only HTTP(S) links add to empty cells; text fields keep native drops; preview clears on exit and drop |
-| Search widget | Fixed 5×1 occupancy; covered shortcuts move into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
-| Notes widget | Fixed 3×3 occupancy; defaults off; local text autosaves; theme/custom color, position, and text persist; never overlaps Search |
+| Search widget | One-row occupancy at its stored width; drops move covered shortcuts into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
+| Notes widget | Occupancy at its stored size; defaults off; local text autosaves; theme/custom color, size, position, and text persist; never overlaps Search |
+| Widget sizes | Steppers block overlap, edge, and full-grid sizes with a visible reason; covered shortcuts move to the nearest empty cells; Cancel restores widget and shortcuts; a smaller grid shrinks widgets to fit; missing sizes load as 5×1 and 3×3 |
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup; a tab that unloads mid-decode keeps cached icons and the atlas; atlas fallback, invalidation, profile-switch guards, and shared cache budget; lasting failures block for 24 hours, temporary ones back off five minutes in memory and clear on `online` |
 | Monograms | The explicit Monogram mode makes no icon request; the chosen color persists across icon-source changes, import, and duplication |
 | Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup; a tab that unloads mid-decode keeps the cached original and derivative; gradient presets follow the effective theme, keep their own pattern, and survive reload, profile switch, and failed saves; the WebGL drawing stays dithered, stacks overlapping clouds like the CSS fallback (first layer on top), falls back to CSS without WebGL, and recovers a lost context when the tab becomes visible; orphan deletion checks stored metadata |

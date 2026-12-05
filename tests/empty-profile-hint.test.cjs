@@ -1,11 +1,16 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadFunctions } = require("./app-source-helper.cjs");
-const { defaultSearchPosition, SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT } = require("../search-policy.js");
-const { NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT } = require("../widget-layout-policy.js");
+const {
+  DEFAULT_SEARCH_WIDGET_WIDTH,
+  SEARCH_WIDGET_HEIGHT,
+  defaultSearchPosition,
+  searchWidgetWidth
+} = require("../search-policy.js");
+const { notesWidgetSize } = require("../widget-layout-policy.js");
 
 const { policy } = loadFunctions(["shouldShowEmptyProfileHint"], {
-  defaultSearchPosition, SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT, NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT
+  defaultSearchPosition, DEFAULT_SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT, searchWidgetWidth, notesWidgetSize
 });
 const settings = { columns: 11, rows: 7 };
 const show = (search, notes, dismissed = false, tiles = []) => policy.shouldShowEmptyProfileHint(
@@ -31,6 +36,16 @@ test("only visible widget footprints crossing the fixed central row suppress the
   assert.equal(show(null, { enabled: true, x: 0, y: y + 1 }), true);
   assert.equal(show(null, { enabled: true, x: x + 4, y: y + 1 }), false);
   assert.equal(show(null, { enabled: true, x: x + 5, y: y + 1 }), true);
+});
+
+test("resized widgets suppress the hint by their stored footprint", () => {
+  const { x, y } = defaultSearchPosition(settings);
+  assert.equal(show({ enabled: true, x: 0, y: y + 1, width: x }), true);
+  assert.equal(show({ enabled: true, x: 0, y: y + 1, width: x + 1 }), false);
+  assert.equal(show(null, { enabled: true, x: 0, y: y + 1, width: 2, height: 2 }), true);
+  assert.equal(show(null, { enabled: true, x: 0, y: y + 1, width: x + 1, height: 2 }), false);
+  assert.equal(show(null, { enabled: true, x: 0, y: 0, width: x + 1, height: y + 1 }), true);
+  assert.equal(show(null, { enabled: true, x: 0, y: 0, width: x + 1, height: y + 2 }), false);
 });
 
 test("hint follows grid size rather than the Search position", () => {

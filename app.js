@@ -168,11 +168,12 @@ const {
   DEFAULT_CHATBOT,
   DEFAULT_SEARCH_ENGINE,
   DEFAULT_SEARCH_MODE,
+  DEFAULT_SEARCH_WIDGET_WIDTH,
   MAX_CUSTOM_PROVIDER_NAME_LENGTH,
   MAX_CUSTOM_PROVIDER_URL_LENGTH,
+  MIN_SEARCH_WIDGET_WIDTH,
   SEARCH_ENGINES,
   SEARCH_WIDGET_HEIGHT,
-  SEARCH_WIDGET_WIDTH,
   chatbot,
   chatbotProvider,
   createDefaultSearchWidget,
@@ -185,18 +186,22 @@ const {
   searchCellKeys,
   searchPositionFits,
   searchProvider,
-  searchWidgetUrl
+  searchWidgetUrl,
+  searchWidgetWidth
 } = globalThis.LiaSearchPolicy;
 const {
+  DEFAULT_NOTES_WIDGET_HEIGHT,
+  DEFAULT_NOTES_WIDGET_WIDTH,
   MAX_NOTES_TEXT_LENGTH,
-  NOTES_WIDGET_HEIGHT,
-  NOTES_WIDGET_WIDTH,
+  MIN_NOTES_WIDGET_SIZE,
   createDefaultNotesWidget,
   findRectanglePlacement,
   normalizeNotesLayout,
   notesCellKeys,
+  notesWidgetSize,
   placementBlocker,
   prepareNotesDrop,
+  prepareWidgetResize,
   profileLayoutHasSpace: combinedProfileLayoutHasSpace,
   sanitizeNotesWidget
 } = globalThis.LiaWidgetLayoutPolicy;
@@ -409,7 +414,7 @@ const state = {
   profileAssetCleanupCandidates: new Set()
 };
 let _layoutColumns, _layoutRows, _layoutCell, _layoutGap,
-    _layoutIconSize, _layoutSearchWidth, _layoutNotesWidth, _layoutNotesHeight;
+    _layoutIconSize;
 const preferredColorScheme = globalThis.matchMedia?.("(prefers-color-scheme: dark)") || null;
 const scheduleSettingsSave = debounceSettingsUpdate(saveSettings, 200);
 
@@ -472,6 +477,37 @@ const notesColorModeInputs = [...document.querySelectorAll('input[name="notesCol
 const notesCustomColorField = document.querySelector("#notesCustomColorField");
 const notesCustomColorInput = document.querySelector("#notesCustomColorInput");
 const saveNotesConfigButton = document.querySelector("#saveNotesConfigButton");
+// Widget sizes are edited in each widget's settings dialog. The draft size
+// previews on the widget and in the dialog's map, and only Save persists it.
+const widgetSizeDrafts = { notes: null, search: null };
+const widgetSizeBases = { notes: null, search: null };
+const widgetSizeEditors = {
+  notes: {
+    name: "Notes",
+    peerName: "Search",
+    dialog: notesConfigDialog,
+    field: document.querySelector("#notesSizeField"),
+    map: document.querySelector("#notesSizeMap"),
+    status: document.querySelector("#notesSizeStatus"),
+    announcement: document.querySelector("#notesSizeAnnouncement"),
+    notice: "",
+    values: {
+      width: document.querySelector("#notesWidthValue"),
+      height: document.querySelector("#notesHeightValue")
+    }
+  },
+  search: {
+    name: "Search",
+    peerName: "Notes",
+    dialog: document.querySelector("#searchConfigDialog"),
+    field: document.querySelector("#searchSizeField"),
+    map: document.querySelector("#searchSizeMap"),
+    status: document.querySelector("#searchSizeStatus"),
+    announcement: document.querySelector("#searchSizeAnnouncement"),
+    notice: "",
+    values: { width: document.querySelector("#searchWidthValue") }
+  }
+};
 const searchConfigDialog = document.querySelector("#searchConfigDialog");
 const searchConfigForm = document.querySelector("#searchConfigForm");
 const searchEngineSelect = document.querySelector("#searchEngineSelect");
@@ -965,6 +1001,8 @@ function bindSecondaryListeners() {
   });
   bindDialogBackdropDismiss(searchConfigDialog, closeSearchConfigDialog);
   searchConfigDialog.addEventListener("cancel", preventConfigDialogCloseWhileSaving);
+  searchConfigDialog.addEventListener("close", () => closeWidgetSizeEditor("search"));
+  widgetSizeEditors.search.field.addEventListener("click", (event) => handleWidgetSizeStep("search", event));
   notesColorModeInputs.forEach((input) => input.addEventListener("change", updateNotesConfigFields));
   notesCustomColorInput.addEventListener("input", updateNotesConfigFields);
   notesConfigForm.addEventListener("submit", handleNotesConfigSave);
@@ -973,7 +1011,11 @@ function bindSecondaryListeners() {
   });
   bindDialogBackdropDismiss(notesConfigDialog, closeNotesConfigDialog);
   notesConfigDialog.addEventListener("cancel", preventConfigDialogCloseWhileSaving);
-  notesConfigDialog.addEventListener("close", () => applyNotesAppearance(state.notesWidget));
+  notesConfigDialog.addEventListener("close", () => {
+    applyNotesAppearance(state.notesWidget);
+    closeWidgetSizeEditor("notes");
+  });
+  widgetSizeEditors.notes.field.addEventListener("click", (event) => handleWidgetSizeStep("notes", event));
   if (globalThis.ResizeObserver) {
     const resizeObserver = new ResizeObserver(() => {
       handleResize();
@@ -2796,10 +2838,10 @@ function shouldShowEmptyProfileHint(settings, tiles, searchWidget, notesWidget, 
   const { x, y } = defaultSearchPosition(settings);
   const row = y + 1;
   return ![
-    { ...searchWidget, width: SEARCH_WIDGET_WIDTH, height: SEARCH_WIDGET_HEIGHT },
-    { ...notesWidget, width: NOTES_WIDGET_WIDTH, height: NOTES_WIDGET_HEIGHT }
+    { ...searchWidget, width: searchWidgetWidth(searchWidget), height: SEARCH_WIDGET_HEIGHT },
+    { ...notesWidget, ...notesWidgetSize(notesWidget) }
   ].some(widget => widget.enabled && widget.y < row + 1 && widget.y + widget.height > row
-    && widget.x < x + SEARCH_WIDGET_WIDTH && widget.x + widget.width > x);
+    && widget.x < x + DEFAULT_SEARCH_WIDGET_WIDTH && widget.x + widget.width > x);
 }
 
 function renderEmptyProfileHint() {
@@ -2984,6 +3026,37 @@ function repositionTiles() {
   reconcileTileDomOrder();
 }
 
+function applySearchWidgetSize(widget) {
+  searchWidgetElement.style.setProperty("--search-span", String(widget.width));
+}
+
+function applyNotesWidgetSize(widget) {
+  notesWidgetElement.style.setProperty("--notes-columns", String(widget.width));
+  notesWidgetElement.style.setProperty("--notes-rows", String(widget.height));
+}
+
+let searchPlaceholderMeasure = null;
+
+// Narrow bars show only the provider name when "Search with …" would clip.
+// The mode switch already says whether the bar searches or chats.
+// Refits the placeholder after the bar's width changes, including the size
+// preview behind the Search settings dialog.
+function updateSearchPlaceholder() {
+  const { placeholderLabel: label, placeholderProvider: providerName } = searchInput.dataset;
+  if (label) searchInput.placeholder = fittingSearchPlaceholder(label, providerName);
+}
+
+function fittingSearchPlaceholder(label, providerName) {
+  const style = getComputedStyle(searchInput);
+  const available = searchInput.clientWidth
+    - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  if (!(available > 0)) return label;
+  searchPlaceholderMeasure ||= document.createElement("canvas").getContext("2d");
+  if (!searchPlaceholderMeasure) return label;
+  searchPlaceholderMeasure.font = style.font;
+  return searchPlaceholderMeasure.measureText(label).width <= available ? label : providerName;
+}
+
 function positionSearchWidgetPixels(element, pixelX, pixelY) {
   element.style.setProperty("--search-x", `${pixelX}px`);
   element.style.setProperty("--search-y", `${pixelY}px`);
@@ -3114,6 +3187,7 @@ function renderSearchWidget() {
   if (!widget.enabled) return;
 
   const { cell, gap } = gridMetrics();
+  applySearchWidgetSize(widget);
   positionSearchWidgetPixels(
     searchWidgetElement,
     widget.x * (cell + gap),
@@ -3122,10 +3196,13 @@ function renderSearchWidget() {
   const provider = chatMode ? chat : search;
   const action = chatMode ? "Chat" : "Search";
   const label = `${action} with ${provider.name}`;
-  searchInput.placeholder = label;
+  searchInput.dataset.placeholderLabel = label;
+  searchInput.dataset.placeholderProvider = provider.name;
+  updateSearchPlaceholder();
   searchInput.setAttribute("aria-label", label);
   searchSubmitButton.setAttribute("aria-label", label);
   searchSubmitButton.title = label;
+  if (widgetSizeDrafts.search) renderWidgetSizeEditor("search");
 }
 
 function updateSearchModeButtonLabels(search, chat) {
@@ -3317,12 +3394,13 @@ function prepareWidgetLayoutRecord(profile, candidate) {
   const invalid = () => namedError("StorageConflictError", "The grid changed before this widget edit could be saved. Try again.", "queued-layout");
   const occupied = new Set();
   for (const [raw, widget, width, height] of [
-    [rawSearch, searchWidget, SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT],
-    [rawNotes, notesWidget, NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT]
+    [rawSearch, searchWidget, searchWidget.width, SEARCH_WIDGET_HEIGHT],
+    [rawNotes, notesWidget, notesWidget.width, notesWidget.height]
   ]) {
     if (!widget.enabled) continue;
     if (!Number.isInteger(raw.x) || !Number.isInteger(raw.y)
         || raw.x !== widget.x || raw.y !== widget.y
+        || raw.width !== widget.width || (raw === rawNotes && raw.height !== widget.height)
         || widget.x + width > bounds.columns || widget.y + height > bounds.rows) throw invalid();
     for (let y = widget.y; y < widget.y + height; y++) {
       for (let x = widget.x; x < widget.x + width; x++) {
@@ -3361,18 +3439,18 @@ async function handleSearchVisibilityChange() {
       candidate,
       notesCellKeys(state.notesWidget),
       gridBounds(),
-      SEARCH_WIDGET_WIDTH,
+      candidate.width,
       SEARCH_WIDGET_HEIGHT
     );
     if (!placement) {
       showSearchWidgetToggle.checked = false;
       alert(widgetUnavailableMessage(
         "Search",
-        `${SEARCH_WIDGET_WIDTH}×1`,
+        `${candidate.width}×1`,
         "Move Notes to make room",
         placementBlocker(
-          SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT,
-          state.notesWidget, NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT,
+          candidate.width, SEARCH_WIDGET_HEIGHT,
+          state.notesWidget, state.notesWidget.width, state.notesWidget.height,
           gridBounds()
         )
       ));
@@ -3386,7 +3464,7 @@ async function handleSearchVisibilityChange() {
       const searchWidget = { ...profile.searchWidget, enabled };
       if (!enabled) return { searchWidget };
       const placement = findRectanglePlacement(profile.tiles, searchWidget,
-        notesCellKeys(profile.notesWidget), gridBounds(), SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT);
+        notesCellKeys(profile.notesWidget), gridBounds(), searchWidget.width, SEARCH_WIDGET_HEIGHT);
       if (!placement) throw new Error("Search no longer fits in the available grid space.");
       return { tiles: placement.tiles, searchWidget: placement.widget };
     });
@@ -3416,8 +3494,10 @@ function renderNotesWidget({ syncDraft = false, preserveDraft = false } = {}) {
   applyNotesAppearance(widget);
   if (!widget.enabled) return;
   const { cell, gap } = gridMetrics();
+  applyNotesWidgetSize(widget);
   notesWidgetElement.style.setProperty("--notes-x", `${widget.x * (cell + gap)}px`);
   notesWidgetElement.style.setProperty("--notes-y", `${widget.y * (cell + gap)}px`);
+  if (widgetSizeDrafts.notes) renderWidgetSizeEditor("notes");
 }
 
 function applyNotesAppearance(widget, glassMode = state.settings.glassMode) {
@@ -3547,18 +3627,18 @@ async function handleNotesVisibilityChange() {
       candidate,
       searchCellKeys(state.searchWidget),
       gridBounds(),
-      NOTES_WIDGET_WIDTH,
-      NOTES_WIDGET_HEIGHT
+      candidate.width,
+      candidate.height
     );
     if (!placement) {
       showNotesWidgetToggle.checked = false;
       alert(widgetUnavailableMessage(
         "Notes",
-        `${NOTES_WIDGET_WIDTH}×${NOTES_WIDGET_HEIGHT}`,
+        `${candidate.width}×${candidate.height}`,
         "Move Search to make room",
         placementBlocker(
-          NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT,
-          state.searchWidget, SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT,
+          candidate.width, candidate.height,
+          state.searchWidget, state.searchWidget.width, SEARCH_WIDGET_HEIGHT,
           gridBounds()
         )
       ));
@@ -3571,7 +3651,7 @@ async function handleNotesVisibilityChange() {
       const notesWidget = { ...profile.notesWidget, enabled };
       if (!enabled) return { notesWidget };
       const placement = findRectanglePlacement(profile.tiles, notesWidget,
-        searchCellKeys(profile.searchWidget), gridBounds(), NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT);
+        searchCellKeys(profile.searchWidget), gridBounds(), notesWidget.width, notesWidget.height);
       if (!placement) throw new Error("Notes no longer fits in the available grid space.");
       return { tiles: placement.tiles, notesWidget: placement.widget };
     })) return;
@@ -3585,10 +3665,331 @@ async function handleNotesVisibilityChange() {
   }
 }
 
+function widgetSizeLimits(kind, bounds = gridBounds()) {
+  return kind === "notes"
+    ? {
+        width: { min: MIN_NOTES_WIDGET_SIZE, max: bounds.columns },
+        height: { min: MIN_NOTES_WIDGET_SIZE, max: bounds.rows }
+      }
+    : {
+        width: { min: MIN_SEARCH_WIDGET_WIDTH, max: bounds.columns },
+        height: { min: SEARCH_WIDGET_HEIGHT, max: SEARCH_WIDGET_HEIGHT }
+      };
+}
+
+/**
+ * Resizes the Notes or Search widget of `layout` (tiles and both widgets).
+ * Notes grows right and down, Search grows evenly on both sides; either turns
+ * toward the open side at the grid edge or the other widget. Covered shortcuts
+ * move to the nearest empty cells.
+ */
+function prepareWidgetSizeChange(kind, size, layout, bounds = gridBounds()) {
+  const notes = kind === "notes";
+  const widget = notes
+    ? layout.notesWidget
+    : { ...layout.searchWidget, height: SEARCH_WIDGET_HEIGHT };
+  const limits = widgetSizeLimits(kind, bounds);
+  if (size.width < limits.width.min || size.height < limits.height.min) return { blocked: "edge" };
+  if (size.width === widget.width && size.height === widget.height) {
+    return { widget: notes ? widget : layout.searchWidget, tiles: layout.tiles, changedTiles: [] };
+  }
+  const peerCells = notes ? searchCellKeys(layout.searchWidget) : notesCellKeys(layout.notesWidget);
+  const result = prepareWidgetResize(
+    layout.tiles,
+    widget,
+    size,
+    peerCells,
+    bounds,
+    notes ? { x: "start", y: "start" } : { x: "center", y: "start" }
+  );
+  if (result.blocked || notes) return result;
+  const { height: _height, ...searchWidget } = result.widget;
+  return { ...result, widget: searchWidget };
+}
+
+function committedWidgetLayout() {
+  return { tiles: state.tiles, searchWidget: state.searchWidget, notesWidget: state.notesWidget };
+}
+
+function committedWidgetSize(kind) {
+  return kind === "notes"
+    ? { width: state.notesWidget.width, height: state.notesWidget.height }
+    : { width: state.searchWidget.width, height: SEARCH_WIDGET_HEIGHT };
+}
+
+// The committed rectangle a dialog's draft started from. Another tab can
+// resize or move the widget while the dialog is open; the draft then rebases.
+function committedWidgetRect(kind) {
+  const widget = kind === "notes" ? state.notesWidget : state.searchWidget;
+  const { width, height } = committedWidgetSize(kind);
+  return { x: widget.x, y: widget.y, width, height };
+}
+
+function sameWidgetRect(left, right) {
+  return left.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height;
+}
+
+function openWidgetSizeEditor(kind) {
+  widgetSizeDrafts[kind] = committedWidgetSize(kind);
+  widgetSizeBases[kind] = committedWidgetRect(kind);
+  widgetSizeEditors[kind].notice = "";
+  widgetSizeEditors[kind].announcement.textContent = "";
+  renderWidgetSizeEditor(kind);
+}
+
+// A save ends the draft before rendering its own commit, so that commit is
+// not mistaken for another tab's change.
+function endWidgetSizeDraft(kind) {
+  widgetSizeDrafts[kind] = null;
+  widgetSizeBases[kind] = null;
+}
+
+function closeWidgetSizeEditor(kind) {
+  endWidgetSizeDraft(kind);
+  updateRelocationPreviews([]);
+  if (kind === "notes") renderNotesWidget();
+  else renderSearchWidget();
+}
+
+function setWidgetSizeDraft(kind, size) {
+  if (!widgetSizeDrafts[kind]) return false;
+  if (prepareWidgetSizeChange(kind, size, committedWidgetLayout()).blocked) return false;
+  widgetSizeDrafts[kind] = size;
+  renderWidgetSizeEditor(kind);
+  return true;
+}
+
+function handleWidgetSizeStep(kind, event) {
+  const button = event.target.closest("[data-size-step]");
+  if (!button || button.getAttribute("aria-disabled") === "true" || !widgetSizeDrafts[kind]) return;
+  const dimension = button.dataset.sizeStep;
+  const draft = widgetSizeDrafts[kind];
+  widgetSizeEditors[kind].notice = "";
+  setWidgetSizeDraft(kind, { ...draft, [dimension]: draft[dimension] + Number(button.dataset.sizeDelta) });
+  announceWidgetSize(kind, dimension);
+}
+
+const WIDGET_SIZE_GROWTH = { width: "wider", height: "taller" };
+const WIDGET_SIZE_EXTENT = { width: "wide", height: "tall" };
+
+// Explains every disabled increase button in one line. `blockedByDimension`
+// maps width/height to "edge", "peer", or "space".
+function widgetSizeBlockedMessage(kind, blockedByDimension) {
+  const editor = widgetSizeEditors[kind];
+  const reasons = {
+    peer: `${editor.peerName} is in the way`,
+    space: "not enough empty cells"
+  };
+  const byReason = (reason) => Object.keys(blockedByDimension)
+    .filter((dimension) => blockedByDimension[dimension] === reason);
+  const messages = [];
+  const edge = byReason("edge");
+  if (edge.length) {
+    messages.push(`${editor.name} is as ${edge.map((dimension) => WIDGET_SIZE_EXTENT[dimension]).join(" and ")} as the grid.`);
+  }
+  const growth = ["peer", "space"].flatMap((reason) => byReason(reason).map((dimension) => ({ dimension, reason })));
+  if (growth.length === 1 || (growth.length === 2 && growth[0].reason === growth[1].reason)) {
+    const { reason } = growth[0];
+    const directions = growth.map(({ dimension }) => WIDGET_SIZE_GROWTH[dimension]).join(" or ");
+    messages.push(reason === "peer"
+      ? `${editor.name} can't get ${directions} here because ${editor.peerName} is in the way.`
+      : `${editor.name} can't get ${directions} because the grid doesn't have enough empty cells.`);
+  } else if (growth.length === 2) {
+    const clauses = growth.map(({ dimension, reason }) => `${WIDGET_SIZE_GROWTH[dimension]} (${reasons[reason]})`);
+    messages.push(`${editor.name} can't get ${clauses.join(" or ")}.`);
+  }
+  return messages.join(" ");
+}
+
+function widgetSizeMovesMessage(moved) {
+  if (!moved) return "";
+  return moved === 1 ? "Moves 1 shortcut to the outlined cell." : `Moves ${moved} shortcuts to the outlined cells.`;
+}
+
+// Steps are announced through one hidden live region, so a screen reader hears
+// the new value and its consequence once, and opening the dialog stays quiet.
+// The map is hidden from assistive technology, so the announcement drops its
+// reference to the outlined cells.
+function announceWidgetSize(kind, dimension) {
+  const editor = widgetSizeEditors[kind];
+  const label = dimension === "width" ? "Width" : "Height";
+  const moved = editor.status.dataset.moved ? Number(editor.status.dataset.moved) : 0;
+  const parts = [
+    `${label} ${widgetSizeDrafts[kind][dimension]}.`,
+    moved ? `Moves ${moved} ${moved === 1 ? "shortcut" : "shortcuts"}.` : "",
+    editor.notice || editor.status.dataset.blocked || ""
+  ];
+  editor.announcement.textContent = parts.filter(Boolean).join(" ");
+}
+
+function renderWidgetSizeEditor(kind) {
+  const editor = widgetSizeEditors[kind];
+  const layout = committedWidgetLayout();
+  const bounds = gridBounds();
+  const limits = widgetSizeLimits(kind, bounds);
+  let draft = widgetSizeDrafts[kind];
+  const base = widgetSizeBases[kind];
+  const committed = committedWidgetRect(kind);
+  const edited = draft.width !== base.width || draft.height !== base.height;
+  let preview = prepareWidgetSizeChange(kind, draft, layout, bounds);
+  // Another tab changed this widget or the grid while the dialog was open. An
+  // untouched draft follows silently; an edited one resets and says so, so
+  // Save never writes back a size based on the old widget.
+  const rebased = !sameWidgetRect(base, committed);
+  if (rebased || preview.blocked) {
+    if (edited || preview.blocked) {
+      editor.notice = `${editor.name} changed in another tab, so its size was reset.`;
+      editor.announcement.textContent = editor.notice;
+    }
+    draft = committedWidgetSize(kind);
+    widgetSizeDrafts[kind] = draft;
+    widgetSizeBases[kind] = committed;
+    preview = prepareWidgetSizeChange(kind, draft, layout, bounds);
+  }
+  const blockedByDimension = {};
+  for (const button of editor.field.querySelectorAll("[data-size-step]")) {
+    const dimension = button.dataset.sizeStep;
+    const next = draft[dimension] + Number(button.dataset.sizeDelta);
+    const { min, max } = limits[dimension];
+    let blocked = next < min ? "edge" : next > max ? "edge" : null;
+    blocked ||= prepareWidgetSizeChange(kind, { ...draft, [dimension]: next }, layout, bounds).blocked;
+    if (blocked && next > draft[dimension]) blockedByDimension[dimension] = blocked;
+    // aria-disabled instead of disabled keeps focus on a button that reaches
+    // its limit, so a held or repeated key stops there instead of moving to
+    // the partner and stepping back, and a blocked button stays focusable so
+    // its description (the status line) can say why.
+    button.setAttribute("aria-disabled", String(Boolean(blocked)));
+  }
+  for (const [dimension, output] of Object.entries(editor.values)) {
+    output.value = String(draft[dimension]);
+  }
+  const moved = preview.changedTiles.length;
+  const blockedMessage = widgetSizeBlockedMessage(kind, blockedByDimension);
+  editor.status.dataset.moved = String(moved);
+  editor.status.dataset.blocked = blockedMessage;
+  const status = [widgetSizeMovesMessage(moved), editor.notice || blockedMessage].filter(Boolean).join(" ");
+  if (editor.status.textContent !== status) editor.status.textContent = status;
+  editor.status.hidden = !status;
+  renderWidgetSizeMap(kind, preview, layout, bounds);
+  renderWidgetSizePreview(kind, preview);
+}
+
+function renderWidgetSizeMap(kind, preview, layout, bounds) {
+  const editor = widgetSizeEditors[kind];
+  const ownCells = kind === "notes" ? notesCellKeys(preview.widget) : searchCellKeys(preview.widget);
+  const peerCells = kind === "notes" ? searchCellKeys(layout.searchWidget) : notesCellKeys(layout.notesWidget);
+  const movedIds = new Set(preview.changedTiles.map((tile) => tile.id));
+  const tileCells = new Map(preview.tiles.map((tile) => [positionKey(tile.x, tile.y), tile]));
+  const available = editor.field.clientWidth || 400;
+  const gap = 2;
+  const cell = Math.max(4, Math.min(20,
+    Math.floor((available - (bounds.columns - 1) * gap) / bounds.columns),
+    Math.floor((200 - (bounds.rows - 1) * gap) / bounds.rows)));
+  editor.map.style.setProperty("--map-columns", String(bounds.columns));
+  editor.map.style.setProperty("--map-cell", `${cell}px`);
+  editor.map.style.setProperty("--map-gap", `${gap}px`);
+  // Each widget is one explicitly placed block, so the auto-placed cells
+  // flow around it.
+  const blocks = [["is-own", widgetSizeMapArea(ownCells)], ["is-peer", widgetSizeMapArea(peerCells)]]
+    .filter(([, area]) => area);
+  const cells = [];
+  for (let y = 0; y < bounds.rows; y += 1) {
+    for (let x = 0; x < bounds.columns; x += 1) {
+      const key = positionKey(x, y);
+      if (ownCells.has(key) || peerCells.has(key)) continue;
+      const tile = tileCells.get(key);
+      cells.push(tile ? (movedIds.has(tile.id) ? "is-moved" : "is-tile") : "");
+    }
+  }
+  const signature = `${bounds.columns}:${cell}:${blocks.flat().join(":")}:${cells.join(",")}`;
+  if (editor.map.dataset.signature === signature) return;
+  editor.map.dataset.signature = signature;
+  const elements = [
+    ...blocks.map(([className, area]) => {
+      const block = document.createElement("span");
+      block.className = className;
+      block.style.gridArea = area;
+      return block;
+    }),
+    ...cells.map((className) => {
+      const element = document.createElement("span");
+      if (className) element.className = className;
+      return element;
+    })
+  ];
+  editor.map.replaceChildren(...elements);
+}
+
+// The CSS grid-area of a rectangle of "x:y" cell keys, or "" when empty.
+function widgetSizeMapArea(cellKeys) {
+  let area = null;
+  for (const key of cellKeys) {
+    const [x, y] = key.split(":").map(Number);
+    area = area
+      ? { left: Math.min(area.left, x), top: Math.min(area.top, y), right: Math.max(area.right, x), bottom: Math.max(area.bottom, y) }
+      : { left: x, top: y, right: x, bottom: y };
+  }
+  return area ? `${area.top + 1} / ${area.left + 1} / ${area.bottom + 2} / ${area.right + 2}` : "";
+}
+
+// The widget itself previews the draft size behind the dialog, and covered
+// shortcuts take the same relocation outline as a widget drag.
+function renderWidgetSizePreview(kind, preview) {
+  const { cell, gap } = gridMetrics();
+  if (kind === "notes") {
+    applyNotesWidgetSize(preview.widget);
+    notesWidgetElement.style.setProperty("--notes-x", `${preview.widget.x * (cell + gap)}px`);
+    notesWidgetElement.style.setProperty("--notes-y", `${preview.widget.y * (cell + gap)}px`);
+  } else {
+    applySearchWidgetSize(preview.widget);
+    positionSearchWidgetPixels(
+      searchWidgetElement,
+      preview.widget.x * (cell + gap),
+      preview.widget.y * (cell + gap)
+    );
+    updateSearchPlaceholder();
+  }
+  const coveredIds = new Set(preview.changedTiles.map((tile) => tile.id));
+  updateRelocationPreviews(state.tiles.filter((tile) => coveredIds.has(tile.id)));
+}
+
+// Recomputes the draft against the profile being saved, so a grid that
+// changed in the meantime cannot commit an overlap.
+function preparedWidgetSize(kind, profile) {
+  const size = widgetSizeDrafts[kind];
+  const base = widgetSizeBases[kind];
+  if (!size || !base) return null;
+  // An unchanged size keeps whatever the stored widget holds, including
+  // another tab's newer size or position.
+  if (size.width === base.width && size.height === base.height) return null;
+  const stored = kind === "notes" ? profile.notesWidget : profile.searchWidget;
+  const { width: storedWidth, height: storedHeight } = kind === "notes"
+    ? notesWidgetSize(stored)
+    : { width: searchWidgetWidth(stored), height: SEARCH_WIDGET_HEIGHT };
+  if (!sameWidgetRect(base, { x: stored.x, y: stored.y, width: storedWidth, height: storedHeight })) {
+    throw namedError(
+      "StorageConflictError",
+      "The grid changed before this size could be saved. Try again.",
+      "queued-layout"
+    );
+  }
+  const bounds = sanitizeSettings(profile.settings);
+  const result = prepareWidgetSizeChange(kind, size, profile, bounds);
+  if (result.blocked) {
+    throw namedError(
+      "StorageConflictError",
+      "The grid changed before this size could be saved. Try again.",
+      "queued-layout"
+    );
+  }
+  return result;
+}
+
 function openNotesConfigDialog(event) {
   rememberDialogOpener(notesConfigDialog, event, notesConfigButton, { fallback: () => notesInput });
   syncNotesConfigForm();
   notesConfigDialog.showModal();
+  openWidgetSizeEditor("notes");
 }
 
 function syncNotesConfigForm() {
@@ -3635,16 +4036,24 @@ async function handleNotesConfigSave(event) {
   notesConfigForm.dataset.saving = "true";
   saveNotesConfigButton.disabled = true;
   try {
-    if (!await persistWidgetLayout((profile) => ({
-      notesWidget: {
-        ...profile.notesWidget,
-        colorMode: candidate.colorMode,
-        customColor: candidate.customColor
-      }
-    }))) {
+    if (!await persistWidgetLayout((profile) => {
+      const resized = preparedWidgetSize("notes", profile);
+      const { x, y, width, height } = resized?.widget || profile.notesWidget;
+      return {
+        tiles: resized?.tiles,
+        notesWidget: {
+          ...profile.notesWidget,
+          colorMode: candidate.colorMode,
+          customColor: candidate.customColor,
+          x, y, width, height
+        }
+      };
+    })) {
       syncNotesConfigForm();
       return;
     }
+    endWidgetSizeDraft("notes");
+    renderTiles();
     renderNotesWidget();
     notesConfigDialog.close();
   } catch (error) {
@@ -3693,16 +4102,17 @@ function handleNotesPointerMove(event) {
   if (drag.previewTargetKey === targetKey) return;
   drag.previewTargetKey = targetKey;
   const bounds = gridBounds();
+  const { width, height } = state.notesWidget;
   const fits = target.x >= 0 && target.y >= 0
-    && target.x + NOTES_WIDGET_WIDTH <= bounds.columns
-    && target.y + NOTES_WIDGET_HEIGHT <= bounds.rows;
+    && target.x + width <= bounds.columns
+    && target.y + height <= bounds.rows;
   const drop = fits
     ? prepareNotesDrop(state.tiles, state.notesWidget, searchCellKeys(state.searchWidget), target, bounds)
     : null;
   const valid = Boolean(drop) || (target.x === state.notesWidget.x && target.y === state.notesWidget.y);
   drag.dropTarget = valid ? target : null;
   renderEmptyProfileHint();
-  showDropPreview({ target: fits ? target : null, width: NOTES_WIDGET_WIDTH, height: NOTES_WIDGET_HEIGHT, valid });
+  showDropPreview({ target: fits ? target : null, width, height, valid });
   updateRelocationPreviews(drop?.changedTiles || []);
 }
 
@@ -3919,7 +4329,7 @@ function prepareOnboardingDraftFromControls({ choices = null, profile = state.ac
       searchWidget,
       notesCellKeys(notesWidget),
       settings,
-      SEARCH_WIDGET_WIDTH,
+      searchWidget.width,
       SEARCH_WIDGET_HEIGHT
     );
     if (!placement) return null;
@@ -3932,8 +4342,8 @@ function prepareOnboardingDraftFromControls({ choices = null, profile = state.ac
       notesWidget,
       searchCellKeys(searchWidget),
       settings,
-      NOTES_WIDGET_WIDTH,
-      NOTES_WIDGET_HEIGHT
+      notesWidget.width,
+      notesWidget.height
     );
     if (!placement) return null;
     tiles = placement.tiles;
@@ -3963,6 +4373,7 @@ function applyOnboardingPreviewPresentation() {
   searchWidgetElement.hidden = !preview.searchWidget.enabled;
   if (preview.searchWidget.enabled) {
     const { cell, gap } = gridMetrics();
+    applySearchWidgetSize(preview.searchWidget);
     positionSearchWidgetPixels(
       searchWidgetElement,
       preview.searchWidget.x * (cell + gap),
@@ -3973,6 +4384,7 @@ function applyOnboardingPreviewPresentation() {
   if (preview.notesWidget.enabled) {
     const { cell, gap } = gridMetrics();
     applyNotesAppearance(preview.notesWidget, preview.settings.glassMode);
+    applyNotesWidgetSize(preview.notesWidget);
     notesWidgetElement.style.setProperty("--notes-x", `${preview.notesWidget.x * (cell + gap)}px`);
     notesWidgetElement.style.setProperty("--notes-y", `${preview.notesWidget.y * (cell + gap)}px`);
   }
@@ -4302,6 +4714,7 @@ function openSearchConfigDialog(event) {
   updateCustomProviderFields();
   updateChatbotLoginNote();
   searchConfigDialog.showModal();
+  openWidgetSizeEditor("search");
 }
 
 function handleSearchConfigClick(event) {
@@ -4324,6 +4737,23 @@ function resetSearchConfigForm() {
   chatbotSelect.value = DEFAULT_CHATBOT;
   updateCustomProviderFields();
   updateChatbotLoginNote();
+  restoreDefaultSearchWidth();
+}
+
+// Keeps the current width, and says why, when the default would overlap Notes
+// or needs more empty cells than the grid has.
+function restoreDefaultSearchWidth() {
+  const editor = widgetSizeEditors.search;
+  if (!widgetSizeDrafts.search) return;
+  const size = { width: DEFAULT_SEARCH_WIDGET_WIDTH, height: SEARCH_WIDGET_HEIGHT };
+  const blocked = prepareWidgetSizeChange("search", size, committedWidgetLayout()).blocked;
+  editor.notice = !blocked ? ""
+    : blocked === "peer" ? `Search can't return to width ${size.width} here because Notes is in the way.`
+      : blocked === "space" ? `Search can't return to width ${size.width} because the grid doesn't have enough empty cells.`
+        : `Search can't return to width ${size.width} in this grid.`;
+  if (!blocked) setWidgetSizeDraft("search", size);
+  else renderWidgetSizeEditor("search");
+  announceWidgetSize("search", "width");
 }
 
 async function handleSearchConfigSave(event) {
@@ -4355,15 +4785,17 @@ async function handleSearchConfigSave(event) {
   saveSearchConfigButton.disabled = true;
   resetSearchConfigButton.disabled = true;
   try {
-    const committed = await persistSearchLayout((profile) => ({
-      searchWidget: {
-        ...candidate,
-        enabled: profile.searchWidget.enabled,
-        x: profile.searchWidget.x,
-        y: profile.searchWidget.y
-      }
-    }));
+    const committed = await persistSearchLayout((profile) => {
+      const resized = preparedWidgetSize("search", profile);
+      const { x, y, width } = resized?.widget || profile.searchWidget;
+      return {
+        tiles: resized?.tiles,
+        searchWidget: { ...candidate, enabled: profile.searchWidget.enabled, x, y, width }
+      };
+    });
     if (!committed) return;
+    endWidgetSizeDraft("search");
+    renderTiles();
     renderSearchWidget();
     searchConfigDialog.close();
   } finally {
@@ -4472,7 +4904,7 @@ function updateSearchDropPreview(event, drag) {
   if (drag.previewTargetKey === targetKey) return;
   drag.previewTargetKey = targetKey;
   const bounds = gridBounds();
-  const fits = searchPositionFits(target, bounds);
+  const fits = searchPositionFits(target, bounds, state.searchWidget.width);
   const drop = fits
     ? prepareSearchDrop(
       state.tiles,
@@ -4488,7 +4920,7 @@ function updateSearchDropPreview(event, drag) {
   renderEmptyProfileHint();
   showDropPreview({
     target: fits ? target : null,
-    width: SEARCH_WIDGET_WIDTH,
+    width: state.searchWidget.width,
     height: SEARCH_WIDGET_HEIGHT,
     valid
   });
@@ -8006,22 +8438,23 @@ function prepareGridDimensionCandidate(dimension, value) {
   const columns = dimension === "columns" ? requested : state.settings.columns;
   const rows = dimension === "rows" ? requested : state.settings.rows;
   const bounds = { columns, rows };
-  if (state.searchWidget.enabled && columns < SEARCH_WIDGET_WIDTH) {
+  if (state.searchWidget.enabled && columns < MIN_SEARCH_WIDGET_WIDTH) {
     return {
       valid: false,
       dimension,
       requested,
       bounds,
-      message: `Search needs at least ${SEARCH_WIDGET_WIDTH} columns.`
+      message: `Search needs at least ${MIN_SEARCH_WIDGET_WIDTH} columns.`
     };
   }
-  if (state.notesWidget.enabled && (columns < NOTES_WIDGET_WIDTH || rows < NOTES_WIDGET_HEIGHT)) {
+  if (state.notesWidget.enabled
+      && (columns < MIN_NOTES_WIDGET_SIZE || rows < MIN_NOTES_WIDGET_SIZE)) {
     return {
       valid: false,
       dimension,
       requested,
       bounds,
-      message: "Notes needs at least a 3×3 grid."
+      message: `Notes needs at least a ${MIN_NOTES_WIDGET_SIZE}×${MIN_NOTES_WIDGET_SIZE} grid.`
     };
   }
   const nextSearchWidget = sanitizeSearchWidget(state.searchWidget, bounds);
@@ -8056,8 +8489,8 @@ function prepareGridDimensionCandidate(dimension, value) {
   );
   if (state.notesWidget.enabled && !notesLayout.notesWidget.enabled) {
     const searchBlocks = placementBlocker(
-      NOTES_WIDGET_WIDTH, NOTES_WIDGET_HEIGHT,
-      layout.searchWidget, SEARCH_WIDGET_WIDTH, SEARCH_WIDGET_HEIGHT,
+      nextNotesWidget.width, nextNotesWidget.height,
+      layout.searchWidget, layout.searchWidget.width, SEARCH_WIDGET_HEIGHT,
       bounds
     ) === "peer";
     return {
@@ -8075,10 +8508,16 @@ function prepareGridDimensionCandidate(dimension, value) {
       tile.x !== state.tiles[index]?.x || tile.y !== state.tiles[index]?.y
     ))
     .map((tile) => tile.id);
-  const searchMoved = layout.searchWidget.x !== state.searchWidget.x
-    || layout.searchWidget.y !== state.searchWidget.y;
-  const notesMoved = notesLayout.notesWidget.x !== state.notesWidget.x
-    || notesLayout.notesWidget.y !== state.notesWidget.y;
+  // A widget larger than the new grid shrinks to fit, and that size is saved.
+  const searchShrunk = state.searchWidget.enabled
+    && layout.searchWidget.width < state.searchWidget.width;
+  const notesShrunk = state.notesWidget.enabled
+    && (notesLayout.notesWidget.width < state.notesWidget.width
+      || notesLayout.notesWidget.height < state.notesWidget.height);
+  const searchMoved = !searchShrunk && (layout.searchWidget.x !== state.searchWidget.x
+    || layout.searchWidget.y !== state.searchWidget.y);
+  const notesMoved = !notesShrunk && (notesLayout.notesWidget.x !== state.notesWidget.x
+    || notesLayout.notesWidget.y !== state.notesWidget.y);
   return {
     valid: true,
     dimension,
@@ -8090,8 +8529,14 @@ function prepareGridDimensionCandidate(dimension, value) {
     notesWidget: notesLayout.notesWidget,
     movedTileIds,
     searchMoved,
-    notesMoved
+    notesMoved,
+    searchShrunk,
+    notesShrunk
   };
+}
+
+function joinNames(names) {
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
 }
 
 function gridDimensionPreviewMessage(candidate) {
@@ -8103,9 +8548,14 @@ function gridDimensionPreviewMessage(candidate) {
   }
   if (candidate.searchMoved) parts.push("Search");
   if (candidate.notesMoved) parts.push("Notes");
-  if (!parts.length) return "";
-  const moved = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
-  return `Releasing will move ${moved}.`;
+  const shrunk = [];
+  if (candidate.searchShrunk) shrunk.push("Search");
+  if (candidate.notesShrunk) shrunk.push("Notes");
+  const actions = [];
+  if (parts.length) actions.push(`move ${joinNames(parts)}`);
+  if (shrunk.length) actions.push(`shrink ${joinNames(shrunk)}`);
+  if (!actions.length) return "";
+  return `Releasing will ${actions.join(" and ")}.`;
 }
 
 function renderGridDimensionPreview(candidate) {
@@ -9091,7 +9541,7 @@ function sanitizeImportedProfile(raw, trustedAssets, { legacyGlobalTheme = null 
       searchWidget,
       hasNotesWidget ? notesCellKeys(notesWidget) : new Set(),
       bounds,
-      SEARCH_WIDGET_WIDTH,
+      searchWidget.width,
       SEARCH_WIDGET_HEIGHT
     );
     layout = placement
@@ -9115,7 +9565,9 @@ function sanitizeImportedProfile(raw, trustedAssets, { legacyGlobalTheme = null 
 function importedNotesWidgetMatches(raw, sanitized) {
   return Boolean(raw && typeof raw === "object" && !Array.isArray(raw)
     && Object.keys(sanitized).every((key) => raw[key] === sanitized[key]
-      || (key === "colorMode" && raw[key] === "glass" && sanitized[key] === "default")));
+      || (key === "colorMode" && raw[key] === "glass" && sanitized[key] === "default")
+      // Exports from before resizable Notes have no size and keep 3×3.
+      || ((key === "width" || key === "height") && !Object.prototype.hasOwnProperty.call(raw, key))));
 }
 
 function importedSearchWidgetMatches(raw, sanitized) {
@@ -9127,7 +9579,8 @@ function importedSearchWidgetMatches(raw, sanitized) {
       || key === "customSearchName"
       || key === "customSearchUrl"
       || key === "customChatbotName"
-      || key === "customChatbotUrl";
+      || key === "customChatbotUrl"
+      || key === "width";
     return legacyOptional && !Object.prototype.hasOwnProperty.call(raw, key);
   });
 }
@@ -9682,13 +10135,17 @@ function storedProfileMatches(rawProfile, profile) {
       || key === "customSearchUrl"
       || key === "customChatbotName"
       || key === "customChatbotUrl";
-    return optionalCustomField
-      && profile.searchWidget[key] === ""
-      && !Object.prototype.hasOwnProperty.call(rawSearchWidget, key);
+    const absent = !Object.prototype.hasOwnProperty.call(rawSearchWidget, key);
+    if (key === "width") return absent && profile.searchWidget.width === DEFAULT_SEARCH_WIDGET_WIDTH;
+    return optionalCustomField && profile.searchWidget[key] === "" && absent;
   })) return false;
   const rawNotesWidget = rawProfile.notesWidget;
   if (rawNotesWidget) {
-    if (!Object.keys(profile.notesWidget).every((key) => rawNotesWidget[key] === profile.notesWidget[key])) return false;
+    // Records from before resizable Notes have no size and keep 3×3.
+    const defaultSize = { width: DEFAULT_NOTES_WIDGET_WIDTH, height: DEFAULT_NOTES_WIDGET_HEIGHT };
+    if (!Object.keys(profile.notesWidget).every((key) => rawNotesWidget[key] === profile.notesWidget[key]
+      || (key in defaultSize && profile.notesWidget[key] === defaultSize[key]
+        && !Object.prototype.hasOwnProperty.call(rawNotesWidget, key)))) return false;
   } else if (profile.notesWidget.enabled || profile.notesWidget.text) {
     return false;
   }
@@ -13133,21 +13590,6 @@ function updateGridLayout() {
     document.documentElement.style.setProperty("--icon", `${iconSize}px`);
     _layoutIconSize = iconSize;
   }
-  const searchWidth = SEARCH_WIDGET_WIDTH * cell + (SEARCH_WIDGET_WIDTH - 1) * gap;
-  if (_layoutSearchWidth !== searchWidth) {
-    document.documentElement.style.setProperty("--search-width", `${searchWidth}px`);
-    _layoutSearchWidth = searchWidth;
-  }
-  const notesWidth = NOTES_WIDGET_WIDTH * cell + (NOTES_WIDGET_WIDTH - 1) * gap;
-  const notesHeight = NOTES_WIDGET_HEIGHT * cell + (NOTES_WIDGET_HEIGHT - 1) * gap;
-  if (_layoutNotesWidth !== notesWidth) {
-    document.documentElement.style.setProperty("--notes-width", `${notesWidth}px`);
-    _layoutNotesWidth = notesWidth;
-  }
-  if (_layoutNotesHeight !== notesHeight) {
-    document.documentElement.style.setProperty("--notes-height", `${notesHeight}px`);
-    _layoutNotesHeight = notesHeight;
-  }
 }
 
 /**
@@ -13295,8 +13737,8 @@ function gridCanFitTiles(
   notesWidget = state.notesWidget
 ) {
   return combinedProfileLayoutHasSpace(tiles, [
-    { widget: searchWidget, width: SEARCH_WIDGET_WIDTH, height: SEARCH_WIDGET_HEIGHT },
-    { widget: notesWidget, width: NOTES_WIDGET_WIDTH, height: NOTES_WIDGET_HEIGHT }
+    { widget: searchWidget, width: searchWidgetWidth(searchWidget), height: SEARCH_WIDGET_HEIGHT },
+    { widget: notesWidget, ...notesWidgetSize(notesWidget) }
   ], { columns, rows });
 }
 
