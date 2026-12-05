@@ -1229,7 +1229,7 @@ dialog .segmented span {
 .dialog-icon-preview[data-fallback-letter]::before {
   content: attr(data-fallback-letter);
   color: var(--monogram-text-color, #fff);
-  font-size: calc(var(--icon-art-size) * 0.54);
+  font-size: calc(var(--icon-art-size) * 0.6);
   font-weight: 600;
   line-height: 1;
   letter-spacing: -0.01em;

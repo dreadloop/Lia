@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Monogram letters are larger, closer to the size of logo icons beside them.
 - A site added with **Add page to Lia** while no Lia tab is open now appears with its icon when you next open a new tab, instead of briefly showing its monogram. Lia downloads the icon when you add the site.
 
 ## 1.1.1 (2026-11-03)
