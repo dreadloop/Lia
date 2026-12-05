@@ -1488,6 +1488,12 @@ body.hide-labels .notes-widget {
 }
 
 .search-widget-input {
+  /* Chrome reserves the clear button's width and margin even while it is
+     hidden, so neither a draft nor the placeholder reaches the content edge.
+     The end fade and app.js's placeholder fit both read this. */
+  --search-clear-size: 16px;
+  --search-clear-gap: 10px;
+  --search-clear-space: calc(var(--search-clear-size) + var(--search-clear-gap));
   grid-column: 2;
   grid-row: 1;
   min-width: 0;
@@ -1506,9 +1512,9 @@ body.hide-labels .notes-widget {
 .search-widget-input::-webkit-search-cancel-button {
   -webkit-appearance: none;
   appearance: none;
-  width: 16px;
-  height: 16px;
-  margin-inline-start: 10px;
+  width: var(--search-clear-size);
+  height: var(--search-clear-size);
+  margin-inline-start: var(--search-clear-gap);
   background: var(--muted);
   cursor: pointer;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -2741,10 +2747,17 @@ select:focus {
     animation-range: 0 24px, calc(100% - 24px) 100%;
   }
 
-  /* With a draft, Chrome reserves the clear button's 16px and 10px margin
-     even while it is hidden, so text never reaches the box edge. */
-  .search-widget-input:not(:placeholder-shown) {
-    --fade-inset-end: 26px;
+  /* Text stops short of the clear button's reserved space, so the fade
+     ends there too. Placed after the shared rule so it wins. */
+  .search-widget-input {
+    --fade-inset-end: var(--search-clear-space);
+  }
+
+  /* app.js marks a provider name too long for the bar. It gets the same end
+     fade, held fixed because a placeholder has no scroll timeline. */
+  .search-widget-input[data-placeholder-clipped]:placeholder-shown {
+    animation: none;
+    --scroll-fade-end: 24px;
   }
 }
 

@@ -3044,23 +3044,32 @@ function applyNotesWidgetSize(widget) {
 let searchPlaceholderMeasure = null;
 
 // Narrow bars show only the provider name when "Search with …" would clip.
-// The mode switch already says whether the bar searches or chats.
+// The mode switch already says whether the bar searches or chats. A name that
+// still clips is marked so CSS can fade its end like overflowing typed text,
+// because a placeholder never scrolls and so never drives the scroll fade.
 // Refits the placeholder after the bar's width changes, including the size
 // preview behind the Search settings dialog.
 function updateSearchPlaceholder() {
   const { placeholderLabel: label, placeholderProvider: providerName } = searchInput.dataset;
-  if (label) searchInput.placeholder = fittingSearchPlaceholder(label, providerName);
+  if (!label) return;
+  const { text, clipped } = fittingSearchPlaceholder(label, providerName);
+  searchInput.placeholder = text;
+  searchInput.toggleAttribute("data-placeholder-clipped", clipped);
 }
 
 function fittingSearchPlaceholder(label, providerName) {
   const style = getComputedStyle(searchInput);
   const available = searchInput.clientWidth
-    - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-  if (!(available > 0)) return label;
+    - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    - (parseFloat(style.getPropertyValue("--search-clear-size")) || 0)
+    - (parseFloat(style.getPropertyValue("--search-clear-gap")) || 0);
+  if (!(available > 0)) return { text: label, clipped: false };
   searchPlaceholderMeasure ||= document.createElement("canvas").getContext("2d");
-  if (!searchPlaceholderMeasure) return label;
+  if (!searchPlaceholderMeasure) return { text: label, clipped: false };
   searchPlaceholderMeasure.font = style.font;
-  return searchPlaceholderMeasure.measureText(label).width <= available ? label : providerName;
+  const fits = (text) => searchPlaceholderMeasure.measureText(text).width <= available;
+  if (fits(label)) return { text: label, clipped: false };
+  return { text: providerName, clipped: !fits(providerName) };
 }
 
 function positionSearchWidgetPixels(element, pixelX, pixelY) {

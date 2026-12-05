@@ -409,3 +409,42 @@ test("search dragging previews its full footprint and shortcuts that will reloca
   await expect(searchWidget).toHaveCSS("--search-x", "0px");
   await expect(searchWidget).toHaveCSS("--search-y", "0px");
 });
+
+test("a narrow bar falls back to the provider name and fades one that still clips", async ({ liaPage }) => {
+  const input = liaPage.locator("#searchInput");
+  const placeholderState = () => input.evaluate((element) => ({
+    placeholder: element.placeholder,
+    clipped: element.hasAttribute("data-placeholder-clipped"),
+    fadeEnd: getComputedStyle(element).getPropertyValue("--scroll-fade-end")
+  }));
+  const useProvider = (name) => liaPage.evaluate(async (name) => {
+    await persistWidgetLayout({
+      tiles: [],
+      searchWidget: {
+        ...state.searchWidget, mode: "search", x: 0, width: 4, engine: "custom",
+        customSearchName: name, customSearchUrl: "https://search.example/?q=%s"
+      }
+    });
+    renderSearchWidget();
+  }, name);
+  // The smallest icon size gives the narrowest 4-cell bar.
+  await liaPage.locator("#iconSizeSlider").evaluate((slider) => {
+    slider.value = slider.min;
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  await useProvider("Private Finder Plus");
+  await expect.poll(placeholderState).toEqual({ placeholder: "Private Finder Plus", clipped: false, fadeEnd: "0px" });
+  await expect(input).toHaveAttribute("aria-label", "Search with Private Finder Plus");
+
+  const longName = "Acme Internal Knowledge Base Hub"; // 32 characters, the limit
+  await useProvider(longName);
+  await expect.poll(placeholderState).toEqual({ placeholder: longName, clipped: true, fadeEnd: "24px" });
+
+  // A wider bar refits the placeholder and drops the fade.
+  await liaPage.evaluate(async () => {
+    await persistWidgetLayout({ searchWidget: { ...state.searchWidget, x: 0, width: state.settings.columns } });
+    renderSearchWidget();
+  });
+  await expect.poll(placeholderState).toEqual({ placeholder: `Search with ${longName}`, clipped: false, fadeEnd: "0px" });
+});

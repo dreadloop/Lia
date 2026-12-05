@@ -241,14 +241,16 @@ test("hidden search starts at the auto-hiding control bar and supports an empty 
 
 test("the search bar's end fade stops short of its clear button", async ({ liaPage }) => {
   const input = liaPage.locator("#searchInput");
-  const inset = () => input.evaluate(element => getComputedStyle(element).getPropertyValue("--fade-inset-end"));
+  const mask = () => input.evaluate(element => getComputedStyle(element).maskImage);
   const fadeEnd = () => input.evaluate(element => getComputedStyle(element).getPropertyValue("--scroll-fade-end"));
+  // Chrome keeps the hidden clear button's 26px with or without a draft, so
+  // the fade always ends there.
+  const endsAtClearButton = /transparent calc\(100% - 26px\)|rgba\(0, 0, 0, 0\) calc\(100% - 26px\)/;
   await input.fill(`a long draft ${"that keeps going ".repeat(6)}`);
   await input.press("Home");
   await input.blur();
-  // Chrome keeps the hidden clear button's space while a draft exists.
-  await expect.poll(inset).toBe("26px");
+  await expect.poll(mask).toMatch(endsAtClearButton);
   await expect.poll(fadeEnd).toBe("24px");
   await input.fill("");
-  await expect.poll(inset).toBe("0px");
+  await expect.poll(mask).toMatch(endsAtClearButton);
 });

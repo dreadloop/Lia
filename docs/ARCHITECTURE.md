@@ -454,7 +454,9 @@ grid change, or another tab's edit makes Undo report that the layout changed
 instead of overwriting it.
 
 When "Search with …" does not fit a narrow bar, the placeholder shows only the
-provider name. The input's accessible name always keeps the full text.
+provider name. If the name still does not fit, `updateSearchPlaceholder` marks
+the input with `data-placeholder-clipped`, and CSS gives the placeholder the
+typed-text end fade, held fixed because a placeholder has no scroll timeline. The input's accessible name always keeps the full text.
 
 ### Search widget
 
