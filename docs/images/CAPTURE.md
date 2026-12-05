@@ -24,11 +24,15 @@ Use Playwright's `chromium.launchPersistentContext` with a new temporary profile
 
 Use a 1240x620 viewport with `deviceScaleFactor: 2`. Find the extension ID from its service worker and open `chrome-extension://<id>/newtab.html`.
 
+Route every HTTP(S) request to abort except the favicon service the page uses (`www.google.com` and its `t*.gstatic.com` redirects), so the shortcuts show their real icons and nothing else leaves the browser.
+
 ## State
 
 1. Skip first-run prompts by setting `liaConnectedFeaturesConsent:v1` to `accepted` and `liaOnboardingStatus:v1` to `completed` in extension storage, then reload.
-2. Seed the Home profile in `page.evaluate` with the page's own `faviconForUrl`, `sanitizeProfileRecord`, `saveTiles`, and `renderTiles`. Use three rows of six popular sites, in order: Wikipedia, YouTube, Reddit, Spotify, Archive, Twitch, NASA, Khan, Duolingo, Strava, Bandcamp, Blender, Vimeo, Pinterest, Etsy, IMDb, Goodreads, Letterboxd.
-3. Turn on the Notes widget with this text:
+2. Turn on profiles in Settings before the stills, so the control bar shows the Profiles button, and rename the first profile to Home with `renameProfile`.
+3. Give Home a 9×4 grid (set `columnsInput` and `rowsInput` and call `updateGridDimension`) and icon size 80. Put Search at column 2, row 0, and Notes (3×3) at column 0, row 1.
+4. Seed the shortcuts with the page's own `faviconForUrl` and `saveTiles`, which starts the icon downloads (the layout writer does not). Use three rows of six popular sites in columns 3 to 8, rows 1 to 3, in order: Wikipedia, YouTube, Reddit, Spotify, Archive, Twitch, NASA, Khan, Duolingo, Strava, Bandcamp, Blender, Vimeo, Pinterest, Etsy, IMDb, Goodreads, Letterboxd. Wait until no `.icon-art[data-fallback-letter]` remains.
+5. Give Notes this text:
 
    ```
    Saturday
@@ -39,7 +43,7 @@ Use a 1240x620 viewport with `deviceScaleFactor: 2`. Find the extension ID from 
    Ride: river loop, 32 km
    ```
 
-4. For the animation, turn on profiles in Settings, add a second profile through the UI, and rename it to Work with `renameProfile`. Give it a different set of shortcuts so the switch is visible.
+6. For the animation, add a second profile through the UI and rename it to Work with `renameProfile`. Give it a 9×3 grid, icon size 80, Search at column 2, row 0, Notes off, and two rows of seven shortcuts in columns 1 to 7: MDN, Figma, npm, Docker, GitLab, Notion, Trello, Slack, Swift, Codeberg, Linear, Vercel, Miro, Sentry. Switch back to Home.
 
 ## Stills
 
@@ -60,5 +64,5 @@ gifski --fps 14 --width 960 --quality 90 -o arrange-and-switch.gif frames/*.png
 ## Before committing
 
 - Look at every still and a contact sheet of each animation (ffmpeg `tile` filter) for names, home-folder paths, notifications, other windows, and the real pointer.
-- Run `exiftool` on each image and confirm it carries no EXIF, XMP, or tool metadata.
+- Run `exiftool` on each image and confirm it carries no EXIF, XMP, or tool metadata. gifski writes a `gif.ski` comment; remove it with `exiftool -overwrite_original -Comment= arrange-and-switch.gif`.
 - Keep each animation under about 5 MB, and update the README alt text if the content changed.

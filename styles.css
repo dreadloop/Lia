@@ -68,6 +68,9 @@
   /* Align widget edges with the icons in their first and last columns. */
   --widget-inline-inset: calc((var(--cell) - var(--icon)) / 2);
   --label-size: 14px;
+  /* Where a shortcut's icon starts inside its cell. Notes lines up with the
+     icons, so .tile-link and .notes-widget must read the same value. */
+  --tile-padding-top: 4px;
   --tile-label-color: var(--ink);
   /* --accent-fill is the brand purple for solid shapes in both themes:
      filled buttons under white text, switch tracks, and slider thumbs.
@@ -1207,7 +1210,7 @@ dialog .segmented span {
   height: 100%;
   color: inherit;
   text-decoration: none;
-  padding-top: 4px;
+  padding-top: var(--tile-padding-top);
 }
 
 /* Shortcut artwork keeps one shape at every size: the corner radius keeps the
@@ -1274,6 +1277,13 @@ body.hide-labels .tile-link {
 
 body.hide-labels .tile-title {
   display: none;
+}
+
+/* Hidden labels center each icon in its cell, so Notes keeps the icon inset on
+   every side. */
+body.hide-labels .notes-widget {
+  --notes-inset-top: var(--widget-inline-inset);
+  --notes-inset-bottom: var(--widget-inline-inset);
 }
 
 .tile-edit {
@@ -1605,8 +1615,14 @@ textarea::placeholder {
   /* --notes-columns and --notes-rows are the widget's size in cells, set when it renders. */
   --notes-width: calc(var(--notes-columns, 3) * var(--cell) + (var(--notes-columns, 3) - 1) * var(--gap));
   --notes-height: calc(var(--notes-rows, 3) * var(--cell) + (var(--notes-rows, 3) - 1) * var(--gap));
+  /* Notes edges line up with the icons in its corner cells, so it reads as
+     one large icon: it keeps the same icon-to-icon gap as shortcuts on every
+     side, and the label band of its last row stays empty like the space under
+     an icon. Labels never change its size. */
+  --notes-inset-top: var(--tile-padding-top);
+  --notes-inset-bottom: calc(var(--cell) - var(--tile-padding-top) - var(--icon));
   width: calc(var(--notes-width) - 2 * var(--widget-inline-inset));
-  height: calc(var(--notes-height) - 8px);
+  height: calc(var(--notes-height) - var(--notes-inset-top) - var(--notes-inset-bottom));
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--notes-ink) 18%, transparent);
   border-radius: var(--radius-lg);
@@ -1617,7 +1633,7 @@ textarea::placeholder {
     inset 0 1px 0 rgba(255, 255, 255, 0.16);
   transform: translate(
     calc(var(--notes-x, 0px) + var(--widget-inline-inset)),
-    calc(var(--notes-y, 0px) + 4px)
+    calc(var(--notes-y, 0px) + var(--notes-inset-top))
   ) scale(var(--notes-scale, 1));
   touch-action: none;
   transition: opacity 140ms ease, transform 140ms ease;
