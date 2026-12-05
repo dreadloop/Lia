@@ -485,7 +485,6 @@ const widgetSizeEditors = {
   notes: {
     name: "Notes",
     peerName: "Search",
-    dialog: notesConfigDialog,
     field: document.querySelector("#notesSizeField"),
     map: document.querySelector("#notesSizeMap"),
     status: document.querySelector("#notesSizeStatus"),
@@ -499,7 +498,6 @@ const widgetSizeEditors = {
   search: {
     name: "Search",
     peerName: "Notes",
-    dialog: document.querySelector("#searchConfigDialog"),
     field: document.querySelector("#searchSizeField"),
     map: document.querySelector("#searchSizeMap"),
     status: document.querySelector("#searchSizeStatus"),
@@ -3184,7 +3182,10 @@ function renderSearchWidget() {
   chatModeButton.setAttribute("aria-pressed", String(chatMode));
   searchForm.setAttribute("aria-busy", String(state.searchSelectionSaving));
   updateSearchModeButtonLabels(search, chat);
-  if (!widget.enabled) return;
+  if (!widget.enabled) {
+    renderOpenWidgetSizeEditors();
+    return;
+  }
 
   const { cell, gap } = gridMetrics();
   applySearchWidgetSize(widget);
@@ -3202,7 +3203,7 @@ function renderSearchWidget() {
   searchInput.setAttribute("aria-label", label);
   searchSubmitButton.setAttribute("aria-label", label);
   searchSubmitButton.title = label;
-  if (widgetSizeDrafts.search) renderWidgetSizeEditor("search");
+  renderOpenWidgetSizeEditors();
 }
 
 function updateSearchModeButtonLabels(search, chat) {
@@ -3492,12 +3493,22 @@ function renderNotesWidget({ syncDraft = false, preserveDraft = false } = {}) {
   }
   renderNotesSaveStatus();
   applyNotesAppearance(widget);
-  if (!widget.enabled) return;
+  if (!widget.enabled) {
+    renderOpenWidgetSizeEditors();
+    return;
+  }
   const { cell, gap } = gridMetrics();
   applyNotesWidgetSize(widget);
   notesWidgetElement.style.setProperty("--notes-x", `${widget.x * (cell + gap)}px`);
   notesWidgetElement.style.setProperty("--notes-y", `${widget.y * (cell + gap)}px`);
+  renderOpenWidgetSizeEditors();
+}
+
+// Either dialog's preview can move both widgets, so rendering either widget
+// reapplies whichever preview is open.
+function renderOpenWidgetSizeEditors() {
   if (widgetSizeDrafts.notes) renderWidgetSizeEditor("notes");
+  if (widgetSizeDrafts.search) renderWidgetSizeEditor("search");
 }
 
 function applyNotesAppearance(widget, glassMode = state.settings.glassMode) {
@@ -3677,34 +3688,56 @@ function widgetSizeLimits(kind, bounds = gridBounds()) {
       };
 }
 
+// Search records store no height; the resize policy works on rectangles.
+function searchWidgetRect(widget) {
+  return { ...widget, width: searchWidgetWidth(widget), height: SEARCH_WIDGET_HEIGHT };
+}
+
+function searchWidgetFromRect(rect) {
+  const { height: _height, ...widget } = rect;
+  return widget;
+}
+
 /**
  * Resizes the Notes or Search widget of `layout` (tiles and both widgets).
  * Notes grows right and down, Search grows evenly on both sides; either turns
- * toward the open side at the grid edge or the other widget. Covered shortcuts
- * move to the nearest empty cells.
+ * toward the open side at the grid edge or the other widget. When every
+ * position overlaps the other widget, that widget slides straight out of the
+ * way if it can. Covered shortcuts move to the nearest empty cells.
+ * Returns `{ widget, peer, push, tiles, changedTiles }` in stored shapes, where
+ * `peer` is the other widget's record and `push` is null when it stays put.
  */
 function prepareWidgetSizeChange(kind, size, layout, bounds = gridBounds()) {
   const notes = kind === "notes";
-  const widget = notes
-    ? layout.notesWidget
-    : { ...layout.searchWidget, height: SEARCH_WIDGET_HEIGHT };
+  const widget = notes ? layout.notesWidget : searchWidgetRect(layout.searchWidget);
+  const peer = notes ? searchWidgetRect(layout.searchWidget) : notesWidgetRect(layout.notesWidget);
   const limits = widgetSizeLimits(kind, bounds);
   if (size.width < limits.width.min || size.height < limits.height.min) return { blocked: "edge" };
   if (size.width === widget.width && size.height === widget.height) {
-    return { widget: notes ? widget : layout.searchWidget, tiles: layout.tiles, changedTiles: [] };
+    return {
+      widget: notes ? widget : layout.searchWidget,
+      peer: notes ? layout.searchWidget : layout.notesWidget,
+      push: null,
+      tiles: layout.tiles,
+      changedTiles: []
+    };
   }
-  const peerCells = notes ? searchCellKeys(layout.searchWidget) : notesCellKeys(layout.notesWidget);
   const result = prepareWidgetResize(
     layout.tiles,
     widget,
     size,
-    peerCells,
+    peer,
     bounds,
     notes ? { x: "start", y: "start" } : { x: "center", y: "start" }
   );
-  if (result.blocked || notes) return result;
-  const { height: _height, ...searchWidget } = result.widget;
-  return { ...result, widget: searchWidget };
+  if (result.blocked) return result;
+  return notes
+    ? { ...result, peer: searchWidgetFromRect(result.peer) }
+    : { ...result, widget: searchWidgetFromRect(result.widget), peer: result.peer };
+}
+
+function notesWidgetRect(widget) {
+  return { ...widget, ...notesWidgetSize(widget) };
 }
 
 function committedWidgetLayout() {
@@ -3722,16 +3755,29 @@ function committedWidgetSize(kind) {
 function committedWidgetRect(kind) {
   const widget = kind === "notes" ? state.notesWidget : state.searchWidget;
   const { width, height } = committedWidgetSize(kind);
-  return { x: widget.x, y: widget.y, width, height };
+  return { enabled: Boolean(widget.enabled), x: widget.x, y: widget.y, width, height };
 }
 
 function sameWidgetRect(left, right) {
   return left.x === right.x && left.y === right.y && left.width === right.width && left.height === right.height;
 }
 
+// The other widget's rectangle in `layout`, which a resize may slide.
+function peerWidgetRect(kind, layout) {
+  const { enabled, x, y, width, height } = kind === "notes"
+    ? searchWidgetRect(layout.searchWidget)
+    : notesWidgetRect(layout.notesWidget);
+  return { enabled: Boolean(enabled), x, y, width, height };
+}
+
+// Same visibility and, when visible, the same rectangle.
+function samePlacement(left, right) {
+  return left.enabled === right.enabled && (!left.enabled || sameWidgetRect(left, right));
+}
+
 function openWidgetSizeEditor(kind) {
   widgetSizeDrafts[kind] = committedWidgetSize(kind);
-  widgetSizeBases[kind] = committedWidgetRect(kind);
+  widgetSizeBases[kind] = { ...committedWidgetRect(kind), peer: peerWidgetRect(kind, committedWidgetLayout()) };
   widgetSizeEditors[kind].notice = "";
   widgetSizeEditors[kind].announcement.textContent = "";
   renderWidgetSizeEditor(kind);
@@ -3747,8 +3793,9 @@ function endWidgetSizeDraft(kind) {
 function closeWidgetSizeEditor(kind) {
   endWidgetSizeDraft(kind);
   updateRelocationPreviews([]);
-  if (kind === "notes") renderNotesWidget();
-  else renderSearchWidget();
+  // The preview may have slid the other widget too.
+  renderNotesWidget();
+  renderSearchWidget();
 }
 
 function setWidgetSizeDraft(kind, size) {
@@ -3761,7 +3808,11 @@ function setWidgetSizeDraft(kind, size) {
 
 function handleWidgetSizeStep(kind, event) {
   const button = event.target.closest("[data-size-step]");
-  if (!button || button.getAttribute("aria-disabled") === "true" || !widgetSizeDrafts[kind]) return;
+  if (!button || !widgetSizeDrafts[kind]) return;
+  if (button.getAttribute("aria-disabled") === "true") {
+    announceWidgetSizeBlocked(kind);
+    return;
+  }
   const dimension = button.dataset.sizeStep;
   const draft = widgetSizeDrafts[kind];
   widgetSizeEditors[kind].notice = "";
@@ -3777,7 +3828,7 @@ const WIDGET_SIZE_EXTENT = { width: "wide", height: "tall" };
 function widgetSizeBlockedMessage(kind, blockedByDimension) {
   const editor = widgetSizeEditors[kind];
   const reasons = {
-    peer: `${editor.peerName} is in the way`,
+    peer: `${editor.peerName} can't move out of the way`,
     space: "not enough empty cells"
   };
   const byReason = (reason) => Object.keys(blockedByDimension)
@@ -3792,7 +3843,7 @@ function widgetSizeBlockedMessage(kind, blockedByDimension) {
     const { reason } = growth[0];
     const directions = growth.map(({ dimension }) => WIDGET_SIZE_GROWTH[dimension]).join(" or ");
     messages.push(reason === "peer"
-      ? `${editor.name} can't get ${directions} here because ${editor.peerName} is in the way.`
+      ? `${editor.name} can't get ${directions} here because ${editor.peerName} can't move out of the way.`
       : `${editor.name} can't get ${directions} because the grid doesn't have enough empty cells.`);
   } else if (growth.length === 2) {
     const clauses = growth.map(({ dimension, reason }) => `${WIDGET_SIZE_GROWTH[dimension]} (${reasons[reason]})`);
@@ -3801,9 +3852,22 @@ function widgetSizeBlockedMessage(kind, blockedByDimension) {
   return messages.join(" ");
 }
 
-function widgetSizeMovesMessage(moved) {
-  if (!moved) return "";
-  return moved === 1 ? "Moves 1 shortcut to the outlined cell." : `Moves ${moved} shortcuts to the outlined cells.`;
+function widgetSizePushPhrase(kind, push) {
+  if (!push) return "";
+  const cells = push.distance === 1 ? "1 cell" : `${push.distance} cells`;
+  return `${widgetSizeEditors[kind].peerName} ${cells} ${push.direction}`;
+}
+
+// With a slide, the sentence names what moves and the map's matching amber
+// outlines show where; "to the outlined cells" would fit only the shortcuts.
+function widgetSizeMovesMessage(kind, moved, push) {
+  const pushed = widgetSizePushPhrase(kind, push);
+  const shortcuts = moved === 1 ? "1 shortcut" : `${moved} shortcuts`;
+  if (!pushed) {
+    if (!moved) return "";
+    return moved === 1 ? "Moves 1 shortcut to the outlined cell." : `Moves ${moved} shortcuts to the outlined cells.`;
+  }
+  return moved ? `Moves ${pushed} and ${shortcuts}.` : `Moves ${pushed}.`;
 }
 
 // Steps are announced through one hidden live region, so a screen reader hears
@@ -3814,12 +3878,27 @@ function announceWidgetSize(kind, dimension) {
   const editor = widgetSizeEditors[kind];
   const label = dimension === "width" ? "Width" : "Height";
   const moved = editor.status.dataset.moved ? Number(editor.status.dataset.moved) : 0;
+  const pushed = editor.status.dataset.pushed || "";
+  const shortcuts = moved ? `${moved} ${moved === 1 ? "shortcut" : "shortcuts"}` : "";
+  const moves = [pushed, shortcuts].filter(Boolean);
   const parts = [
     `${label} ${widgetSizeDrafts[kind][dimension]}.`,
-    moved ? `Moves ${moved} ${moved === 1 ? "shortcut" : "shortcuts"}.` : "",
+    moves.length ? `Moves ${moves.join(" and ")}.` : "",
     editor.notice || editor.status.dataset.blocked || ""
   ];
   editor.announcement.textContent = parts.filter(Boolean).join(" ");
+}
+
+// A blocked step stays focusable, so pressing it repeats why. The region is
+// cleared first because an unchanged live region is not announced again.
+function announceWidgetSizeBlocked(kind) {
+  const editor = widgetSizeEditors[kind];
+  const reason = editor.notice || editor.status.dataset.blocked;
+  if (!reason) return;
+  editor.announcement.textContent = "";
+  setTimeout(() => {
+    if (widgetSizeDrafts[kind]) editor.announcement.textContent = reason;
+  }, 50);
 }
 
 function renderWidgetSizeEditor(kind) {
@@ -3829,16 +3908,27 @@ function renderWidgetSizeEditor(kind) {
   const limits = widgetSizeLimits(kind, bounds);
   let draft = widgetSizeDrafts[kind];
   const base = widgetSizeBases[kind];
-  const committed = committedWidgetRect(kind);
+  const committed = { ...committedWidgetRect(kind), peer: peerWidgetRect(kind, layout) };
   const edited = draft.width !== base.width || draft.height !== base.height;
   let preview = prepareWidgetSizeChange(kind, draft, layout, bounds);
-  // Another tab changed this widget or the grid while the dialog was open. An
-  // untouched draft follows silently; an edited one resets and says so, so
-  // Save never writes back a size based on the old widget.
-  const rebased = !sameWidgetRect(base, committed);
-  if (rebased || preview.blocked) {
+  // Another tab changed either widget or the grid while the dialog was open.
+  // An untouched draft follows silently; an edited one resets and says what
+  // changed, so Save never writes a size, or slides the other widget, based
+  // on a layout the map no longer shows.
+  // Hiding counts as a change: a hidden widget reserves no cells, so a draft
+  // prepared for it would move nothing.
+  const ownChanged = !samePlacement(base, committed);
+  const peerChanged = !samePlacement(base.peer, committed.peer);
+  if (ownChanged || peerChanged || preview.blocked) {
     if (edited || preview.blocked) {
-      editor.notice = `${editor.name} changed in another tab, so its size was reset.`;
+      // Only another tab can move or resize a widget while this dialog is
+      // open, but a shortcut added from the context menu in this tab can also
+      // fill the cells a draft needed.
+      editor.notice = ownChanged
+        ? `${editor.name} changed in another tab, so its size was reset.`
+        : peerChanged
+          ? `${editor.peerName} changed in another tab, so ${editor.name}'s size was reset.`
+          : `The grid changed, so ${editor.name}'s size was reset.`;
       editor.announcement.textContent = editor.notice;
     }
     draft = committedWidgetSize(kind);
@@ -3866,10 +3956,11 @@ function renderWidgetSizeEditor(kind) {
   const moved = preview.changedTiles.length;
   const blockedMessage = widgetSizeBlockedMessage(kind, blockedByDimension);
   editor.status.dataset.moved = String(moved);
+  editor.status.dataset.pushed = widgetSizePushPhrase(kind, preview.push);
   editor.status.dataset.blocked = blockedMessage;
-  const status = [widgetSizeMovesMessage(moved), editor.notice || blockedMessage].filter(Boolean).join(" ");
+  const status = [widgetSizeMovesMessage(kind, moved, preview.push), editor.notice || blockedMessage]
+    .filter(Boolean).join(" ");
   if (editor.status.textContent !== status) editor.status.textContent = status;
-  editor.status.hidden = !status;
   renderWidgetSizeMap(kind, preview, layout, bounds);
   renderWidgetSizePreview(kind, preview);
 }
@@ -3877,7 +3968,7 @@ function renderWidgetSizeEditor(kind) {
 function renderWidgetSizeMap(kind, preview, layout, bounds) {
   const editor = widgetSizeEditors[kind];
   const ownCells = kind === "notes" ? notesCellKeys(preview.widget) : searchCellKeys(preview.widget);
-  const peerCells = kind === "notes" ? searchCellKeys(layout.searchWidget) : notesCellKeys(layout.notesWidget);
+  const peerCells = kind === "notes" ? searchCellKeys(preview.peer) : notesCellKeys(preview.peer);
   const movedIds = new Set(preview.changedTiles.map((tile) => tile.id));
   const tileCells = new Map(preview.tiles.map((tile) => [positionKey(tile.x, tile.y), tile]));
   const available = editor.field.clientWidth || 400;
@@ -3890,7 +3981,10 @@ function renderWidgetSizeMap(kind, preview, layout, bounds) {
   editor.map.style.setProperty("--map-gap", `${gap}px`);
   // Each widget is one explicitly placed block, so the auto-placed cells
   // flow around it.
-  const blocks = [["is-own", widgetSizeMapArea(ownCells)], ["is-peer", widgetSizeMapArea(peerCells)]]
+  const blocks = [
+    ["is-own", widgetSizeMapArea(ownCells)],
+    [preview.push ? "is-peer is-pushed" : "is-peer", widgetSizeMapArea(peerCells)]
+  ]
     .filter(([, area]) => area);
   const cells = [];
   for (let y = 0; y < bounds.rows; y += 1) {
@@ -3936,17 +4030,16 @@ function widgetSizeMapArea(cellKeys) {
 // shortcuts take the same relocation outline as a widget drag.
 function renderWidgetSizePreview(kind, preview) {
   const { cell, gap } = gridMetrics();
-  if (kind === "notes") {
-    applyNotesWidgetSize(preview.widget);
-    notesWidgetElement.style.setProperty("--notes-x", `${preview.widget.x * (cell + gap)}px`);
-    notesWidgetElement.style.setProperty("--notes-y", `${preview.widget.y * (cell + gap)}px`);
-  } else {
-    applySearchWidgetSize(preview.widget);
-    positionSearchWidgetPixels(
-      searchWidgetElement,
-      preview.widget.x * (cell + gap),
-      preview.widget.y * (cell + gap)
-    );
+  const notes = kind === "notes" ? preview.widget : preview.peer;
+  const search = kind === "notes" ? preview.peer : preview.widget;
+  if (notes.enabled) {
+    applyNotesWidgetSize(notes);
+    notesWidgetElement.style.setProperty("--notes-x", `${notes.x * (cell + gap)}px`);
+    notesWidgetElement.style.setProperty("--notes-y", `${notes.y * (cell + gap)}px`);
+  }
+  if (search.enabled) {
+    applySearchWidgetSize(search);
+    positionSearchWidgetPixels(searchWidgetElement, search.x * (cell + gap), search.y * (cell + gap));
     updateSearchPlaceholder();
   }
   const coveredIds = new Set(preview.changedTiles.map((tile) => tile.id));
@@ -3966,7 +4059,10 @@ function preparedWidgetSize(kind, profile) {
   const { width: storedWidth, height: storedHeight } = kind === "notes"
     ? notesWidgetSize(stored)
     : { width: searchWidgetWidth(stored), height: SEARCH_WIDGET_HEIGHT };
-  if (!sameWidgetRect(base, { x: stored.x, y: stored.y, width: storedWidth, height: storedHeight })) {
+  // Both widgets must still be where the map showed them, since the resize
+  // may slide the other one.
+  const storedRect = { enabled: Boolean(stored.enabled), x: stored.x, y: stored.y, width: storedWidth, height: storedHeight };
+  if (!samePlacement(base, storedRect) || !samePlacement(base.peer, peerWidgetRect(kind, profile))) {
     throw namedError(
       "StorageConflictError",
       "The grid changed before this size could be saved. Try again.",
@@ -4046,7 +4142,8 @@ async function handleNotesConfigSave(event) {
           colorMode: candidate.colorMode,
           customColor: candidate.customColor,
           x, y, width, height
-        }
+        },
+        searchWidget: resized?.push ? { ...profile.searchWidget, x: resized.peer.x, y: resized.peer.y } : undefined
       };
     })) {
       syncNotesConfigForm();
@@ -4055,6 +4152,7 @@ async function handleNotesConfigSave(event) {
     endWidgetSizeDraft("notes");
     renderTiles();
     renderNotesWidget();
+    renderSearchWidget();
     notesConfigDialog.close();
   } catch (error) {
     syncNotesConfigForm();
@@ -4748,7 +4846,7 @@ function restoreDefaultSearchWidth() {
   const size = { width: DEFAULT_SEARCH_WIDGET_WIDTH, height: SEARCH_WIDGET_HEIGHT };
   const blocked = prepareWidgetSizeChange("search", size, committedWidgetLayout()).blocked;
   editor.notice = !blocked ? ""
-    : blocked === "peer" ? `Search can't return to width ${size.width} here because Notes is in the way.`
+    : blocked === "peer" ? `Search can't return to width ${size.width} here because Notes can't move out of the way.`
       : blocked === "space" ? `Search can't return to width ${size.width} because the grid doesn't have enough empty cells.`
         : `Search can't return to width ${size.width} in this grid.`;
   if (!blocked) setWidgetSizeDraft("search", size);
@@ -4785,18 +4883,21 @@ async function handleSearchConfigSave(event) {
   saveSearchConfigButton.disabled = true;
   resetSearchConfigButton.disabled = true;
   try {
-    const committed = await persistSearchLayout((profile) => {
+    // The layout writer, because a resize can also move Notes.
+    const committed = await persistWidgetLayout((profile) => {
       const resized = preparedWidgetSize("search", profile);
       const { x, y, width } = resized?.widget || profile.searchWidget;
       return {
         tiles: resized?.tiles,
-        searchWidget: { ...candidate, enabled: profile.searchWidget.enabled, x, y, width }
+        searchWidget: { ...candidate, enabled: profile.searchWidget.enabled, x, y, width },
+        notesWidget: resized?.push ? { ...profile.notesWidget, x: resized.peer.x, y: resized.peer.y } : undefined
       };
     });
     if (!committed) return;
     endWidgetSizeDraft("search");
     renderTiles();
     renderSearchWidget();
+    renderNotesWidget();
     searchConfigDialog.close();
   } finally {
     searchConfigForm.dataset.saving = "false";

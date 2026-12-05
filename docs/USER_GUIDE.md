@@ -206,7 +206,8 @@ providers, width, and last position. If shortcuts later occupy
 that position, Lia moves them to available cells when the bar is restored.
 **Restore defaults** in the search settings modal selects search mode, DuckDuckGo,
 ChatGPT, and a width of five cells without hiding the bar or erasing either
-retained custom definition. The width stays as it is if Notes is in the way. The change applies when you select **Save**.
+retained custom definition. If Notes is in the way, it slides aside; if it
+can't, the width stays as it is. The change applies when you select **Save**.
 
 Press Enter or select the arrow button to open a search or prompt in the
 current tab. Press Cmd+Enter on macOS or Ctrl+Enter on Windows/Linux, or
@@ -257,13 +258,17 @@ the whole grid: the widget you are resizing, the other widget, your shortcuts,
 and outlined cells where shortcuts would move. The widget behind the dialog
 shows the new size too. **Save** keeps it; **Cancel** puts everything back.
 
-Notes grows right and down, and Search grows evenly on both sides. If the grid
-edge or the other widget is in the way, the widget grows the other way.
-Shortcuts the bigger widget covers move to the nearest empty cells, outlined
-in the map, and the dialog says how many will move. A button is unavailable
-when the next size would overlap the other widget, go past the grid edge, or
-need more empty cells than the grid has; the line under the map says which. Widgets never push
-each other, so move one first to make room.
+Notes grows right and down, and Search grows evenly on both sides. A widget
+first grows into completely empty rows or columns beside it, so it moves no
+shortcut it doesn't have to. If the grid
+edge or the other widget is in the way, the widget grows the other way. If it
+has nowhere else to grow, the other widget slides straight out of the way, in
+the direction the widget grows when there is room, and the map outlines where
+it goes. Shortcuts the widgets cover move to the
+nearest empty cells, also outlined, and the dialog says what will move. A
+button is unavailable when the next size would go past the grid edge, need
+more empty cells than the grid has, or need the other widget to slide off the
+grid; the line under the map says which.
 
 If you make the grid smaller than a widget, the widget shrinks to fit and keeps
 that smaller size.

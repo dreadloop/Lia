@@ -308,12 +308,13 @@ for (const widget of ["Search", "Notes"]) {
         await new Promise(resolve => { globalThis.releaseConfigSave = resolve; });
         return original(...args);
       };
+      // Both dialogs save through the layout writer, since a resize can
+      // also slide the other widget.
+      persistWidgetLayout = pause(persistWidgetLayout);
       if (widget === "Search") {
-        persistSearchLayout = pause(persistSearchLayout);
         openSearchConfigDialog();
         searchConfigForm.requestSubmit();
       } else {
-        persistWidgetLayout = pause(persistWidgetLayout);
         openNotesConfigDialog();
         notesConfigForm.requestSubmit();
       }

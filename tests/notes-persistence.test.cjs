@@ -219,7 +219,7 @@ for (const failure of [false, true]) {
     const status = {};
     const retry = {};
     const { policy } = loadFunctions(['renderNotesWidget', 'applyNotesAppearance', 'renderNotesSaveStatus', 'applyNotesWidgetSize'], {
-      renderEmptyProfileHint() {}, widgetSizeDrafts: {},
+      renderEmptyProfileHint() {}, renderOpenWidgetSizeEditors() {},
       state: h.state, notesInput, notesSaveStatus: status, notesRetryButton: retry,
       notesWidgetElement: { dataset: {}, style: { setProperty() {} }, classList: { toggle() {} } },
       showNotesWidgetToggle: {}, effectiveThemeIsDark: () => false,

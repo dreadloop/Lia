@@ -274,16 +274,55 @@
     return { tiles: nextTiles, notesWidget: nextWidget, changedTiles };
   }
 
+  // How many cells a widget growing by `growth` should take on its leading
+  // side (left or top), given `before` and `after`: the counts of completely
+  // empty lanes (columns or rows) directly beside it on each side. Growth
+  // fills empty lanes first, so it moves no shortcut it can avoid, and only
+  // then grows the usual way. "start" (Notes) grows right or down, using empty
+  // lanes on the leading side only once those after it run out. "center"
+  // (Search) splits evenly within the empty lanes, then splits the remainder.
+  // Each result grows by at most one per extra cell, so consecutive steps
+  // only ever extend the widget, never shift it back.
+  function leadingGrowth(growth, before, after, anchor) {
+    if (growth <= 0) return anchor === "center" ? Math.floor(growth / 2) : 0;
+    if (anchor !== "center") return Math.min(before, Math.max(0, growth - after));
+    if (before + after >= growth) {
+      return Math.min(before, Math.max(growth - after, Math.floor(growth / 2)));
+    }
+    return before + Math.floor((growth - before - after) / 2);
+  }
+
+  // Counts completely empty lanes beside a widget, outward from one side, up
+  // to `limit`. A lane spans the widget's extent on the other axis and is
+  // empty when it is on the grid and holds no shortcut or other widget.
+  function emptyLanes(widget, axis, direction, taken, bounds, limit) {
+    let count = 0;
+    while (count < limit) {
+      const lane = direction < 0
+        ? (axis === "x" ? widget.x : widget.y) - count - 1
+        : (axis === "x" ? widget.x + widget.width : widget.y + widget.height) + count;
+      if (lane < 0 || lane >= (axis === "x" ? bounds.columns : bounds.rows)) break;
+      const across = axis === "x" ? [widget.y, widget.height] : [widget.x, widget.width];
+      let empty = true;
+      for (let offset = 0; offset < across[1] && empty; offset += 1) {
+        const key = axis === "x" ? positionKey(lane, across[0] + offset) : positionKey(across[0] + offset, lane);
+        empty = !taken.has(key);
+      }
+      if (!empty) break;
+      count += 1;
+    }
+    return count;
+  }
+
   // Start positions along one axis for a widget changing from `length` to
   // `nextLength` cells, best first. The new span always contains the old one
   // (or lies within it when shrinking), so a resize never moves a widget off
-  // its own cells. "start" keeps the leading edge (Notes grows right and
-  // down); "center" splits the change across both sides (Search). Remaining
+  // its own cells. The preferred start comes from `leadingGrowth`. Remaining
   // starts follow by distance, so growth turns toward the open side when the
   // preferred side meets the grid edge or the peer widget.
-  function resizeAxisStarts(start, length, nextLength, limit, anchor) {
+  function resizeAxisStarts(start, length, nextLength, limit, anchor, lanes = { before: 0, after: 0 }) {
     if (nextLength > limit) return [];
-    const preferred = anchor === "center" ? start - Math.floor((nextLength - length) / 2) : start;
+    const preferred = start - leadingGrowth(nextLength - length, lanes.before, lanes.after, anchor);
     const low = Math.max(0, Math.min(start, start + length - nextLength));
     const high = Math.min(limit - nextLength, Math.max(start, start + length - nextLength));
     const starts = [];
@@ -331,33 +370,99 @@
     return { tiles: nextTiles, changedTiles };
   }
 
+  // The other widget's clean moves out of `rectangle`'s way: straight slides
+  // that clear it and stay on the grid, never diagonal and never resized.
+  // Slides along the axis that grew come first, so repeated steps keep pushing
+  // the widget the same way, one cell further each time, until the grid edge
+  // stops it; only then does it try the other axis. Shorter slides break ties.
+  function peerSlides(peer, rectangle, bounds, axis) {
+    const slides = [
+      { direction: "right", dx: rectangle.x + rectangle.width - peer.x, dy: 0 },
+      { direction: "left", dx: rectangle.x - (peer.x + peer.width), dy: 0 },
+      { direction: "down", dx: 0, dy: rectangle.y + rectangle.height - peer.y },
+      { direction: "up", dx: 0, dy: rectangle.y - (peer.y + peer.height) }
+    ];
+    return slides
+      .map((slide) => ({ ...slide, distance: Math.abs(slide.dx + slide.dy) }))
+      .filter(({ dx, dy }) => peer.x + dx >= 0 && peer.x + peer.width + dx <= bounds.columns
+        && peer.y + dy >= 0 && peer.y + peer.height + dy <= bounds.rows)
+      .sort((left, right) => (
+        (axis ? Number((left.dx !== 0) !== (axis === "x")) - Number((right.dx !== 0) !== (axis === "x")) : 0)
+        || left.distance - right.distance
+      ));
+  }
+
   /**
-   * Resizes a visible widget from its committed rectangle. Returns
-   * `{ widget, tiles, changedTiles }`, or `{ blocked }` where blocked is:
+   * Resizes a visible widget from its committed rectangle. `peer` is the other
+   * widget's rectangle ({ enabled, x, y, width, height }) or null.
+   * Returns `{ widget, peer, push, tiles, changedTiles }`, where `peer` is the
+   * other widget's rectangle after the resize (the given one when it stays)
+   * and `push` is null or `{ direction, distance }`, or `{ blocked }` where
+   * blocked is:
    * - "edge": the size exceeds the grid.
-   * - "peer": every position for the new size overlaps the other widget.
-   *   Widgets never push each other.
-   * - "space": too few free cells for the shortcuts the widget would cover.
+   * - "peer": every position for the new size overlaps the other widget, and
+   *   the other widget has no clean move out of the way.
+   * - "space": too few free cells for the shortcuts both widgets would cover.
+   *
+   * The widget grows away from the other widget when it can. Only when every
+   * position overlaps it does the other widget slide, as a whole, straight out
+   * of the way. Shortcuts are placed last, around both widgets.
    */
-  function prepareWidgetResize(tiles, widget, size, peerCells, bounds, anchor) {
-    const xs = resizeAxisStarts(widget.x, widget.width, size.width, bounds.columns, anchor.x);
-    const ys = resizeAxisStarts(widget.y, widget.height, size.height, bounds.rows, anchor.y);
+  function prepareWidgetResize(tiles, widget, size, peer, bounds, anchor) {
+    const visiblePeer = peer?.enabled ? peer : null;
+    const taken = new Set(tiles.map((tile) => positionKey(tile.x, tile.y)));
+    if (visiblePeer) {
+      for (const key of rectangleCellKeys(visiblePeer, visiblePeer.width, visiblePeer.height)) taken.add(key);
+    }
+    const lanes = (axis, growth) => ({
+      before: emptyLanes(widget, axis, -1, taken, bounds, Math.max(0, growth)),
+      after: emptyLanes(widget, axis, 1, taken, bounds, Math.max(0, growth))
+    });
+    const xs = resizeAxisStarts(widget.x, widget.width, size.width, bounds.columns, anchor.x,
+      lanes("x", size.width - widget.width));
+    const ys = resizeAxisStarts(widget.y, widget.height, size.height, bounds.rows, anchor.y,
+      lanes("y", size.height - widget.height));
     if (!xs.length || !ys.length) return { blocked: "edge" };
+    const peerArea = visiblePeer ? visiblePeer.width * visiblePeer.height : 0;
+    // Room does not depend on placement: every candidate has the same area and
+    // avoids the other widget, so the free cells left over always equal the
+    // grid minus both widgets minus all shortcuts.
+    if (tiles.length + size.width * size.height + peerArea > bounds.columns * bounds.rows) {
+      return { blocked: "space" };
+    }
     const candidates = [];
     xs.forEach((x, xRank) => ys.forEach((y, yRank) => candidates.push({ x, y, rank: xRank + yRank })));
     candidates.sort((left, right) => left.rank - right.rank);
-    for (const { x, y } of candidates) {
-      const nextWidget = { ...widget, x, y, width: size.width, height: size.height };
-      const cells = rectangleCellKeys(nextWidget, size.width, size.height);
-      if ([...cells].some((key) => peerCells.has(key))) continue;
-      const relocated = relocateTilesToNearest(tiles, cells, peerCells, bounds);
-      // Room does not depend on placement: every candidate has the same area
-      // and avoids the peer, so the free cells left over always equal the grid
-      // minus both widgets minus all shortcuts. One failure means all fail.
-      if (!relocated) return { blocked: "space" };
-      return { widget: nextWidget, ...relocated };
+    const rectangles = candidates.map(({ x, y }) => ({ ...widget, x, y, width: size.width, height: size.height }));
+    const overlapsPeer = (rectangle) => Boolean(visiblePeer) && rectanglesOverlap(
+      rectangle, rectangle.width, rectangle.height,
+      visiblePeer, visiblePeer.width, visiblePeer.height
+    );
+    let placed = rectangles.find((rectangle) => !overlapsPeer(rectangle));
+    let nextPeer = visiblePeer;
+    let push = null;
+    if (!placed) {
+      // With both or neither axis grown, distance alone decides.
+      const grewX = size.width > widget.width;
+      const grewY = size.height > widget.height;
+      const axis = grewX === grewY ? null : grewX ? "x" : "y";
+      for (const rectangle of rectangles) {
+        const [slide] = peerSlides(visiblePeer, rectangle, bounds, axis);
+        if (!slide) continue;
+        placed = rectangle;
+        nextPeer = { ...visiblePeer, x: visiblePeer.x + slide.dx, y: visiblePeer.y + slide.dy };
+        push = { direction: slide.direction, distance: slide.distance };
+        break;
+      }
+      if (!placed) return { blocked: "peer" };
     }
-    return { blocked: "peer" };
+    const cells = rectangleCellKeys(placed, size.width, size.height);
+    const peerCells = nextPeer ? rectangleCellKeys(nextPeer, nextPeer.width, nextPeer.height) : new Set();
+    const relocated = relocateTilesToNearest(tiles, new Set([...cells, ...peerCells]), new Set(), bounds);
+    // Unreachable after the area check above; kept so a future change to it
+    // cannot return a partial result.
+    if (!relocated) return { blocked: "space" };
+    return { widget: placed, peer: push ? nextPeer : peer, push, ...relocated };
   }
 
   function profileLayoutHasSpace(tiles, rectangles, bounds) {

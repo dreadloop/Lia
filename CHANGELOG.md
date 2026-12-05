@@ -5,7 +5,7 @@
 - Monogram letters are larger, closer to the size of logo icons beside them.
 - A site added with **Add page to Lia** while no Lia tab is open now appears with its icon when you next open a new tab, instead of briefly showing its monogram. Lia downloads the icon when you add the site.
 - Closing or leaving a new tab while it is still loading no longer deletes saved site icons or a background added by URL. Before, the next new tab could show monograms and no background until Lia downloaded them again, which needs online features.
-- Resize Search and Notes from their settings: Notes from 2×2 up to the grid, Search from 4 cells wide up to the full row. A map shows the new size and any shortcuts that will move, and a smaller grid shrinks a widget to fit.
+- Resize Search and Notes from their settings: Notes from 2×2 up to the grid, Search from 4 cells wide up to the full row. A widget grows into empty rows or columns first, and a map shows the new size and anything that will move. When a widget has no other room, the other widget slides out of the way. A smaller grid shrinks a widget to fit.
 
 ## 1.1.1 (2026-11-03)
 

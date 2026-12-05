@@ -188,7 +188,7 @@ exercises. These suites are good starting points:
 | `startup-orchestration.test.cjs` | Startup reads, ordering, failure isolation, and the stale hot-mirror fallback |
 | `notes-persistence.test.cjs` | Notes drafts, silent retry, and failed-save recovery |
 | `search-policy.test.cjs` | Search providers, sanitation, and rectangular occupancy and relocation |
-| `widget-resize.test.cjs` | Widget size bounds, growth direction, and nearest-cell shortcut moves |
+| `widget-resize.test.cjs` | Widget size bounds, growth direction, sliding the other widget, and nearest-cell shortcut moves |
 | `import-export.test.cjs` | Export version 2, asset deduplication, and transfer limits |
 | `icon-pipeline.test.cjs` | Remote-icon limits and cache-maintenance protections |
 | `docs-file-maps.test.cjs` | The runtime-file tables in `AGENTS.md` and `ARCHITECTURE.md` |
@@ -413,12 +413,15 @@ Chromium version and list any checks you could not perform:
   Check that a failed widget move restores its committed position.
 - In Search and Notes settings, step the size up and down with the mouse and
   the keyboard. The map and the widget behind the dialog preview each step, and
-  moved shortcuts are outlined in both. Verify a size blocked by the other
-  widget, the grid edge, or a full grid disables its button and says why, and
-  that holding Enter on a stepper stops at its limit. Cancel restores the
-  widget and its shortcuts; Save persists the size and survives a reload.
-  Check the shortened Search placeholder at width 4 with the smallest icon
-  size.
+  moved shortcuts are outlined in both. Verify a size blocked by the grid edge,
+  a full grid, or an other widget that can't slide disables its button and
+  says why. Verify that growing into the other widget with no open side slides
+  it, shows the slide in the map and status line, and Cancel puts it back.
+  Verify that a widget beside completely empty rows or columns grows into them
+  before moving shortcuts. Verify that holding Enter on a stepper stops at its
+  limit. Cancel restores the widget and its shortcuts; Save persists the size
+  and survives a reload. Check the shortened Search placeholder at width 4 with
+  the smallest icon size.
 - In Notes settings, switch between Auto, Yellow, and Custom. Verify the
   appearance previews immediately, including custom color input. Verify the
   custom color survives switching, Cancel and Escape restore the saved appearance, and text

@@ -45,52 +45,133 @@ test("stored sizes are bounded by the minimum and the grid", () => {
 });
 
 test("Notes grows right and down from its top-left corner", () => {
-  const result = layout.prepareWidgetResize([], notes(2, 1), { width: 5, height: 4 }, new Set(), bounds, NOTES);
+  const result = layout.prepareWidgetResize([], notes(2, 1), { width: 5, height: 4 }, null, bounds, NOTES);
   assert.deepEqual(rect(result), { x: 2, y: 1, width: 5, height: 4 });
-  const smaller = layout.prepareWidgetResize([], notes(2, 1), { width: 2, height: 2 }, new Set(), bounds, NOTES);
+  const smaller = layout.prepareWidgetResize([], notes(2, 1), { width: 2, height: 2 }, null, bounds, NOTES);
   assert.deepEqual(rect(smaller), { x: 2, y: 1, width: 2, height: 2 });
 });
 
 test("growth turns toward the open side at the grid edge and at the other widget", () => {
-  const atEdge = layout.prepareWidgetResize([], notes(8, 4), { width: 4, height: 4 }, new Set(), bounds, NOTES);
+  const atEdge = layout.prepareWidgetResize([], notes(8, 4), { width: 4, height: 4 }, null, bounds, NOTES);
   assert.deepEqual(rect(atEdge), { x: 7, y: 3, width: 4, height: 4 });
 
-  const peer = cells(searchRect(4, 1));
-  const besideSearch = layout.prepareWidgetResize([], notes(1, 1), { width: 4, height: 3 }, peer, bounds, NOTES);
+  // Turning toward open space wins over moving the other widget.
+  const besideSearch = layout.prepareWidgetResize([], notes(1, 1), { width: 4, height: 3 }, searchRect(4, 1), bounds, NOTES);
   assert.deepEqual(rect(besideSearch), { x: 0, y: 1, width: 4, height: 3 });
+  assert.equal(besideSearch.push, null);
+  assert.deepEqual(besideSearch.peer, searchRect(4, 1));
+});
 
-  const boxedIn = layout.prepareWidgetResize([], notes(0, 1), { width: 4, height: 3 }, cells(searchRect(3, 1)), bounds, NOTES);
-  assert.deepEqual(boxedIn, { blocked: "peer" });
+test("a widget with nowhere else to grow slides the other one straight out of the way", () => {
+  const tiles = [
+    { id: "under-notes", x: 3, y: 2 },
+    { id: "under-search", x: 8, y: 1 },
+    { id: "far", x: 10, y: 6 }
+  ];
+  const result = layout.prepareWidgetResize(tiles, notes(0, 1), { width: 4, height: 3 }, searchRect(3, 1), bounds, NOTES);
+  assert.deepEqual(rect(result), { x: 0, y: 1, width: 4, height: 3 });
+  assert.deepEqual(result.push, { direction: "right", distance: 1 });
+  assert.deepEqual(result.peer, searchRect(4, 1));
+  // Shortcuts under either widget's new place move; nothing else does.
+  assert.deepEqual(result.changedTiles.map((tile) => tile.id).sort(), ["under-notes", "under-search"]);
+  const taken = new Set([...cells(result.widget), ...cells(result.peer)]);
+  assert.ok(result.tiles.every((tile) => !taken.has(`${tile.x}:${tile.y}`)));
+  assert.deepEqual(result.tiles.find((tile) => tile.id === "far"), tiles[2]);
+});
+
+test("the other widget keeps sliding the way the widget grew, then tries the other axis", () => {
+  // Growing taller into Search: down and right are both one cell, and down wins.
+  const taller = layout.prepareWidgetResize([], notes(0, 0), { width: 3, height: 4 }, searchRect(2, 3), bounds, NOTES);
+  assert.deepEqual(taller.push, { direction: "down", distance: 1 });
+  assert.deepEqual(taller.peer, searchRect(2, 4));
+  // Growing wider into a Search that spans the rest of the row: it can't move
+  // sideways, so it moves down.
+  const wider = layout.prepareWidgetResize([], notes(0, 0), { width: 4, height: 3 }, searchRect(3, 2, 8), bounds, NOTES);
+  assert.deepEqual(wider.push, { direction: "down", distance: 1 });
+  assert.deepEqual(wider.peer, searchRect(3, 3, 8));
+  // Search, which grows from its center, widening into Notes step by step:
+  // Notes moves one cell further right each step, even where one cell down
+  // would be shorter, until the grid edge stops it. Only then does it go down.
+  const pushes = [5, 6, 7, 8, 9, 10].map((width) => layout.prepareWidgetResize(
+    [], searchRect(0, 2, 4), { width, height: 1 }, notes(4, 2, 2, 2), bounds, SEARCH
+  ).push);
+  assert.deepEqual(pushes, [1, 2, 3, 4, 5].map((distance) => ({ direction: "right", distance }))
+    .concat({ direction: "down", distance: 1 }));
+  // Narrower but taller: the axis that grew wins, not the one that merely
+  // changed.
+  const wide = { columns: 12, rows: 7 };
+  const reshaped = layout.prepareWidgetResize([], notes(0, 0), { width: 2, height: 5 }, searchRect(0, 3, 4), wide, NOTES);
+  assert.deepEqual(reshaped.push, { direction: "down", distance: 2 });
+});
+
+test("a size is blocked when the other widget has no clean move", () => {
+  // Both fit in the grid, but the other widget can't slide right, left,
+  // down, or up without leaving it.
+  const tight = { columns: 7, rows: 3 };
+  const peer = { enabled: true, x: 3, y: 0, width: 4, height: 2 };
+  assert.deepEqual(
+    layout.prepareWidgetResize([], notes(0, 0), { width: 4, height: 3 }, peer, tight, NOTES),
+    { blocked: "peer" }
+  );
+  // A hidden widget is never in the way and never moves.
+  const hidden = layout.prepareWidgetResize([], notes(0, 0), { width: 4, height: 3 }, { ...peer, enabled: false }, tight, NOTES);
+  assert.equal(hidden.push, null);
+  assert.equal(hidden.peer.enabled, false);
 });
 
 test("Search grows evenly from its center, then toward the open side", () => {
   const widths = [6, 7, 8].map((width) => rect(
-    layout.prepareWidgetResize([], searchRect(3, 2), { width, height: 1 }, new Set(), bounds, SEARCH)
+    layout.prepareWidgetResize([], searchRect(3, 2), { width, height: 1 }, null, bounds, SEARCH)
   ));
   assert.deepEqual(widths.map(({ x, width }) => [x, width]), [[3, 6], [2, 7], [2, 8]]);
 
-  const nearEdge = layout.prepareWidgetResize([], searchRect(0, 2), { width: 7, height: 1 }, new Set(), bounds, SEARCH);
+  const nearEdge = layout.prepareWidgetResize([], searchRect(0, 2), { width: 7, height: 1 }, null, bounds, SEARCH);
   assert.deepEqual([nearEdge.widget.x, nearEdge.widget.width], [0, 7]);
 
-  const notesOnLeft = cells(notes(0, 0));
-  const besideNotes = layout.prepareWidgetResize([], searchRect(3, 2), { width: 7, height: 1 }, notesOnLeft, bounds, SEARCH);
+  const besideNotes = layout.prepareWidgetResize([], searchRect(3, 2), { width: 7, height: 1 }, notes(0, 0), bounds, SEARCH);
   assert.deepEqual([besideNotes.widget.x, besideNotes.widget.width], [3, 7]);
 });
 
 test("covered shortcuts move to the nearest empty cells and nothing else moves", () => {
+  // Notes is on the top row, so it has no empty row above to grow into.
   const tiles = [
-    { id: "covered-b", x: 4, y: 4 },
-    { id: "covered-a", x: 3, y: 4 },
-    { id: "neighbor", x: 3, y: 5 },
+    { id: "covered-b", x: 4, y: 3 },
+    { id: "covered-a", x: 3, y: 3 },
+    { id: "neighbor", x: 3, y: 4 },
     { id: "far", x: 10, y: 0 }
   ];
-  const grown = layout.prepareWidgetResize(tiles, notes(2, 1), { width: 3, height: 4 }, new Set(), bounds, NOTES);
-  // Only (3,4) and (4,4) are newly covered. In reading order each takes the
-  // closest free cell, and the shortcut already at (3,5) stays put.
+  const grown = layout.prepareWidgetResize(tiles, notes(2, 0), { width: 3, height: 4 }, null, bounds, NOTES);
+  // Only (3,3) and (4,3) are newly covered. In reading order each takes the
+  // closest free cell, and the shortcut already at (3,4) stays put.
   const byId = Object.fromEntries(grown.tiles.map((tile) => [tile.id, `${tile.x},${tile.y}`]));
-  assert.deepEqual(byId, { "covered-a": "2,5", "covered-b": "5,4", neighbor: "3,5", far: "10,0" });
+  assert.deepEqual(byId, { "covered-a": "2,4", "covered-b": "5,3", neighbor: "3,4", far: "10,0" });
   assert.deepEqual(grown.changedTiles.map((tile) => tile.id).sort(), ["covered-a", "covered-b"]);
-  assert.ok(grown.tiles.every((tile) => !cells(grown.widget).has(`${tile.x},${tile.y}`)));
+  assert.ok(grown.tiles.every((tile) => !cells(grown.widget).has(`${tile.x}:${tile.y}`)));
+});
+
+test("growth fills completely empty rows and columns before moving shortcuts", () => {
+  // Two empty rows above Notes, shortcuts in the rows below. Each step grows
+  // into the empty rows first, then down, and the top edge never moves back.
+  const below = [];
+  for (let x = 2; x < 5; x += 1) for (let y = 5; y < 7; y += 1) below.push({ id: `${x}:${y}`, x, y });
+  const steps = [4, 5, 6, 7].map((height) => layout.prepareWidgetResize(
+    below, notes(2, 2), { width: 3, height }, null, bounds, NOTES
+  ));
+  assert.deepEqual(steps.map((step) => [step.widget.y, step.changedTiles.length]), [[1, 0], [0, 0], [0, 3], [0, 6]]);
+
+  // A row with one shortcut is not empty, so Notes grows down as usual.
+  const oneAbove = [...below, { id: "above", x: 3, y: 1 }];
+  assert.equal(layout.prepareWidgetResize(oneAbove, notes(2, 2), { width: 3, height: 4 }, null, bounds, NOTES).widget.y, 2);
+
+  // When the usual side is already empty, nothing changes: Notes grows down.
+  assert.equal(layout.prepareWidgetResize([], notes(2, 2), { width: 3, height: 4 }, null, bounds, NOTES).widget.y, 2);
+
+  // Search grows into empty cells on its left before covering shortcuts on
+  // its right, and splits evenly where both sides are empty.
+  const right = [8, 9, 10].map((x) => ({ id: `r${x}`, x, y: 2 }));
+  const leftward = layout.prepareWidgetResize(right, searchRect(3, 2), { width: 7, height: 1 }, null, bounds, SEARCH);
+  assert.deepEqual([leftward.widget.x, leftward.changedTiles.length], [1, 0]);
+  assert.equal(layout.prepareWidgetResize([], searchRect(3, 2), { width: 7, height: 1 }, null, bounds, SEARCH).widget.x, 2);
 });
 
 test("a size that needs more empty cells than the grid has is blocked", () => {
@@ -103,18 +184,18 @@ test("a size that needs more empty cells than the grid has is blocked", () => {
     }
   }
   assert.deepEqual(
-    layout.prepareWidgetResize(tiles, widget, { width: 3, height: 2 }, new Set(), small, NOTES),
+    layout.prepareWidgetResize(tiles, widget, { width: 3, height: 2 }, null, small, NOTES),
     { blocked: "space" }
   );
   assert.deepEqual(
-    layout.prepareWidgetResize([], widget, { width: 5, height: 2 }, new Set(), small, NOTES),
+    layout.prepareWidgetResize([], widget, { width: 5, height: 2 }, null, small, NOTES),
     { blocked: "edge" }
   );
 });
 
 function sizeMessages() {
   const { loadFunctions } = require("./app-source-helper.cjs");
-  return loadFunctions(["widgetSizeBlockedMessage", "widgetSizeMovesMessage"], {
+  return loadFunctions(["widgetSizeBlockedMessage", "widgetSizePushPhrase", "widgetSizeMovesMessage"], {
     widgetSizeEditors: { notes: { name: "Notes", peerName: "Search" }, search: { name: "Search", peerName: "Notes" } },
     WIDGET_SIZE_GROWTH: { width: "wider", height: "taller" },
     WIDGET_SIZE_EXTENT: { width: "wide", height: "tall" }
@@ -126,7 +207,7 @@ test("the size status gives one reason for every disabled increase", () => {
   assert.equal(message("notes", {}), "");
   assert.equal(message("search", { width: "edge" }), "Search is as wide as the grid.");
   assert.equal(message("notes", { width: "edge", height: "edge" }), "Notes is as wide and tall as the grid.");
-  assert.equal(message("notes", { width: "peer" }), "Notes can't get wider here because Search is in the way.");
+  assert.equal(message("notes", { width: "peer" }), "Notes can't get wider here because Search can't move out of the way.");
   // "Not enough", not "none left": a grid can have empty cells, just too few.
   assert.equal(
     message("notes", { width: "space", height: "space" }),
@@ -134,19 +215,24 @@ test("the size status gives one reason for every disabled increase", () => {
   );
   assert.equal(
     message("notes", { width: "peer", height: "space" }),
-    "Notes can't get wider (Search is in the way) or taller (not enough empty cells)."
+    "Notes can't get wider (Search can't move out of the way) or taller (not enough empty cells)."
   );
   assert.equal(
     message("notes", { width: "edge", height: "peer" }),
-    "Notes is as wide as the grid. Notes can't get taller here because Search is in the way."
+    "Notes is as wide as the grid. Notes can't get taller here because Search can't move out of the way."
   );
 });
 
 test("the size status says how many shortcuts move and where", () => {
   const { widgetSizeMovesMessage: moves } = sizeMessages();
-  assert.equal(moves(0), "");
-  assert.equal(moves(1), "Moves 1 shortcut to the outlined cell.");
-  assert.equal(moves(3), "Moves 3 shortcuts to the outlined cells.");
+  assert.equal(moves("notes", 0, null), "");
+  assert.equal(moves("notes", 1, null), "Moves 1 shortcut to the outlined cell.");
+  assert.equal(moves("notes", 3, null), "Moves 3 shortcuts to the outlined cells.");
+  assert.equal(moves("search", 0, { direction: "right", distance: 1 }), "Moves Notes 1 cell right.");
+  assert.equal(
+    moves("notes", 2, { direction: "down", distance: 2 }),
+    "Moves Search 2 cells down and 2 shortcuts."
+  );
 });
 
 test("a crowded grid blocks a size wherever the widget could go", () => {
@@ -169,7 +255,7 @@ test("a crowded grid blocks a size wherever the widget could go", () => {
     assert.ok(left < covered, `placement ${x},${y}`);
   }
   assert.deepEqual(
-    layout.prepareWidgetResize(tiles, widget, { width: 4, height: 4 }, new Set(), bounds, NOTES),
+    layout.prepareWidgetResize(tiles, widget, { width: 4, height: 4 }, null, bounds, NOTES),
     { blocked: "space" }
   );
 });

@@ -4,6 +4,8 @@
   --ink: #252b34;
   /* Light surfaces need a darker shortcut tone in the size map. */
   --map-tile-mix: 28%;
+  /* A darker amber keeps the map's move outlines at 3:1 on light dialogs. */
+  --map-move-amber: 55%;
   /* Secondary text keeps 4.5:1 on Opaque and over a mid-gray wallpaper behind
      Glass, which covers the control bar, flyouts, and Search. Light Glass
      dialogs sit under the dark modal backdrop, which lets the darkest
@@ -113,6 +115,7 @@
     --bg: #101010;
     --ink: #ededed;
     --map-tile-mix: 18%;
+    --map-move-amber: 82%;
     --muted: #b0b0b0;
     --panel: rgba(255, 255, 255, 0.06);
     --selected-fill: rgba(255, 255, 255, 0.12);
@@ -158,6 +161,7 @@
   --bg: #101010;
   --ink: #ededed;
   --map-tile-mix: 18%;
+  --map-move-amber: 82%;
   --muted: #b0b0b0;
   --panel: rgba(255, 255, 255, 0.06);
   --selected-fill: rgba(255, 255, 255, 0.12);
@@ -2210,6 +2214,13 @@ textarea::placeholder {
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 55%, transparent);
 }
 
+/* The other widget's new place when the resize slides it. It matches moved
+   shortcuts, because both mean "will move". */
+.widget-size-map .is-peer.is-pushed {
+  background: color-mix(in srgb, #f0b400 30%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, #f0b400 var(--map-move-amber), var(--ink));
+}
+
 .widget-size-map .is-tile {
   background: color-mix(in srgb, var(--ink) var(--map-tile-mix), transparent);
   box-shadow: none;
@@ -2218,15 +2229,16 @@ textarea::placeholder {
 /* Matches the outline on shortcuts that a grid resize will move. */
 .widget-size-map .is-moved {
   background: color-mix(in srgb, #f0b400 30%, transparent);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, #f0b400 82%, var(--ink));
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, #f0b400 var(--map-move-amber), var(--ink));
 }
 
 .widget-size-status {
+  /* Two lines stay reserved, so the centered dialog doesn't shift and move
+     the stepper buttons between presses as the message appears or wraps. */
+  min-height: 2lh;
   margin: 10px 0 0;
-}
-
-.widget-size-status[hidden] {
-  display: none;
+  /* Avoids a single word alone on the last line. */
+  text-wrap: pretty;
 }
 
 .notes-custom-color {

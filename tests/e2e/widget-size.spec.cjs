@@ -20,17 +20,12 @@ function stepButton(page, kind, dimension, direction) {
 }
 
 test("Notes previews a taller size, Cancel reverts it, and Save persists it", async ({ liaPage }) => {
-  // Notes sits in the top-left corner and ends on Search's row, so Search
-  // blocks it from getting wider.
   await layout(liaPage, { notesWidget: { enabled: true, x: 0, y: 0 } });
   const before = await liaPage.evaluate(() => structuredClone(state.tiles));
 
   await liaPage.locator("#notesConfigButton").click();
   await expect(liaPage.locator("#notesWidthValue")).toHaveText("3");
   await expect(liaPage.locator("#notesHeightValue")).toHaveText("3");
-  await expect(stepButton(liaPage, "notes", "width", 1)).toBeDisabled();
-  await expect(liaPage.locator("#notesSizeStatus"))
-    .toHaveText("Notes can't get wider here because Search is in the way.");
 
   await stepButton(liaPage, "notes", "height", 1).click();
   await stepButton(liaPage, "notes", "height", 1).click();
@@ -54,7 +49,7 @@ test("Notes previews a taller size, Cancel reverts it, and Save persists it", as
   expect(preview.mapCells).toBe(columns * rows - width - 15);
   // Steps are announced once, through the hidden live region.
   await expect(liaPage.locator("#notesSizeAnnouncement")).toHaveText(
-    preview.moved ? new RegExp(`^Height 5\\. Moves ${preview.moved} shortcuts?\\. Notes can't get wider`) : /^Height 5\. Notes can't get wider/
+    preview.moved ? new RegExp(`^Height 5\\. Moves ${preview.moved} shortcuts?\\.$`) : /^Height 5\.$/
   );
   expect(preview.committedHeight).toBe(3);
 
@@ -168,9 +163,9 @@ test("another tab's size change applies without a reload", async ({ liaPage, con
   await other.close();
 });
 
-test("Restore defaults keeps a width that Notes blocks and says why", async ({ liaPage }) => {
+test("a wider Search slides Notes out of the way, Cancel puts it back, and Save keeps both", async ({ liaPage }) => {
   // Search is 4 wide at the left edge with Notes right beside it, so the
-  // default width of 5 could only grow over Notes.
+  // default width of 5 has nowhere to grow but over Notes.
   await liaPage.evaluate(async () => {
     const { y } = state.searchWidget;
     const taken = (tile) => (tile.y === y && tile.x < 6) || (tile.y === y + 1 && tile.x >= 4 && tile.x < 6);
@@ -183,12 +178,138 @@ test("Restore defaults keeps a width that Notes blocks and says why", async ({ l
     renderNotesWidget();
     renderTiles();
   });
+  // A Search save writes the layout record, which must keep the Notes text.
+  await liaPage.locator("#notesInput").fill("keep this note");
+  await expect.poll(async () => (await readActiveProfile(liaPage)).notesWidget.text).toBe("keep this note");
+  const notesAt = () => liaPage.evaluate(() => [
+    notesWidget.style.getPropertyValue("--notes-x"),
+    state.notesWidget.x
+  ]);
+  const [startPixels] = await notesAt();
+
+  await liaPage.locator("#searchConfigButton").click();
+  await liaPage.locator("#resetSearchConfigButton").click();
+  await expect(liaPage.locator("#searchWidthValue")).toHaveText("5");
+  await expect(liaPage.locator("#searchSizeStatus")).toHaveText(/^Moves Notes 1 cell right( and \d+ shortcuts?)?\.$/);
+  await expect(liaPage.locator("#searchSizeAnnouncement")).toHaveText(/^Width 5\. Moves Notes 1 cell right( and \d+ shortcuts?)?\.$/);
+  // The map draws Notes at its new place, outlined as moving, and the widget
+  // behind the dialog previews there too.
+  const y = await liaPage.evaluate(() => state.searchWidget.y);
+  await expect(liaPage.locator("#searchSizeMap .is-peer.is-pushed"))
+    .toHaveCSS("grid-area", `${y + 1} / 6 / ${y + 3} / 8`);
+  const [previewPixels, committedX] = await notesAt();
+  expect(previewPixels).not.toBe(startPixels);
+  expect(committedX).toBe(4);
+
+  await liaPage.getByRole("button", { name: "Cancel" }).filter({ visible: true }).click();
+  await expect.poll(notesAt).toEqual([startPixels, 4]);
+  expect((await readActiveProfile(liaPage)).notesWidget.x).toBe(4);
+
+  await liaPage.locator("#searchConfigButton").click();
+  await stepButton(liaPage, "search", "width", 1).click();
+  await liaPage.locator("#saveSearchConfigButton").click();
+  await expect(liaPage.locator("#searchConfigDialog")).not.toHaveAttribute("open", "");
+  await expect.poll(async () => {
+    const { searchWidget, notesWidget, tiles } = await readActiveProfile(liaPage);
+    const covered = tiles.some((tile) => tile.y >= y && tile.y < y + 2 && tile.x < 7
+      && (tile.y === y || tile.x >= 5));
+    return [searchWidget.x, searchWidget.width, notesWidget.x, notesWidget.y, notesWidget.text, covered];
+  }).toEqual([0, 5, 5, y, "keep this note", false]);
+});
+
+test("a wider Notes slides Search, and Save keeps the Notes text", async ({ liaPage }) => {
+  await liaPage.evaluate(async () => {
+    await persistWidgetLayout({
+      tiles: [],
+      searchWidget: { ...state.searchWidget, x: 3, y: 2, width: 5 },
+      notesWidget: { ...state.notesWidget, enabled: true, x: 0, y: 0, width: 3, height: 3 }
+    });
+    renderSearchWidget();
+    renderNotesWidget();
+    renderTiles();
+  });
+  await liaPage.locator("#notesInput").fill("keep this note");
+  await expect.poll(async () => (await readActiveProfile(liaPage)).notesWidget.text).toBe("keep this note");
+
+  await liaPage.locator("#notesConfigButton").click();
+  await stepButton(liaPage, "notes", "width", 1).click();
+  await expect(liaPage.locator("#notesSizeStatus")).toHaveText("Moves Search 1 cell right.");
+  await liaPage.locator("#saveNotesConfigButton").click();
+  await expect(liaPage.locator("#notesConfigDialog")).not.toHaveAttribute("open", "");
+  await expect.poll(async () => {
+    const { searchWidget, notesWidget } = await readActiveProfile(liaPage);
+    return [searchWidget.x, searchWidget.y, notesWidget.width, notesWidget.text];
+  }).toEqual([4, 2, 4, "keep this note"]);
+  expect(await liaPage.evaluate(() => state.searchWidget.x)).toBe(4);
+});
+
+test("an edited size resets when another tab moves the other widget", async ({ liaPage, context }) => {
+  // Widening Search to 9 fits above Notes. Once another tab moves Notes up,
+  // the same draft would slide Notes back down, undoing that tab's move.
+  await liaPage.evaluate(async () => {
+    await persistWidgetLayout({
+      tiles: [],
+      searchWidget: { ...state.searchWidget, x: 3, y: 1, width: 8 },
+      notesWidget: { ...state.notesWidget, enabled: true, x: 0, y: 2, width: 3, height: 3 }
+    });
+    renderSearchWidget();
+    renderNotesWidget();
+    renderTiles();
+  });
+  await liaPage.locator("#searchConfigButton").click();
+  await stepButton(liaPage, "search", "width", 1).click();
+  await expect(liaPage.locator("#searchWidthValue")).toHaveText("9");
+  await expect(liaPage.locator("#searchSizeStatus")).toHaveText("");
+
+  const other = await context.newPage();
+  await other.goto(liaPage.url());
+  await other.locator("#controlBar:not(.is-loading)").waitFor();
+  await other.evaluate(() => persistWidgetLayout({ notesWidget: { ...state.notesWidget, y: 0 } }));
+  await other.close();
+
+  const notice = "Notes changed in another tab, so Search's size was reset.";
+  await expect(liaPage.locator("#searchWidthValue")).toHaveText("8");
+  await expect(liaPage.locator("#searchSizeStatus")).toHaveText(notice);
+  await expect(liaPage.locator("#searchSizeAnnouncement")).toHaveText(notice);
+  await liaPage.locator("#saveSearchConfigButton").click();
+  await expect.poll(async () => {
+    const { searchWidget, notesWidget } = await readActiveProfile(liaPage);
+    return [searchWidget.width, notesWidget.y];
+  }).toEqual([8, 0]);
+});
+
+test("an edited size resets when another tab hides the widget", async ({ liaPage, context }) => {
+  await liaPage.locator("#searchConfigButton").click();
+  await stepButton(liaPage, "search", "width", 1).click();
+  await expect(liaPage.locator("#searchWidthValue")).toHaveText("6");
+  const other = await context.newPage();
+  await other.goto(liaPage.url());
+  await other.locator("#controlBar:not(.is-loading)").waitFor();
+  await other.evaluate(() => persistWidgetLayout({ searchWidget: { ...state.searchWidget, enabled: false } }));
+  await other.close();
+  await expect(liaPage.locator("#searchSizeStatus")).toHaveText("Search changed in another tab, so its size was reset.");
+  await expect(liaPage.locator("#searchWidthValue")).toHaveText("5");
+});
+
+test("Restore defaults keeps a width when Notes can't move and says why", async ({ liaPage }) => {
+  // Notes fills every row to the right of Search, so it can't slide any way.
+  await liaPage.evaluate(async () => {
+    const { columns, rows } = state.settings;
+    await persistWidgetLayout({
+      tiles: [],
+      searchWidget: { ...state.searchWidget, x: 0, y: 0, width: 4 },
+      notesWidget: { ...state.notesWidget, enabled: true, x: 4, y: 0, width: columns - 4, height: rows }
+    });
+    renderSearchWidget();
+    renderNotesWidget();
+    renderTiles();
+  });
   await liaPage.locator("#searchConfigButton").click();
   await expect(liaPage.locator("#searchWidthValue")).toHaveText("4");
   await expect(stepButton(liaPage, "search", "width", 1)).toBeDisabled();
   await liaPage.locator("#resetSearchConfigButton").click();
   await expect(liaPage.locator("#searchWidthValue")).toHaveText("4");
-  const reason = "Search can't return to width 5 here because Notes is in the way.";
+  const reason = "Search can't return to width 5 here because Notes can't move out of the way.";
   await expect(liaPage.locator("#searchSizeStatus")).toHaveText(reason);
   await expect(liaPage.locator("#searchSizeAnnouncement")).toHaveText(`Width 4. ${reason}`);
 });

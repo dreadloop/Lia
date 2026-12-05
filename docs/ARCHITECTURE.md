@@ -381,32 +381,63 @@ stepping back returns the widget and its shortcuts to where they were:
   inside it when shrinking. Notes keeps its top-left corner and grows right and
   down. Search splits growth across both sides, alternating, so it stays
   centered.
+- Growth first fills completely empty lanes (rows or columns spanning the
+  widget, with no shortcut or other widget) directly beside it, so it moves no
+  shortcut it can avoid. Notes uses the empty lanes after it, then those
+  before it, then grows right or down as usual; Search splits evenly within
+  the empty lanes on both sides, then splits the rest. A lane with even one
+  shortcut is not empty, because weighing partly filled lanes would let the
+  choice flip between steps. Each extra cell only extends the widget, so the
+  edge already moved never moves back. This is the only way shortcut
+  positions affect the growth direction.
 - When the preferred side meets the grid edge or the other widget, the next
-  nearest position is used, so growth turns toward the open side. Widgets never
-  push each other; if no position avoids the peer, that size is blocked.
-- Shortcuts the new rectangle covers move, in reading order, to the nearest
-  empty cell by straight-line distance. Shortcut positions do not decide the
-  growth direction. If the grid lacks enough empty cells, the size is blocked.
+  nearest position is used, so growth turns toward the open side.
+- Only when every position overlaps the peer does the peer move. For each
+  position in order, the peer tries four straight slides (right, left, down,
+  up), each just far enough to clear the resized widget and staying on the
+  grid. Slides along the axis that grew come first, so repeated steps keep
+  pushing the peer the same way, one cell further each time, until the grid
+  edge stops it; only then does it try the other axis. Shorter slides break
+  ties, and decide alone when both or neither axis grew. The first position
+  with a valid slide wins. The peer keeps its size, and nothing moves
+  diagonally. If no position has a slide, the size is blocked.
+- Shortcuts that either widget's new rectangle covers move, in reading order,
+  to the nearest empty cell by straight-line distance. Apart from the empty
+  lanes above, shortcut positions do not decide the growth direction or the
+  slide. Free space is the grid minus
+  both widgets minus all shortcuts at every placement, so the policy checks it
+  once, before placing anything, and blocks the size if it is short.
 
 A blocked step marks its button `aria-disabled` rather than `disabled`, so
 focus stays on it: a held or repeated key stops at the limit instead of moving
 to the partner button and stepping back. The status line under the map says why
-(the other widget, too few empty cells, or the grid edge) and how many
-shortcuts the draft moves, and each increase button uses it as its
-description. Another tab's change to the widget while the dialog is open
-rebases an untouched draft silently and resets an edited one with a notice;
-Save writes a size only if the stored widget still matches the rectangle the
-draft started from. In the map, each widget is one block, and moved
-shortcuts are outlined at their new cells. The map is hidden from assistive
-technology, and the value outputs are not live regions; each step instead
-updates one hidden status region with the new value, the move count, and any
-block reason, so opening the dialog announces nothing. The widget itself previews the draft
-behind the dialog, and the shortcuts it would move take the relocation outline
-used by drags. Closing the dialog without saving restores the committed view.
-Save recomputes the resize against the profile in the save queue and rejects it
-as a conflict if the grid changed so that it no longer fits. The steppers are
-ordinary buttons; when one becomes disabled under keyboard focus, focus moves to
-the other button in its pair.
+(the other widget can't move, too few empty cells, or the grid edge), how far
+the other widget slides, and how many shortcuts the draft moves. It always
+reserves two lines, so the centered dialog doesn't shift the buttons between
+presses. Each increase button uses the status line as its description, and
+pressing a blocked one announces the reason again. If only shortcuts or the
+grid changed under an edited draft, the reset notice says "The grid changed"
+without blaming another tab, because a context-menu add in this tab can do it.
+
+In the map, each widget is one block. A sliding peer and moved shortcuts share
+the same amber fill and outline at their new cells, with a darker amber
+outline in the light theme for contrast. The map is hidden from assistive technology, and the value
+outputs are not live regions. Each step instead updates one hidden status
+region with the new value, the slide, the shortcut count, and any block reason,
+so opening the dialog announces nothing. Both widgets preview the draft behind
+the dialog, and rendering either widget reapplies the open preview. The
+shortcuts the draft would move take the relocation outline used by drags.
+Closing the dialog without saving restores both widgets and the shortcuts.
+
+The dialog records both widgets' committed rectangles and visibility when it
+opens. If another tab moves, resizes, or hides either widget, or changes the
+grid so that the draft no longer fits, an untouched draft rebases silently and
+an edited one resets with a notice naming what changed. Save recomputes the
+resize against the profile in the save queue. It rejects the save as a
+conflict unless both stored widgets still match what the draft started from
+and the new size still fits, so a slide is never based on a layout the map no
+longer shows. Both widgets and the shortcuts are written in one profile record
+through the shared layout writer.
 
 When "Search with …" does not fit a narrow bar, the placeholder shows only the
 provider name. The input's accessible name always keeps the full text.
@@ -460,7 +491,8 @@ to the input. If the form is submitted while a mode or provider change is still
 being persisted, submission waits and proceeds only after the candidate commits.
 The mode, both selected providers, optional custom names and templates,
 width, position, and visibility remain in the profile. Restore defaults in
-Search settings also returns the width to 5 unless Notes is in the way. Selecting a built-in provider
+Search settings also returns the width to 5, sliding Notes if needed, unless
+Notes can't move out of the way. Selecting a built-in provider
 does not erase a retained custom definition. Legacy stored records and version-2
 exports without chatbot or custom-provider fields gain safe defaults during
 sanitation.
@@ -473,7 +505,8 @@ participates in online features.
 
 `widget-layout-policy.js` supplies the shared rectangular primitives used by the
 Search and Notes occupants, including resizing. The widgets are hard peers: neither
-may overlap or relocate the other. When a widget has no placement,
+may overlap the other, and only a resize may slide the other (see
+[Widget sizes](#widget-sizes)). When a widget has no placement,
 `placementBlocker` classifies the cause with shortcuts ignored. It reports
 `shortcuts` if the widget would fit beside the peer where it is now, `peer` if
 both fit together only with the peer elsewhere, and `size` otherwise. The
