@@ -239,13 +239,13 @@ Choose **Auto** to match the search bar in every theme and style. Choose
 **Custom** to pick a fixed solid color. Yellow and Custom stay solid in both
 styles. Switching backgrounds keeps your custom color available.
 
-Search and Notes cannot overlap or move one another. A valid widget move may
-relocate only shortcuts covered by that widget into cells it vacated (resizing
-moves them to the nearest empty cells instead), and Lia
-rejects a move or grid size that cannot preserve all visible widgets and
-shortcuts. Moved shortcuts keep their on-screen order. On a short grid, a Search
-bar on a middle row can leave no room for Notes at its size. Lia then names
-Search and suggests moving it. It never moves a widget for you.
+Search and Notes cannot overlap. Dragging one never moves the other; only a
+resize can slide it aside (see below). A valid widget move may relocate only
+shortcuts covered by that widget into cells it vacated (resizing moves them to
+the nearest empty cells instead), and Lia rejects a move or grid size that
+cannot preserve all visible widgets and shortcuts. Moved shortcuts keep their
+on-screen order. On a short grid, a Search bar on a middle row can leave no
+room for Notes at its size. Lia then names Search and suggests moving it.
 Notes text stays in local profile storage and is never part of
 online features.
 
@@ -272,6 +272,10 @@ grid; the line under the map says which.
 
 If you make the grid smaller than a widget, the widget shrinks to fit and keeps
 that smaller size.
+
+When moving or resizing a widget also moves shortcuts or the other widget, a
+notification offers **Undo** for five seconds. Undo puts everything back as
+long as nothing else in the layout changed since.
 
 ## Customize appearance
 

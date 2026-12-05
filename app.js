@@ -203,7 +203,11 @@ const {
   prepareNotesDrop,
   prepareWidgetResize,
   profileLayoutHasSpace: combinedProfileLayoutHasSpace,
-  sanitizeNotesWidget
+  restoreWidgetLayout,
+  sameWidgetLayout,
+  sanitizeNotesWidget,
+  widgetLayoutSideEffects,
+  widgetLayoutSnapshot
 } = globalThis.LiaWidgetLayoutPolicy;
 const {
   persistThenCommit
@@ -628,6 +632,9 @@ let activeProfileSaveOperation = Promise.resolve();
 let searchSelectionChangeOperation = Promise.resolve(true);
 let storageChangeProcessing = Promise.resolve();
 let pendingShortcutDeletion = null;
+// Widget moves and resizes share the shortcut Undo notification. At most one
+// of these two pending records is set at a time.
+let pendingLayoutUndo = null;
 let isControlBarHovered = false;
 let shortcutUndoTimerId = 0;
 let shortcutUndoExitTimerId = 0;
@@ -896,7 +903,8 @@ function bindSecondaryListeners() {
     void handleDelete().catch(reportStorageChangeError);
   });
   duplicateButton.addEventListener("click", handleDuplicate);
-  shortcutUndoButton.addEventListener("click", handleUndoShortcutDeletion);
+  shortcutUndoButton.addEventListener("click", () => (pendingLayoutUndo
+    ? handleUndoWidgetLayout() : handleUndoShortcutDeletion()));
   shortcutUndoDismissButton.addEventListener("click", () => dismissShortcutUndoNotification());
   shortcutUndoNotification.addEventListener("pointerenter", pauseShortcutUndoTimer);
   shortcutUndoNotification.addEventListener("pointerleave", resumeShortcutUndoTimer);
@@ -4132,7 +4140,7 @@ async function handleNotesConfigSave(event) {
   notesConfigForm.dataset.saving = "true";
   saveNotesConfigButton.disabled = true;
   try {
-    if (!await persistWidgetLayout((profile) => {
+    if (!await persistUndoableWidgetLayout("notes", persistWidgetLayout, (profile) => {
       const resized = preparedWidgetSize("notes", profile);
       const { x, y, width, height } = resized?.widget || profile.notesWidget;
       return {
@@ -4230,7 +4238,7 @@ async function handleNotesPointerUp(event) {
   const drop = prepareNotesDrop(state.tiles, state.notesWidget, searchCellKeys(state.searchWidget), target, gridBounds());
   if (!drop) return renderNotesWidget();
   try {
-    if (!await persistWidgetLayout((profile) => prepareNotesDrop(
+    if (!await persistUndoableWidgetLayout("notes", persistWidgetLayout, (profile) => prepareNotesDrop(
       profile.tiles, profile.notesWidget, searchCellKeys(profile.searchWidget), target, gridBounds()
     ))) return;
     renderTiles();
@@ -4884,7 +4892,7 @@ async function handleSearchConfigSave(event) {
   resetSearchConfigButton.disabled = true;
   try {
     // The layout writer, because a resize can also move Notes.
-    const committed = await persistWidgetLayout((profile) => {
+    const committed = await persistUndoableWidgetLayout("search", persistWidgetLayout, (profile) => {
       const resized = preparedWidgetSize("search", profile);
       const { x, y, width } = resized?.widget || profile.searchWidget;
       return {
@@ -4965,7 +4973,7 @@ async function handleSearchPointerUp(event) {
   }
 
   try {
-    const committed = await persistSearchLayout((profile) => prepareSearchDrop(
+    const committed = await persistUndoableWidgetLayout("search", persistSearchLayout, (profile) => prepareSearchDrop(
       profile.tiles, profile.searchWidget, notesCellKeys(profile.notesWidget), target, gridBounds()
     ));
     if (!committed) return;
@@ -12751,6 +12759,7 @@ function dismissShortcutUndoNotification({ cleanup = true, immediate = false } =
   shortcutUndoRemainingMs = 0;
   const pending = pendingShortcutDeletion;
   pendingShortcutDeletion = null;
+  pendingLayoutUndo = null;
   shortcutUndoStatus.textContent = "";
   if (cleanup && isProfileAssetRef(pending?.tile.image)) {
     scheduleProfileAssetCleanup(pending.tile.image);
@@ -12914,6 +12923,101 @@ async function handleUndoShortcutDeletion() {
     }
     if (error?.name === "StorageError") reportStorageError(error);
     else console.error("Failed to restore a deleted shortcut", error);
+  }
+}
+
+function widgetLayoutOf(profile) {
+  return widgetLayoutSnapshot(profile, sanitizeSettings(profile.settings));
+}
+
+// Offers Undo only when the action also moved shortcuts or the other widget.
+// Moving or resizing a widget into empty cells is easy to reverse by hand.
+async function persistUndoableWidgetLayout(kind, persist, prepare) {
+  const profileId = state.activeProfileId;
+  let before = null;
+  const committed = await persist((profile) => {
+    const candidate = prepare(profile);
+    before = candidate ? widgetLayoutOf(profile) : null;
+    return candidate;
+  });
+  if (committed && before && state.activeProfileId === profileId) {
+    offerWidgetLayoutUndo(kind, before, widgetLayoutOf(state.activeProfile), profileId);
+  }
+  return committed;
+}
+
+// Names only the side effects. The user just moved or resized the widget, and
+// Undo reverts that too.
+function widgetLayoutUndoMessage(kind, { peerMoved, shortcutsMoved }) {
+  const shortcuts = shortcutsMoved
+    ? `${shortcutsMoved} ${shortcutsMoved === 1 ? "shortcut" : "shortcuts"}` : "";
+  const peer = peerMoved ? widgetName(kind === "notes" ? "search" : "notes") : "";
+  return `Moved ${[peer, shortcuts].filter(Boolean).join(" and ")}`;
+}
+
+function offerWidgetLayoutUndo(kind, before, after, profileId) {
+  const effects = widgetLayoutSideEffects(kind, before, after);
+  if (!effects.peerMoved && !effects.shortcutsMoved) return;
+  const message = widgetLayoutUndoMessage(kind, effects);
+  dismissProfileCopyNotification({ immediate: true });
+  dismissShortcutUndoNotification({ immediate: true });
+  pendingLayoutUndo = { kind, before, after, profileId };
+  shortcutUndoMessage.textContent = message;
+  shortcutUndoStatus.textContent = `${message}. Undo is available for five seconds.`;
+  shortcutUndoButton.textContent = "Undo";
+  shortcutUndoButton.disabled = false;
+  shortcutUndoButton.hidden = false;
+  shortcutUndoNotification.hidden = false;
+  startShortcutUndoTimer();
+}
+
+function widgetName(kind) {
+  return kind === "notes" ? "Notes" : "Search";
+}
+
+// Undo is a new write, so it applies only while the layout still matches what
+// the action left. Any later move, add, grid change, or other tab's edit makes
+// it stale instead of being overwritten.
+async function handleUndoWidgetLayout() {
+  const pending = pendingLayoutUndo;
+  if (!pending || shortcutUndoButton.disabled) return;
+  if (pending.profileId !== state.activeProfileId) {
+    dismissShortcutUndoNotification({ immediate: true });
+    return;
+  }
+  const stale = () => {
+    if (pendingLayoutUndo === pending) showShortcutUndoFailure("Could not undo because the layout changed.");
+  };
+  shortcutUndoButton.disabled = true;
+  pauseShortcutUndoTimer();
+  let changed = false;
+  try {
+    const committed = await persistWidgetLayout((profile) => {
+      if (pendingLayoutUndo !== pending) return null;
+      if (!sameWidgetLayout(widgetLayoutOf(profile), pending.after)) {
+        changed = true;
+        return null;
+      }
+      return restoreWidgetLayout(profile, pending.before);
+    });
+    if (changed) return stale();
+    if (!committed || state.activeProfileId !== pending.profileId) return;
+    if (pendingLayoutUndo === pending) dismissShortcutUndoNotification();
+    renderTiles();
+    renderSearchWidget();
+    renderNotesWidget();
+    (pending.kind === "notes" ? notesConfigButton : searchConfigButton).focus({ preventScroll: true });
+  } catch (error) {
+    if (error?.name === "StorageConflictError") return stale();
+    if (pendingLayoutUndo === pending) {
+      shortcutUndoMessage.textContent = "Could not undo";
+      shortcutUndoStatus.textContent = "Could not undo. Try again.";
+      shortcutUndoButton.textContent = "Try again";
+      shortcutUndoButton.disabled = false;
+      startShortcutUndoTimer();
+    }
+    if (error?.name === "StorageError") reportStorageError(error);
+    else console.error("Failed to undo a widget layout change", error);
   }
 }
 

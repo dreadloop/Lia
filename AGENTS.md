@@ -125,7 +125,9 @@ matches the preview. A size that needs more empty cells than exist, or whose
 other widget has no such slide, is blocked, with the reason shown. Shrinking
 the grid shrinks an oversized widget to fit, never below its minimum, and saves
 that size. Records and version 2 exports without a size keep 5×1 and 3×3, and
-imports reject out-of-range sizes.
+imports reject out-of-range sizes. Undo after a widget move or resize restores
+only positions and sizes, and only while the stored layout still matches what
+that action left.
 
 (Mechanism: [ARCHITECTURE.md, Widget sizes](docs/ARCHITECTURE.md#widget-sizes).)
 
@@ -281,7 +283,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `remote-fetch.js` | Credential-free `fetchRemote` and bounded image reads for the page and worker |
 | `url-policy.js` | URL normalization, allowed shortcut protocols, and the default favicon address |
 | `search-policy.js` | Search providers, widget sanitation and width, rectangular occupancy and relocation |
-| `widget-layout-policy.js` | Shared rectangular widget placement and resizing, Notes sanitation and relocation |
+| `widget-layout-policy.js` | Shared rectangular widget placement and resizing, layout Undo snapshots, Notes sanitation and relocation |
 | `label-color-policy.js` | Label-color sanitation and background contrast selection |
 | `theme-policy.js` | Theme sanitation and effective (Auto/Light/Dark) resolution |
 | `gradient-policy.js` | Gradient background presets, preset ID sanitation, and per-theme colors |
@@ -379,7 +381,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Link drop | Only HTTP(S) links add to empty cells; text fields keep native drops; preview clears on exit and drop |
 | Search widget | One-row occupancy at its stored width; drops move covered shortcuts into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
 | Notes widget | Occupancy at its stored size; defaults off; local text autosaves; theme/custom color, size, position, and text persist; never overlaps Search |
-| Widget sizes | Steppers block edge, full-grid, and immovable-widget sizes with a visible reason; a resize slides the other widget only when nothing else fits, and Cancel puts it back; covered shortcuts move to the nearest empty cells; Cancel restores widget and shortcuts; a smaller grid shrinks widgets to fit; missing sizes load as 5×1 and 3×3 |
+| Widget sizes | Steppers block edge, full-grid, and immovable-widget sizes with a visible reason; a resize slides the other widget only when nothing else fits, and Cancel puts it back; covered shortcuts move to the nearest empty cells; Cancel restores widget and shortcuts; a smaller grid shrinks widgets to fit; missing sizes load as 5×1 and 3×3; Undo appears only when other things moved and reports a changed layout instead of overwriting it |
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup; a tab that unloads mid-decode keeps cached icons and the atlas; atlas fallback, invalidation, profile-switch guards, and shared cache budget; lasting failures block for 24 hours, temporary ones back off five minutes in memory and clear on `online` |
 | Monograms | The explicit Monogram mode makes no icon request; the chosen color persists across icon-source changes, import, and duplication |
 | Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup; a tab that unloads mid-decode keeps the cached original and derivative; gradient presets follow the effective theme, keep their own pattern, and survive reload, profile switch, and failed saves; the WebGL drawing stays dithered, stacks overlapping clouds like the CSS fallback (first layer on top), falls back to CSS without WebGL, and recovers a lost context when the tab becomes visible; orphan deletion checks stored metadata |

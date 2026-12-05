@@ -439,6 +439,20 @@ and the new size still fits, so a slide is never based on a layout the map no
 longer shows. Both widgets and the shortcuts are written in one profile record
 through the shared layout writer.
 
+A widget drop or size Save that also moved shortcuts or the other widget
+offers Undo in the shortcut Undo notification, which names only those side
+effects ("Moved Search and 2 shortcuts"); Undo still reverts the widget
+itself. Plain moves into empty cells offer nothing. The snapshot, comparison,
+and restore functions live in `widget-layout-policy.js`. The notification keeps one pending record, so a new deletion or
+layout change replaces it, and switching profiles ends it. Undo snapshots
+positions and sizes only (each shortcut's cell, both widgets' rectangles and
+visibility, and the grid dimensions) from the profile inside the save queue,
+before and after the write. It restores the earlier snapshot through the
+layout writer only if the stored layout still equals the later one, so it
+never reverts titles, Notes text, or provider settings, and a later move, add,
+grid change, or another tab's edit makes Undo report that the layout changed
+instead of overwriting it.
+
 When "Search with …" does not fit a narrow bar, the placeholder shows only the
 provider name. The input's accessible name always keeps the full text.
 

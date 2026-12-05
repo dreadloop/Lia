@@ -478,6 +478,52 @@
       && tiles.length + reserved <= bounds.columns * bounds.rows;
   }
 
+  // Undo for widget moves and resizes works on positions and sizes only, so it
+  // never reverts a shortcut's title, Notes text, or provider settings.
+  function widgetLayoutSnapshot({ tiles, searchWidget, notesWidget }, { columns, rows }) {
+    return {
+      columns,
+      rows,
+      tiles: new Map(tiles.map((tile) => [tile.id, { x: tile.x, y: tile.y }])),
+      search: {
+        enabled: searchWidget.enabled, x: searchWidget.x, y: searchWidget.y, width: searchWidget.width
+      },
+      notes: {
+        enabled: notesWidget.enabled, x: notesWidget.x, y: notesWidget.y,
+        width: notesWidget.width, height: notesWidget.height
+      }
+    };
+  }
+
+  function sameFields(a, b) {
+    return Boolean(a && b) && Object.keys(a).every((key) => a[key] === b[key]);
+  }
+
+  function sameWidgetLayout(a, b) {
+    return a.columns === b.columns && a.rows === b.rows
+      && sameFields(a.search, b.search) && sameFields(a.notes, b.notes)
+      && a.tiles.size === b.tiles.size
+      && [...a.tiles].every(([id, position]) => sameFields(position, b.tiles.get(id)));
+  }
+
+  // What an action moved besides the widget it acted on.
+  function widgetLayoutSideEffects(kind, before, after) {
+    const peer = kind === "notes" ? "search" : "notes";
+    let shortcutsMoved = 0;
+    for (const [id, position] of before.tiles) {
+      if (!sameFields(position, after.tiles.get(id))) shortcutsMoved += 1;
+    }
+    return { peerMoved: !sameFields(before[peer], after[peer]), shortcutsMoved };
+  }
+
+  function restoreWidgetLayout({ tiles, searchWidget, notesWidget }, snapshot) {
+    return {
+      tiles: tiles.map((tile) => ({ ...tile, ...snapshot.tiles.get(tile.id) })),
+      searchWidget: { ...searchWidget, ...snapshot.search },
+      notesWidget: { ...notesWidget, ...snapshot.notes }
+    };
+  }
+
   return Object.freeze({
     DEFAULT_NOTES_CUSTOM_COLOR,
     DEFAULT_NOTES_WIDGET_HEIGHT,
@@ -496,7 +542,10 @@
     rectangleCellKeys,
     rectangleFits,
     rectanglesOverlap,
+    restoreWidgetLayout,
+    sameWidgetLayout,
     sanitizeNotesWidget,
-    sanitizeWidgetLength
+    widgetLayoutSideEffects,
+    widgetLayoutSnapshot
   });
 }));

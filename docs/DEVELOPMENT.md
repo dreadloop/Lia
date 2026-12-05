@@ -189,6 +189,7 @@ exercises. These suites are good starting points:
 | `notes-persistence.test.cjs` | Notes drafts, silent retry, and failed-save recovery |
 | `search-policy.test.cjs` | Search providers, sanitation, and rectangular occupancy and relocation |
 | `widget-resize.test.cjs` | Widget size bounds, growth direction, sliding the other widget, and nearest-cell shortcut moves |
+| `widget-layout-undo.test.cjs` | Layout snapshots for widget move and resize Undo: what counts as a change, side-effect counts, and restoring positions without other fields |
 | `import-export.test.cjs` | Export version 2, asset deduplication, and transfer limits |
 | `icon-pipeline.test.cjs` | Remote-icon limits and cache-maintenance protections |
 | `docs-file-maps.test.cjs` | The runtime-file tables in `AGENTS.md` and `ARCHITECTURE.md` |

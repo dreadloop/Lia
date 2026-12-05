@@ -348,3 +348,87 @@ test("an open size dialog follows another tab's change and never saves over it",
     return [notesWidget.colorMode, notesWidget.height];
   }).toEqual(["yellow", 3]);
 });
+
+async function undoFixture(page, tiles) {
+  await page.evaluate(async (tiles) => {
+    const { rows } = state.settings;
+    await persistWidgetLayout({
+      tiles: tiles.map(([x, y], index) => ({
+        id: `undo-${index}`, title: `Undo ${index}`, url: `https://undo-${index}.example/`, image: "", x, y
+      })),
+      searchWidget: { ...state.searchWidget, enabled: true, x: 4, y: rows - 1, width: 5 },
+      notesWidget: { ...state.notesWidget, enabled: true, x: 0, y: 0, width: 3, height: 3 }
+    });
+    renderSearchWidget();
+    renderNotesWidget();
+    renderTiles();
+  }, tiles);
+}
+
+async function saveTallerNotes(page) {
+  await page.locator("#notesConfigButton").click();
+  await stepButton(page, "notes", "height", 1).click();
+  await page.locator("#saveNotesConfigButton").click();
+  await expect(page.locator("#notesConfigDialog")).not.toHaveAttribute("open", "");
+}
+
+const storedLayout = async (page) => {
+  const { tiles, notesWidget } = await readActiveProfile(page);
+  return {
+    tiles: tiles.map(({ id, x, y }) => ({ id, x, y })),
+    notes: [notesWidget.x, notesWidget.y, notesWidget.width, notesWidget.height]
+  };
+};
+
+test("Undo after a resize that moved shortcuts restores the widget and the shortcuts", async ({ liaPage }) => {
+  await undoFixture(liaPage, [[0, 3], [1, 3], [6, 0]]);
+  const before = await storedLayout(liaPage);
+
+  await saveTallerNotes(liaPage);
+  const toast = liaPage.locator("#shortcutUndoNotification");
+  await expect(toast).toBeVisible();
+  await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Moved 2 shortcuts");
+  await expect(liaPage.locator("#shortcutUndoStatus")).toHaveText("Moved 2 shortcuts. Undo is available for five seconds.");
+  expect((await storedLayout(liaPage)).notes).toEqual([0, 0, 3, 4]);
+  // Undo must not revert edits other than position and size.
+  await liaPage.evaluate(async () => {
+    await saveTiles(state.tiles.map((tile) => (tile.id === "undo-2" ? { ...tile, title: "Renamed" } : tile)));
+  });
+
+  await liaPage.locator("#shortcutUndoButton").click();
+  await expect.poll(() => storedLayout(liaPage)).toEqual(before);
+  await expect(toast).toBeHidden();
+  await expect(liaPage.locator("#notesConfigButton")).toBeFocused();
+  const { tiles } = await readActiveProfile(liaPage);
+  expect(tiles.find((tile) => tile.id === "undo-2").title).toBe("Renamed");
+});
+
+test("a resize into empty cells offers no Undo", async ({ liaPage }) => {
+  await undoFixture(liaPage, [[6, 0]]);
+  await saveTallerNotes(liaPage);
+  expect((await storedLayout(liaPage)).notes).toEqual([0, 0, 3, 4]);
+  await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden();
+});
+
+test("Undo refuses once another tab changes the layout", async ({ liaPage, context }) => {
+  await undoFixture(liaPage, [[0, 3], [1, 3], [6, 0]]);
+  await saveTallerNotes(liaPage);
+  await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Moved 2 shortcuts");
+  // Hovering pauses the five-second timer while the other tab writes.
+  await liaPage.locator("#shortcutUndoNotification").hover();
+
+  const other = await context.newPage();
+  await other.goto(liaPage.url());
+  await other.locator("#controlBar:not(.is-loading)").waitFor();
+  await other.evaluate(async () => {
+    await saveTiles(state.tiles.map((tile) => (tile.id === "undo-2" ? { ...tile, x: 7 } : tile)));
+  });
+  await other.close();
+  await expect.poll(() => liaPage.evaluate(() => state.tiles.find((tile) => tile.id === "undo-2").x)).toBe(7);
+  const changed = await storedLayout(liaPage);
+
+  await liaPage.locator("#shortcutUndoButton").click();
+  await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Could not undo because the layout changed.");
+  await expect(liaPage.locator("#shortcutUndoButton")).toBeHidden();
+  expect(await storedLayout(liaPage)).toEqual(changed);
+});

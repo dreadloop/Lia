@@ -184,6 +184,7 @@ test("a failed Notes color save restores the committed dialog controls", async (
     sanitizeNotesWidget: (widget) => ({ ...widget }),
     gridBounds: () => ({ columns: 12, rows: 6 }),
     persistWidgetLayout: async () => { throw failure; },
+    persistUndoableWidgetLayout: (kind, persist, prepare) => persist(prepare),
     renderNotesWidget: () => { throw new Error("must not render an uncommitted color"); },
     applyNotesAppearance: (widget) => { appearance = widget; },
     notesConfigDialog: { open: true, close: () => { throw new Error("must remain open after failure"); } }
@@ -283,6 +284,7 @@ test('a rejected Notes drop restores presentation and retains its draft', async 
     gridBounds: () => ({ columns: 11, rows: 7 }), searchCellKeys: () => new Set(),
     prepareNotesDrop: notes.prepareNotesDrop,
     persistWidgetLayout: async () => { throw new Error('save failed'); },
+    persistUndoableWidgetLayout: (kind, persist, prepare) => persist(prepare),
     renderNotesWidget: () => { painted = state.notesWidget.x; }, renderTiles() {}
   });
   await assert.rejects(policy.handleNotesPointerUp({ clientX: 108, clientY: 0, preventDefault() {} }), /save failed/);
