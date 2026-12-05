@@ -764,6 +764,15 @@ console. It is not reported through
 `reportStorageError`, whose single-shot storage alert is reserved for real
 profile-data failures, so a recoverable cache miss can never mask one.
 
+A failed read or decode deletes a cached icon, icon atlas, background, or
+background derivative as unreadable, except while the page is unloading.
+Chromium rejects image decodes and blob reads that are still pending when a tab
+closes or navigates, and that failure says nothing about the stored bytes. The
+`pagehide` handler sets `state.pageUnloading`, and each of these cache-repair
+paths checks it before deleting anything, so the next tab reads the same bytes.
+The next tab repeats every check, so it still deletes bytes that are actually
+invalid.
+
 Views with at least sixteen distinct validated cached remote icons may also
 use a disposable lossless PNG atlas. The atlas is keyed by a hash of the
 ordered icon URLs, their validated cache metadata, the icon size, display

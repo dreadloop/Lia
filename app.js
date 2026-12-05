@@ -378,6 +378,11 @@ const state = {
   backgroundUploadRequestId: 0,
   backgroundValidationRequestId: 0,
   backgroundPreloadRequestId: 0,
+  // Chromium rejects image decodes and blob reads that are still pending when
+  // the document unloads, for example when the tab closes or navigates during
+  // a load. Such a failure says nothing about the stored bytes, so cache repair
+  // paths check this flag and keep the data for the next page.
+  pageUnloading: false,
   backgroundCacheSaveTimer: 0,
   backgroundDerivativeSaveTimer: 0,
   backgroundDerivativeResizeTimer: 0,
@@ -2419,6 +2424,7 @@ async function removeUnreferencedProfileAssets(candidateRefs) {
 }
 
 addEventListener("pagehide", (event) => {
+  state.pageUnloading = true;
   if (event.persisted) return;
   clearTimeout(state.iconAtlasBuildTimer);
   clearTimeout(state.backgroundDerivativeResizeTimer);
@@ -2432,6 +2438,7 @@ addEventListener("pagehide", (event) => {
 
 addEventListener("pageshow", (event) => {
   if (!event.persisted) return;
+  state.pageUnloading = false;
   renderBackground();
   renderTiles();
   renderSearchWidget();
@@ -5111,7 +5118,7 @@ async function loadCachedIconAtlas(plan, responseCache, retainIf) {
   try {
     objectUrl = await decodeIconBlob(blob);
   } catch {
-    await responseCache.delete(requestUrl);
+    if (!state.pageUnloading) await responseCache.delete(requestUrl);
     return null;
   }
   if (!retainIf()) {
@@ -5681,6 +5688,7 @@ async function processCachedIconBlob(url, entry, cachedBlob, responseCache, {
       entry.objectUrl = objectUrl;
       return true;
     } catch {
+      if (state.pageUnloading) return false;
       if (state.iconCache[url] !== entry || entry.objectUrl) return Boolean(state.iconCache[url]?.objectUrl);
       delete state.iconCache[url];
       await responseCache.delete(url);
@@ -5750,6 +5758,7 @@ async function processCachedIconBlob(url, entry, cachedBlob, responseCache, {
     entry.objectUrl = objectUrl;
     return true;
   } catch {
+    if (state.pageUnloading) return false;
     if (state.iconCache[url] !== entry || entry.objectUrl) return Boolean(state.iconCache[url]?.objectUrl);
     delete state.iconCache[url];
     await responseCache.delete(url);
@@ -7053,7 +7062,7 @@ async function preloadActiveBackground(settings = state.settings) {
       ...decoded
     };
   } catch {
-    if (preloadRequestId !== state.backgroundPreloadRequestId) return;
+    if (preloadRequestId !== state.backgroundPreloadRequestId || state.pageUnloading) return;
     delete state.backgroundCache[cacheKey];
     scheduleBackgroundCacheSave();
     const responseCache = await getBackgroundResponseCache();
@@ -7115,6 +7124,7 @@ async function applyCachedBackground(imageUrl, cacheKey, requestId) {
     await validateStoredBackgroundBlob(blob);
     await decodeAndApplyBackgroundBlob(blob, imageUrl, requestId);
   } catch {
+    if (state.pageUnloading) return;
     delete state.backgroundCache[cacheKey];
     scheduleBackgroundCacheSave();
     if (requestId === state.backgroundValidationRequestId
@@ -7676,6 +7686,7 @@ async function readBackgroundDerivative(sourceIdentity, requirement) {
       const decoded = await decodeBackgroundBlob(blob);
       return { ...decoded, sourceContentType: entry.sourceContentType || "", derivative: entry, sourceIdentity };
     } catch {
+      if (state.pageUnloading) return null;
       // Invalid derivatives are disposable; the original source remains usable.
     }
   }
