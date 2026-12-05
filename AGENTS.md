@@ -194,7 +194,7 @@ format and limits: [DATA_AND_PRIVACY.md, Import and export format](docs/DATA_AND
   format, and dimension limits.
 - Remote fetches omit credentials (no cookies or HTTP auth) so they cannot be
   tied to the user's accounts. Route every remote fetch through `fetchRemote`
-  in `app.js`, and never assign a remote URL directly to an `<img>` or CSS
+  in `remote-fetch.js`, and never assign a remote URL directly to an `<img>` or CSS
   `url()`.
 - Animated PNG and WebP images are rejected. GIF, AVIF, and SVG are unsupported.
 - Inspect image headers before decoding new or untrusted image inputs. Do not
@@ -253,8 +253,9 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `newtab.html` | Accessible page structure, dialogs, script loading order |
 | `styles.css` | All extension styling and responsive layout |
 | `app.js` | UI orchestration, profiles, persistence, imports/exports, image pipelines |
-| `background.js` | Context-menu registration and durable pending-add queue |
-| `url-policy.js` | URL normalization and allowed shortcut protocols |
+| `background.js` | Context-menu registration, durable pending-add queue, and favicon prefetch |
+| `remote-fetch.js` | Credential-free `fetchRemote` and bounded image reads for the page and worker |
+| `url-policy.js` | URL normalization, allowed shortcut protocols, and the default favicon address |
 | `search-policy.js` | Search providers, widget sanitation, rectangular occupancy and relocation |
 | `widget-layout-policy.js` | Shared rectangular widget placement, Notes sanitation and relocation |
 | `label-color-policy.js` | Label-color sanitation and background contrast selection |
@@ -367,7 +368,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Profiles menu | Dragging a row's handle keeps the menu open and persists the new order; rename ignores IME-composing and repeated keys, Escape cancels only the rename, and focus returns to the row's rename button; Option/Alt + number shortcuts are ignored (and not default-prevented) while profiles are off |
 | Onboarding | Offered only without a prior profile index or while in progress; imports never carry onboarding state, the online-features decision, or tip dismissal |
 | Control-bar menus | Tab enters an open flyout from its button and leaves to the next bar control; closing a keyboard-opened dialog returns focus to its opener or that flyout's button; pointer opens don't pin the auto-hidden bar; open menus survive window switches; a refocused button does not reveal an auto-hidden bar; drags close menus |
-| Context menu | Only HTTP(S); request is queued for the profile active at click time; the item is greyed out while that profile's grid is full; an open tab shows the full-grid notice once, when visible; the flag never surfaces through `reportStorageError` |
+| Context menu | Only HTTP(S); a request queued while no Lia page was open joins the first render without waiting on the network or the worker; the worker's favicon prefetch respects online features and lasting failures, writes only the staging cache, and the page validates staged bytes before caching them; request is queued for the profile active at click time; the item is greyed out while that profile's grid is full; an open tab shows the full-grid notice once, when visible; the flag never surfaces through `reportStorageError` |
 | Online features | Every title, favicon, image, search, and chat path checks consent; turning them off aborts queued and active work; Monogram and local-only modes make no requests |
 | Permissions | `manifest.json`, README, and data/privacy documentation agree |
 

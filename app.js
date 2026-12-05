@@ -128,6 +128,8 @@ const EXPORT_VERSION = 2;
 const DEFAULT_CONTROL_BAR_POSITION = "right";
 const CONTROL_BAR_POSITIONS = new Set(["top", "right", "bottom", "left"]);
 const {
+  ICON_PREFETCHED_AT_HEADER,
+  ICON_PREFETCH_CACHE_NAME,
   classifyIconFailure,
   iconFailureKind,
   mergeCacheMetadata,
@@ -151,7 +153,12 @@ const {
   dataUrlDecodedByteSize
 } = globalThis.LiaTransferPolicy;
 const {
+  fetchRemote,
+  readLimitedImageBlob
+} = globalThis.LiaRemoteFetch;
+const {
   canonicalShortcutUrl,
+  faviconForUrl,
   isSupportedShortcutUrl: shortcutUrlIsSupported,
   normalizeShortcutUrl
 } = globalThis.LiaUrlPolicy;
@@ -326,6 +333,8 @@ const state = {
   },
   profileStorageReady: false,
   profileStorageInitializing: false,
+  startupHasPendingAdds: false,
+  startupProfileRefreshNeeded: false,
   profileIndexBaseline: null,
   profileStoreGeneration: 0,
   profileRecordCleanupCandidates: new Set(),
@@ -638,6 +647,7 @@ async function init() {
   performance.mark("lia:prerequisites-start");
   await loadStartupPrerequisites();
   performance.mark("lia:prerequisites-end");
+  if (state.startupHasPendingAdds) await applyStartupPendingAdds();
   performance.mark("lia:asset-preload-start");
   const backgroundCacheLoad = preloadActiveBackground();
   const iconCacheLoad = preloadActiveIcons();
@@ -1063,6 +1073,13 @@ function bindSecondaryListeners() {
   boardWrap.addEventListener("pointerup", stopPan);
   boardWrap.addEventListener("pointercancel", stopPan);
 
+  if (state.startupProfileRefreshNeeded) {
+    state.startupProfileRefreshNeeded = false;
+    storageChangeProcessing = storageChangeProcessing
+      .then(() => processExternalStorageChanges({ [PROFILES_INDEX_KEY]: { newValue: true } }))
+      .catch(reportStorageChangeError);
+  }
+  // Also acknowledges requests that the startup drain added before rendering.
   void processPendingAddRequests().then(showPendingNotice).catch(reportStorageChangeError);
   if (state.shouldShowOnboarding) {
     void startOnboarding();
@@ -2426,25 +2443,94 @@ addEventListener("pageshow", (event) => {
  * is deliberately the only context that writes profile data, preventing a
  * background add from overwriting an in-progress page save.
  */
-function processPendingAddRequests() {
+function processPendingAddRequests({ startup = false } = {}) {
   if (pendingAddProcessing) return pendingAddProcessing;
-  pendingAddProcessing = drainPendingAddRequests().finally(() => {
+  pendingAddProcessing = drainPendingAddRequests({ startup }).finally(() => {
     pendingAddProcessing = null;
   });
   return pendingAddProcessing;
 }
 
-async function drainPendingAddRequests() {
+/**
+ * Adds context-menu shortcuts queued while no Lia page was open before the
+ * first render, so they join the atomic grid commit. The background worker
+ * usually downloaded their favicons at click time; adopting those validated
+ * bytes here lets the preload paint them in the same frame. Nothing here waits
+ * on the network.
+ */
+async function applyStartupPendingAdds() {
+  const previousImages = new Set(state.tiles.map((tile) => tile.image));
+  try {
+    await processPendingAddRequests({ startup: true });
+  } catch (error) {
+    // The post-render drain retries the queue and reports a lasting failure.
+    console.warn("Unable to add queued shortcuts before the first render", error);
+    return;
+  }
+  const addedIconUrls = new Set(state.tiles
+    .map((tile) => tile.image)
+    .filter((image) => isHttpUrl(image) && !previousImages.has(image)));
+  await Promise.all([...addedIconUrls].map(adoptPrefetchedIcon));
+}
+
+/**
+ * Moves an icon the background worker downloaded for a context-menu add into
+ * the icon cache. The worker stores raw bytes in a separate staging cache, so
+ * only the page validates, normalizes, and records icons as trusted.
+ */
+async function adoptPrefetchedIcon(url) {
+  let objectUrl = "";
+  try {
+    const prefetchCache = await globalThis.caches?.open(ICON_PREFETCH_CACHE_NAME);
+    const response = await prefetchCache?.match(url);
+    if (!response) return;
+    await prefetchCache.delete(url);
+    if (!connectedFeaturesEnabled() || state.iconCache[url] || iconUrlIsBlocked(url)) return;
+    // Keep the download time so the icon refreshes on its usual schedule.
+    const fetchedAt = Number(response.headers.get(ICON_PREFETCHED_AT_HEADER));
+    const downloadedBlob = await response.blob();
+    if (!Number.isFinite(fetchedAt)
+        || fetchedAt <= 0
+        || !downloadedBlob.size
+        || downloadedBlob.size > MAX_ICON_SOURCE_BYTES
+        || !SUPPORTED_ICON_TYPES.has(downloadedBlob.type)) return;
+    const prepared = await prepareDownloadedIcon(downloadedBlob);
+    const { blob, contentType } = prepared;
+    objectUrl = prepared.objectUrl;
+    const responseCache = await getIconResponseCache();
+    if (!responseCache || state.iconCache[url]) return;
+    await responseCache.put(url, new Response(blob, {
+      headers: {
+        "content-type": contentType,
+        [ICON_CACHE_BYTE_SIZE_HEADER]: String(blob.size)
+      }
+    }));
+    state.iconCache[url] = {
+      cachedAt: Math.min(fetchedAt, Date.now()),
+      byteSize: blob.size,
+      contentType,
+      static: true,
+      objectUrl
+    };
+    objectUrl = "";
+    scheduleIconCacheSave();
+  } catch (error) {
+    // The tile keeps its monogram and the normal icon queue downloads again.
+    console.warn("Unable to use a prefetched icon", error);
+  } finally {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
+async function drainPendingAddRequests({ startup = false } = {}) {
   // Unlike a queued edit, the drain captures no profile data. Even after an
   // import replaces the store, read the durable requests and current routing
   // inside this same serialized slot; do not wait for another storage event.
-  return enqueueActiveProfileSave(
-    drainPendingAddRequestsUnlocked,
-    drainPendingAddRequestsUnlocked
-  );
+  const drain = () => drainPendingAddRequestsUnlocked({ startup });
+  return enqueueActiveProfileSave(drain, drain);
 }
 
-async function drainPendingAddRequestsUnlocked() {
+async function drainPendingAddRequestsUnlocked({ startup = false } = {}) {
   let conflictRetries = 0;
   while (true) {
     const rawRequests = await storageGet(PENDING_ADD_REQUESTS_KEY);
@@ -2549,20 +2635,32 @@ async function drainPendingAddRequestsUnlocked() {
           sanitizeSettings(activeProfile.settings)
         );
         activateIconView(state.tiles);
-        updateGridLayout();
-        renderSearchWidget();
-        renderNotesWidget({ syncDraft: false, preserveDraft: true });
-        renderTiles();
+        // Before the first render, init paints the updated view atomically.
+        if (!startup) {
+          updateGridLayout();
+          renderSearchWidget();
+          renderNotesWidget({ syncDraft: false, preserveDraft: true });
+          renderTiles();
+        }
+      } else if (activeProfile && startup) {
+        state.startupProfileRefreshNeeded = true;
       } else if (activeProfile) {
         storageChangeProcessing = storageChangeProcessing
           .then(() => processExternalStorageChanges({ [PROFILES_INDEX_KEY]: { newValue: true } }))
           .catch(reportStorageChangeError);
       }
-      renderProfilesMenu();
+      if (!startup) renderProfilesMenu();
       if (gridWasFull) {
         await storageSet(PENDING_NOTICE_KEY, {
           message: "Grid is full. Increase the grid size in Settings before adding another shortcut."
         });
+      }
+      // Acknowledging wakes the background worker, which can take a while, so
+      // startup sends it without waiting. A request it misses stays queued; the
+      // post-render drain finds its shortcut already present and acknowledges it.
+      if (startup) {
+        void acknowledgePendingAddRequests(acknowledgedIds);
+        return;
       }
       const acknowledged = await acknowledgePendingAddRequests(acknowledgedIds);
       if (!acknowledged) return;
@@ -4670,13 +4768,22 @@ function finishIconFetch(request, result) {
 }
 
 /**
- * Every request to a remote host goes through here. Credentials are always
- * omitted, so no cookies or HTTP auth reach those hosts. A fetch then cannot be
- * tied to the user's accounts, and a personalized page cannot end up in saved
- * shortcuts. Callers cannot override this.
+ * Validates untrusted downloaded icon bytes, normalizes them to the stored
+ * limits, and decodes the result. The caller owns the returned object URL.
  */
-function fetchRemote(url, options = {}) {
-  return fetch(url, { ...options, credentials: "omit" });
+async function prepareDownloadedIcon(downloadedBlob) {
+  const contentType = downloadedBlob.type;
+  const iconBytes = new Uint8Array(await downloadedBlob.arrayBuffer());
+  if (!isSupportedStaticIconBytes(iconBytes, contentType)) {
+    throw new Error("unsupported or animated icon data");
+  }
+  const blob = await normalizeIconBlob(
+    downloadedBlob,
+    iconBytes,
+    contentType,
+    MAX_STORED_ICON_BYTES
+  );
+  return { blob, contentType: blob.type || contentType, objectUrl: await decodeIconBlob(blob) };
 }
 
 /** Downloads, validates, and caches a single remote icon. */
@@ -4723,19 +4830,9 @@ async function refreshIconCache(request) {
     } finally {
       clearTimeout(timeoutId);
     }
-    const contentType = downloadedBlob.type;
-    const iconBytes = new Uint8Array(await downloadedBlob.arrayBuffer());
-    if (!isSupportedStaticIconBytes(iconBytes, contentType)) {
-      throw new Error("unsupported or animated icon data");
-    }
-    const blob = await normalizeIconBlob(
-      downloadedBlob,
-      iconBytes,
-      contentType,
-      MAX_STORED_ICON_BYTES
-    );
-    const normalizedContentType = blob.type || contentType;
-    replacementObjectUrl = await decodeIconBlob(blob);
+    const prepared = await prepareDownloadedIcon(downloadedBlob);
+    const { blob, contentType: normalizedContentType } = prepared;
+    replacementObjectUrl = prepared.objectUrl;
 
     if (!connectedFeaturesEnabled() || !iconRequestIsCurrent(request)) {
       URL.revokeObjectURL(replacementObjectUrl);
@@ -5286,35 +5383,6 @@ function applyFallbackIcon(el) {
   clearIconAtlasStyles(el);
   delete el.dataset.profileAssetRef;
   paintFallbackIcon(el);
-}
-
-async function readLimitedImageBlob(response, contentType, maxBytes, label) {
-  const reader = response.body?.getReader();
-  if (!reader) {
-    const blob = await response.blob();
-    if (!blob.size || blob.size > maxBytes) throw new Error(`${label} exceeds the size limit`);
-    return blob;
-  }
-
-  const chunks = [];
-  let totalBytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalBytes += value.byteLength;
-      if (totalBytes > maxBytes) {
-        await reader.cancel();
-        throw new Error(`${label} exceeds the size limit`);
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  if (!totalBytes) throw new Error(`empty ${label} response`);
-  return new Blob(chunks, { type: contentType });
 }
 
 /** Loads lightweight icon metadata. Image bytes stay in Cache Storage until
@@ -9354,6 +9422,7 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
     HOT_PROFILE_RECORD_KEY,
     ...(includeCacheState
       ? [
+          PENDING_ADD_REQUESTS_KEY,
           ICON_CACHE_KEY,
           FAILED_ICON_URLS_KEY,
           BACKGROUND_CACHE_KEY,
@@ -9362,6 +9431,10 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
       : [])
   ]);
   state.emptyProfileHintDismissed = base[EMPTY_PROFILE_HINT_DISMISSED_KEY] === true;
+  if (includeCacheState) {
+    state.startupHasPendingAdds = Array.isArray(base[PENDING_ADD_REQUESTS_KEY])
+      && base[PENDING_ADD_REQUESTS_KEY].length > 0;
+  }
   state.profilesEnabled = base[PROFILES_ENABLED_KEY] === true;
   state.controlBarPosition = sanitizeControlBarPosition(base[CONTROL_BAR_POSITION_KEY]);
   state.profileKeyboardShortcutsEnabled = base[PROFILE_KEYBOARD_SHORTCUTS_KEY] !== false;
@@ -12986,11 +13059,6 @@ function createTileFromUrl(parsedUrl, position, url) {
 function titleFromUrl(parsedUrl) {
   const hostname = parsedUrl.hostname.replace(/^www\./, "");
   return [...(hostname || parsedUrl.href)].slice(0, MAX_SHORTCUT_TITLE_LENGTH).join("");
-}
-
-function faviconForUrl(parsedUrl) {
-  if (!/^https?:$/.test(parsedUrl.protocol) || !parsedUrl.hostname) return "";
-  return `https://www.google.com/s2/favicons?domain=${parsedUrl.hostname}&sz=128`;
 }
 
 function gridMetrics() {

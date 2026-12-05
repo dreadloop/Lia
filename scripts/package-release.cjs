@@ -26,6 +26,7 @@ const RUNTIME_FILES = Object.freeze([
   'link-drop-policy.js',
   'LICENSE',
   'manifest.json',
+  'remote-fetch.js',
   'newtab.html',
   'search-policy.js',
   'state-transaction.js',

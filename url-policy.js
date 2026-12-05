@@ -74,8 +74,16 @@
     }
   }
 
+  // The background worker caches this URL ahead of a context-menu add, so the
+  // page and the worker must derive the same favicon address.
+  function faviconForUrl(parsedUrl) {
+    if (!/^https?:$/.test(parsedUrl.protocol) || !parsedUrl.hostname) return "";
+    return `https://www.google.com/s2/favicons?domain=${parsedUrl.hostname}&sz=128`;
+  }
+
   return Object.freeze({
     canonicalShortcutUrl,
+    faviconForUrl,
     isSupportedShortcutUrl,
     normalizeShortcutUrl
   });

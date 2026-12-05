@@ -16,7 +16,7 @@ function refreshHarness({ contentLength, request = { url: ICON_URL } } = {}) {
   };
   const calls = { fetch: [], read: [], normalize: [], put: [] };
   const normalized = png(30);
-  const { policy } = loadFunctions(["refreshIconCache", "recordIconFailure", "clearIconFailures"], {
+  const { policy } = loadFunctions(["refreshIconCache", "prepareDownloadedIcon", "recordIconFailure", "clearIconFailures"], {
     state, AbortController, Response, URL: { revokeObjectURL() {} },
     ...require("../cache-policy.js"), MAX_FAILED_ICON_URLS: 150,
     MAX_ICON_SOURCE_BYTES: 100, MAX_STORED_ICON_BYTES: 30,

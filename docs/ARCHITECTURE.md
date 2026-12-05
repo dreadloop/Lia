@@ -10,11 +10,14 @@ flowchart LR
     Worker --> Storage["chrome.storage.local"]
     Storage <--> NewTab
     NewTab <--> Cache["Cache Storage"]
+    Worker --> Cache
     NewTab --> Web["HTTP(S) pages and image hosts"]
+    Worker --> Web
 ```
 
 The new-tab page owns the UI and almost all application logic. The service
-worker exists to accept context-menu commands when no Lia page is active.
+worker exists to accept context-menu commands when no Lia page is active, and
+downloads the favicon for such a command ahead of time.
 
 ## Runtime files
 
@@ -24,8 +27,9 @@ worker exists to accept context-menu commands when no Lia page is active.
 | `newtab.html` | Static semantic structure, dialogs, template, and script order |
 | `styles.css` | Responsive layout, surfaces, backgrounds, drag, and modal states |
 | `app.js` | Application state and orchestration |
-| `background.js` | Context menus and the pending-add queue |
-| `url-policy.js` | Pure URL normalization and validation |
+| `background.js` | Context menus, the pending-add queue, and favicon prefetch |
+| `remote-fetch.js` | The credential-free `fetchRemote` and the bounded image body reader, shared with the worker |
+| `url-policy.js` | Pure URL normalization and validation, and the default favicon address |
 | `search-policy.js` | Pure search-provider, rectangular occupancy, and relocation rules |
 | `widget-layout-policy.js` | Shared rectangular widget placement, Notes sanitation, capacity, and relocation rules |
 | `connected-features-policy.js` | Pure installation-local consent sanitation and enablement rule |
@@ -109,7 +113,8 @@ changing the bar's hover state.
 
 1. Begin opening the remote-image Cache Storage buckets, then issue one batched
    browser-local read for global preferences, the profile index, active ID,
-   hot active-profile mirror, and remote-cache metadata. Cache opening overlaps
+   hot active-profile mirror, pending context-menu additions, and remote-cache
+   metadata. Cache opening overlaps
    the profile read. When the mirror matches the active ID and its summary
    (name, size, and uploaded-asset references) agrees with the index entry, a
    fresh tab does not wait on a second browser-local read for the active
@@ -123,7 +128,8 @@ changing the bar's hover state.
 4. After profile recovery completes, sanitize the cache metadata
    and begin cache maintenance with the complete profile state available. The
    tab records the stored metadata as its sync baseline before any trimming.
-5. Restore the active profile's icon and background assets.
+5. Add any [context-menu shortcuts](#context-menu-queue) queued while no Lia
+   page was open, then restore the active profile's icon and background assets.
 6. Apply settings and perform the first grid render.
 7. Attach UI, storage-synchronization, context-queue, and idle-maintenance work.
 
@@ -687,8 +693,9 @@ finds a safe way to claim it.
 
 ## Remote-icon pipeline
 
-Every remote icon, background, and title request goes through `fetchRemote`,
-which always sets `credentials: "omit"`. Remote hosts receive no cookies or HTTP
+Every remote icon, background, and title request, including the worker's
+[favicon prefetch](#favicon-prefetch), goes through `fetchRemote` in
+`remote-fetch.js`, which always sets `credentials: "omit"`. Remote hosts receive no cookies or HTTP
 authentication, so a request is not tied to the user's accounts and a
 personalized page cannot be saved into a shortcut. No remote URL is assigned to
 an `<img>` or CSS `url()`: only validated blob and data URLs are painted.
@@ -936,6 +943,37 @@ be read.
 Each request builds on the accumulated candidate for its destination, including
 the active profile. Queue and stored-shortcut title limits use Unicode code
 points consistently.
+
+A tab that finds queued requests in its startup read drains them before the
+preload barrier, so the new shortcuts join the atomic first render. That drain
+renders nothing itself and sends the acknowledgement without waiting for it,
+because waking the worker can be slow. The drain after the first render
+acknowledges any request that acknowledgement missed; it finds those shortcuts
+already present and adds nothing. A failed startup drain does
+not block the render. The later drain retries and reports a lasting error.
+
+### Favicon prefetch
+
+When no Lia page is open, the worker downloads the new shortcut's default
+favicon right after queueing the request, so the next tab can paint it in its
+first frame instead of a monogram. It skips the download when online features
+are off, the icon is already cached, the URL has a lasting failure, or a Lia
+page is open. An open page drains the queue at once and downloads the icon
+through its own queue.
+
+The download uses `fetchRemote`, the icon timeout, the allowed content types,
+and the 512 KB stored-icon size limit. The worker first deletes any staged copy
+of the URL, and checks again for an open Lia page before storing. It writes the
+raw bytes and the download time to the `lia-icon-prefetch-v1` staging cache and
+never touches `lia-icons-v2` or its metadata. Only the page validates icon bytes, so only the page records them as
+trusted. After the startup drain, the page takes each new shortcut's staged
+bytes and deletes them from the staging cache. It then runs the same
+signature, dimension, normalization, and decode steps as a download and stores
+the result in the icon cache, dated by the download time so it refreshes on the
+usual schedule. Rejected or unusable bytes leave the monogram,
+and the normal icon queue downloads the icon again. Staged entries the page
+never uses, for example for a profile that is not active, stay until the worker
+trims them; it keeps at most 50, matching the queue limit.
 
 ### Full-grid menu state
 

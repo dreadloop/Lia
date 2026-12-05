@@ -3,6 +3,11 @@
   if (typeof module === "object" && module.exports) module.exports = policy;
   else root.LiaCachePolicy = policy;
 }(typeof globalThis === "object" ? globalThis : this, () => {
+  // The background worker stores favicons for context-menu adds here. The page
+  // validates them before moving them into its own icon cache.
+  const ICON_PREFETCH_CACHE_NAME = "lia-icon-prefetch-v1";
+  const ICON_PREFETCHED_AT_HEADER = "x-lia-fetched-at";
+
   function selectUnreferencedAssetRefs(candidateRefs, referencedRefs) {
     const referenced = new Set(referencedRefs);
     return [...new Set(candidateRefs)].filter((ref) => !referenced.has(ref));
@@ -239,6 +244,8 @@
   }
 
   return Object.freeze({
+    ICON_PREFETCHED_AT_HEADER,
+    ICON_PREFETCH_CACHE_NAME,
     classifyIconFailure,
     iconFailureKind,
     mergeCacheMetadata,

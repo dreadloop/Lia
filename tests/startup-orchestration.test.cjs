@@ -153,7 +153,7 @@ function createStartupStateHarness({ hot, record, indexName }) {
   ], {
     state, writes, reads, stored,
     ICON_CACHE_KEY: "icons", FAILED_ICON_URLS_KEY: "failed", BACKGROUND_CACHE_KEY: "bg",
-    BACKGROUND_DERIVATIVE_CACHE_KEY: "bgd",
+    BACKGROUND_DERIVATIVE_CACHE_KEY: "bgd", PENDING_ADD_REQUESTS_KEY: "pending",
     PROFILES_ENABLED_KEY: "enabled", CONTROL_BAR_POSITION_KEY: "pos", AUTO_HIDE_CONTROL_BAR_KEY: "hide",
     PROFILE_KEYBOARD_SHORTCUTS_KEY: "kbd", CONNECTED_FEATURES_CONSENT_KEY: "consent",
     ONBOARDING_STATUS_KEY: "onboarding", EMPTY_PROFILE_HINT_DISMISSED_KEY: "hint",

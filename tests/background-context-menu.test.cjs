@@ -5,7 +5,24 @@ const path = require("node:path");
 const vm = require("node:vm");
 const urlPolicy = require("../url-policy.js");
 
-function createBackgroundHarness({ failStorage = false, consoleOverride = null, initialStored = {} } = {}) {
+const WORKER_MODULES = {
+  "url-policy.js": ["LiaUrlPolicy", urlPolicy],
+  "remote-fetch.js": ["LiaRemoteFetch", require("../remote-fetch.js")],
+  "cache-policy.js": ["LiaCachePolicy", require("../cache-policy.js")],
+  "connected-features-policy.js": [
+    "LiaConnectedFeaturesPolicy",
+    require("../connected-features-policy.js")
+  ]
+};
+
+function createBackgroundHarness({
+  failStorage = false,
+  consoleOverride = null,
+  initialStored = {},
+  fetch: fetchOverride = null,
+  caches = undefined,
+  openPages = []
+} = {}) {
   const installedListeners = [];
   const clickListeners = [];
   const messageListeners = [];
@@ -24,10 +41,17 @@ function createBackgroundHarness({ failStorage = false, consoleOverride = null, 
     crypto: {
       randomUUID: () => `request-${++nextId}`
     },
-    importScripts: (resource) => {
-      assert.equal(resource, "url-policy.js");
-      context.LiaUrlPolicy = urlPolicy;
+    importScripts: (...resources) => {
+      for (const resource of resources) {
+        assert.ok(WORKER_MODULES[resource], `unexpected worker import ${resource}`);
+        const [name, policy] = WORKER_MODULES[resource];
+        context[name] = policy;
+      }
     },
+    URL, Response, Blob, AbortController, setTimeout, clearTimeout,
+    // remote-fetch.js calls the global fetch, so the stub replaces it there.
+    caches,
+    self: { clients: { matchAll: async () => openPages.map((url) => ({ url })) } },
     chrome: {
       runtime: {
         get lastError() { return runtime.lastError; },
@@ -75,6 +99,7 @@ function createBackgroundHarness({ failStorage = false, consoleOverride = null, 
     }
   };
   vm.createContext(context);
+  if (fetchOverride) globalThis.fetch = fetchOverride;
   vm.runInContext(
     fs.readFileSync(path.join(__dirname, "..", "background.js"), "utf8"),
     context
@@ -260,4 +285,106 @@ test("a storage read failure while updating the menu is logged", async () => {
   createBackgroundHarness({ failStorage: true, consoleOverride: { error: (...args) => errors.push(args) } });
   await settle();
   assert.ok(errors.some((args) => args[0] === "Failed to read the Lia context-menu state"));
+});
+
+const PNG_1PX = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+  "base64"
+);
+const ICON_URL = "https://www.google.com/s2/favicons?domain=example.com&sz=128";
+
+function createPrefetchCache() {
+  const entries = new Map();
+  const cache = {
+    put: async (url, response) => { entries.set(url, response); },
+    keys: async () => [...entries.keys()].map((url) => ({ url })),
+    delete: async (request) => entries.delete(request.url ?? request)
+  };
+  return { entries, caches: { open: async (name) => { cache.name = name; return cache; } }, cache };
+}
+
+async function prefetchClick(options = {}) {
+  const requests = [];
+  const { entries, caches, cache } = createPrefetchCache();
+  if (options.staleStagedCopy) entries.set(ICON_URL, new Response(PNG_1PX));
+  const originalFetch = globalThis.fetch;
+  try {
+    const harness = createBackgroundHarness({
+      caches,
+      initialStored: { "liaConnectedFeaturesConsent:v1": "accepted", ...options.stored },
+      openPages: options.openPages,
+      fetch: async (url, init) => {
+        requests.push({ url, init });
+        return options.response?.() ?? new Response(PNG_1PX, { headers: { "content-type": "image/png" } });
+      }
+    });
+    await harness.click({ menuItemId: "add-page-to-lia", pageUrl: "https://example.com/page" }, { title: "Example" });
+    return { harness, requests, entries, cache };
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+test("a context-menu add stages its favicon for the page without credentials", async () => {
+  const { harness, requests, entries, cache } = await prefetchClick();
+  assert.equal(harness.stored["liaPendingAddRequests:v1"].length, 1);
+  assert.deepEqual(requests.map((request) => request.url), [ICON_URL]);
+  assert.equal(requests[0].init.credentials, "omit");
+  assert.equal(cache.name, "lia-icon-prefetch-v1");
+  assert.equal((await entries.get(ICON_URL).blob()).size, PNG_1PX.length);
+  assert.ok(Number(entries.get(ICON_URL).headers.get("x-lia-fetched-at")) > 0);
+  // The worker never writes the page's trusted icon cache metadata.
+  assert.equal(harness.stored["liaIconCacheMetadata:v2"], undefined);
+});
+
+test("the favicon prefetch respects online features, open pages, the cache, and failures", async () => {
+  const cases = {
+    "online features off": { stored: { "liaConnectedFeaturesConsent:v1": "declined" } },
+    "a Lia page is open": { openPages: ["chrome-extension://lia-id/newtab.html"] },
+    "already cached": { stored: { "liaIconCacheMetadata:v2": { [ICON_URL]: { cachedAt: 1 } } } },
+    "recent lasting failure": { stored: { "liaFailedIconUrls:v1": [[ICON_URL, Date.now()]] } }
+  };
+  for (const [label, options] of Object.entries(cases)) {
+    const { harness, requests, entries } = await prefetchClick(options);
+    assert.equal(harness.stored["liaPendingAddRequests:v1"].length, 1, label);
+    assert.equal(requests.length, 0, label);
+    assert.equal(entries.size, 0, label);
+  }
+});
+
+test("the favicon prefetch stores nothing for a rejected response", async () => {
+  const responses = {
+    "HTTP error": () => new Response("missing", { status: 404, headers: { "content-type": "image/png" } }),
+    "unsupported type": () => new Response("<svg/>", { headers: { "content-type": "image/svg+xml" } }),
+    "too large": () => new Response(new Uint8Array(600_000), { headers: { "content-type": "image/png" } })
+  };
+  for (const [label, response] of Object.entries(responses)) {
+    // A staged copy from an earlier add must not survive a failed download.
+    const { harness, requests, entries } = await prefetchClick({ response, staleStagedCopy: true });
+    assert.equal(harness.stored["liaPendingAddRequests:v1"].length, 1, label);
+    assert.equal(requests.length, 1, label);
+    assert.equal(entries.size, 0, label);
+  }
+});
+
+test("the worker's icon constants match the page that validates its downloads", () => {
+  const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+  const constant = (source, name) => source.match(new RegExp(`^const ${name} = ([^;]+);`, "m"))?.[1];
+  const page = read("app.js");
+  const worker = read("background.js");
+  for (const name of [
+    "CONNECTED_FEATURES_CONSENT_KEY",
+    "ICON_CACHE_KEY",
+    "FAILED_ICON_URLS_KEY",
+    "FAILED_ICON_URLS_TTL",
+    "ICON_FETCH_TIMEOUT_MS"
+  ]) {
+    assert.ok(constant(worker, name), name);
+    assert.equal(constant(worker, name), constant(page, name), name);
+  }
+  assert.equal(constant(worker, "MAX_PREFETCHED_ICON_BYTES"), constant(page, "MAX_STORED_ICON_BYTES"));
+  const types = (source) => source
+    .match(/const SUPPORTED_ICON_TYPES = new Set\(\[([^\]]+)\]\)/)[1]
+    .replace(/\s+/g, "");
+  assert.equal(types(worker), types(page));
 });

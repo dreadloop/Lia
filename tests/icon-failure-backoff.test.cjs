@@ -172,8 +172,8 @@ function refreshHarness({ fetchRemote, put = async () => {} }) {
     temporaryIconFailures: new Map(), transientIconObjectUrls: new Map(), remoteIconElements: new Map()
   };
   const blob = new Blob([new Uint8Array([1])], { type: "image/png" });
-  const { policy } = loadFunctions(["refreshIconCache", "recordIconFailure", "clearIconFailures", "readLimitedImageBlob"], {
-    state, AbortController, Response, Blob, Uint8Array, ...require("../cache-policy.js"),
+  const { policy } = loadFunctions(["refreshIconCache", "prepareDownloadedIcon", "recordIconFailure", "clearIconFailures"], {
+    readLimitedImageBlob: require("../remote-fetch.js").readLimitedImageBlob, state, AbortController, Response, Blob, Uint8Array, ...require("../cache-policy.js"),
     connectedFeaturesEnabled: () => true, iconRequestIsCurrent: () => true,
     setTimeout: () => 1, clearTimeout() {}, ICON_FETCH_TIMEOUT_MS: 100, MAX_FAILED_ICON_URLS: 150,
     MAX_ICON_SOURCE_BYTES: 100, MAX_STORED_ICON_BYTES: 100,

@@ -57,10 +57,13 @@ not equivalent to the installed extension.
 
 ### Cache Storage
 
-Cache Storage keeps binary response copies in three named caches:
+Cache Storage keeps binary response copies in four named caches:
 
 - `lia-profile-assets-v1`: read-through copies of uploaded assets;
 - `lia-icons-v2`: disposable validated remote-icon responses;
+- `lia-icon-prefetch-v1`: favicons downloaded for **Add page to Lia** while no
+  Lia page was open. The next tab validates and moves them into
+  `lia-icons-v2`; ones it does not use are kept, at most 50;
 - `lia-backgrounds-v2`: disposable validated remote-background responses and
   display-sized background derivatives.
 
@@ -244,8 +247,10 @@ Lia can contact:
 
 The title lookup fetches at most the bounded initial HTML response and reads
 title metadata. The request reveals the requested URL to the relevant server,
-and favicon requests reveal the site's hostname to Google. Lia does not inspect
-the user's other open tabs.
+and favicon requests reveal the site's hostname to Google. When **Add page to
+Lia** is used while no Lia page is open, the extension's background worker makes
+that favicon request right away instead of when the next tab opens. Lia does not
+inspect the user's other open tabs.
 
 Icon, background, and title requests go to remote hosts without cookies, HTTP
 authentication, or other saved credentials, so a request cannot be tied to the

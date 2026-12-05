@@ -283,9 +283,9 @@ for (const timesOut of [true, false]) {
     let notifyReadStarted;
     const readStarted = new Promise(resolve => { notifyReadStarted = resolve; });
     const { policy } = loadFunctions([
-      "refreshIconCache", "readLimitedImageBlob", "recordIconFailure", "clearIconFailures"
+      "refreshIconCache", "prepareDownloadedIcon", "recordIconFailure", "clearIconFailures"
     ], {
-      state, AbortController, ...require("../cache-policy.js"), MAX_FAILED_ICON_URLS: 150, Blob, Response, Uint8Array,
+      readLimitedImageBlob: require("../remote-fetch.js").readLimitedImageBlob, state, AbortController, ...require("../cache-policy.js"), MAX_FAILED_ICON_URLS: 150, Blob, Response, Uint8Array,
       connectedFeaturesEnabled: () => true,
       ICON_FETCH_TIMEOUT_MS: 1000, MAX_ICON_SOURCE_BYTES: 100, MAX_STORED_ICON_BYTES: 100,
       SUPPORTED_ICON_TYPES: new Set(["image/png"]), ICON_CACHE_BYTE_SIZE_HEADER: "size",
@@ -390,11 +390,12 @@ test("warmIconDecode treats decode failures as non-fatal", async () => {
   assert.equal(await context.policy.warmIconDecode(""), undefined);
 });
 
-test("fetchRemote always omits credentials and keeps the caller's other options", async () => {
+test("fetchRemote always omits credentials and keeps the caller's other options", async (t) => {
   const calls = [];
-  const { policy } = loadFunctions(["fetchRemote"], {
-    fetch: async (url, options) => { calls.push({ url, options }); return "response"; }
-  });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => { calls.push({ url, options }); return "response"; };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const policy = require("../remote-fetch.js");
   const signal = new AbortController().signal;
   assert.equal(await policy.fetchRemote("https://example.test/a", { cache: "no-cache", signal }), "response");
   await policy.fetchRemote("https://example.test/b", { credentials: "include", headers: { Accept: "text/html" } });
@@ -419,7 +420,7 @@ test("an icon cache write failure logs once, releases its decoded replacement, a
   const warnings = [], revoked = [];
   const failure = new Error("cache unavailable");
   const blob = new Blob([new Uint8Array([1])], { type: "image/png" });
-  const { policy } = loadFunctions(["refreshIconCache", "recordIconFailure", "clearIconFailures"], {
+  const { policy } = loadFunctions(["refreshIconCache", "prepareDownloadedIcon", "recordIconFailure", "clearIconFailures"], {
     state, AbortController, Response, ...require("../cache-policy.js"), MAX_FAILED_ICON_URLS: 150,
     connectedFeaturesEnabled: () => true, iconRequestIsCurrent: () => true,
     setTimeout: () => 1, clearTimeout() {}, ICON_FETCH_TIMEOUT_MS: 100,

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A site added with **Add page to Lia** while no Lia tab is open now appears with its icon when you next open a new tab, instead of briefly showing its monogram. Lia downloads the icon when you add the site.
+
 ## 1.1.1 (2026-11-03)
 
 - Pressing Escape while a shortcut with an uploaded icon is saving now always cancels it. Before, on a slow computer, the shortcut could be added anyway.
