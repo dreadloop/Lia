@@ -164,7 +164,7 @@ test('import and export dialogs opened from Settings by keyboard return to the S
   expect(await focusedIs(liaPage, 'settingsButton')).toBe(true);
 });
 
-test('bulk add opened from the Add dialog by keyboard returns to the Add button', async ({ liaPage }) => {
+test('bulk add opened from the Add dialog by keyboard returns through Add to the Add button', async ({ liaPage }) => {
   await liaPage.locator('#addTileButton').focus();
   await liaPage.keyboard.press('Enter');
   await liaPage.locator('#bulkAddButton').focus();
@@ -172,6 +172,11 @@ test('bulk add opened from the Add dialog by keyboard returns to the Add button'
   await expect(liaPage.locator('#bulkAddDialog')).toBeVisible();
   await liaPage.keyboard.press('Escape');
   await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
+  await expect(liaPage.locator('#urlPromptDialog')).toBeVisible();
+  await settleFrames(liaPage);
+  expect(await focusedIs(liaPage, 'bulkAddButton')).toBe(true);
+  await liaPage.keyboard.press('Escape');
+  await expect(liaPage.locator('#urlPromptDialog')).toBeHidden();
   await settleFrames(liaPage);
   expect(await focusedIs(liaPage, 'addTileButton')).toBe(true);
 });

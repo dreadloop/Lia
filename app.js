@@ -1025,11 +1025,14 @@ function bindSecondaryListeners() {
     button.addEventListener("click", closeEditor);
   });
   document.querySelectorAll("[data-close-bulk-dialog]").forEach((button) => {
-    button.addEventListener("click", closeBulkAddDialog);
+    button.addEventListener("click", () => closeBulkAddDialog());
   });
   // Escape and other native dialog-dismissal paths bypass closeBulkAddDialog.
   // Always clear the page-level fallback backdrop and scroll lock when it closes.
-  bulkAddDialog.addEventListener("close", () => document.body.classList.remove("modal-open"));
+  bulkAddDialog.addEventListener("close", () => {
+    document.body.classList.remove("modal-open");
+    returnFromBulkAddDialog();
+  });
   searchEngineSelect.addEventListener("change", updateCustomProviderFields);
   chatbotSelect.addEventListener("change", () => {
     updateCustomProviderFields();
@@ -13621,9 +13624,14 @@ function setTileEditorSaving(saving) {
   duplicateButton.disabled = saving;
 }
 
+// Set while bulk add is open from the Add dialog, which it replaces on screen.
+// Holds Add's opener record, since closing a dialog forgets its record.
+let bulkAddReturn = null;
+
 function openBulkAddDialog() {
   // The button sits in the Add dialog, so the chain keeps Add's opener.
   inheritDialogOpener(bulkAddDialog, urlPromptDialog);
+  bulkAddReturn = urlPromptDialog.open ? { record: dialogOpeners.get(urlPromptDialog) } : null;
   closeSettingsMenu();
   closeUrlPrompt();
   bulkUrlsInput.value = "";
@@ -13639,7 +13647,10 @@ function openBulkAddDialog() {
   bulkUrlsInput.focus();
 }
 
-function closeBulkAddDialog() {
+// Dismissing bulk add returns to the Add dialog, keeping its typed URL.
+// A bulk add that adds everything closes both.
+function closeBulkAddDialog({ completed = false } = {}) {
+  if (completed) bulkAddReturn = null;
   if (typeof bulkAddDialog.close === "function") {
     bulkAddDialog.close();
   } else {
@@ -13647,6 +13658,17 @@ function closeBulkAddDialog() {
   }
 
   document.body.classList.remove("modal-open");
+}
+
+function returnFromBulkAddDialog() {
+  const pending = bulkAddReturn;
+  bulkAddReturn = null;
+  // A partial bulk add can fill the grid; then the Add button's own
+  // full-grid rule applies and focus returns to the original opener instead.
+  if (!pending || urlPromptDialog.open || !findOpenPosition()) return;
+  if (pending.record) dialogOpeners.set(urlPromptDialog, pending.record);
+  urlPromptDialog.showModal();
+  bulkAddButton.focus();
 }
 
 // The status takes the hint's slot so the dialog keeps its height. "Invalid",
@@ -13715,7 +13737,7 @@ async function handleBulkAdd(event) {
 
     // A paste of only duplicates stays open: closing would look like nothing happened.
     if (skipped.length === 0 && (additions.length > 0 || duplicates === 0)) {
-      closeBulkAddDialog();
+      closeBulkAddDialog({ completed: true });
       return;
     }
 

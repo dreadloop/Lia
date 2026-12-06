@@ -84,6 +84,7 @@ the profile, and removes it from the box. Other skipped lines stay in the box.
 A count under the box says how many lines were invalid, did not fit, or were
 already added. Fix the invalid lines or increase the grid size, then submit
 again. A paste of only duplicates keeps the dialog open to show that count.
+**Cancel** returns to the first add dialog.
 Adding multiple shortcuts uses
 hostname-derived titles and default favicons; edit individual shortcuts
 afterward when needed.

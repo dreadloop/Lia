@@ -73,6 +73,8 @@ test('bulk add keeps skipped lines, splits the causes, and does not resize the d
 
   await liaPage.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+  // A full grid leaves nothing for the Add dialog to add.
+  await expect(liaPage.locator('#urlPromptDialog')).toBeHidden();
   // The grid is full now, so the Add button would report that instead.
   await liaPage.evaluate(() => openBulkAddDialog());
   await expect(hint).toHaveText(HINT);
@@ -174,4 +176,36 @@ test('a failed bulk-add save keeps the dialog, the text, and the committed tiles
   await expect(liaPage.locator('#bulkUrlsHint')).toHaveText(HINT);
   expect(await liaPage.evaluate(() => state.tiles.length)).toBe(0);
   expect(await storedUrls(liaPage)).toEqual([]);
+});
+
+for (const [how, dismiss] of [
+  ['Cancel', (page) => page.locator('#bulkAddDialog').getByRole('button', { name: 'Cancel' }).click()],
+  ['the close button', (page) => page.locator('#bulkAddDialog').getByRole('button', { name: 'Close' }).click()],
+  ['Escape', (page) => page.keyboard.press('Escape')]
+]) {
+  test(`dismissing bulk add with ${how} returns to the Add dialog with its URL`, async ({ liaPage }) => {
+    await liaPage.locator('#addTileButton').focus();
+    await liaPage.keyboard.press('Enter');
+    await liaPage.keyboard.type('example.com');
+    await liaPage.locator('#bulkAddButton').focus();
+    await liaPage.keyboard.press('Enter');
+    await expect(liaPage.locator('#bulkAddDialog')).toBeVisible();
+    await liaPage.locator('#bulkUrlsInput').fill('https://one.test/');
+
+    await dismiss(liaPage);
+    await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
+    await expect(liaPage.locator('#urlPromptDialog')).toBeVisible();
+    await expect(liaPage.locator('#urlPromptInput')).toHaveValue('example.com');
+    await expect(liaPage.locator('#bulkAddButton')).toBeFocused();
+    await expect(liaPage.locator('body')).not.toHaveClass(/modal-open/);
+    expect(await storedUrls(liaPage)).toEqual([]);
+  });
+}
+
+test('a complete bulk add closes the Add dialog too', async ({ liaPage }) => {
+  await openBulkAdd(liaPage);
+  await liaPage.locator('#bulkUrlsInput').fill('https://one.test/');
+  await liaPage.locator('#bulkAddSubmitButton').click();
+  await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
+  await expect(liaPage.locator('#urlPromptDialog')).toBeHidden();
 });

@@ -735,7 +735,10 @@ removed, to the first shortcut or the Add button. A keyboard-focused bar button
 reveals an auto-hidden bar on purpose. Chained dialogs (Add, then Bulk add or the
 shortcut editor; Import or export, then Import) keep the first opener through
 `inheritDialogOpener`, and the restoration is skipped while another dialog is
-still open. The Online features switch in Settings listens for `click`, not
+still open. Dismissing Bulk add (Cancel, ×, or Escape, all through its `close`
+event) reopens Add with its typed URL, restores Add's opener record, and focuses
+the Bulk add button; a bulk add that adds every line, or one that fills the grid,
+does not reopen Add. The Online features switch in Settings listens for `click`, not
 `change`, because only a click reports `detail`; it records the switch as the
 opener, so a keyboard open returns focus to the Settings button after the
 flyout closes. The online-features dialog opened by a search submit, startup, or
