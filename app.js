@@ -401,7 +401,7 @@ const state = {
   // Per metadata map, the `cachedAt` of every key as this tab last saw it in
   // storage. mergeCacheMetadata tells local removals from other tabs' additions.
   cacheMetadataBaselines: {},
-  iconResizeTransitionFrame: 0,
+  positionTransitionFrame: 0,
   iconCacheMaintenanceScheduled: false,
   iconCacheMaintenanceTimer: 0,
   failedIconUrlsSaveTimer: 0,
@@ -740,6 +740,9 @@ async function init() {
     });
   }
   performance.mark("lia:render-start");
+  // applySettings can position Notes before the grid layout is known, so the
+  // first render must not ease from that position to the final one.
+  suppressPositionTransitionsUntilPaint();
   applySettings();
   preferredColorScheme?.addEventListener("change", applyTheme);
   renderSearchWidget();
@@ -6871,7 +6874,7 @@ function applySettings() {
   syncIconSizeControls();
   applyIconSize({ render: false });
   iconSizeSlider.addEventListener("input", () => {
-    suppressIconResizeTransitionsUntilPaint();
+    suppressPositionTransitionsUntilPaint();
     state.settings.iconSize = snapIconSizeToSliderStep(iconSizeSlider.value);
     syncIconSizeControls();
     applyIconSize();
@@ -11580,6 +11583,7 @@ function commitProfileView(profile, view, {
     if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) cancelGridDrags();
     const isProfileSwitch = profile.id !== state.activeProfileId;
     if (isProfileSwitch) {
+      suppressPositionTransitionsUntilPaint();
       editorSessionId += 1;
       clearSelection();
       if (typeof searchInput !== "undefined" && searchInput) searchInput.value = "";
@@ -14375,20 +14379,23 @@ function applyIconSize({ render = true } = {}) {
 }
 
 /**
- * The centered grid changes its own origin immediately as its dimensions
- * change. Keep tile positions in lockstep with that layout update instead of
- * letting their transform transitions lag behind it. Two frames ensure the
- * updated layout is painted before normal interaction transitions resume.
+ * Places tiles and widgets without their transform transitions until the next
+ * paint, so they appear in their final positions instead of easing there.
+ * Live icon resizing needs this because the centered grid changes its own
+ * origin immediately. The first render and profile switches need it because
+ * Search and Notes keep their elements and only change position. Two frames
+ * ensure the update is painted before interaction transitions resume. Nothing
+ * waits on these frames, so a hidden tab still commits at once.
  */
-function suppressIconResizeTransitionsUntilPaint() {
-  grid.classList.add("is-resizing-icons");
-  if (state.iconResizeTransitionFrame) {
-    cancelAnimationFrame(state.iconResizeTransitionFrame);
+function suppressPositionTransitionsUntilPaint() {
+  grid.classList.add("is-repositioning");
+  if (state.positionTransitionFrame) {
+    cancelAnimationFrame(state.positionTransitionFrame);
   }
-  state.iconResizeTransitionFrame = requestAnimationFrame(() => {
-    state.iconResizeTransitionFrame = requestAnimationFrame(() => {
-      grid.classList.remove("is-resizing-icons");
-      state.iconResizeTransitionFrame = 0;
+  state.positionTransitionFrame = requestAnimationFrame(() => {
+    state.positionTransitionFrame = requestAnimationFrame(() => {
+      grid.classList.remove("is-repositioning");
+      state.positionTransitionFrame = 0;
     });
   });
 }

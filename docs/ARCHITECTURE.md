@@ -131,7 +131,9 @@ changing the bar's hover state.
    tab records the stored metadata as its sync baseline before any trimming.
 5. Add any [context-menu shortcuts](#context-menu-queue) queued while no Lia
    page was open, then restore the active profile's icon and background assets.
-6. Apply settings and perform the first grid render.
+6. Apply settings and perform the first grid render. Tile and widget
+   transform transitions stay off until that render paints, so Search and
+   Notes appear in their final positions instead of easing there.
 7. Attach UI, storage-synchronization, context-queue, and idle-maintenance work.
 
 The preload barrier in step 5 is intentional. Initial tiles, icons, and
@@ -761,6 +763,10 @@ frame. A hidden document commits the complete prepared view in one task
 instead, because browsers suspend frame callbacks for hidden pages and a
 waiting commit would hold the save queue. If a document becomes hidden while a
 commit frame is pending, it releases that frame the same way.
+Search and Notes keep their elements across a switch, so the commit turns off
+tile and widget transform transitions until it paints. Otherwise both widgets
+would ease from the departing profile's positions. Nothing waits on those
+frames, so a hidden tab's commit is not delayed.
 
 Request IDs prevent an older, slower switch from overwriting a newer choice.
 Re-selecting the visible profile (menu row, Option/Alt + number, or any other

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Notes no longer slides into place when a new tab opens, and Search and Notes no longer slide when you switch profiles. They appear in place with the rest of the grid.
 - Select several shortcuts by holding Cmd+Option (Ctrl+Alt on Windows and Linux) and clicking them or drawing a box. Drag any selected shortcut to move them together, or press Delete to remove them all with one Undo.
 - Monogram letters are larger, closer to the size of logo icons beside them.
 - A site added with **Add page to Lia** while no Lia tab is open now appears with its icon when you next open a new tab, instead of briefly showing its monogram. Lia downloads the icon when you add the site.

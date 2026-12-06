@@ -1235,7 +1235,7 @@ dialog .segmented span {
   box-shadow: none;
 }
 
-.grid.is-resizing-icons .tile {
+.grid.is-repositioning .tile {
   transition:
     box-shadow 140ms ease,
     opacity 140ms ease;
@@ -1469,7 +1469,7 @@ body.hide-labels .notes-widget {
   display: none;
 }
 
-.grid.is-resizing-icons .search-widget {
+.grid.is-repositioning .search-widget {
   transition: opacity 140ms ease;
 }
 
@@ -1773,7 +1773,7 @@ textarea::placeholder {
 }
 
 .notes-widget[hidden] { display: none; }
-.grid.is-resizing-icons .notes-widget { transition: opacity 140ms ease; }
+.grid.is-repositioning .notes-widget { transition: opacity 140ms ease; }
 .notes-widget.dragging {
   z-index: 6;
   opacity: 0.92;

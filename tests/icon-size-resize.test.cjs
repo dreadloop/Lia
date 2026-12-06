@@ -11,8 +11,8 @@ function createHarness() {
   const frames = new Map();
   const cancelledFrames = [];
   let nextFrame = 1;
-  const state = { iconResizeTransitionFrame: 0 };
-  const harness = loadFunctions(["suppressIconResizeTransitionsUntilPaint"], {
+  const state = { positionTransitionFrame: 0 };
+  const harness = loadFunctions(["suppressPositionTransitionsUntilPaint"], {
     state,
     grid: {
       classList: {
@@ -45,33 +45,33 @@ function createHarness() {
 test("live icon resizing suppresses position transitions through the next paint", () => {
   const { harness, state, classes, runFrame } = createHarness();
 
-  harness.policy.suppressIconResizeTransitionsUntilPaint();
-  assert.equal(classes.has("is-resizing-icons"), true);
-  assert.equal(state.iconResizeTransitionFrame, 1);
+  harness.policy.suppressPositionTransitionsUntilPaint();
+  assert.equal(classes.has("is-repositioning"), true);
+  assert.equal(state.positionTransitionFrame, 1);
 
   runFrame(1);
-  assert.equal(classes.has("is-resizing-icons"), true);
-  assert.equal(state.iconResizeTransitionFrame, 2);
+  assert.equal(classes.has("is-repositioning"), true);
+  assert.equal(state.positionTransitionFrame, 2);
 
   runFrame(2);
-  assert.equal(classes.has("is-resizing-icons"), false);
-  assert.equal(state.iconResizeTransitionFrame, 0);
+  assert.equal(classes.has("is-repositioning"), false);
+  assert.equal(state.positionTransitionFrame, 0);
 });
 
 test("repeated slider input keeps transitions suppressed until the latest update paints", () => {
   const { harness, state, classes, frames, cancelledFrames, runFrame } = createHarness();
 
-  harness.policy.suppressIconResizeTransitionsUntilPaint();
-  harness.policy.suppressIconResizeTransitionsUntilPaint();
+  harness.policy.suppressPositionTransitionsUntilPaint();
+  harness.policy.suppressPositionTransitionsUntilPaint();
 
   assert.deepEqual(cancelledFrames, [1]);
-  assert.equal(classes.has("is-resizing-icons"), true);
-  assert.equal(state.iconResizeTransitionFrame, 2);
+  assert.equal(classes.has("is-repositioning"), true);
+  assert.equal(state.positionTransitionFrame, 2);
   assert.deepEqual([...frames.keys()], [2]);
 
   runFrame(2);
   runFrame(3);
-  assert.equal(classes.has("is-resizing-icons"), false);
+  assert.equal(classes.has("is-repositioning"), false);
 });
 
 test("the icon-size input enables the scoped transition suppression", () => {
@@ -79,17 +79,17 @@ test("the icon-size input enables the scoped transition suppression", () => {
     appSource.indexOf('iconSizeSlider.addEventListener("input"'),
     appSource.indexOf('iconSizeSlider.addEventListener("change"')
   );
-  assert.ok(inputHandler.includes("suppressIconResizeTransitionsUntilPaint();"));
+  assert.ok(inputHandler.includes("suppressPositionTransitionsUntilPaint();"));
   assert.ok(
-    inputHandler.indexOf("suppressIconResizeTransitionsUntilPaint();")
+    inputHandler.indexOf("suppressPositionTransitionsUntilPaint();")
       < inputHandler.indexOf("applyIconSize();")
   );
   assert.match(
     stylesSource,
-    /\.grid\.is-resizing-icons \.tile\s*\{[^}]*transition:\s*box-shadow 140ms ease,\s*opacity 140ms ease;/s
+    /\.grid\.is-repositioning \.tile\s*\{[^}]*transition:\s*box-shadow 140ms ease,\s*opacity 140ms ease;/s
   );
   assert.match(
     stylesSource,
-    /\.grid\.is-resizing-icons \.search-widget\s*\{\s*transition: opacity 140ms ease;\s*\}/
+    /\.grid\.is-repositioning \.search-widget\s*\{\s*transition: opacity 140ms ease;\s*\}/
   );
 });

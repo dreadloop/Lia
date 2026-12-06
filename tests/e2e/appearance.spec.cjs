@@ -252,14 +252,14 @@ test("icon sizing stays live while centered-grid position easing is suppressed",
     slider.dispatchEvent(new Event("input", { bubbles: true }));
 
     const immediate = {
-      resizing: grid.classList.contains("is-resizing-icons"),
+      resizing: grid.classList.contains("is-repositioning"),
       tileTransitionProperties: getComputedStyle(tile).transitionProperty,
       iconWidth: getComputedStyle(icon).width
     };
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    const afterFirstFrame = grid.classList.contains("is-resizing-icons");
+    const afterFirstFrame = grid.classList.contains("is-repositioning");
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    const afterSecondFrame = grid.classList.contains("is-resizing-icons");
+    const afterSecondFrame = grid.classList.contains("is-repositioning");
     return { immediate, afterFirstFrame, afterSecondFrame };
   });
 
