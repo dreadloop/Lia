@@ -198,6 +198,7 @@ const {
   MIN_NOTES_WIDGET_SIZE,
   createDefaultNotesWidget,
   findRectanglePlacement,
+  nearestFreeCell,
   normalizeNotesLayout,
   notesCellKeys,
   notesWidgetSize,
@@ -13591,7 +13592,7 @@ async function handleDuplicate() {
   const original = findTile(fields.id.value);
   if (!original) return;
 
-  const nextPosition = findOpenPosition();
+  const nextPosition = nearestFreeCell(original, occupiedGridPositions(), gridBounds());
   if (!nextPosition) {
     showGridFullMessage();
     return;
@@ -13612,6 +13613,13 @@ async function handleDuplicate() {
     updateGridLayout();
     renderChangedTiles([duplicate]);
     closeEditor();
+    // On a grid larger than the window, the nearest free cell can sit just
+    // past the visible edge.
+    tileElements.get(duplicate.id)?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+      behavior: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth"
+    });
   } finally {
     setTileEditorSaving(false);
   }

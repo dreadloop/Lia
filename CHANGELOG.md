@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Duplicate** now puts the copy in the empty cell nearest the original, preferring the cell to its right, instead of the first empty cell on the grid.
 - Cancel, ×, or Escape in **Add multiple shortcuts** now returns to the Add shortcut dialog with its typed URL, instead of closing both.
 - Notes no longer slides into place when a new tab opens, and Search and Notes no longer slide when you switch profiles. They appear in place with the rest of the grid.
 - Select several shortcuts by holding Cmd+Option (Ctrl+Alt on Windows and Linux) and clicking them or drawing a box. Drag any selected shortcut to move them together, or press Delete to remove them all with one Undo.

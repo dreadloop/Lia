@@ -199,6 +199,7 @@ exercises. These suites are good starting points:
 | `startup-orchestration.test.cjs` | Startup reads, ordering, failure isolation, and the stale hot-mirror fallback |
 | `notes-persistence.test.cjs` | Notes drafts, silent retry, and failed-save recovery |
 | `search-policy.test.cjs` | Search providers, sanitation, and rectangular occupancy and relocation |
+| `duplicate-placement.test.cjs` | Nearest free cell for a duplicated shortcut: tie-breaking, widget footprints, and a full grid |
 | `widget-resize.test.cjs` | Widget size bounds, growth direction, sliding the other widget, and nearest-cell shortcut moves |
 | `widget-layout-undo.test.cjs` | Layout snapshots for widget move and resize Undo: what counts as a change, side-effect counts, and restoring positions without other fields |
 | `import-export.test.cjs` | Export version 2, asset deduplication, and transfer limits |
@@ -259,6 +260,10 @@ Auto/Light/Dark, contrasting labels, preset choice by pointer and arrow keys,
 independent Gradient/Solid color pattern selections (including reload and
 failed-save rollback), solid/upload transitions, the startup canvas, and atomic
 profile switches.
+
+`tests/e2e/shortcut-duplicate.spec.cjs` checks that Duplicate saves the copy
+in the free cell nearest the original rather than the first free cell, and that
+a full grid shows the grid-full message and saves nothing.
 
 `tests/e2e/shortcut-undo-assets.spec.cjs` checks shared uploaded icons across
 two tabs, durable Undo restoration after cache removal, failed-write retry,

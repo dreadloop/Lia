@@ -342,6 +342,17 @@ because Search sits on a row that leaves no area of Notes' size, the refusal
 names Search and says to move it; moving widgets automatically is deliberately
 not done.
 
+Duplicate places the copy with `nearestFreeCell()` in
+`widget-layout-policy.js`: the free cell nearest the original by straight-line
+distance, outside both visible widget footprints, the same distance rule that
+widget resizing uses for covered shortcuts. Equal distances prefer the
+original's row, then closer rows, then rows below, then the right side, so the
+copy lands beside the original and after it in reading order when it can.
+Resizing keeps reading order as its own tie-break. After the save commits, the
+board scrolls just enough to show the copy when it lands past the visible edge
+of a panned grid. A full grid shows the "Grid is full" message and saves
+nothing.
+
 Search and Notes inset their visible horizontal edges by the same margin as
 shortcut icons. Their reserved cell rectangles and drag destinations stay
 unchanged.

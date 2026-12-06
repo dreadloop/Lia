@@ -333,6 +333,49 @@
     ));
   }
 
+  // Index of the cell in `cells` nearest `origin` by straight-line distance.
+  // `compareTies(candidate, best)` returns a negative number when a candidate
+  // at the same distance should win; by default the earlier cell wins.
+  function nearestCellIndex(cells, origin, compareTies = () => 0) {
+    let bestIndex = -1;
+    let bestDistance = Infinity;
+    cells.forEach((cell, index) => {
+      const distance = (cell.x - origin.x) ** 2 + (cell.y - origin.y) ** 2;
+      if (distance < bestDistance
+        || (distance === bestDistance && compareTies(cell, cells[bestIndex]) < 0)) {
+        bestDistance = distance;
+        bestIndex = index;
+      }
+    });
+    return bestIndex;
+  }
+
+  /**
+   * The free cell nearest `origin`, or null when none is free. `occupied` holds
+   * position keys for shortcuts and both visible widget footprints. Among
+   * cells at the same distance, the origin's row wins, then the closest row,
+   * then rows below over rows above, then the right side over the left, so a
+   * copy lands beside its original when it can and after it in reading order.
+   */
+  function nearestFreeCell(origin, occupied, bounds) {
+    const free = [];
+    for (let y = 0; y < bounds.rows; y += 1) {
+      for (let x = 0; x < bounds.columns; x += 1) {
+        if (!occupied.has(positionKey(x, y))) free.push({ x, y });
+      }
+    }
+    const index = nearestCellIndex(free, origin, (candidate, best) => {
+      const rank = ({ x, y }) => [
+        Math.abs(y - origin.y),
+        y < origin.y ? 1 : 0,
+        x < origin.x ? 1 : 0
+      ];
+      const [a, b] = [rank(candidate), rank(best)];
+      return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    });
+    return index < 0 ? null : free[index];
+  }
+
   // Covered shortcuts take the nearest free cell by straight-line distance,
   // in on-screen reading order, with reading order also breaking ties.
   function relocateTilesToNearest(tiles, widgetCells, peerCells, bounds) {
@@ -348,16 +391,7 @@
     if (free.length < colliding.length) return null;
     const destinationById = new Map();
     for (const tile of colliding) {
-      let bestIndex = 0;
-      let bestDistance = Infinity;
-      free.forEach((cell, index) => {
-        const distance = (cell.x - tile.x) ** 2 + (cell.y - tile.y) ** 2;
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          bestIndex = index;
-        }
-      });
-      destinationById.set(tile.id, free.splice(bestIndex, 1)[0]);
+      destinationById.set(tile.id, free.splice(nearestCellIndex(free, tile), 1)[0]);
     }
     const changedTiles = [];
     const nextTiles = tiles.map((tile) => {
@@ -532,6 +566,7 @@
     MIN_NOTES_WIDGET_SIZE,
     createDefaultNotesWidget,
     findRectanglePlacement,
+    nearestFreeCell,
     normalizeNotesLayout,
     notesCellKeys,
     notesWidgetSize,
