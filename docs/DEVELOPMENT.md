@@ -333,6 +333,14 @@ Chromium version and list any checks you could not perform:
   Move and swap using both the icon and three-dot control. Confirm a click or
   keyboard activation still opens shortcut details, and Escape cancels a drag
   without opening details on release.
+- Hold Cmd+Option (Ctrl+Alt) and select shortcuts by clicking, by a box, and by
+  a Shift box. Release the keys and confirm only selected shortcuts keep a
+  check. Drag the group onto other shortcuts, off the grid, and onto Search;
+  delete it with Delete and the bar, then Undo. Confirm a plain click ends the
+  selection and still opens the site, and that with nothing selected every
+  click, Cmd/Shift/Option-click, drag, and pan works as before. On Windows or
+  Linux, type AltGr characters into Search and Notes and confirm no circles
+  appear. Check all four theme and Glass combinations over a busy wallpaper.
 - Duplicate a shortcut with an uploaded icon and open the profile in two tabs.
   Delete one copy in each tab, keep the second Undo focused, and dismiss the
   first Undo. Restore the second shortcut and reload; its icon must survive.
@@ -502,6 +510,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | URL rules | `url-policy.js` | all entry points and URL tests |
 | Search widget | `search-policy.js`, `app.js` | profile storage, rectangular occupancy, imports, accessibility |
 | Notes widget | `widget-layout-policy.js`, `app.js` | Search occupancy, draft and retry saves, appearance previews, imports, `tests/notes-persistence.test.cjs` |
+| Shortcut selection | `tile-selection-policy.js`, `app.js`, `styles.css` | tile drag, delete and Undo, layout Undo, cross-tab sync, `tests/e2e/shortcut-selection.spec.cjs` |
 | Link drop | `link-drop-policy.js`, `app.js` | text-field and control-bar exclusions, drop preview, title lookup consent, `tests/e2e/link-drop.spec.cjs` |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
 | Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync |

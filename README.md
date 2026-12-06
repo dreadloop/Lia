@@ -19,7 +19,8 @@ access.
 
 ## What Lia does
 
-- Adds, edits, duplicates, deletes, and drag-reorders website shortcuts.
+- Adds, edits, duplicates, deletes, and drag-reorders website shortcuts, one at
+  a time or as a selected group.
 - Accepts one URL at a time, newline-separated bulk input, a dropped link, or
   the browser context menu.
 - Uses a site's favicon by default and supports monograms and custom images,
@@ -68,6 +69,8 @@ configuration first if you need to do either.
 - Open a shortcut's three-dot control to edit, duplicate, or delete it.
 - Drag a shortcut onto an empty cell to move it, or onto another shortcut to
   swap them.
+- Hold Cmd+Option (Ctrl+Alt on Windows and Linux) and click or box-select
+  shortcuts, then drag them together or press Delete.
 - Search directly from the grid widget. Select its three-dot handle to
   configure or resize it, or drag that handle to move it.
 - Open **Widgets** to show or hide Search and the local plain-text Notes

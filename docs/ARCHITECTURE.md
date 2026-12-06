@@ -43,6 +43,7 @@ downloads the favicon for such a command ahead of time.
 | `cache-policy.js` | Pure asset-reference and icon-eviction selection |
 | `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |
 | `link-drop-policy.js` | Pure dropped-link URL extraction and empty-cell target evaluation |
+| `tile-selection-policy.js` | Pure selection-chord test, box hit-testing, and group drop with displacement |
 | `state-transaction.js` | Pure persist-before-commit helper |
 
 The policy files use a small UMD-style wrapper: Node tests consume
@@ -630,10 +631,74 @@ or deletion in the meantime wins.
 
 Shortcut deletion persists before the tile is removed. Lia keeps one
 in-memory deletion snapshot while Undo is available, normally for five seconds
-with the timer paused during hover or focus. Uploaded icons retain a validated
-copy of their bytes, bounded by the accepted 750,000-byte icon limit. Undo merges
-the tile into the latest committed grid and writes its original under the same
-asset ID in the same storage batch. Switching profiles ends the pending Undo.
+with the timer paused during hover or focus. A snapshot holds every shortcut
+one delete removed (one from the editor, or a whole selection) with its index
+in the committed list. Uploaded icons retain a validated copy of their bytes,
+bounded by the accepted 750,000-byte icon limit and deduplicated by asset ID.
+Undo merges the shortcuts into the latest committed grid, back at their old
+cells when free and otherwise at the first free cells, and writes every
+original under its asset ID in the same storage batch (`restoredAssets`). It
+restores all of them or, when the grid has too little room, none. Switching
+profiles ends the pending Undo.
+
+### Shortcut selection
+
+The selection is `state.selection`, a map from shortcut ID to the cell the
+shortcut held when it was selected or last moved as a group. Rendering adds
+`.is-selected` and points the link's `aria-describedby` at a shared hidden
+"Selected" label; `#selectionStatus` announces count changes.
+
+`tile-selection-policy.js` decides whether an event carries the chord
+(Cmd+Option on macOS, Ctrl+Alt elsewhere, with Shift allowed), which cells a
+box overlaps, and how a group drop lands. `prepareGroupDrop` moves every member
+by one cell offset, pairs the non-members it covers with the cells the group
+vacated in reading order (as widget drops do), and returns invalid when any
+member would leave the grid or land on a reserved widget cell.
+
+A capture-phase `pointerdown` on the board runs before tile drags and panning.
+With the chord it stops propagation, prevents focus and text selection, and
+starts a click-or-box gesture; the matching capture `click` is canceled so a
+link never opens and the details button never opens the editor. Without the
+chord, while something is selected, it records the press: a release within the
+drag threshold on a shortcut or empty board space clears the selection and
+lets the click through, so a shortcut opens (or a modifier click opens its
+background tab) exactly as it would with nothing selected, while a drag or pan
+keeps the selection. A press on an unselected
+shortcut clears the selection at once, so its drag moves only that shortcut.
+Presses on Search, Notes, and the control bar leave the selection alone.
+
+A tile drag that starts on a selected shortcut carries every member's element
+and start pixels. The pressed shortcut's snapped target, evaluated like a
+single drag, sets the offset; `#groupDropPreview` draws one target per member
+inside the grid and marks displaced shortcuts. The drop calls
+`persistWidgetLayout` with a preparer that runs `prepareGroupDrop` again on the
+committed record inside the save queue, so a stale or changed layout writes
+nothing. The preparer also notes the members' new cells
+(`selectionGroupMoveTargets`), so a render that runs before the drop's
+continuation keeps the selection; the group-move Undo does the same for the
+cells it returns to. Success records the new
+cells and, when the group displaced other shortcuts, offers the layout Undo
+(kind `"shortcuts"`, which remembers the group so Undo can return focus to
+it). Like widget moves, a move that touched nothing else offers no Undo,
+because dragging back reverses it; any failure re-renders every member at
+its committed cell. Delete waits for a group move that is still saving, so it
+removes the moved shortcuts instead of finding them changed.
+
+A chord press keeps focus where it was, so it first blurs a focused text field
+outside the press; otherwise Delete and Escape would edit that field. When a
+delete removes a focused shortcut, or starts from the bar's Delete button,
+focus moves to the toast's Undo. A failed or canceled delete returns focus to
+the bar's button. The bar and the toasts above it rise clear of a control bar
+docked at the bottom.
+
+`syncSelectionWithTiles` runs after every grid render. If a selected shortcut
+is gone or no longer at its recorded cell, the whole selection ends. Profile
+switches clear it explicitly. Chord feedback (the `is-selection-armed` class:
+crosshair cursor and empty circles) follows `keydown`, `keyup`, and pointer
+movement, and turns off on window blur. On Windows and Linux it stays off while
+a text field has focus, because AltGr reports Ctrl+Alt there; chord clicks
+still select. Delete, Backspace, Escape, and chord+Enter act only outside
+fields, dialogs, open flyouts, and drags.
 
 ## Control-bar menus and dialog focus
 

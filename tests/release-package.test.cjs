@@ -40,6 +40,7 @@ test('release metadata and every packaged runtime reference are valid', () => {
     'state-transaction.js',
     'connected-features-policy.js',
     'link-drop-policy.js',
+    'tile-selection-policy.js',
     'app.js'
   ]);
 });

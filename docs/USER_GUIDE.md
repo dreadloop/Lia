@@ -135,7 +135,34 @@ repositioned are highlighted, and an inline warning also reports when the
 search bar will move. Releasing a valid slider change saves and applies the
 preview; an invalid size returns to the current value.
 Reordering shortcuts, widgets, and profiles currently requires a pointer.
-Keyboard access remains available for opening shortcuts and their settings.
+Keyboard access remains available for opening shortcuts and their settings,
+and for selecting and deleting shortcuts (see below).
+
+### Select several shortcuts
+
+Hold **Cmd+Option** on a Mac, or **Ctrl+Alt** on Windows and Linux. The pointer
+becomes a crosshair and every shortcut shows a circle.
+
+- Click shortcuts to add or remove them.
+- Drag a box to select the shortcuts it touches. The box replaces the current
+  selection; hold **Shift** as well to add to it. A box can start on top of a
+  shortcut, and it never selects Search or Notes.
+- On a focused shortcut, press **Cmd+Option+Enter** (**Ctrl+Alt+Enter**) to
+  add or remove it.
+
+Let go of the keys and the selection stays, shown by a filled check, and a bar
+at the bottom shows how many are selected. Then:
+
+- Drag any selected shortcut to move them together. The group keeps its shape.
+  Shortcuts it lands on move into the cells the group left, and nothing else
+  moves. A drop that would put any of them off the grid or on Search or Notes
+  snaps back. When the group pushed other shortcuts aside, select **Undo** to
+  put everything back; a move into empty cells is undone by dragging back.
+- Press **Delete** or **Backspace**, or select **Delete** in the bar, to delete
+  them all. One **Undo** restores every one.
+- Press **Escape** or click empty space to end the selection. Clicking a
+  shortcut also ends it and opens the shortcut as usual. Switching profiles
+  also ends it.
 
 ## Search the web or chat with AI
 

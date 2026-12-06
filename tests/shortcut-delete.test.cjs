@@ -121,9 +121,9 @@ test("undo merges the deleted shortcut into the latest grid and persists before 
     y: 0
   };
   const pending = {
-    tile: deleted,
-    index: 0,
-    profileId: "profile-1"
+    entries: [{ tile: deleted, index: 0 }],
+    profileId: "profile-1",
+    assetSnapshots: []
   };
   const state = {
     activeProfileId: "profile-1",
@@ -132,7 +132,7 @@ test("undo merges the deleted shortcut into the latest grid and persists before 
   const write = deferred();
   let rendered = false;
   let dismissedWith = null;
-  const harness = loadFunctions(["handleUndoShortcutDeletion"], {
+  const harness = loadFunctions(["handleUndoShortcutDeletion", "placeRestoredShortcuts", "deletedShortcutsLabel", "compareTileReadingOrder"], {
     pendingShortcutDeletion: pending,
     shortcutUndoButton: { disabled: false, textContent: "Undo" },
     shortcutUndoMessage: { textContent: "" },
@@ -197,11 +197,11 @@ test("undo moves a shortcut to an open cell when its original position was reuse
     activeProfileId: "profile-1",
     tiles: [replacement]
   };
-  const harness = loadFunctions(["handleUndoShortcutDeletion"], {
+  const harness = loadFunctions(["handleUndoShortcutDeletion", "placeRestoredShortcuts", "deletedShortcutsLabel", "compareTileReadingOrder"], {
     pendingShortcutDeletion: {
-      tile: deleted,
-      index: 0,
-      profileId: "profile-1"
+      entries: [{ tile: deleted, index: 0 }],
+      profileId: "profile-1",
+      assetSnapshots: []
     },
     shortcutUndoButton: { disabled: false, textContent: "Undo" },
     shortcutUndoMessage: { textContent: "" },
@@ -247,16 +247,16 @@ test("a failed undo write does not restore the rendered shortcut and remains ret
     y: 0
   };
   const pending = {
-    tile: deleted,
-    index: 0,
-    profileId: "profile-1"
+    entries: [{ tile: deleted, index: 0 }],
+    profileId: "profile-1",
+    assetSnapshots: []
   };
   let rendered = false;
   let storageErrors = 0;
   const shortcutUndoButton = { disabled: false, textContent: "Undo" };
   const shortcutUndoMessage = { textContent: "" };
   const shortcutUndoStatus = { textContent: "" };
-  const harness = loadFunctions(["handleUndoShortcutDeletion"], {
+  const harness = loadFunctions(["handleUndoShortcutDeletion", "placeRestoredShortcuts", "deletedShortcutsLabel", "compareTileReadingOrder"], {
     pendingShortcutDeletion: pending,
     shortcutUndoButton,
     shortcutUndoMessage,

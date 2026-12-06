@@ -10,7 +10,7 @@ function createHarness(tiles) {
     layout: { cell: 100, gap: 10 },
     settings: { columns: 3, rows: 2 }
   };
-  const harness = loadFunctions(["evaluateTileDrop", "prepareTileDrop"], {
+  const harness = loadFunctions(["evaluateTileDrop", "reservedWidgetCells", "prepareTileDrop"], {
     state,
     gridMetrics: () => state.layout,
     gridBounds: () => state.settings,
@@ -146,7 +146,7 @@ test("dropping a shortcut onto the search widget is rejected", () => {
     tiles: [tile],
     searchWidget: { enabled: true, x: 2, y: 0 }
   };
-  const harness = loadFunctions(["evaluateTileDrop", "prepareTileDrop"], {
+  const harness = loadFunctions(["evaluateTileDrop", "reservedWidgetCells", "prepareTileDrop"], {
     state,
     gridMetrics: () => ({ cell: 92, gap: 8 }),
     gridBounds: () => ({ columns: 12, rows: 6 }),
@@ -183,7 +183,7 @@ test("a drop is re-validated against the live search widget at commit time", () 
     tiles: [tile],
     searchWidget: { enabled: true, x: 2, y: 0 }
   };
-  const harness = loadFunctions(["evaluateTileDrop", "prepareTileDrop"], {
+  const harness = loadFunctions(["evaluateTileDrop", "reservedWidgetCells", "prepareTileDrop"], {
     state,
     gridMetrics: () => ({ cell: 92, gap: 8 }),
     gridBounds: () => ({ columns: 12, rows: 6 }),
@@ -307,7 +307,8 @@ test("Escape restores all active grid drags without persisting a drop", () => {
     state,
     handlePointerCancel: () => { restored.push("tile"); state.dragging = null; },
     handleSearchPointerCancel: () => { restored.push("search"); state.searchDragging = null; },
-    handleNotesPointerCancel: () => { restored.push("notes"); state.notesDragging = null; }
+    handleNotesPointerCancel: () => { restored.push("notes"); state.notesDragging = null; },
+    cancelSelectionGesture() {}
   });
   let prevented = false;
   policy.handleGridDragEscape({ key: "Escape", preventDefault: () => { prevented = true; } });

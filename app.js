@@ -109,6 +109,8 @@ const MAX_RECOVERY_BACKUP_BYTES = 8_000_000;
 const MAX_TOTAL_UPLOADED_ASSET_BYTES = 75_000_000;
 const LARGE_TRANSFER_INDICATOR_BYTES = 5_000_000;
 const DATA_TRANSFER_INDICATOR_DELAY_MS = 500;
+// Pointer travel (|dx| + |dy|, in pixels) before a press becomes a drag.
+const TILE_DRAG_THRESHOLD = 6;
 const SHORTCUT_UNDO_TIMEOUT_MS = 5_000;
 const SHORTCUT_UNDO_EXIT_MS = 140;
 const PROFILE_COPY_TIMEOUT_MS = 3000;
@@ -240,6 +242,13 @@ const {
   extractLinkUrl
 } = globalThis.LiaLinkDropPolicy;
 const {
+  isSelectionChord,
+  prepareGroupDrop,
+  selectionAfterBox,
+  selectionCountMessage,
+  tilesInBox
+} = globalThis.LiaTileSelectionPolicy;
+const {
   DEFAULT_THEME,
   sanitizeTheme,
   resolveEffectiveTheme
@@ -322,6 +331,18 @@ const state = {
   suppressNextNotesConfigClick: false,
   suppressNextClick: false,
   cancelledDragCleanup: null,
+  // Selected shortcut IDs, each mapped to the cell it occupied when selected
+  // or last moved as a group. See syncSelectionWithTiles.
+  selection: new Map(),
+  selectionChordHeld: false,
+  selectionGesture: null,
+  selectionPress: null,
+  selectionDeleting: false,
+  // Settles when the latest group move finishes saving.
+  groupMoveOperation: Promise.resolve(),
+  // Cells a group move is committing, so a render that runs before the move's
+  // continuation keeps the selection.
+  selectionGroupMoveTargets: null,
   profilesEnabled: false,
   controlBarPosition: DEFAULT_CONTROL_BAR_POSITION,
   autoHideControlBar: false,
@@ -578,6 +599,12 @@ const shortcutUndoMessage = document.querySelector("#shortcutUndoMessage");
 const shortcutUndoStatus = document.querySelector("#shortcutUndoStatus");
 const shortcutUndoButton = document.querySelector("#shortcutUndoButton");
 const shortcutUndoDismissButton = document.querySelector("#shortcutUndoDismissButton");
+const selectionBar = document.querySelector("#selectionBar");
+const selectionCount = document.querySelector("#selectionCount");
+const deleteSelectionButton = document.querySelector("#deleteSelectionButton");
+const selectionStatus = document.querySelector("#selectionStatus");
+const selectionMarquee = document.querySelector("#selectionMarquee");
+const groupDropPreview = document.querySelector("#groupDropPreview");
 const profileCopyNotification = document.querySelector("#profileCopyNotification");
 const profileCopyMessage = document.querySelector("#profileCopyMessage");
 const profileCopyStatus = document.querySelector("#profileCopyStatus");
@@ -726,6 +753,12 @@ async function init() {
   dismissEmptyProfileHintButton.addEventListener("click", dismissEmptyProfileHint);
   emptyProfileHintChip.addEventListener("pointerenter", () => setEmptyProfileHintHovered(true));
   emptyProfileHintChip.addEventListener("pointerleave", () => setEmptyProfileHintHovered(false));
+  document.addEventListener("keydown", handleSelectionKeydown);
+  document.addEventListener("keyup", handleSelectionKeyup);
+  document.addEventListener("pointermove", handleSelectionPointerMove, { passive: true });
+  boardWrap.addEventListener("pointerdown", handleSelectionPointerDown, true);
+  boardWrap.addEventListener("click", handleSelectionClick, true);
+  addEventListener("blur", releaseSelectionChord);
   grid.addEventListener("pointerdown", handlePointerDown);
   grid.addEventListener("click", handleGridClick);
   grid.addEventListener("auxclick", handleGridAuxClick);
@@ -906,6 +939,9 @@ function bindSecondaryListeners() {
   shortcutUndoButton.addEventListener("click", () => (pendingLayoutUndo
     ? handleUndoWidgetLayout() : handleUndoShortcutDeletion()));
   shortcutUndoDismissButton.addEventListener("click", () => dismissShortcutUndoNotification());
+  deleteSelectionButton.addEventListener("click", () => {
+    void deleteSelectedShortcuts().catch(reportStorageChangeError);
+  });
   shortcutUndoNotification.addEventListener("pointerenter", pauseShortcutUndoTimer);
   shortcutUndoNotification.addEventListener("pointerleave", resumeShortcutUndoTimer);
   shortcutUndoNotification.addEventListener("focusin", pauseShortcutUndoTimer);
@@ -2364,9 +2400,9 @@ function forgetProfileAssetCleanupCandidates(handledRefs) {
   // A ref held only by this page's pending Undo stays listed. If the page
   // closes before Undo, the next startup removes it. A restored ref is dropped
   // by a later pass, which finds it referenced.
-  const undoImage = pendingShortcutDeletion?.tile?.image;
+  const undoRefs = pendingUndoAssetRefs();
   return updateProfileAssetCleanupList(
-    list => list.filter(ref => ref === undoImage || !handledRefs.includes(ref))
+    list => list.filter(ref => undoRefs.includes(ref) || !handledRefs.includes(ref))
   );
 }
 
@@ -2413,8 +2449,7 @@ async function referencedProfileAssetRefs() {
   collect({ settings: state.settings, tiles: state.tiles });
   if (state.activeProfile) collect(state.activeProfile);
   for (const ref of state.stagedProfileAssetRefs) refs.add(ref);
-  const undoImage = pendingShortcutDeletion?.tile?.image;
-  if (isProfileAssetRef(undoImage)) refs.add(undoImage);
+  for (const ref of pendingUndoAssetRefs()) refs.add(ref);
   return refs;
 }
 
@@ -2763,7 +2798,7 @@ async function acknowledgePendingAddRequests(ids) {
   }
 }
 
-async function saveTiles(tiles, { restoredAsset = null, retainIf = () => true } = {}) {
+async function saveTiles(tiles, { restoredAssets = [], retainIf = () => true } = {}) {
   if (!Array.isArray(tiles)) {
     throw new TypeError("A proposed shortcut list is required.");
   }
@@ -2788,7 +2823,7 @@ async function saveTiles(tiles, { restoredAsset = null, retainIf = () => true } 
     assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
     const nextProfile = { ...profile, tiles: nextTiles };
     try {
-      await saveProfileRecord(nextProfile, { restoredAsset, retainIf });
+      await saveProfileRecord(nextProfile, { restoredAssets, retainIf });
     } catch (error) {
       if (error?.name === "AbortError") return false;
       throw error;
@@ -2910,6 +2945,7 @@ function renderTiles() {
   for (const tile of state.tiles) renderTile(tile);
   reconcileTileDomOrder();
   renderEmptyProfileHint();
+  syncSelectionWithTiles();
 }
 
 function compareTileReadingOrder(left, right) {
@@ -2993,6 +3029,7 @@ function renderChangedTiles(tiles) {
   }
   reconcileTileDomOrder();
   renderEmptyProfileHint();
+  syncSelectionWithTiles();
 }
 
 function removeRenderedTile(id) {
@@ -3004,6 +3041,7 @@ function removeRenderedTile(id) {
   tileElements.delete(id);
   renderedTileStates.delete(id);
   renderEmptyProfileHint();
+  syncSelectionWithTiles();
 }
 
 function updateTilePosition(tile, element) {
@@ -6702,15 +6740,26 @@ function handlePointerDown(event) {
   const tile = findTile(tileElement.dataset.id);
   if (!tile) return;
 
+  const stride = gridMetrics().cell + gridMetrics().gap;
   const start = {
     pointerX: event.clientX,
     pointerY: event.clientY,
     tileX: tile.x,
     tileY: tile.y,
-    pixelX: tile.x * (gridMetrics().cell + gridMetrics().gap),
-    pixelY: tile.y * (gridMetrics().cell + gridMetrics().gap),
+    pixelX: tile.x * stride,
+    pixelY: tile.y * stride,
     moved: false,
-    searchCells: new Set([...searchCellKeys(state.searchWidget), ...notesCellKeys(state.notesWidget)])
+    searchCells: reservedWidgetCells(),
+    // A press on a selected shortcut drags the whole selection.
+    group: state.selection.has(tile.id)
+      ? selectedTileIds().map((id) => {
+        const member = findTile(id);
+        const element = tileElements.get(id);
+        return member && element
+          ? { id, element, pixelX: member.x * stride, pixelY: member.y * stride }
+          : null;
+      }).filter(Boolean)
+      : null
   };
 
   state.dragging = { tile, tileElement, start, pointerId: event.pointerId };
@@ -6726,15 +6775,24 @@ function handlePointerMove(event) {
   const dx = event.clientX - start.pointerX;
   const dy = event.clientY - start.pointerY;
 
-  if (!start.moved && Math.abs(dx) + Math.abs(dy) > 6) {
+  if (!start.moved && Math.abs(dx) + Math.abs(dy) > TILE_DRAG_THRESHOLD) {
     start.moved = true;
-    tileElement.classList.add("dragging");
-    tileElement.style.willChange = "transform";
+    for (const { element } of start.group || [{ element: tileElement }]) {
+      element.classList.add("dragging");
+      element.style.willChange = "transform";
+    }
     closeFlyoutsForDrag();
   }
 
   if (!start.moved) return;
 
+  if (start.group) {
+    for (const member of start.group) {
+      positionTilePixels(member.element, member.pixelX + dx, member.pixelY + dy);
+    }
+    updateGroupDropPreview(state.dragging, dx, dy);
+    return;
+  }
   positionTilePixels(tileElement, start.pixelX + dx, start.pixelY + dy);
   updateTileDropPreview(state.dragging.tile, start, dx, dy);
 }
@@ -10669,14 +10727,13 @@ async function saveProfileRecords(profiles, {
   baselineSummaries = null,
   baselineIndex = state.profileIndexBaseline,
   baselineProfiles = [],
-  restoredAsset = null,
+  restoredAssets = [],
   retainIf = () => true
 } = {}) {
   const nextSummaries = profileSummariesWithRecords(profiles, summaries);
   const items = {};
-  if (restoredAsset && profiles.some(profile => (
-    profile.tiles.some(tile => tile.image === restoredAsset.ref)
-  ))) {
+  for (const restoredAsset of restoredAssets) {
+    if (!profiles.some(profile => profile.tiles.some(tile => tile.image === restoredAsset.ref))) continue;
     if (!isProfileAssetRef(restoredAsset.ref)
         || profileAssetByteSize(restoredAsset.ref) > MAX_STORED_ASSET_ICON_READ_BYTES
         || !isSafeTileImageDataUrl(restoredAsset.dataUrl)
@@ -11520,10 +11577,11 @@ function commitProfileView(profile, view, {
     }
     // A drag's coordinates and tile snapshot belong to the departing view.
     // Restore it before reconciliation, including refreshes of the same profile.
-    if (state.dragging || state.searchDragging || state.notesDragging) cancelGridDrags();
+    if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) cancelGridDrags();
     const isProfileSwitch = profile.id !== state.activeProfileId;
     if (isProfileSwitch) {
       editorSessionId += 1;
+      clearSelection();
       if (typeof searchInput !== "undefined" && searchInput) searchInput.value = "";
       if (typeof closeSearchProviderMenu === "function") closeSearchProviderMenu();
     }
@@ -11968,6 +12026,10 @@ async function handlePointerUp(event) {
     event.preventDefault();
     state.suppressNextClick = true;
     setTimeout(() => { state.suppressNextClick = false; }, 0);
+    if (start.group) {
+      await finishGroupDrop(drag, dx, dy);
+      return;
+    }
     const drop = prepareTileDrop(tile, start, dx, dy);
     if (!drop) return;
     try {
@@ -11985,9 +12047,9 @@ function handlePointerCancel(event) {
   if (!drag || (event && event.pointerId !== drag.pointerId)) return;
 
   stopTileDrag();
-  if (drag.start.moved) {
-    renderTile(drag.tile, { forcePosition: true });
-  }
+  if (!drag.start.moved) return;
+  if (drag.start.group) restoreGroupDragPositions(drag.start.group);
+  else renderTile(drag.tile, { forcePosition: true });
 }
 
 function cancelGridDrags() {
@@ -11996,6 +12058,7 @@ function cancelGridDrags() {
   handlePointerCancel();
   handleSearchPointerCancel();
   handleNotesPointerCancel();
+  cancelSelectionGesture();
 }
 
 function suppressCancelledDragClick(pointerId) {
@@ -12037,7 +12100,13 @@ function suppressCancelledDragClick(pointerId) {
 }
 
 function handleGridDragEscape(event) {
-  if (event.key !== "Escape" || !(state.dragging || state.searchDragging || state.notesDragging)) return;
+  if (event.key !== "Escape") return;
+  if (state.selectionGesture) {
+    event.preventDefault();
+    cancelSelectionGesture();
+    return;
+  }
+  if (!(state.dragging || state.searchDragging || state.notesDragging)) return;
   event.preventDefault();
   cancelGridDrags();
 }
@@ -12069,8 +12138,10 @@ function stopTileDrag() {
   document.removeEventListener("pointermove", handlePointerMove);
   document.removeEventListener("pointerup", handlePointerUp);
   document.removeEventListener("pointercancel", handlePointerCancel);
-  drag.tileElement.classList.remove("dragging");
-  drag.tileElement.style.willChange = "";
+  for (const { element } of drag.start.group || [{ element: drag.tileElement }]) {
+    element.classList.remove("dragging");
+    element.style.willChange = "";
+  }
   clearDropPreview();
   state.dragging = null;
 }
@@ -12111,13 +12182,7 @@ function evaluateTileDrop(tile, start, dx, dy, searchCells = start.searchCells) 
 }
 
 function prepareTileDrop(tile, start, dx, dy) {
-  const evaluation = evaluateTileDrop(
-    tile,
-    start,
-    dx,
-    dy,
-    new Set([...searchCellKeys(state.searchWidget), ...notesCellKeys(state.notesWidget)])
-  );
+  const evaluation = evaluateTileDrop(tile, start, dx, dy, reservedWidgetCells());
   if (
     !evaluation.valid
     || !evaluation.target
@@ -12193,7 +12258,414 @@ function clearDropPreview() {
   );
   // Retain the last geometry while the pseudo-element fades out. Clearing
   // these variables here would briefly move the still-visible target to 0,0.
+  groupDropPreview.replaceChildren();
+  groupDropPreview.classList.remove("is-invalid");
   updateRelocationPreviews([]);
+}
+
+// ── Shortcut selection ────────────────────────────────────────────────────
+//
+// Holding the selection chord (Cmd+Option on macOS, Ctrl+Alt elsewhere) lets
+// the pointer select shortcuts; releasing it keeps the selection. A plain
+// click ends the selection and otherwise does what it always does, and a plain
+// drag from a selected shortcut moves the whole group.
+
+function currentPlatform() {
+  return globalThis.navigator?.userAgentData?.platform || globalThis.navigator?.platform || "";
+}
+
+function selectionChordFrom(event) {
+  return isSelectionChord(event, currentPlatform());
+}
+
+// On Windows and Linux, AltGr reports Ctrl+Alt while someone types into a
+// field. Showing selection feedback there would flicker circles over the grid
+// on every accented character, so a focused field suppresses the feedback.
+// Clicks with the chord still select.
+function selectionFeedbackAllowed() {
+  return /mac/i.test(currentPlatform()) || !isEditableKeyboardTarget(document.activeElement);
+}
+
+function updateSelectionChordHeld(event) {
+  setSelectionChordHeld(selectionChordFrom(event) && selectionFeedbackAllowed());
+}
+
+function setSelectionChordHeld(held) {
+  if (state.selectionChordHeld === held) return;
+  state.selectionChordHeld = held;
+  boardWrap.classList.toggle("is-selection-armed", held);
+}
+
+function selectedTileIds() {
+  return [...state.selection.keys()];
+}
+
+function setSelection(ids, { announce = true } = {}) {
+  const next = new Map();
+  for (const id of ids) {
+    const tile = findTile(id);
+    if (tile) next.set(id, positionKey(tile.x, tile.y));
+  }
+  const changed = next.size !== state.selection.size
+    || [...next.keys()].some((id) => !state.selection.has(id));
+  state.selection = next;
+  renderSelection();
+  if (changed && announce) selectionStatus.textContent = selectionCountMessage(next.size);
+}
+
+function clearSelection(options) {
+  if (state.selection.size) setSelection([], options);
+}
+
+function toggleTileSelection(id) {
+  const ids = new Set(state.selection.keys());
+  if (ids.has(id)) ids.delete(id);
+  else ids.add(id);
+  setSelection(ids);
+}
+
+// Records where selected shortcuts now are, after a move this tab made on
+// purpose (a group move or its Undo).
+function recordSelectionPositions() {
+  setSelection(selectedTileIds(), { announce: false });
+}
+
+// A box drag previews its result without committing it.
+function renderSelection(shown = state.selection) {
+  for (const [id, element] of tileElements) {
+    const selected = shown.has(id);
+    if (element.classList.contains("is-selected") === selected) continue;
+    element.classList.toggle("is-selected", selected);
+    const link = tileChild(element, ".tile-link");
+    if (selected) link.setAttribute("aria-describedby", "tileSelectedDescription");
+    else link.removeAttribute("aria-describedby");
+  }
+  // A box in progress shows its result; the live region announces only the
+  // committed selection.
+  const count = state.selection.size;
+  selectionCount.textContent = shown.size ? `${shown.size} selected` : "";
+  if (!count && selectionBar.contains(document.activeElement)) {
+    // Hiding the focused Delete button would drop focus to the page.
+    (shortcutUndoNotification.hidden ? grid.querySelector(".tile-link") : shortcutUndoButton)
+      ?.focus({ preventScroll: true });
+  }
+  selectionBar.hidden = !count;
+  document.body.classList.toggle("has-shortcut-selection", count > 0);
+}
+
+// A selection must not outlive a change it did not make. When another tab, a
+// widget drop or resize, or a grid change removes or moves a selected
+// shortcut, the whole selection ends rather than covering other cells.
+function syncSelectionWithTiles() {
+  if (!state.selection.size) return;
+  for (const [id, key] of state.selection) {
+    const tile = findTile(id);
+    const at = tile && positionKey(tile.x, tile.y);
+    if (!tile || (at !== key && at !== state.selectionGroupMoveTargets?.get(id))) {
+      clearSelection();
+      return;
+    }
+  }
+  renderSelection(state.selectionGesture?.preview || state.selection);
+}
+
+function gridPoint(event) {
+  const bounds = grid.getBoundingClientRect();
+  return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+}
+
+function pointerTravel(fromX, fromY, event) {
+  return Math.abs(event.clientX - fromX) + Math.abs(event.clientY - fromY);
+}
+
+// Runs in the capture phase on the board, before tile drags and panning.
+function handleSelectionPointerDown(event) {
+  if (event.button !== 0 || !event.isPrimary) return;
+  state.selectionPress = null;
+  if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) return;
+  if (event.target.closest(".control-bar, #dismissEmptyProfileHintButton")) return;
+  const tileElement = event.target.closest(".tile");
+  const tileId = tileElement && findTile(tileElement.dataset.id) ? tileElement.dataset.id : null;
+  if (selectionChordFrom(event)) {
+    // No focus change, text selection, tile drag, widget drag, or pan.
+    event.preventDefault();
+    event.stopPropagation();
+    // Preventing the press also keeps focus where it was. A field left focused
+    // would take Delete and Escape as text edits, so selecting leaves it. AltGr
+    // typing makes no pointer presses, so this never interrupts typing.
+    const focused = document.activeElement;
+    if (isEditableKeyboardTarget(focused) && !focused.contains(event.target)) focused.blur();
+    if (selectionFeedbackAllowed()) setSelectionChordHeld(true);
+    startSelectionGesture(event, tileId);
+    return;
+  }
+  if (!state.selection.size || event.target.closest(".search-widget, .notes-widget")) return;
+  state.selectionPress = {
+    kind: "plain", pointerId: event.pointerId, x: event.clientX, y: event.clientY, tileId
+  };
+  // A drag from an unselected shortcut moves only that shortcut.
+  if (tileId && !state.selection.has(tileId)) clearSelection();
+}
+
+// Runs in the capture phase, so a chord click can keep a link from opening
+// and the shortcut menu button from opening the editor. A plain click ends the
+// selection and otherwise does what it always does.
+function handleSelectionClick(event) {
+  const press = state.selectionPress;
+  // Keyboard activation reports no matching pointer and is left alone.
+  if (!press || event.pointerId !== press.pointerId) return;
+  state.selectionPress = null;
+  if (press.kind === "chord") {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
+  // A drag or pan ends with a click too, even one dropped back where it
+  // started; those keep the selection.
+  if (press.moved || pointerTravel(press.x, press.y, event) > TILE_DRAG_THRESHOLD) return;
+  clearSelection();
+}
+
+function startSelectionGesture(event, tileId) {
+  state.selectionPress = { kind: "chord", pointerId: event.pointerId };
+  state.selectionGesture = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    origin: gridPoint(event),
+    tileId,
+    additive: event.shiftKey,
+    base: new Set(state.selection.keys()),
+    moved: false,
+    preview: null
+  };
+  document.addEventListener("pointermove", handleSelectionGestureMove, { passive: true });
+  document.addEventListener("pointerup", handleSelectionGestureUp);
+  document.addEventListener("pointercancel", cancelSelectionGesture);
+}
+
+function handleSelectionGestureMove(event) {
+  const gesture = state.selectionGesture;
+  if (!gesture || event.pointerId !== gesture.pointerId) return;
+  if (!gesture.moved) {
+    if (pointerTravel(gesture.startX, gesture.startY, event) <= TILE_DRAG_THRESHOLD) return;
+    gesture.moved = true;
+    closeFlyoutsForDrag();
+    selectionMarquee.hidden = false;
+  }
+  const point = gridPoint(event);
+  const box = { x1: gesture.origin.x, y1: gesture.origin.y, x2: point.x, y2: point.y };
+  selectionMarquee.style.left = `${Math.min(box.x1, box.x2)}px`;
+  selectionMarquee.style.top = `${Math.min(box.y1, box.y2)}px`;
+  selectionMarquee.style.width = `${Math.abs(box.x2 - box.x1)}px`;
+  selectionMarquee.style.height = `${Math.abs(box.y2 - box.y1)}px`;
+  gesture.preview = selectionAfterBox(gesture.base, tilesInBox(state.tiles, box, gridMetrics()), gesture.additive);
+  renderSelection(gesture.preview);
+}
+
+function handleSelectionGestureUp(event) {
+  const gesture = state.selectionGesture;
+  if (!gesture || event.pointerId !== gesture.pointerId) return;
+  stopSelectionGesture();
+  if (gesture.moved) setSelection(gesture.preview || []);
+  else if (gesture.tileId && findTile(gesture.tileId)) toggleTileSelection(gesture.tileId);
+  updateSelectionChordHeld(event);
+}
+
+function cancelSelectionGesture(event) {
+  const gesture = state.selectionGesture;
+  if (!gesture || (event?.pointerId !== undefined && event.pointerId !== gesture.pointerId)) return;
+  stopSelectionGesture();
+  renderSelection();
+}
+
+function stopSelectionGesture() {
+  document.removeEventListener("pointermove", handleSelectionGestureMove);
+  document.removeEventListener("pointerup", handleSelectionGestureUp);
+  document.removeEventListener("pointercancel", cancelSelectionGesture);
+  selectionMarquee.hidden = true;
+  state.selectionGesture = null;
+}
+
+function handleSelectionKeyup(event) {
+  updateSelectionChordHeld(event);
+}
+
+function handleSelectionPointerMove(event) {
+  if (event.pointerType !== "touch") updateSelectionChordHeld(event);
+  const press = state.selectionPress;
+  if (press?.kind === "plain" && press.pointerId === event.pointerId && !press.moved
+    && pointerTravel(press.x, press.y, event) > TILE_DRAG_THRESHOLD) {
+    press.moved = true;
+  }
+}
+
+function releaseSelectionChord() {
+  setSelectionChordHeld(false);
+  cancelSelectionGesture();
+}
+
+function selectionShortcutsBlocked(event) {
+  return event.defaultPrevented
+    || event.isComposing
+    || isEditableKeyboardTarget(event.target)
+    || document.querySelector("dialog[open]")
+    || !settingsMenu.hidden
+    || !profilesMenu.hidden
+    || !widgetsMenu.hidden
+    || !searchProviderMenu.hidden
+    || state.dragging
+    || state.searchDragging
+    || state.notesDragging
+    || state.selectionGesture;
+}
+
+function handleSelectionKeydown(event) {
+  updateSelectionChordHeld(event);
+  if (event.key === "Enter" && !event.repeat && selectionChordFrom(event)) {
+    const tileElement = event.target.closest?.(".tile");
+    if (!tileElement || !findTile(tileElement.dataset.id) || selectionShortcutsBlocked(event)) return;
+    event.preventDefault();
+    toggleTileSelection(tileElement.dataset.id);
+    return;
+  }
+  if (!state.selection.size || selectionShortcutsBlocked(event)) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    clearSelection();
+  } else if ((event.key === "Delete" || event.key === "Backspace") && !event.repeat) {
+    event.preventDefault();
+    void deleteSelectedShortcuts().catch(reportStorageChangeError);
+  }
+}
+
+async function deleteSelectedShortcuts() {
+  if (state.selectionDeleting || !state.selection.size) return;
+  state.selectionDeleting = true;
+  const fromBar = selectionBar.contains(document.activeElement);
+  try {
+    // Refocuses the bar's Delete button if the delete fails or is canceled.
+    await withControlsDisabled([deleteSelectionButton], async () => {
+      await state.groupMoveOperation;
+      await deleteSelectedShortcutsNow();
+    });
+  } finally {
+    state.selectionDeleting = false;
+  }
+  // The bar hides once its shortcuts are gone; the toast's Undo takes focus.
+  if (fromBar && selectionBar.hidden && !shortcutUndoNotification.hidden) {
+    shortcutUndoButton.focus({ preventScroll: true });
+  }
+}
+
+async function deleteSelectedShortcutsNow() {
+  const profileId = state.activeProfileId;
+  const ids = new Set(state.selection.keys());
+  const deleted = state.tiles
+    .map((tile, index) => ({ tile, index }))
+    .filter(({ tile }) => ids.has(tile.id));
+  if (!deleted.length) return;
+  const refs = [...new Set(deleted.map(({ tile }) => tile.image).filter(isProfileAssetRef))];
+  const assetSnapshots = [];
+  for (const ref of refs) assetSnapshots.push(await captureShortcutUndoAsset(ref, deleted.length));
+  const retainIf = () => state.activeProfileId === profileId
+    && deleted.every(({ tile }) => findTile(tile.id) === tile);
+  if (!retainIf()) return;
+  const saved = await saveTiles(state.tiles.filter((tile) => !ids.has(tile.id)), { retainIf });
+  if (saved === false || state.activeProfileId !== profileId
+      || state.tiles.some((tile) => ids.has(tile.id))) return;
+  const focusInDeleted = deleted.some(({ tile }) => tileElements.get(tile.id)?.contains(document.activeElement));
+  updateGridLayout();
+  showShortcutUndoNotification(deleted, profileId, assetSnapshots);
+  clearSelection({ announce: false });
+  for (const { tile } of deleted) removeRenderedTile(tile.id);
+  if (focusInDeleted) shortcutUndoButton.focus({ preventScroll: true });
+  for (const ref of refs) scheduleProfileAssetCleanup(ref);
+}
+
+function reservedWidgetCells(profile = state) {
+  return new Set([...searchCellKeys(profile.searchWidget), ...notesCellKeys(profile.notesWidget)]);
+}
+
+function groupDropOffset(drag, dx, dy) {
+  const { target } = evaluateTileDrop(drag.tile, drag.start, dx, dy, new Set());
+  return target ? { x: target.x - drag.start.tileX, y: target.y - drag.start.tileY } : null;
+}
+
+function updateGroupDropPreview(drag, dx, dy) {
+  const offset = groupDropOffset(drag, dx, dy);
+  const key = offset ? `${offset.x}:${offset.y}` : "outside";
+  if (key === state.dropPreviewKey) return;
+  state.dropPreviewKey = key;
+  const drop = offset && prepareGroupDrop(
+    state.tiles, drag.start.group.map(({ id }) => id), offset, drag.start.searchCells, gridBounds()
+  );
+  grid.classList.add("is-drop-previewing");
+  grid.classList.toggle("is-drop-outside", !drop);
+  groupDropPreview.classList.toggle("is-invalid", !drop?.valid);
+  const { cell, gap } = gridMetrics();
+  const { columns, rows } = gridBounds();
+  const targets = (drop?.targets || []).filter(({ x, y }) => x >= 0 && y >= 0 && x < columns && y < rows);
+  while (groupDropPreview.children.length < targets.length) {
+    groupDropPreview.append(document.createElement("span"));
+  }
+  [...groupDropPreview.children].forEach((element, index) => {
+    const target = targets[index];
+    element.hidden = !target;
+    if (!target) return;
+    element.style.left = `${target.x * (cell + gap)}px`;
+    element.style.top = `${target.y * (cell + gap)}px`;
+  });
+  updateRelocationPreviews(drop?.valid ? drop.displacedIds?.map((id) => ({ id })) || [] : []);
+}
+
+function restoreGroupDragPositions(group) {
+  for (const { id } of group) {
+    const tile = findTile(id);
+    if (tile) renderTile(tile, { forcePosition: true });
+  }
+}
+
+function finishGroupDrop(drag, dx, dy) {
+  const operation = persistGroupDrop(drag, dx, dy);
+  // Delete waits for a move still saving, so it acts on the moved shortcuts
+  // instead of finding them changed and doing nothing.
+  state.groupMoveOperation = operation.catch(() => undefined);
+  return operation;
+}
+
+async function persistGroupDrop(drag, dx, dy) {
+  const ids = drag.start.group.map(({ id }) => id);
+  const offset = groupDropOffset(drag, dx, dy);
+  const drop = offset && prepareGroupDrop(state.tiles, ids, offset, reservedWidgetCells(), gridBounds());
+  if (!drop?.valid || !drop.moved) return restoreGroupDragPositions(drag.start.group);
+  const profileId = state.activeProfileId;
+  let before = null;
+  try {
+    const committed = await persistWidgetLayout((profile) => {
+      const queued = prepareGroupDrop(
+        profile.tiles, ids, offset, reservedWidgetCells(profile), sanitizeSettings(profile.settings)
+      );
+      if (!queued?.valid || !queued.moved) return null;
+      before = widgetLayoutOf(profile);
+      // Lets a render that runs before this continuation keep the selection.
+      state.selectionGroupMoveTargets = new Map(queued.targets.map(({ id, x, y }) => [id, positionKey(x, y)]));
+      return { tiles: queued.tiles };
+    });
+    if (!committed || state.activeProfileId !== profileId) {
+      restoreGroupDragPositions(drag.start.group);
+      return;
+    }
+    recordSelectionPositions();
+    renderTiles();
+    restoreGroupDragPositions(drag.start.group);
+    offerLayoutUndo("shortcuts", before, widgetLayoutOf(state.activeProfile), profileId, ids);
+  } catch (error) {
+    restoreGroupDragPositions(drag.start.group);
+    throw error;
+  } finally {
+    state.selectionGroupMoveTargets = null;
+  }
 }
 
 function openEditor(tile = null, { focusTitle = true } = {}) {
@@ -12677,14 +13149,16 @@ async function handleDelete() {
     updateGridLayout();
     removeRenderedTile(id);
     closeEditor();
-    showShortcutUndoNotification(deleted, deletedIndex, profileId, assetSnapshot);
+    showShortcutUndoNotification(
+      [{ tile: deleted, index: deletedIndex }], profileId, assetSnapshot ? [assetSnapshot] : []
+    );
     if (isProfileAssetRef(deleted.image)) scheduleProfileAssetCleanup(deleted.image);
   } finally {
     setTileEditorSaving(false);
   }
 }
 
-async function captureShortcutUndoAsset(ref) {
+async function captureShortcutUndoAsset(ref, deletedCount = 1) {
   try {
     if (!isProfileAssetRef(ref)
         || profileAssetByteSize(ref) > MAX_STORED_ASSET_ICON_READ_BYTES) {
@@ -12700,21 +13174,31 @@ async function captureShortcutUndoAsset(ref) {
     return { ref, dataUrl };
   } catch (error) {
     if (error?.name === "StorageError") throw error;
-    throw namedError("AssetReadError", "Lia could not read this uploaded icon. The shortcut was not deleted. Change the icon or reload this tab, then try again.");
+    throw namedError("AssetReadError", deletedCount === 1
+      ? "Lia could not read this uploaded icon. The shortcut was not deleted. Change the icon or reload this tab, then try again."
+      : "Lia could not read an uploaded icon. The shortcuts were not deleted. Change that icon or reload this tab, then try again.");
   }
 }
 
-function showShortcutUndoNotification(tile, index, profileId, assetSnapshot = null) {
+// Names one shortcut by title and a group by count, in the toast and in the
+// status announcement.
+function deletedShortcutsLabel(entries, quoted) {
+  if (entries.length !== 1) return `${entries.length} shortcuts`;
+  return quoted ? `"${entries[0].tile.title}"` : entries[0].tile.title;
+}
+
+// One Undo restores every shortcut a single delete removed. `entries` holds
+// each removed shortcut with its index in the committed list.
+function showShortcutUndoNotification(entries, profileId, assetSnapshots = []) {
   dismissProfileCopyNotification({ immediate: true });
   dismissShortcutUndoNotification({ immediate: true });
   pendingShortcutDeletion = {
-    tile: { ...tile },
-    index,
+    entries: entries.map(({ tile, index }) => ({ tile: { ...tile }, index })),
     profileId,
-    assetSnapshot
+    assetSnapshots
   };
-  shortcutUndoMessage.textContent = `Deleted "${tile.title}"`;
-  shortcutUndoStatus.textContent = `Deleted ${tile.title}. Undo is available for five seconds.`;
+  shortcutUndoMessage.textContent = `Deleted ${deletedShortcutsLabel(entries, true)}`;
+  shortcutUndoStatus.textContent = `Deleted ${deletedShortcutsLabel(entries, false)}. Undo is available for five seconds.`;
   shortcutUndoButton.textContent = "Undo";
   shortcutUndoButton.disabled = false;
   shortcutUndoButton.hidden = false;
@@ -12770,8 +13254,8 @@ function dismissShortcutUndoNotification({ cleanup = true, immediate = false } =
   pendingShortcutDeletion = null;
   pendingLayoutUndo = null;
   shortcutUndoStatus.textContent = "";
-  if (cleanup && isProfileAssetRef(pending?.tile.image)) {
-    scheduleProfileAssetCleanup(pending.tile.image);
+  if (cleanup) {
+    for (const ref of undoAssetRefs(pending)) scheduleProfileAssetCleanup(ref);
   }
   if (shortcutUndoNotification.hidden || immediate) {
     finishShortcutUndoDismissal();
@@ -12879,6 +13363,39 @@ function finishProfileCopyDismissal() {
   profileCopyMessage.textContent = "";
 }
 
+function undoAssetRefs(pending) {
+  return [...new Set((pending?.entries || [])
+    .map(({ tile }) => tile.image)
+    .filter(isProfileAssetRef))];
+}
+
+// Uploaded icons that only the pending Undo still references.
+function pendingUndoAssetRefs() {
+  return undoAssetRefs(pendingShortcutDeletion);
+}
+
+// Restores every shortcut at its old cell when that cell is still free, and
+// otherwise at the first free cell. All or nothing: a grid without room for
+// every shortcut restores none of them.
+function placeRestoredShortcuts(entries) {
+  const occupied = occupiedGridPositions();
+  const placed = new Map();
+  for (const { tile } of entries) {
+    const key = positionKey(tile.x, tile.y);
+    if (occupied.has(key)) continue;
+    occupied.add(key);
+    placed.set(tile.id, { ...tile });
+  }
+  for (const { tile } of entries) {
+    if (placed.has(tile.id)) continue;
+    const position = findAvailablePositionInSet(occupied);
+    if (!position) return null;
+    occupied.add(positionKey(position.x, position.y));
+    placed.set(tile.id, { ...tile, ...position });
+  }
+  return entries.map(({ tile, index }) => ({ tile: placed.get(tile.id), index }));
+}
+
 async function handleUndoShortcutDeletion() {
   const pending = pendingShortcutDeletion;
   if (!pending || shortcutUndoButton.disabled) return;
@@ -12886,52 +13403,53 @@ async function handleUndoShortcutDeletion() {
     dismissShortcutUndoNotification({ immediate: true });
     return;
   }
-  if (findTile(pending.tile.id)) {
+  const missing = pending.entries.filter(({ tile }) => !findTile(tile.id));
+  if (!missing.length) {
     dismissShortcutUndoNotification({ cleanup: false });
     return;
   }
 
-  const occupied = occupiedGridPositions();
-  let restoredTile = { ...pending.tile };
-  if (occupied.has(positionKey(restoredTile.x, restoredTile.y))) {
-    const position = findAvailablePositionInSet(occupied);
-    if (!position) {
-      showShortcutUndoFailure(`Could not restore "${pending.tile.title}" because the grid is full.`);
-      return;
-    }
-    restoredTile = { ...restoredTile, ...position };
+  const restored = placeRestoredShortcuts(missing);
+  if (!restored) {
+    showShortcutUndoFailure(`Could not restore ${deletedShortcutsLabel(missing, true)} because the grid is full.`);
+    return;
   }
 
+  // Ascending original indices rebuild the original order around the
+  // shortcuts that stayed.
   const nextTiles = [...state.tiles];
-  nextTiles.splice(Math.min(pending.index, nextTiles.length), 0, restoredTile);
+  for (const { tile, index } of [...restored].sort((left, right) => left.index - right.index)) {
+    nextTiles.splice(Math.min(index, nextTiles.length), 0, tile);
+  }
   shortcutUndoButton.disabled = true;
   pauseShortcutUndoTimer();
   try {
     const saved = await saveTiles(nextTiles, {
-      restoredAsset: pending.assetSnapshot,
+      restoredAssets: pending.assetSnapshots,
       retainIf: () => pendingShortcutDeletion === pending
         && state.activeProfileId === pending.profileId
     });
     if (saved === false || state.activeProfileId !== pending.profileId) return;
-    if (!findTile(restoredTile.id)) {
+    if (!restored.some(({ tile }) => findTile(tile.id))) {
       if (pendingShortcutDeletion === pending) dismissShortcutUndoNotification();
       return;
     }
     if (pendingShortcutDeletion === pending) dismissShortcutUndoNotification({ cleanup: false });
     updateGridLayout();
     renderTiles();
-    tileElements.get(restoredTile.id)?.querySelector(".tile-link")?.focus();
+    const first = [...restored].sort((left, right) => compareTileReadingOrder(left.tile, right.tile))[0];
+    tileElements.get(first.tile.id)?.querySelector(".tile-link")?.focus();
   } catch (error) {
     if (error?.name === "AbortError") return;
     if (pendingShortcutDeletion === pending) {
-      shortcutUndoMessage.textContent = `Could not restore "${pending.tile.title}"`;
-      shortcutUndoStatus.textContent = `Could not restore ${pending.tile.title}. Try again.`;
+      shortcutUndoMessage.textContent = `Could not restore ${deletedShortcutsLabel(missing, true)}`;
+      shortcutUndoStatus.textContent = `Could not restore ${deletedShortcutsLabel(missing, false)}. Try again.`;
       shortcutUndoButton.textContent = "Try again";
       shortcutUndoButton.disabled = false;
       startShortcutUndoTimer();
     }
     if (error?.name === "StorageError") reportStorageError(error);
-    else console.error("Failed to restore a deleted shortcut", error);
+    else console.error("Failed to restore deleted shortcuts", error);
   }
 }
 
@@ -12950,27 +13468,39 @@ async function persistUndoableWidgetLayout(kind, persist, prepare) {
     return candidate;
   });
   if (committed && before && state.activeProfileId === profileId) {
-    offerWidgetLayoutUndo(kind, before, widgetLayoutOf(state.activeProfile), profileId);
+    offerLayoutUndo(kind, before, widgetLayoutOf(state.activeProfile), profileId);
   }
   return committed;
 }
 
 // Names only the side effects. The user just moved or resized the widget, and
 // Undo reverts that too.
-function widgetLayoutUndoMessage(kind, { peerMoved, shortcutsMoved }) {
+function layoutUndoMessage(kind, { peerMoved, shortcutsMoved }, groupSize) {
   const shortcuts = shortcutsMoved
     ? `${shortcutsMoved} ${shortcutsMoved === 1 ? "shortcut" : "shortcuts"}` : "";
+  if (kind === "shortcuts") {
+    // Shortcuts the group landed on are named separately from the group.
+    const others = shortcutsMoved - groupSize;
+    const group = `${groupSize} ${groupSize === 1 ? "shortcut" : "shortcuts"}`;
+    return `Moved ${group} and ${others} ${others === 1 ? "other" : "others"}`;
+  }
   const peer = peerMoved ? widgetName(kind === "notes" ? "search" : "notes") : "";
   return `Moved ${[peer, shortcuts].filter(Boolean).join(" and ")}`;
 }
 
-function offerWidgetLayoutUndo(kind, before, after, profileId) {
+// Undo is offered only when the action moved something besides itself. A
+// group move counts its own shortcuts as moved, so it qualifies only when it
+// displaced others; a move into empty cells is undone by dragging back.
+function offerLayoutUndo(kind, before, after, profileId, groupIds = []) {
   const effects = widgetLayoutSideEffects(kind, before, after);
-  if (!effects.peerMoved && !effects.shortcutsMoved) return;
-  const message = widgetLayoutUndoMessage(kind, effects);
+  const othersMoved = kind === "shortcuts"
+    ? effects.shortcutsMoved > groupIds.length
+    : effects.peerMoved || effects.shortcutsMoved;
+  if (!othersMoved) return;
+  const message = layoutUndoMessage(kind, effects, groupIds.length);
   dismissProfileCopyNotification({ immediate: true });
   dismissShortcutUndoNotification({ immediate: true });
-  pendingLayoutUndo = { kind, before, after, profileId };
+  pendingLayoutUndo = { kind, before, after, profileId, groupIds };
   shortcutUndoMessage.textContent = message;
   shortcutUndoStatus.textContent = `${message}. Undo is available for five seconds.`;
   shortcutUndoButton.textContent = "Undo";
@@ -13007,11 +13537,28 @@ async function handleUndoWidgetLayout() {
         changed = true;
         return null;
       }
+      if (pending.kind === "shortcuts") {
+        // As for the move itself, a render before this continuation keeps the
+        // selection at the cells the group returns to.
+        state.selectionGroupMoveTargets = new Map([...pending.before.tiles]
+          .map(([id, { x, y }]) => [id, positionKey(x, y)]));
+      }
       return restoreWidgetLayout(profile, pending.before);
     });
     if (changed) return stale();
     if (!committed || state.activeProfileId !== pending.profileId) return;
     if (pendingLayoutUndo === pending) dismissShortcutUndoNotification();
+    if (pending.kind === "shortcuts") {
+      // Undoing a group move keeps the group selected where it returns to.
+      recordSelectionPositions();
+      renderTiles();
+      const focus = document.activeElement;
+      if (!focus || focus === document.body || shortcutUndoNotification.contains(focus)) {
+        const [first] = pending.groupIds.map(findTile).filter(Boolean).sort(compareTileReadingOrder);
+        if (first) tileElements.get(first.id)?.querySelector(".tile-link")?.focus({ preventScroll: true });
+      }
+      return;
+    }
     renderTiles();
     renderSearchWidget();
     renderNotesWidget();
@@ -13027,6 +13574,8 @@ async function handleUndoWidgetLayout() {
     }
     if (error?.name === "StorageError") reportStorageError(error);
     else console.error("Failed to undo a widget layout change", error);
+  } finally {
+    state.selectionGroupMoveTargets = null;
   }
 }
 

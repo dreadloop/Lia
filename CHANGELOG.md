@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Select several shortcuts by holding Cmd+Option (Ctrl+Alt on Windows and Linux) and clicking them or drawing a box. Drag any selected shortcut to move them together, or press Delete to remove them all with one Undo.
 - Monogram letters are larger, closer to the size of logo icons beside them.
 - A site added with **Add page to Lia** while no Lia tab is open now appears with its icon when you next open a new tab, instead of briefly showing its monogram. Lia downloads the icon when you add the site.
 - Closing or leaving a new tab while it is still loading no longer deletes saved site icons or a background added by URL. Before, the next new tab could show monograms and no background until Lia downloaded them again, which needs online features.

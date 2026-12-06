@@ -20,9 +20,11 @@ function harness() {
     'referencedProfileAssetRefs', 'cleanupProfileAssets', 'removeUnreferencedProfileAssets',
     'sanitizeProfileAssetCleanupList', 'updateProfileAssetCleanupList',
     'recordProfileAssetCleanupCandidates', 'forgetProfileAssetCleanupCandidates',
-    'processPersistedProfileAssetCleanup', 'scheduleProfileAssetCleanup'
+    'processPersistedProfileAssetCleanup', 'scheduleProfileAssetCleanup',
+    'undoAssetRefs', 'pendingUndoAssetRefs'
   ], {
-    state, PROFILES_INDEX_KEY: 'index', pendingShortcutDeletion: { tile: { image: 'asset:undo' } },
+    state, PROFILES_INDEX_KEY: 'index',
+    pendingShortcutDeletion: { entries: [{ tile: { image: 'asset:undo' } }] },
     PROFILE_ASSET_CLEANUP_KEY: 'cleanup', MAX_PROFILE_ASSET_CLEANUP_CANDIDATES: 4,
     console: { warn() {} }, setTimeout: callback => callback,
     storageGet: async key => {

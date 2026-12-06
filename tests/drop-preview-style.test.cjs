@@ -23,6 +23,16 @@ test("drop preview defines theme-independent contrast tokens", () => {
   assert.match(root, /--drop-preview-edge-light:\s*rgba\(/);
   assert.match(root, /--drop-preview-edge-dark:\s*rgba\(/);
   assert.match(root, /--drop-preview-invalid-edge:\s*#b51b1d;/);
+  assert.match(root, /--drop-target-edge:\s*color-mix\(in srgb, #2f6fed/);
+});
+
+test("a group drag's targets share the single target's colors", () => {
+  const group = ruleBody(".group-drop-preview > span {");
+  const invalid = ruleBody(".group-drop-preview.is-invalid > span {");
+  assert.match(group, /border: 2px solid var\(--drop-target-edge\);/);
+  assert.match(group, /background: var\(--drop-target-fill\);/);
+  assert.match(invalid, /border-color: var\(--drop-preview-invalid-edge\);/);
+  assert.match(invalid, /background: var\(--drop-target-invalid-fill\);/);
 });
 
 test("revealed grid quiets imagery and draws dual-tone lines and boundary", () => {
@@ -43,7 +53,7 @@ test("valid and invalid targets use their own border colors without contrast rin
     assert.doesNotMatch(body, /var\(--drop-preview-edge-light\)/);
     assert.doesNotMatch(body, /var\(--drop-preview-edge-dark\)/);
   }
-  assert.match(target, /#2f6fed/);
+  assert.match(target, /var\(--drop-target-edge\)/);
   assert.doesNotMatch(target, /var\(--accent\)/);
   assert.doesNotMatch(target, /border-color\s+\d+ms/);
   assert.match(invalid, /border-color:\s*var\(--drop-preview-invalid-edge\)/);

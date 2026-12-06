@@ -205,6 +205,7 @@ test("a profile view changes live state only inside one animation frame", async 
     tiles: [{ id: "A-tile" }]
   };
   const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
+    clearSelection() {},
     document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
     cancelAnimationFrame() {},
     editorSessionId: 0,
@@ -268,6 +269,7 @@ test("a superseded profile view cannot commit inside its animation frame", async
     tiles: [{ id: "B-tile" }]
   };
   const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
+    clearSelection() {},
     document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
     cancelAnimationFrame() {},
     editorSessionId: 0,
@@ -323,6 +325,7 @@ test("a successful profile view commit clears the transient search draft atomica
   const searchInput = { value: "keep this draft" };
   let menuClosed = 0;
   const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
+    clearSelection() {},
     document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
     cancelAnimationFrame() {},
     editorSessionId: 0,
@@ -375,6 +378,7 @@ test("a superseded profile view leaves the transient search draft untouched", as
   const searchInput = { value: "keep this draft" };
   let menuClosed = 0;
   const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
+    clearSelection() {},
     document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
     cancelAnimationFrame() {},
     editorSessionId: 0,
@@ -570,7 +574,7 @@ test("both same-profile refreshes and switches cancel a drag before committing t
   for (const nextId of ["A", "B"]) {
     const state = { activeProfileId: "A", dragging: {} };
     const { policy } = loadFunctions(["commitProfileView"], {
-      state, editorSessionId: 0,
+      state, editorSessionId: 0, clearSelection() {},
       scheduleProfileViewCommit: async callback => callback(),
       cancelGridDrags: () => { assert.equal(state.activeProfileId, "A"); state.dragging = null; },
       activateIconView() {}, replaceActiveIconAtlas() {}, releaseInactiveProfileAssetObjectUrls() {},

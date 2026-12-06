@@ -75,7 +75,7 @@ function deleteHarness() {
     setTileEditorSaving: saving => actions.push(saving ? 'busy' : 'ready'),
     saveTiles: async (tiles, { retainIf }) => { assert.equal(retainIf(), true); actions.push('write'); state.tiles = tiles; },
     updateGridLayout() {}, removeRenderedTile: () => actions.push('remove'), closeEditor: () => actions.push('close'),
-    showShortcutUndoNotification: (_tile, _index, _profile, snapshot) => snapshots.push(snapshot),
+    showShortcutUndoNotification: (_entries, _profile, assetSnapshots) => snapshots.push(...assetSnapshots),
     scheduleProfileAssetCleanup: () => actions.push('cleanup')
   });
   return Object.assign(h, { gate, tile, state, actions, snapshots });
@@ -133,12 +133,38 @@ function restoreHarness() {
 
 test('Undo restores the original, profile, hot mirror and summaries in one batch', async () => {
   const h = restoreHarness();
-  await h.policy.saveProfileRecords([h.profile], { restoredAsset: { ref, dataUrl } });
+  await h.policy.saveProfileRecords([h.profile], { restoredAssets: [{ ref, dataUrl }] });
   assert.equal(h.writes.length, 1);
   assert.deepEqual(h.writes[0], {
     'asset:synthetic': dataUrl, 'profile:a': h.profile, hot: h.profile,
     index: [{ id: 'a', assetRefs: [ref] }]
   });
+});
+
+test('Undo of a group restores every uploaded original with the profile in one batch', async () => {
+  const h = restoreHarness();
+  const otherPng = Buffer.concat([png.subarray(0, png.length - 12), png.subarray(png.length - 12)]);
+  const otherRef = `lia-asset:v1:other:${otherPng.length}`;
+  const otherDataUrl = `data:image/png;base64,${otherPng.toString('base64')}`;
+  h.profile.tiles.push({ id: 'second', image: otherRef }, { id: 'third', image: ref });
+  await h.policy.saveProfileRecords([h.profile], {
+    restoredAssets: [{ ref, dataUrl }, { ref: otherRef, dataUrl: otherDataUrl }]
+  });
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.writes[0]['asset:synthetic'], dataUrl);
+  assert.equal(h.writes[0]['asset:other'], otherDataUrl);
+  assert.deepEqual(h.writes[0]['profile:a'], h.profile);
+});
+
+test('one invalid snapshot in a group blocks the whole restore before any write', async () => {
+  const h = restoreHarness();
+  const badRef = `lia-asset:v1:bad:${png.length}`;
+  h.profile.tiles.push({ id: 'second', image: badRef });
+  await assert.rejects(h.policy.saveProfileRecords([h.profile], {
+    restoredAssets: [{ ref, dataUrl }, { ref: badRef, dataUrl: `data:image/png;base64,${Buffer.alloc(png.length).toString('base64')}` }]
+  }), /retained uploaded icon is invalid/);
+  assert.equal(h.writes.length, 0);
+  assert.equal(h.state.profiles, h.old);
 });
 
 test('a failed combined restore cannot commit profile summaries or release its snapshot', async () => {
@@ -148,7 +174,7 @@ test('a failed combined restore cannot commit profile summaries or release its s
     assert.equal(items['asset:synthetic'], dataUrl);
     throw namedError('StorageError', 'Synthetic write failure');
   };
-  await assert.rejects(h.policy.saveProfileRecords([h.profile], { restoredAsset: snapshot }), { name: 'StorageError' });
+  await assert.rejects(h.policy.saveProfileRecords([h.profile], { restoredAssets: [snapshot] }), { name: 'StorageError' });
   assert.equal(h.state.profiles, h.old);
   assert.deepEqual(snapshot, { ref, dataUrl });
 });
@@ -156,7 +182,7 @@ test('a failed combined restore cannot commit profile summaries or release its s
 test('a rebased profile that no longer references the retained icon does not restore orphan bytes', async () => {
   const h = restoreHarness();
   h.profile.tiles[0].image = '';
-  await h.policy.saveProfileRecords([h.profile], { restoredAsset: { ref, dataUrl } });
+  await h.policy.saveProfileRecords([h.profile], { restoredAssets: [{ ref, dataUrl }] });
   assert.equal(Object.hasOwn(h.writes[0], 'asset:synthetic'), false);
 });
 
@@ -168,7 +194,7 @@ for (const [description, snapshot] of [
   test(`restore rejects ${description} before any storage write`, async () => {
     const h = restoreHarness();
     h.profile.tiles[0].image = snapshot.ref;
-    await assert.rejects(h.policy.saveProfileRecords([h.profile], { restoredAsset: snapshot }), /retained uploaded icon is invalid/);
+    await assert.rejects(h.policy.saveProfileRecords([h.profile], { restoredAssets: [snapshot] }), /retained uploaded icon is invalid/);
     assert.equal(h.writes.length, 0);
     assert.equal(h.state.profiles, h.old);
   });
@@ -184,12 +210,12 @@ test('a canceled tile save does not adopt its proposed profile or refresh icons'
     searchCellKeys: () => [], notesCellKeys: () => [], sanitizeSettings: value => value,
     positionKey: (x, y) => `${x}:${y}`, assertActiveProfileWithinStorageLimit() {}, namedError,
     saveProfileRecord: async (_profile, options) => {
-      assert.equal(options.restoredAsset, snapshot);
+      assert.deepEqual(options.restoredAssets, [snapshot]);
       throw namedError('AbortError', 'Canceled while waiting for the storage lock');
     },
     activateIconView: () => { activated = true; }
   });
-  const saved = await h.policy.saveTiles([{ id: 'tile', image: ref, x: 0, y: 0 }], { restoredAsset: snapshot });
+  const saved = await h.policy.saveTiles([{ id: 'tile', image: ref, x: 0, y: 0 }], { restoredAssets: [snapshot] });
   assert.equal(saved, false);
   assert.equal(state.activeProfile, profile);
   assert.equal(state.tiles, profile.tiles);

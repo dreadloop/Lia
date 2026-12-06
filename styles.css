@@ -92,6 +92,13 @@
   --drop-preview-edge-light: rgba(255, 255, 255, 0.9);
   --drop-preview-edge-dark: rgba(8, 12, 18, 0.68);
   --drop-preview-invalid-edge: #b51b1d;
+  /* Landing targets: one cell for a shortcut, a footprint for a widget, and
+     one cell per member for a group. */
+  --drop-target-edge: color-mix(in srgb, #2f6fed 74%, var(--ink));
+  --drop-target-fill: color-mix(in srgb, #2f6fed 13%, transparent);
+  --drop-target-shadow: 0 4px 16px color-mix(in srgb, #2f6fed 22%, transparent);
+  --drop-target-invalid-fill: color-mix(in srgb, #c71616 13%, transparent);
+  --drop-target-invalid-shadow: 0 4px 16px color-mix(in srgb, #c71616 24%, transparent);
   --columns: 11;
   --rows: 7;
   --radius-sm: 6px;
@@ -1106,10 +1113,10 @@ dialog .segmented span {
   box-sizing: border-box;
   width: var(--drop-preview-width);
   height: var(--drop-preview-height);
-  border: 2px solid color-mix(in srgb, #2f6fed 74%, var(--ink));
+  border: 2px solid var(--drop-target-edge);
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, #2f6fed 13%, transparent);
-  box-shadow: 0 4px 16px color-mix(in srgb, #2f6fed 22%, transparent);
+  background: var(--drop-target-fill);
+  box-shadow: var(--drop-target-shadow);
   transform: scale(0.97);
   transition:
     opacity 80ms ease,
@@ -1145,12 +1152,62 @@ dialog .segmented span {
 
 .grid.is-drop-previewing.has-invalid-drop-target::after {
   border-color: var(--drop-preview-invalid-edge);
-  background: color-mix(in srgb, #c71616 13%, transparent);
-  box-shadow: 0 4px 16px color-mix(in srgb, #c71616 24%, transparent);
+  background: var(--drop-target-invalid-fill);
+  box-shadow: var(--drop-target-invalid-shadow);
 }
 
 .grid.is-drop-outside::before {
   box-shadow: inset 0 0 0 2px var(--drop-preview-invalid-edge);
+}
+
+/* A group drag shows one target per member, styled like the single target. */
+.group-drop-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.group-drop-preview > span {
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--cell);
+  height: var(--cell);
+  border: 2px solid var(--drop-target-edge);
+  border-radius: var(--radius-lg);
+  background: var(--drop-target-fill);
+  box-shadow: var(--drop-target-shadow);
+}
+
+.group-drop-preview > span[hidden] {
+  display: none;
+}
+
+.group-drop-preview.is-invalid > span {
+  border-color: var(--drop-preview-invalid-edge);
+  background: var(--drop-target-invalid-fill);
+  box-shadow: var(--drop-target-invalid-shadow);
+}
+
+.selection-marquee {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--accent) 85%, transparent);
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+}
+
+.selection-marquee[hidden] {
+  display: none;
+}
+
+/* Holding the selection chord turns the board into a selection surface. The
+   control bar keeps its own cursors because the chord does not act on it. */
+.board-wrap.is-selection-armed,
+.board-wrap.is-selection-armed *:not(.control-bar, .control-bar *) {
+  cursor: crosshair;
 }
 
 .tile {
@@ -1198,6 +1255,53 @@ dialog .segmented span {
 
 .grid.is-dimension-previewing .tile.will-relocate {
   box-shadow: inset 0 0 0 2px color-mix(in srgb, #f0b400 82%, var(--ink));
+}
+
+/* Selected shortcuts get an accent ring that follows the icon's shape and a
+   filled check on the icon's corner. The icon artwork itself never changes. */
+.tile.is-selected .icon-art {
+  outline: 2.5px solid var(--accent-fill);
+  outline-offset: 3px;
+}
+
+/* White with a dark edge reads over light and dark wallpapers alike. */
+.tile-select-mark {
+  --mark: max(18px, calc(var(--icon) * 20 / 64));
+  position: absolute;
+  top: calc(var(--tile-padding-top) - var(--mark) * 0.3);
+  left: calc((var(--cell) - var(--icon)) / 2 - var(--mark) * 0.3);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--mark);
+  height: var(--mark);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.35);
+  color: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.tile-select-mark svg {
+  width: 70%;
+  height: 70%;
+  opacity: 0;
+}
+
+.board-wrap.is-selection-armed .tile-select-mark,
+.tile.is-selected .tile-select-mark {
+  opacity: 1;
+}
+
+.tile.is-selected .tile-select-mark {
+  background: var(--accent-fill);
+}
+
+.tile.is-selected .tile-select-mark svg {
+  opacity: 1;
 }
 
 .tile-link {
@@ -1256,6 +1360,19 @@ dialog .segmented span {
   text-overflow: ellipsis;
   text-shadow: var(--tile-label-shadow, none);
   white-space: nowrap;
+}
+
+/* The label is part of the shortcut, so it is marked too, as a pill sized to
+   its text. */
+.tile.is-selected .tile-title {
+  width: auto;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--accent-fill);
+  color: #fff;
+  padding: 0 7px;
+  text-shadow: none;
 }
 
 /* A soft shadow in the opposite tone keeps labels legible where a background
@@ -3081,6 +3198,65 @@ input[type="color"]::-webkit-color-swatch {
 .shortcut-undo-button:hover {
   border-color: transparent;
   background: var(--panel);
+}
+
+/* The selection bar takes the toast's place at the bottom edge. A toast that
+   appears while something is selected, such as a group move's Undo, sits
+   above it. A control bar docked at the bottom stays clear of the bar, which
+   can stay up much longer than a toast. */
+body {
+  --notice-bottom: 24px;
+}
+
+body:has(.control-bar[data-position="bottom"]) {
+  --notice-bottom: 84px;
+}
+
+.selection-bar {
+  position: fixed;
+  left: 50%;
+  bottom: var(--notice-bottom);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  min-height: 44px;
+  box-sizing: border-box;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-surface-strong);
+  box-shadow:
+    var(--glass-shadow-menu),
+    inset 0 1px 0 var(--glass-highlight);
+  padding: 4px 4px 4px 18px;
+  transform: translateX(-50%);
+  animation: shortcut-undo-enter 160ms ease-out;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+.selection-bar[hidden] {
+  display: none;
+}
+
+.selection-bar-count {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Delete keeps the shared button padding, and the bar spaces around it: the
+   count starts as far from the left edge (18px) as Delete's label ends from
+   the right (its 14px padding plus the bar's 4px), and the dot's margin
+   matches that padding so it sits midway between count and label. */
+.selection-bar-separator {
+  margin-left: 14px;
+  color: var(--muted);
+}
+
+body.has-shortcut-selection :is(.shortcut-undo-notification, .profile-copy-notification) {
+  bottom: calc(var(--notice-bottom) + 44px + 10px);
 }
 
 @keyframes shortcut-undo-enter {
