@@ -17,3 +17,8 @@ test("the fresh-browser harness uses a disposable profile and loads only Lia", (
   assert.match(launcher, /fs\.rmSync\(userDataDir, \{[\s\S]*recursive: true,[\s\S]*force: true,[\s\S]*maxRetries: 5,[\s\S]*retryDelay: 100[\s\S]*\}\)/);
   assert.doesNotMatch(launcher, /Brave|Google\/Chrome|Library\/Application Support/);
 });
+
+test("the development seed never ships in the release package", () => {
+  const { RUNTIME_FILES } = require("../scripts/package-release.cjs");
+  assert.ok(!RUNTIME_FILES.some((file) => file.includes("dev-seed")));
+});

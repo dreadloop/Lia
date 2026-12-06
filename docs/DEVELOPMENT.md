@@ -31,6 +31,17 @@ profile. It does not open or modify Chrome, Edge, Brave, or any personal browser
 profile. If Chromium has not been downloaded yet, run
 `npx playwright install chromium` once.
 
+To start with sample data instead, run:
+
+```sh
+npm run dev:fresh -- --seed
+```
+
+This skips onboarding and turns on online features, so real icons load. The
+Default profile gets 16 shortcuts in rows of five under Search, with one empty
+cell, and Notes to their left when the window is wide enough. A second Work
+profile has four shortcuts. The sample data lives in `scripts/dev-seed.cjs`.
+
 1. Open the browser's extensions page.
 2. Enable Developer mode.
 3. Load this repository root as an unpacked extension.

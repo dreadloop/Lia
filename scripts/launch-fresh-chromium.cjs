@@ -6,6 +6,7 @@ const path = require("node:path");
 const { chromium } = require("@playwright/test");
 
 const extensionPath = path.resolve(__dirname, "..");
+const seed = process.argv.includes("--seed");
 const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "lia-fresh-chromium-"));
 let context = null;
 let closing = false;
@@ -51,6 +52,11 @@ async function main() {
   const extensionId = new URL(serviceWorker.url()).host;
   const page = context.pages()[0] || await context.newPage();
   await page.goto(`chrome-extension://${extensionId}/newtab.html`);
+  if (seed) {
+    const { seedLia } = require("./dev-seed.cjs");
+    const { profiles, shortcuts, notes } = await seedLia(page);
+    console.log(`Seeded ${shortcuts} shortcuts${notes ? " and Notes" : ""}; profiles: ${profiles.join(", ")}. Online features are on.`);
+  }
 
   console.log("Lia is open. Close Chromium or press Ctrl+C to clean up the temporary profile.");
   await new Promise((resolve) => context.once("close", resolve));
