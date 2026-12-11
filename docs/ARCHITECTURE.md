@@ -348,9 +348,11 @@ distance, outside both visible widget footprints, the same distance rule that
 widget resizing uses for covered shortcuts. Equal distances prefer the
 original's row, then closer rows, then rows below, then the right side, so the
 copy lands beside the original and after it in reading order when it can.
-Resizing keeps reading order as its own tie-break. After the save commits, the
-board scrolls just enough to show the copy when it lands past the visible edge
-of a panned grid. The copy then slides out of the original into its cell in
+Resizing keeps reading order as its own tie-break. After the save commits,
+`revealTileElement()` scrolls the board just enough to show the copy when it
+lands past the visible edge of a panned grid. The Add dialog and bulk add
+reveal their new shortcut the same way; bulk add reveals the first one, where
+its run of reading-order cells starts. The copy then slides out of the original into its cell in
 320 ms, above other shortcuts and widgets so it never passes behind a
 neighbor. The Web Animation uses the individual `translate` property, which
 composes with each tile's positioning `transform`. It runs only for the

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On a grid larger than the window, a shortcut added with **Add shortcut** or **Add multiple shortcuts** now scrolls into view, instead of landing out of sight.
 - A duplicated shortcut now slides out of the original into its cell, so you can see where the copy went. With reduced motion it appears in place.
 - **Duplicate** now puts the copy in the empty cell nearest the original, preferring the cell to its right, instead of the first empty cell on the grid.
 - Cancel, ×, or Escape in **Add multiple shortcuts** now returns to the Add shortcut dialog with its typed URL, instead of closing both.

@@ -13133,6 +13133,7 @@ async function persistEditorTile(tile, existingId, retainIf) {
     activateIconView(tiles);
     // Closing the dialog during the storage write does not undo that write.
     renderChangedTiles([savedTile]);
+    if (!existing) revealTileElement(tileElements.get(savedTile.id));
     return savedTile;
   });
 }
@@ -13615,18 +13616,23 @@ async function handleDuplicate() {
     renderChangedTiles([duplicate]);
     closeEditor();
     const copyElement = tileElements.get(duplicate.id);
-    // On a grid larger than the window, the nearest free cell can sit just
-    // past the visible edge. Scroll before the copy starts sliding: the
-    // scroll target includes the animation's offset.
-    copyElement?.scrollIntoView({
-      block: "nearest",
-      inline: "nearest",
-      behavior: reducedMotionQuery?.matches ? "auto" : "smooth"
-    });
+    // Reveal before the copy starts sliding: the scroll target includes the
+    // animation's offset.
+    revealTileElement(copyElement);
     animateDuplicateEmerging(copyElement, tileElements.get(original.id));
   } finally {
     setTileEditorSaving(false);
   }
+}
+
+// On a grid larger than the window, a new shortcut's cell can sit past the
+// visible edge. Scroll the board just enough to show it.
+function revealTileElement(element) {
+  element?.scrollIntoView({
+    block: "nearest",
+    inline: "nearest",
+    behavior: reducedMotionQuery?.matches ? "auto" : "smooth"
+  });
 }
 
 // The copy slides out of its original into its own cell. The individual
@@ -13768,6 +13774,8 @@ async function handleBulkAdd(event) {
       if (await saveTiles(nextTiles) === false) return;
       updateGridLayout();
       renderChangedTiles(additions);
+      // Additions fill free cells in reading order; show where they start.
+      revealTileElement(tileElements.get(additions[0].id));
     }
 
     // A paste of only duplicates stays open: closing would look like nothing happened.

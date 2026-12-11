@@ -266,6 +266,10 @@ in the free cell nearest the original rather than the first free cell, that
 the copy slides out of the original above other shortcuts but not with reduced
 motion, and that a full grid shows the grid-full message and saves nothing.
 
+`tests/e2e/new-shortcut-reveal.spec.cjs` checks that on a grid larger than
+the window, the Add dialog and bulk add scroll the board to show the shortcut
+they add.
+
 `tests/e2e/shortcut-undo-assets.spec.cjs` checks shared uploaded icons across
 two tabs, durable Undo restoration after cache removal, failed-write retry,
 final dismissal cleanup, both storage-lock orderings, and queued cancellation.
