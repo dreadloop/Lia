@@ -201,7 +201,7 @@ exercises. These suites are good starting points:
 | `search-policy.test.cjs` | Search providers, sanitation, and rectangular occupancy and relocation |
 | `duplicate-placement.test.cjs` | Nearest free cell for a duplicated shortcut: tie-breaking, widget footprints, and a full grid |
 | `widget-resize.test.cjs` | Widget size bounds, growth direction, sliding the other widget, and nearest-cell shortcut moves |
-| `widget-layout-undo.test.cjs` | Layout snapshots for widget move and resize Undo: what counts as a change, side-effect counts, and restoring positions without other fields |
+| `widget-layout-undo.test.cjs` | Layout snapshots for widget move, resize, and grid-shrink Undo: what counts as a change, side-effect counts, and restoring positions without other fields |
 | `import-export.test.cjs` | Export version 2, asset deduplication, and transfer limits |
 | `icon-pipeline.test.cjs` | Remote-icon limits and cache-maintenance protections |
 | `docs-file-maps.test.cjs` | The runtime-file tables in `AGENTS.md` and `ARCHITECTURE.md` |
@@ -221,6 +221,11 @@ shortcut add/delete/Undo, widget overlap during moves and fixed positioning, ins
 and cross-tab dismissal, failed-write retry, keyboard dismissal, and plus hover
 with auto-hidden controls. Existing scenarios opt into explicit shortcut fixtures
 when they need saved shortcuts.
+
+`tests/e2e/grid-resize-undo.spec.cjs` checks Undo after a grid shrink: it restores
+the grid size and positions but not other edits, merges consecutive slider key
+presses (including a step back up), returns focus to the Settings button, offers
+nothing when only empty cells go, and refuses once another tab changed the layout.
 
 `tests/e2e/link-drop.spec.cjs` checks page-link title and URL handling, persistence,
 invalid links, occupied and widget targets, text-field drops, drags that start in a
@@ -434,7 +439,10 @@ Chromium version and list any checks you could not perform:
 - Adjust row and column sliders in both directions. Confirm the candidate grid
   previews without moving live items, relocation warnings match the affected
   shortcuts/search bar, invalid sizes revert, and valid sizes persist on
-  release.
+  release. Shrink so shortcuts move, then select **Undo**; the old size and
+  positions return. Press an arrow key several times on a focused slider, each
+  press within five seconds of the last; focus stays on it, and one **Undo**
+  reverts every step.
 - With Notes enabled, verify one transient save failure retries silently after
   one second, including typing and a profile switch during the delay. Two
   failures show the error; quota and size failures show it immediately.

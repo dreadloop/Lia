@@ -198,6 +198,7 @@ const {
   MIN_NOTES_WIDGET_SIZE,
   createDefaultNotesWidget,
   findRectanglePlacement,
+  gridResizeSideEffects,
   nearestFreeCell,
   normalizeNotesLayout,
   notesCellKeys,
@@ -3428,6 +3429,8 @@ async function persistSearchLayout(prepare) {
   });
 }
 
+// A candidate with `columns` and `rows` also sets the grid size, which only
+// grid-resize Undo does. Live appearance previews in state.settings survive.
 async function persistWidgetLayout(prepare) {
   const profileId = state.activeProfileId;
   return enqueueActiveProfileSave(async () => {
@@ -3435,11 +3438,16 @@ async function persistWidgetLayout(prepare) {
     if (!profile || profile.id !== profileId) return false;
     const candidate = typeof prepare === "function" ? prepare(profile) : prepare;
     if (!candidate) return false;
-    const nextProfile = prepareWidgetLayoutRecord(profile, candidate);
-    const { tiles, searchWidget, notesWidget } = nextProfile;
-    assertActiveProfileWithinStorageLimit({ tiles, searchWidget, notesWidget });
+    const gridSize = candidate.columns
+      ? { columns: candidate.columns, rows: candidate.rows }
+      : null;
+    const base = gridSize ? { ...profile, settings: { ...profile.settings, ...gridSize } } : profile;
+    const nextProfile = prepareWidgetLayoutRecord(base, candidate);
+    const { settings, tiles, searchWidget, notesWidget } = nextProfile;
+    assertActiveProfileWithinStorageLimit({ settings, tiles, searchWidget, notesWidget });
     await saveProfileRecord(nextProfile);
     state.activeProfile = nextProfile;
+    if (gridSize) state.settings = { ...state.settings, ...gridSize };
     state.tiles = tiles;
     state.searchWidget = searchWidget;
     state.notesWidget = notesWidget;
@@ -8839,14 +8847,13 @@ async function updateGridDimension(dimension, input) {
   const profileId = state.activeProfileId;
   const columnsInput = settingsElement("columnsInput");
   const rowsInput = settingsElement("rowsInput");
-  columnsInput.disabled = true;
-  rowsInput.disabled = true;
-
+  let before = null;
   try {
-    await enqueueActiveProfileSave(async () => {
+    await withControlsDisabled([columnsInput, rowsInput], () => enqueueActiveProfileSave(async () => {
       const profile = state.activeProfile;
       if (!profile || profile.id !== profileId
           || preview.generation !== state.gridDimensionPreviewGeneration) return;
+      before = widgetLayoutOf(profile);
       const currentCandidate = prepareGridDimensionCandidate(dimension, candidate.requested);
       if (!currentCandidate.valid) throw new Error("The requested grid size no longer fits its contents.");
       const { settings, tiles, searchWidget } = currentCandidate;
@@ -8864,14 +8871,16 @@ async function updateGridDimension(dimension, input) {
       renderTiles();
       renderSearchWidget();
       renderNotesWidget();
-    });
+      // A queued Undo may have reset the sliders to its size in the meantime.
+      syncGridDimensionInputs();
+    }));
   } catch (error) {
     input.value = previous;
     if (valueLabel) valueLabel.textContent = previous;
     throw error;
-  } finally {
-    columnsInput.disabled = false;
-    rowsInput.disabled = false;
+  }
+  if (before && state.activeProfileId === profileId) {
+    offerLayoutUndo("grid", before, widgetLayoutOf(state.activeProfile), profileId);
   }
 }
 
@@ -9061,10 +9070,12 @@ function syncAutoHideControlBarToUI() {
 }
 
 // Disabling a focused control drops focus to the page, which strands keyboard
-// users mid-way through a radio group or toggle. When the controls held focus
-// and nothing else claimed it during the task, refocus the selected control.
+// users mid-way through a radio group, toggle, or slider. When the controls
+// held focus and nothing else claimed it during the task, refocus the selected
+// radio, or else the control that had focus.
 async function withControlsDisabled(controls, task) {
-  const hadFocus = controls.includes(document.activeElement);
+  const focused = document.activeElement;
+  const hadFocus = controls.includes(focused);
   for (const control of controls) control.disabled = true;
   try {
     return await task();
@@ -9072,7 +9083,7 @@ async function withControlsDisabled(controls, task) {
     for (const control of controls) control.disabled = false;
     const focusLost = !document.activeElement || document.activeElement === document.body;
     if (hadFocus && focusLost) {
-      (controls.find((control) => control.checked && control.type === "radio") ?? controls[0])
+      (controls.find((control) => control.checked && control.type === "radio") ?? focused)
         .focus({ preventScroll: true });
     }
   }
@@ -9987,12 +9998,19 @@ function syncLabelSettingsDisabled(showLabels) {
   if (labelColorModeLabel) labelColorModeLabel.classList.toggle("disabled", disabled);
 }
 
-function syncSettingsToUI() {
-  clearGridDimensionPreview();
+function syncGridDimensionInputs() {
   const columnsInput = settingsElement("columnsInput");
   const rowsInput = settingsElement("rowsInput");
   const columnsValue = settingsElement("columnsValue");
   const rowsValue = settingsElement("rowsValue");
+  if (columnsInput) columnsInput.value = state.settings.columns;
+  if (columnsValue) columnsValue.textContent = state.settings.columns;
+  if (rowsInput) rowsInput.value = state.settings.rows;
+  if (rowsValue) rowsValue.textContent = state.settings.rows;
+}
+
+function syncSettingsToUI() {
+  clearGridDimensionPreview();
   const bgTypeSelect = settingsElement("bgTypeSelect");
   const bgColorInput = settingsElement("bgColorInput");
   const bgTextureSelect = settingsElement("bgTextureSelect");
@@ -10002,10 +10020,7 @@ function syncSettingsToUI() {
   const labelSizeSlider = settingsElement("labelSizeSlider");
   const labelSizeValue = settingsElement("labelSizeValue");
 
-  if (columnsInput) columnsInput.value = state.settings.columns;
-  if (columnsValue) columnsValue.textContent = state.settings.columns;
-  if (rowsInput) rowsInput.value = state.settings.rows;
-  if (rowsValue) rowsValue.textContent = state.settings.rows;
+  syncGridDimensionInputs();
   if (showLabelsToggle) showLabelsToggle.checked = state.settings.showLabels;
   if (autoHideControlBarToggle) autoHideControlBarToggle.checked = state.autoHideControlBar;
   if (showSearchWidgetToggle) showSearchWidgetToggle.checked = state.searchWidget.enabled;
@@ -11591,6 +11606,11 @@ function commitProfileView(profile, view, {
       suppressPositionTransitionsUntilPaint();
       editorSessionId += 1;
       clearSelection();
+      // A save queued before the switch can offer Undo for the departing
+      // profile while the destination preloads, after the switch dismissed it.
+      if (typeof dismissShortcutUndoNotification === "function") {
+        dismissShortcutUndoNotification({ immediate: true });
+      }
       if (typeof searchInput !== "undefined" && searchInput) searchInput.value = "";
       if (typeof closeSearchProviderMenu === "function") closeSearchProviderMenu();
     }
@@ -13483,6 +13503,20 @@ async function persistUndoableWidgetLayout(kind, persist, prepare) {
   return committed;
 }
 
+// Names what the grid resize did besides resizing, in the order the slider's
+// preview line uses.
+function gridUndoMessage({ shortcutsMoved, movedWidgets, shrunkWidgets }) {
+  const moved = movedWidgets.map(widgetName);
+  if (shortcutsMoved) {
+    moved.unshift(`${shortcutsMoved} ${shortcutsMoved === 1 ? "shortcut" : "shortcuts"}`);
+  }
+  const actions = [];
+  if (moved.length) actions.push(`moved ${joinNames(moved)}`);
+  if (shrunkWidgets.length) actions.push(`shrank ${joinNames(shrunkWidgets.map(widgetName))}`);
+  const message = actions.join(" and ");
+  return message[0].toUpperCase() + message.slice(1);
+}
+
 // Names only the side effects. The user just moved or resized the widget, and
 // Undo reverts that too.
 function layoutUndoMessage(kind, { peerMoved, shortcutsMoved }, groupSize) {
@@ -13501,13 +13535,30 @@ function layoutUndoMessage(kind, { peerMoved, shortcutsMoved }, groupSize) {
 // Undo is offered only when the action moved something besides itself. A
 // group move counts its own shortcuts as moved, so it qualifies only when it
 // displaced others; a move into empty cells is undone by dragging back.
+// A grid resize qualifies when it moved shortcuts or moved or shrank a visible
+// widget. Consecutive grid resizes while the notification shows merge into one
+// Undo, because each slider key press saves on its own.
 function offerLayoutUndo(kind, before, after, profileId, groupIds = []) {
-  const effects = widgetLayoutSideEffects(kind, before, after);
-  const othersMoved = kind === "shortcuts"
-    ? effects.shortcutsMoved > groupIds.length
-    : effects.peerMoved || effects.shortcutsMoved;
-  if (!othersMoved) return;
-  const message = layoutUndoMessage(kind, effects, groupIds.length);
+  let message;
+  if (kind === "grid") {
+    const previous = pendingLayoutUndo;
+    const merged = previous?.kind === "grid" && previous.profileId === profileId
+      && sameWidgetLayout(previous.after, before);
+    if (merged) before = previous.before;
+    const effects = gridResizeSideEffects(before, after);
+    if (!effects.shortcutsMoved && !effects.movedWidgets.length && !effects.shrunkWidgets.length) {
+      if (merged) dismissShortcutUndoNotification({ immediate: true });
+      return;
+    }
+    message = gridUndoMessage(effects);
+  } else {
+    const effects = widgetLayoutSideEffects(kind, before, after);
+    const othersMoved = kind === "shortcuts"
+      ? effects.shortcutsMoved > groupIds.length
+      : effects.peerMoved || effects.shortcutsMoved;
+    if (!othersMoved) return;
+    message = layoutUndoMessage(kind, effects, groupIds.length);
+  }
   dismissProfileCopyNotification({ immediate: true });
   dismissShortcutUndoNotification({ immediate: true });
   pendingLayoutUndo = { kind, before, after, profileId, groupIds };
@@ -13553,7 +13604,10 @@ async function handleUndoWidgetLayout() {
         state.selectionGroupMoveTargets = new Map([...pending.before.tiles]
           .map(([id, { x, y }]) => [id, positionKey(x, y)]));
       }
-      return restoreWidgetLayout(profile, pending.before);
+      const restored = restoreWidgetLayout(profile, pending.before);
+      return pending.kind === "grid"
+        ? { ...restored, columns: pending.before.columns, rows: pending.before.rows }
+        : restored;
     });
     if (changed) return stale();
     if (!committed || state.activeProfileId !== pending.profileId) return;
@@ -13569,10 +13623,19 @@ async function handleUndoWidgetLayout() {
       }
       return;
     }
+    if (pending.kind === "grid") {
+      clearGridDimensionPreview();
+      updateGridLayout();
+      syncGridDimensionInputs();
+    }
     renderTiles();
     renderSearchWidget();
     renderNotesWidget();
-    (pending.kind === "notes" ? notesConfigButton : searchConfigButton).focus({ preventScroll: true });
+    // Focus returns to the button that opens the resized control. For the grid
+    // that is Settings: activating Undo, by pointer or keyboard, is a click
+    // outside the settings menu and closes it.
+    const opener = { grid: settingsButton, notes: notesConfigButton }[pending.kind] ?? searchConfigButton;
+    opener.focus({ preventScroll: true });
   } catch (error) {
     if (error?.name === "StorageConflictError") return stale();
     if (pendingLayoutUndo === pending) {

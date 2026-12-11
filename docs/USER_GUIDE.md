@@ -138,6 +138,13 @@ grid footprint without moving the live items. Shortcuts that will be
 repositioned are highlighted, and an inline warning also reports when the
 search bar will move. Releasing a valid slider change saves and applies the
 preview; an invalid size returns to the current value.
+
+When a smaller grid moves shortcuts or a widget, or shrinks a widget, a
+notification offers **Undo** for five seconds. Undo restores the earlier grid
+size and puts everything back, as long as nothing else in the layout changed
+since. Several slider steps in a row, such as repeated arrow keys, undo
+together.
+
 Reordering shortcuts, widgets, and profiles currently requires a pointer.
 Keyboard access remains available for opening shortcuts and their settings,
 and for selecting and deleting shortcuts (see below).

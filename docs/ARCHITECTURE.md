@@ -361,6 +361,19 @@ changes, and is skipped with reduced motion, which the global stylesheet rule
 does not cover for Web Animations. A full grid shows the "Grid is full"
 message and saves nothing.
 
+A shrink that moved shortcuts or a visible widget, or shrank one, offers the
+layout Undo with kind `"grid"`, which restores the grid size as well (see
+[Widget sizes](#widget-sizes)). Its message lists moves before shrinks, in the
+order the slider's preview line uses ("Moved 2 shortcuts and shrank Notes").
+Changes to a hidden widget's stored rectangle don't count. Each slider key
+press saves on its own, so a grid change made while a grid Undo is pending,
+from the layout that Undo would replace, merges into it: Undo returns to the
+size and positions before the first step, even when a later step grew the grid.
+A slider that had focus keeps it across each save through
+`withControlsDisabled`.
+Activating Undo closes the settings menu as an outside click, so focus returns
+to the Settings button.
+
 Search and Notes inset their visible horizontal edges by the same margin as
 shortcut icons. Their reserved cell rectangles and drag destinations stay
 unchanged.
@@ -465,14 +478,20 @@ A widget drop or size Save that also moved shortcuts or the other widget
 offers Undo in the shortcut Undo notification, which names only those side
 effects ("Moved Search and 2 shortcuts"); Undo still reverts the widget
 itself. Plain moves into empty cells offer nothing. The snapshot, comparison,
-and restore functions live in `widget-layout-policy.js`. The notification keeps one pending record, so a new deletion or
-layout change replaces it, and switching profiles ends it. Undo snapshots
-positions and sizes only (each shortcut's cell, both widgets' rectangles and
-visibility, and the grid dimensions) from the profile inside the save queue,
-before and after the write. It restores the earlier snapshot through the
-layout writer only if the stored layout still equals the later one, so it
-never reverts titles, Notes text, or provider settings, and a later move, add,
-grid change, or another tab's edit makes Undo report that the layout changed
+and restore functions live in `widget-layout-policy.js`. The notification
+keeps one pending record, so a new deletion or layout change replaces it,
+except that a consecutive grid change merges into a pending grid Undo (see
+[Grid rendering](#grid-rendering)). Switching profiles ends it: the switch
+dismisses it when it starts and again when the destination view commits,
+because a save already queued when the switch began can offer Undo while the
+destination preloads. Undo snapshots positions and sizes only (each
+shortcut's cell, both widgets' rectangles and visibility, and the grid
+dimensions) from the profile inside the save queue, before and after the
+write. Only a grid-resize Undo writes the grid dimensions back, through the
+same layout writer. It restores the earlier snapshot through the layout writer
+only if the stored layout still equals the later one, so it never reverts
+titles, Notes text, or provider settings, and any other later move, add, grid
+change, or another tab's edit makes Undo report that the layout changed
 instead of overwriting it.
 
 When "Search with …" does not fit a narrow bar, the placeholder shows only the

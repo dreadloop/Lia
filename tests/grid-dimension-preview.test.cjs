@@ -141,30 +141,55 @@ test("returning a dimension slider to its committed value clears on pointer rele
   assert.match(settingsSource, /rowsInput\.addEventListener\("pointerup"/);
 });
 
-test("dimension commit preserves newer Notes text and waits for persistence", async () => {
-  let release;
-  let queued;
-  let written;
-  const saved = new Promise(resolve => { release = resolve; });
-  const state = { activeProfileId: 'a', activeProfile: { id: 'a', notesWidget: { text: 'new text' } },
+function createCommitHarness({ save }) {
+  const state = { activeProfileId: 'a',
+    activeProfile: { id: 'a', settings: { columns: 11 }, notesWidget: { text: 'new text' } },
     settings: { columns: 11 }, gridDimensionPreviewGeneration: 1 };
   const candidate = { valid: true, requested: 12, settings: { columns: 12 }, tiles: [],
     searchWidget: { enabled: false }, notesWidget: { text: 'old text', x: 0 } };
+  const offers = [];
   const { policy } = loadFunctions(['updateGridDimension'], {
     prepareGridDimensionCandidate: () => candidate,
     state, takeGridDimensionPreview: () => ({ candidate, generation: 1 }),
     document: { getElementById: () => ({}) }, settingsElement: () => ({}),
-    enqueueActiveProfileSave: operation => { queued = operation(); return queued; },
-    assertActiveProfileWithinStorageLimit() {}, saveProfileRecord: async profile => { written = profile; await saved; },
-    updateGridLayout() {}, renderTiles() {}, renderSearchWidget() {}, renderNotesWidget() {}
+    enqueueActiveProfileSave: operation => operation(),
+    assertActiveProfileWithinStorageLimit() {}, saveProfileRecord: save,
+    updateGridLayout() {}, renderTiles() {}, renderSearchWidget() {}, renderNotesWidget() {},
+    syncGridDimensionInputs() {},
+    widgetLayoutOf: (profile) => ({ columns: profile.settings.columns }),
+    withControlsDisabled: (controls, task) => task(),
+    offerLayoutUndo: (...args) => { offers.push(JSON.parse(JSON.stringify(args))); }
   });
-  const update = policy.updateGridDimension('columns', {});
+  return { state, offers, update: () => policy.updateGridDimension('columns', {}) };
+}
+
+test("dimension commit preserves newer Notes text and waits for persistence", async () => {
+  let release;
+  let written;
+  const saved = new Promise(resolve => { release = resolve; });
+  const { state, offers, update } = createCommitHarness({
+    save: async profile => { written = profile; await saved; }
+  });
+  const updating = update();
   assert.equal(state.settings.columns, 11);
   assert.equal(written.notesWidget.text, 'new text');
+  assert.deepEqual(offers, []);
   release();
-  await update;
+  await updating;
   assert.equal(state.settings.columns, 12);
   assert.equal(state.notesWidget.text, 'new text');
+  // Undo is offered only after the write, from the layouts on either side of it.
+  assert.deepEqual(offers, [['grid', { columns: 11 }, { columns: 12 }, 'a']]);
+});
+
+test("a failed dimension save keeps the committed grid and offers no Undo", async () => {
+  const { state, offers, update } = createCommitHarness({
+    save: async () => { throw new Error('Injected save failure'); }
+  });
+  await assert.rejects(update(), /Injected save failure/);
+  assert.equal(state.settings.columns, 11);
+  assert.equal(state.activeProfile.settings.columns, 11);
+  assert.deepEqual(offers, []);
 });
 
 function createRealPolicyHarness({ columns, rows, tiles, searchWidget, notesWidget }) {
@@ -313,4 +338,15 @@ test("widget visibility messages name the cause that blocks placement", () => {
     widgetUnavailableMessage("Notes", "3×3", "Move Search", "size"),
     "Notes needs an available 3×3 area. Increase the grid size."
   );
+});
+
+test("grid Undo messages list moves before shrinks, like the slider preview", () => {
+  const { policy } = loadFunctions(["gridUndoMessage", "joinNames", "widgetName"]);
+  const message = (shortcutsMoved, movedWidgets = [], shrunkWidgets = []) => (
+    policy.gridUndoMessage({ shortcutsMoved, movedWidgets, shrunkWidgets })
+  );
+  assert.equal(message(1), "Moved 1 shortcut");
+  assert.equal(message(3, ["notes"]), "Moved 3 shortcuts and Notes");
+  assert.equal(message(2, [], ["notes"]), "Moved 2 shortcuts and shrank Notes");
+  assert.equal(message(0, [], ["search", "notes"]), "Shrank Search and Notes");
 });

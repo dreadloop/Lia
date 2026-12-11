@@ -550,6 +550,26 @@
     return { peerMoved: !sameFields(before[peer], after[peer]), shortcutsMoved };
   }
 
+  // What a grid resize changed that the user can see: moved shortcuts, and
+  // visible widgets it moved or shrank. A hidden widget's stored rectangle is
+  // clamped too, but that is not worth an Undo on its own.
+  function gridResizeSideEffects(before, after) {
+    let shortcutsMoved = 0;
+    for (const [id, position] of before.tiles) {
+      if (!sameFields(position, after.tiles.get(id))) shortcutsMoved += 1;
+    }
+    const movedWidgets = [];
+    const shrunkWidgets = [];
+    for (const kind of ["search", "notes"]) {
+      const was = before[kind];
+      const now = after[kind];
+      if (!was.enabled && !now.enabled) continue;
+      if (now.width < was.width || now.height < was.height) shrunkWidgets.push(kind);
+      else if (!sameFields(was, now)) movedWidgets.push(kind);
+    }
+    return { shortcutsMoved, movedWidgets, shrunkWidgets };
+  }
+
   function restoreWidgetLayout({ tiles, searchWidget, notesWidget }, snapshot) {
     return {
       tiles: tiles.map((tile) => ({ ...tile, ...snapshot.tiles.get(tile.id) })),
@@ -566,6 +586,7 @@
     MIN_NOTES_WIDGET_SIZE,
     createDefaultNotesWidget,
     findRectanglePlacement,
+    gridResizeSideEffects,
     nearestFreeCell,
     normalizeNotesLayout,
     notesCellKeys,

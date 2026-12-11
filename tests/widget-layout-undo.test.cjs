@@ -66,3 +66,22 @@ test("restoring a snapshot reverts positions and sizes but keeps every other fie
   assert.deepEqual(restored.notesWidget, { ...current.notesWidget, height: 3 });
   assert.deepEqual(restored.searchWidget, { ...current.searchWidget, x: 3 });
 });
+
+test("grid resize side effects name moved shortcuts and moved or shrunk visible widgets", () => {
+  const before = layout.widgetLayoutSnapshot(profile({
+    tiles: [["a", 10, 0], ["b", 2, 4]], notes: { x: 7, width: 4 }, search: { x: 6 }
+  }), bounds);
+  const after = layout.widgetLayoutSnapshot(profile({
+    tiles: [["a", 5, 4], ["b", 2, 4]], notes: { x: 6, width: 4 }, search: { x: 5, width: 4 }
+  }), { columns: 10, rows: 7 });
+  assert.deepEqual(layout.gridResizeSideEffects(before, after),
+    { shortcutsMoved: 1, movedWidgets: ["notes"], shrunkWidgets: ["search"] });
+
+  // A hidden widget's clamped rectangle is not a visible change.
+  const hiddenBefore = layout.widgetLayoutSnapshot(profile({ notes: { enabled: false, x: 7, width: 4 },
+    search: { enabled: false } }), bounds);
+  const hiddenAfter = layout.widgetLayoutSnapshot(profile({ notes: { enabled: false, x: 6, width: 4 },
+    search: { enabled: false } }), { columns: 10, rows: 7 });
+  assert.deepEqual(layout.gridResizeSideEffects(hiddenBefore, hiddenAfter),
+    { shortcutsMoved: 0, movedWidgets: [], shrunkWidgets: [] });
+});
