@@ -442,6 +442,7 @@ const state = {
 let _layoutColumns, _layoutRows, _layoutCell, _layoutGap,
     _layoutIconSize;
 const preferredColorScheme = globalThis.matchMedia?.("(prefers-color-scheme: dark)") || null;
+const reducedMotionQuery = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") || null;
 const scheduleSettingsSave = debounceSettingsUpdate(saveSettings, 200);
 
 const grid = document.querySelector("#grid");
@@ -13613,16 +13614,42 @@ async function handleDuplicate() {
     updateGridLayout();
     renderChangedTiles([duplicate]);
     closeEditor();
+    const copyElement = tileElements.get(duplicate.id);
     // On a grid larger than the window, the nearest free cell can sit just
-    // past the visible edge.
-    tileElements.get(duplicate.id)?.scrollIntoView({
+    // past the visible edge. Scroll before the copy starts sliding: the
+    // scroll target includes the animation's offset.
+    copyElement?.scrollIntoView({
       block: "nearest",
       inline: "nearest",
-      behavior: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth"
+      behavior: reducedMotionQuery?.matches ? "auto" : "smooth"
     });
+    animateDuplicateEmerging(copyElement, tileElements.get(original.id));
   } finally {
     setTileEditorSaving(false);
   }
+}
+
+// The copy slides out of its original into its own cell. The individual
+// `translate` property composes with the `transform` that positions every
+// tile, so the animation needs no grid coordinates. The global
+// reduced-motion rule in styles.css does not reach Web Animations, so this
+// checks the preference itself.
+function animateDuplicateEmerging(copyElement, originalElement) {
+  if (!copyElement || !originalElement || document.hidden || reducedMotionQuery?.matches) return;
+  const from = originalElement.getBoundingClientRect();
+  const to = copyElement.getBoundingClientRect();
+  const offset = `${from.left - to.left}px ${from.top - to.top}px`;
+  // Kept above other shortcuts and widgets on the way, so a copy that lands
+  // past a neighbor never passes behind it.
+  copyElement.classList.add("is-emerging");
+  const animation = copyElement.animate([
+    { translate: offset, opacity: 0 },
+    { translate: offset, opacity: 1, offset: 0.15 },
+    { translate: "0px 0px" }
+  ], { duration: 320, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+  const settle = () => copyElement.classList.remove("is-emerging");
+  animation.addEventListener("finish", settle);
+  animation.addEventListener("cancel", settle);
 }
 
 function setTileEditorSaving(saving) {

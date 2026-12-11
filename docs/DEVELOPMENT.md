@@ -262,8 +262,9 @@ failed-save rollback), solid/upload transitions, the startup canvas, and atomic
 profile switches.
 
 `tests/e2e/shortcut-duplicate.spec.cjs` checks that Duplicate saves the copy
-in the free cell nearest the original rather than the first free cell, and that
-a full grid shows the grid-full message and saves nothing.
+in the free cell nearest the original rather than the first free cell, that
+the copy slides out of the original above other shortcuts but not with reduced
+motion, and that a full grid shows the grid-full message and saves nothing.
 
 `tests/e2e/shortcut-undo-assets.spec.cjs` checks shared uploaded icons across
 two tabs, durable Undo restoration after cache removal, failed-write retry,

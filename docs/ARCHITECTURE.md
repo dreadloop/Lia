@@ -350,8 +350,14 @@ original's row, then closer rows, then rows below, then the right side, so the
 copy lands beside the original and after it in reading order when it can.
 Resizing keeps reading order as its own tie-break. After the save commits, the
 board scrolls just enough to show the copy when it lands past the visible edge
-of a panned grid. A full grid shows the "Grid is full" message and saves
-nothing.
+of a panned grid. The copy then slides out of the original into its cell in
+320 ms, above other shortcuts and widgets so it never passes behind a
+neighbor. The Web Animation uses the individual `translate` property, which
+composes with each tile's positioning `transform`. It runs only for the
+user's own Duplicate, never for renders, profile switches, or other tabs'
+changes, and is skipped with reduced motion, which the global stylesheet rule
+does not cover for Web Animations. A full grid shows the "Grid is full"
+message and saves nothing.
 
 Search and Notes inset their visible horizontal edges by the same margin as
 shortcut icons. Their reserved cell rectangles and drag destinations stay

@@ -125,7 +125,8 @@ text-drop behavior.
   viewport.
 - Open the shortcut's three-dot control to edit, duplicate, or delete it.
   **Duplicate** puts the copy in the empty cell nearest the original,
-  preferring the cell to its right.
+  preferring the cell to its right. The copy slides out of the original into
+  place, unless your system is set to reduce motion.
 - After deleting a shortcut, select **Undo** in the notification within five
   seconds to restore it, or dismiss the notification with its close button.
   The notification pauses while hovered or keyboard-focused.

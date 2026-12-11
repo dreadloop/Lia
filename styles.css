@@ -1241,6 +1241,12 @@ dialog .segmented span {
     opacity 140ms ease;
 }
 
+/* A duplicate sliding out of its original passes over widgets (z-index 2)
+   but under drop previews and a dragged shortcut. */
+.tile.is-emerging {
+  z-index: 3;
+}
+
 .tile.dragging {
   z-index: 5;
   opacity: 0.88;

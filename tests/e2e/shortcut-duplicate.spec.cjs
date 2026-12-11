@@ -55,3 +55,49 @@ test("duplicating on a full grid shows the grid-full message and adds nothing", 
   expect(await message).toMatch(/^Grid is full\./);
   expect((await readActiveProfile(liaPage)).tiles.length).toBe(before);
 });
+
+// Records each Web Animation a tile starts, keeping the real animation.
+async function recordTileAnimations(page) {
+  await page.evaluate(() => {
+    window.tileAnimations = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      if (this.classList.contains("tile")) {
+        window.tileAnimations.push({ title: this.textContent, keyframes, emerging: this.classList.contains("is-emerging") });
+      }
+      return animate.call(this, keyframes, options);
+    };
+  });
+}
+
+test("a duplicate slides out of its original, above other shortcuts", async ({ liaPage }) => {
+  const { columns, rows } = await liaPage.evaluate(() => state.settings);
+  const [x, y] = [columns - 1, rows - 1];
+  await fillGrid(liaPage, [`${x - 2}:${y}`]);
+  await recordTileAnimations(liaPage);
+  await duplicateAt(liaPage, x, y);
+
+  const copy = liaPage.locator("#shortcutList .tile", { hasText: `Site ${x}-${y} copy` });
+  await expect(copy).not.toHaveClass(/is-emerging/);
+  const [animation] = await liaPage.evaluate(() => window.tileAnimations);
+  expect(animation.title).toContain(`Site ${x}-${y} copy`);
+  expect(animation.emerging).toBe(true);
+  // The copy starts on the original, two cells to its right, and ends in place.
+  const original = await liaPage.locator("#shortcutList .tile", { hasText: `Site ${x}-${y}` })
+    .filter({ hasNotText: "copy" }).boundingBox();
+  const landed = await copy.boundingBox();
+  expect(animation.keyframes[0].translate).toBe(`${original.x - landed.x}px ${original.y - landed.y}px`);
+  expect(original.x - landed.x).toBeGreaterThan(0);
+  expect(animation.keyframes.at(-1).translate).toBe("0px 0px");
+});
+
+test("with reduced motion a duplicate appears in its cell without sliding", async ({ liaPage }) => {
+  await liaPage.emulateMedia({ reducedMotion: "reduce" });
+  const { columns, rows } = await liaPage.evaluate(() => state.settings);
+  const [x, y] = [columns - 1, rows - 1];
+  await fillGrid(liaPage, [`${x - 1}:${y}`]);
+  await recordTileAnimations(liaPage);
+  await duplicateAt(liaPage, x, y);
+  await expect(liaPage.locator("#shortcutList .tile", { hasText: `Site ${x}-${y} copy` })).toBeVisible();
+  expect(await liaPage.evaluate(() => window.tileAnimations)).toEqual([]);
+});
