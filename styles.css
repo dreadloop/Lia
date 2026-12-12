@@ -1920,18 +1920,6 @@ textarea::placeholder {
   height: 72px;
 }
 
-.onboarding-mark--ready {
-  --success: #2f8f65;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid color-mix(in srgb, var(--success) 34%, var(--glass-border));
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--success) 13%, var(--panel-soft));
-  color: var(--success);
-}
-
 .onboarding-heading {
   display: grid;
   gap: 7px;
@@ -1939,13 +1927,6 @@ textarea::placeholder {
 
 .onboarding-heading--welcome {
   text-align: center;
-}
-
-.onboarding-ready-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 16px;
 }
 
 .onboarding-heading h2,

@@ -53,9 +53,8 @@ test("onboarding polish keeps the flow reversible, concise, and consistent", () 
   assert.doesNotMatch(htmlSource, /onboarding-eyebrow|>Quick start<|>All set</);
   assert.match(htmlSource, /You can change these settings later\./);
   assert.match(htmlSource, /class="onboarding-heading onboarding-heading--welcome"/);
-  assert.match(htmlSource, /class="onboarding-ready-heading"[\s\S]*onboardingReadyTitle[\s\S]*onboarding-mark--ready/);
+  assert.doesNotMatch(htmlSource, /onboarding-mark/, "the ready step has no checkmark beside its title");
   assert.match(stylesSource, /\.onboarding-heading--welcome[\s\S]*text-align: center/);
-  assert.match(stylesSource, /\.onboarding-ready-heading[\s\S]*grid-template-columns: minmax\(0, 1fr\) auto/);
   assert.match(htmlSource, /Drag shortcuts to move them\. Drag widgets by their three-dot button\./);
   assert.match(htmlSource, /Change the background, grid, icons, and labels in Settings\./);
   assert.doesNotMatch(htmlSource, /Add my first shortcut|Your privacy/);
