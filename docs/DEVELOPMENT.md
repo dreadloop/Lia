@@ -200,7 +200,7 @@ exercises. These suites are good starting points:
 | `notes-persistence.test.cjs` | Notes drafts, silent retry, and failed-save recovery |
 | `search-policy.test.cjs` | Search providers, sanitation, and rectangular occupancy and relocation |
 | `duplicate-placement.test.cjs` | Nearest free cell for a duplicated shortcut: tie-breaking, widget footprints, and a full grid |
-| `widget-resize.test.cjs` | Widget size bounds, growth direction, sliding the other widget, and nearest-cell shortcut moves |
+| `widget-resize.test.cjs` | Widget size bounds, growth direction, sliding the other widget, and nearest-cell shortcut moves (shared with grid shrinks) |
 | `widget-layout-undo.test.cjs` | Layout snapshots for widget move, resize, and grid-shrink Undo: what counts as a change, side-effect counts, and restoring positions without other fields |
 | `import-export.test.cjs` | Export version 2, asset deduplication, and transfer limits |
 | `icon-pipeline.test.cjs` | Remote-icon limits and cache-maintenance protections |
@@ -439,10 +439,11 @@ Chromium version and list any checks you could not perform:
 - Adjust row and column sliders in both directions. Confirm the candidate grid
   previews without moving live items, relocation warnings match the affected
   shortcuts/search bar, invalid sizes revert, and valid sizes persist on
-  release. Shrink so shortcuts move, then select **Undo**; the old size and
-  positions return. Press an arrow key several times on a focused slider, each
-  press within five seconds of the last; focus stays on it, and one **Undo**
-  reverts every step.
+  release. Shrink so shortcuts move; each lands on the nearest empty cell,
+  including any a widget covers as it slides inward. Then select **Undo**; the
+  old size and positions return. Press an arrow key several times on a focused
+  slider, each press within five seconds of the last; focus stays on it, and
+  one **Undo** reverts every step.
 - With Notes enabled, verify one transient save failure retries silently after
   one second, including typing and a profile switch during the delay. Two
   failures show the error; quota and size failures show it immediately.

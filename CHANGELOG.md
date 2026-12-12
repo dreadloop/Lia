@@ -14,6 +14,8 @@
 - A search provider name too long for a narrow Search bar fades out at the end, like long typed text, instead of being cut off.
 - Undo a widget move or resize that also moved shortcuts or the other widget.
 - Undo a smaller grid that moved shortcuts or a widget, or shrank a widget. Several slider steps in a row undo together.
+- A smaller grid moves each shortcut that no longer fits to the nearest empty cell, as widget resizing does, instead of the first empty cell from the top left.
+- Shrinking the grid no longer warns that a hidden Search or Notes will move.
 - The Columns and Rows sliders keep keyboard focus after each step saves, so the arrow keys can change the grid by more than one step.
 - Notes now keeps the same spacing to nearby shortcuts as shortcuts keep with each other, at every label size and with labels hidden.
 - Resize Search and Notes from their settings: Notes from 2×2 up to the grid, Search from 4 cells wide up to the full row. A widget grows into empty rows or columns first, and a map shows the new size and anything that will move. When a widget has no other room, the other widget slides out of the way. A smaller grid shrinks a widget to fit.

@@ -259,3 +259,27 @@ test("a crowded grid blocks a size wherever the widget could go", () => {
     { blocked: "space" }
   );
 });
+
+test("shortcuts outside the grid or on blocked cells take the nearest free cell", () => {
+  const bounds = { columns: 3, rows: 2 };
+  const tiles = [
+    { id: "off", x: 3, y: 0 },
+    { id: "covered", x: 0, y: 1 },
+    { id: "stays", x: 2, y: 0 }
+  ];
+  const result = layout.relocateTilesToNearest(tiles, new Set(["0:0", "0:1"]), bounds);
+  assert.deepEqual(result.tiles.map(({ id, x, y }) => [id, x, y]),
+    [["off", 2, 1], ["covered", 1, 1], ["stays", 2, 0]]);
+  assert.deepEqual(result.changedTiles.map((tile) => tile.id), ["off", "covered"]);
+  // Too few free cells moves nothing.
+  assert.equal(layout.relocateTilesToNearest(tiles, new Set(["0:0", "0:1", "1:0", "1:1"]), bounds), null);
+});
+
+test("a displaced shortcut never drags another with the same ID along", () => {
+  const result = layout.relocateTilesToNearest(
+    [{ id: "a", x: 6, y: 0 }, { id: "a", x: 5, y: 0 }, { id: "c", x: 0, y: 0 }],
+    new Set(),
+    { columns: 6, rows: 2 }
+  );
+  assert.deepEqual(result.tiles.map(({ x, y }) => [x, y]), [[5, 1], [5, 0], [0, 0]]);
+});

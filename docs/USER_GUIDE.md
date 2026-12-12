@@ -136,8 +136,9 @@ cannot hold all current shortcuts and refuses new shortcuts when no cell is
 available. While a dimension slider is being adjusted, Lia previews the new
 grid footprint without moving the live items. Shortcuts that will be
 repositioned are highlighted, and an inline warning also reports when the
-search bar will move. Releasing a valid slider change saves and applies the
-preview; an invalid size returns to the current value.
+search bar will move. A shortcut that no longer fits, or that a widget now
+covers, moves to the nearest empty cell. Releasing a valid slider change saves
+and applies the preview; an invalid size returns to the current value.
 
 When a smaller grid moves shortcuts or a widget, or shrinks a widget, a
 notification offers **Undo** for five seconds. Undo restores the earlier grid
@@ -279,13 +280,13 @@ styles. Switching backgrounds keeps your custom color available.
 
 Search and Notes cannot overlap. Dragging one never moves the other; only a
 resize can slide it aside (see below). A valid widget move may relocate only
-shortcuts covered by that widget into cells it vacated (resizing moves them to
-the nearest empty cells instead), and Lia rejects a move or grid size that
-cannot preserve all visible widgets and shortcuts. Moved shortcuts keep their
-on-screen order. On a short grid, a Search bar on a middle row can leave no
-room for Notes at its size. Lia then names Search and suggests moving it.
-Notes text stays in local profile storage and is never part of
-online features.
+shortcuts covered by that widget into cells it vacated, and those shortcuts
+keep their on-screen order. Resizing the widget or shrinking the grid moves
+them to the nearest empty cells instead. Lia rejects a move or grid size that
+cannot preserve all visible widgets and shortcuts. On a short grid, a Search
+bar on a middle row can leave no room for Notes at its size. Lia then names
+Search and suggests moving it. Notes text stays in local profile storage and is
+never part of online features.
 
 ## Resize Search and Notes
 

@@ -112,23 +112,25 @@ draft.
 ### Widget sizes
 
 Search and Notes sizes change only from their settings dialogs, which preview
-the draft and persist it only on Save. Resizing is the one deliberate exception
-to moving covered shortcuts only into vacated cells: shortcuts a resized widget
-covers move to the nearest empty cells, the dialog's map shows where, and its
-status line says how many move. Growth first fills completely empty rows or
-columns beside the widget. A widget grows away from the other one when it
-can. Only when every position the resize allows overlaps the other widget does
-that widget slide, whole and in one straight line, just far enough to clear it;
-it is never resized, and drags never push. The map and status line show the
-slide, and Save writes both widgets in one record only if the slide still
-matches the preview. A size that needs more empty cells than exist, or whose
-other widget has no such slide, is blocked, with the reason shown. Shrinking
-the grid shrinks an oversized widget to fit, never below its minimum, and saves
-that size. Records and version 2 exports without a size keep 5×1 and 3×3, and
+the draft and persist it only on Save. Resizing a widget and shrinking the grid
+are the deliberate exceptions to moving covered shortcuts only into vacated
+cells. Shortcuts a resized widget covers move to the nearest empty cells, the
+dialog's map shows where, and its status line says how many move. Growth first
+fills completely empty rows or columns beside the widget. A widget grows away
+from the other one when it can. Only when every position the resize allows
+overlaps the other widget does that widget slide, whole and in one straight
+line, just far enough to clear it; it is never resized, and drags never push.
+The map and status line show the slide, and Save writes both widgets in one
+record only if the slide still matches the preview. A size that needs more
+empty cells than exist, or whose other widget has no such slide, is blocked,
+with the reason shown. Shrinking the grid shrinks an oversized widget to fit,
+never below its minimum, and saves that size; shortcuts that no longer fit, or
+that a widget now covers, move to the nearest empty cells by the same rule as a
+resize. Records and version 2 exports without a size keep 5×1 and 3×3, and
 imports reject out-of-range sizes. Undo after a widget move or resize, or a
-grid shrink that moved or shrank something, restores only positions, sizes,
-and for a grid shrink the grid size, and only while the stored layout still
-matches what that action left.
+grid shrink that moved or shrank something, restores only positions, sizes, and
+for a grid shrink the grid size, and only while the stored layout still matches
+what that action left.
 
 (Mechanism: [ARCHITECTURE.md, Widget sizes](docs/ARCHITECTURE.md#widget-sizes).)
 
@@ -411,7 +413,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Link drop | Only HTTP(S) links add to empty cells; text fields keep native drops; preview clears on exit and drop |
 | Search widget | One-row occupancy at its stored width; drops move covered shortcuts into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
 | Notes widget | Occupancy at its stored size; defaults off; local text autosaves; theme/custom color, size, position, and text persist; never overlaps Search |
-| Widget sizes | Steppers block edge, full-grid, and immovable-widget sizes with a visible reason; a resize slides the other widget only when nothing else fits, and Cancel puts it back; covered shortcuts move to the nearest empty cells; Cancel restores widget and shortcuts; a smaller grid shrinks widgets to fit; missing sizes load as 5×1 and 3×3; Undo appears only when other things moved and reports a changed layout instead of overwriting it; a grid shrink that moved or shrank something offers Undo of the grid size too, and consecutive slider steps merge into one Undo |
+| Widget sizes | Steppers block edge, full-grid, and immovable-widget sizes with a visible reason; a resize slides the other widget only when nothing else fits, and Cancel puts it back; covered shortcuts move to the nearest empty cells; Cancel restores widget and shortcuts; a smaller grid shrinks widgets to fit and moves displaced shortcuts to the nearest empty cells; missing sizes load as 5×1 and 3×3; Undo appears only when other things moved and reports a changed layout instead of overwriting it; a grid shrink that moved or shrank something offers Undo of the grid size too, and consecutive slider steps merge into one Undo |
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup; a tab that unloads mid-decode keeps cached icons and the atlas; atlas fallback, invalidation, profile-switch guards, and shared cache budget; lasting failures block for 24 hours, temporary ones back off five minutes in memory and clear on `online` |
 | Monograms | The explicit Monogram mode makes no icon request; the chosen color persists across icon-source changes, import, and duplication |
 | Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup; a tab that unloads mid-decode keeps the cached original and derivative; gradient presets follow the effective theme, keep their own pattern, and survive reload, profile switch, and failed saves; the WebGL drawing stays dithered, stacks overlapping clouds like the CSS fallback (first layer on top), falls back to CSS without WebGL, and recovers a lost context when the tab becomes visible; orphan deletion checks stored metadata |

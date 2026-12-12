@@ -207,6 +207,7 @@ const {
   prepareNotesDrop,
   prepareWidgetResize,
   profileLayoutHasSpace: combinedProfileLayoutHasSpace,
+  relocateTilesToNearest,
   restoreWidgetLayout,
   sameWidgetLayout,
   sanitizeNotesWidget,
@@ -8662,8 +8663,14 @@ function prepareGridDimensionCandidate(dimension, value) {
   }
 
   const settings = { ...state.settings, [dimension]: requested };
-  const normalizedTiles = normalizeTilePositions(state.tiles, bounds);
-  const layout = normalizeSearchLayout(normalizedTiles, nextSearchWidget, bounds);
+  // Widgets settle first, from the shortcuts that still fit. Then every
+  // shortcut outside the grid or under a widget moves to the nearest free
+  // cell, the rule widget resizes use. Loading and imports keep
+  // normalizeTilePositions, which repairs invalid records rather than resizes.
+  const stayingTiles = state.tiles.filter((tile) => (
+    tile.x >= 0 && tile.y >= 0 && tile.x < columns && tile.y < rows
+  ));
+  const layout = normalizeSearchLayout(stayingTiles, nextSearchWidget, bounds);
   if (state.searchWidget.enabled && !layout.searchWidget.enabled) {
     return {
       valid: false,
@@ -8674,7 +8681,7 @@ function prepareGridDimensionCandidate(dimension, value) {
     };
   }
   const notesLayout = normalizeNotesLayout(
-    layout.tiles,
+    stayingTiles,
     nextNotesWidget,
     searchCellKeys(layout.searchWidget),
     bounds
@@ -8695,7 +8702,22 @@ function prepareGridDimensionCandidate(dimension, value) {
         : "Notes cannot fit in this grid."
     };
   }
-  const movedTileIds = notesLayout.tiles
+  const relocated = relocateTilesToNearest(state.tiles, new Set([
+    ...searchCellKeys(layout.searchWidget),
+    ...notesCellKeys(notesLayout.notesWidget)
+  ]), bounds);
+  // Unreachable after the capacity check above; kept so a change to it cannot
+  // commit a partial layout.
+  if (!relocated) {
+    return {
+      valid: false,
+      dimension,
+      requested,
+      bounds,
+      message: "This grid is too small to keep every shortcut and visible widget."
+    };
+  }
+  const movedTileIds = relocated.tiles
     .filter((tile, index) => (
       tile.x !== state.tiles[index]?.x || tile.y !== state.tiles[index]?.y
     ))
@@ -8706,17 +8728,21 @@ function prepareGridDimensionCandidate(dimension, value) {
   const notesShrunk = state.notesWidget.enabled
     && (notesLayout.notesWidget.width < state.notesWidget.width
       || notesLayout.notesWidget.height < state.notesWidget.height);
-  const searchMoved = !searchShrunk && (layout.searchWidget.x !== state.searchWidget.x
-    || layout.searchWidget.y !== state.searchWidget.y);
-  const notesMoved = !notesShrunk && (notesLayout.notesWidget.x !== state.notesWidget.x
-    || notesLayout.notesWidget.y !== state.notesWidget.y);
+  // A hidden widget's stored rectangle still clamps into the new grid, but
+  // nothing visible moves, so the preview and Undo both ignore it.
+  const searchMoved = state.searchWidget.enabled && !searchShrunk
+    && (layout.searchWidget.x !== state.searchWidget.x
+      || layout.searchWidget.y !== state.searchWidget.y);
+  const notesMoved = state.notesWidget.enabled && !notesShrunk
+    && (notesLayout.notesWidget.x !== state.notesWidget.x
+      || notesLayout.notesWidget.y !== state.notesWidget.y);
   return {
     valid: true,
     dimension,
     requested,
     bounds,
     settings,
-    tiles: notesLayout.tiles,
+    tiles: relocated.tiles,
     searchWidget: layout.searchWidget,
     notesWidget: notesLayout.notesWidget,
     movedTileIds,

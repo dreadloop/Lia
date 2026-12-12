@@ -329,15 +329,27 @@ See [data and privacy](DATA_AND_PRIVACY.md) for exact keys and record shapes.
 
 Shortcut positions are integer cells. The optional search widget is a separate
 profile record that reserves a rectangle one row tall (5×1 by default); it is
-not represented as a shortcut. Invalid or overlapping stored positions are normalized into
-available cells in two passes. Every in-bounds shortcut keeps its cell, and the
-first of two shortcuts on one cell wins. Only overflow and duplicate shortcuts
-then move, in stored order, each to its clamped cell or else the first free
-cell. A shrink therefore moves just the shortcuts that no longer fit. Shrinking
-a grid is allowed only when its cells can hold every shortcut plus both visible
-widget footprints. A widget larger than the new grid shrinks to fit it, never
-below its minimum size, and the preview says so; the smaller size is saved with
-the grid. Below a widget's minimum the shrink is refused. When Notes cannot fit
+not represented as a shortcut. When a record loads, `normalizeTilePositions`
+repairs invalid or overlapping stored positions in two passes. Every in-bounds
+shortcut keeps its cell, and the first of two shortcuts on one cell wins. Only
+overflow and duplicate shortcuts then move, in stored order, each to its
+clamped cell or else the first free cell.
+
+A grid shrink places things differently, in `prepareGridDimensionCandidate`.
+Both widgets settle first, from the shortcuts that still fit: each keeps its
+position, clamped inside the new grid, and Notes moves only when that position
+overlaps Search. It then takes the position covering the fewest of those
+shortcuts, with reading order breaking ties; shortcuts the shrink cuts off do
+not count against any position. Then every shortcut outside the new grid or
+under a widget moves to the nearest free cell with `relocateTilesToNearest`,
+the rule widget resizes use (see [Widget sizes](#widget-sizes)): straight-line
+distance from where it was, in reading order, with reading order also breaking
+ties. A shrink therefore moves just the shortcuts that no longer fit or that a
+widget now covers, and keeps them near where they were. Shrinking a grid is
+allowed only when its cells can hold every shortcut plus both visible widget
+footprints. A widget larger than the new grid shrinks to fit it, never below
+its minimum size, and the preview says so; the smaller size is saved with the
+grid. Below a widget's minimum the shrink is refused. When Notes cannot fit
 because Search sits on a row that leaves no area of Notes' size, the refusal
 names Search and says to move it; moving widgets automatically is deliberately
 not done.
@@ -345,10 +357,11 @@ not done.
 Duplicate places the copy with `nearestFreeCell()` in
 `widget-layout-policy.js`: the free cell nearest the original by straight-line
 distance, outside both visible widget footprints, the same distance rule that
-widget resizing uses for covered shortcuts. Equal distances prefer the
-original's row, then closer rows, then rows below, then the right side, so the
-copy lands beside the original and after it in reading order when it can.
-Resizing keeps reading order as its own tie-break. After the save commits,
+widget resizing and grid shrinks use for displaced shortcuts. Equal distances
+prefer the original's row, then closer rows, then rows below, then the right
+side, so the copy lands beside the original and after it in reading order when
+it can. Resizing and grid shrinks keep reading order as their own tie-break.
+After the save commits,
 `revealTileElement()` scrolls the board just enough to show the copy when it
 lands past the visible edge of a panned grid. The Add dialog and bulk add
 reveal their new shortcut the same way; bulk add reveals the first one, where
@@ -378,8 +391,8 @@ Search and Notes inset their visible horizontal edges by the same margin as
 shortcut icons. Their reserved cell rectangles and drag destinations stay
 unchanged.
 
-Row and column slider input prepares a detached candidate with the same tile
-normalization and search-layout policy used by the final commit. A CSS-generated
+Row and column slider input prepares a detached candidate with the same
+placement used by the final commit. A CSS-generated
 candidate footprint is centered independently of the committed grid, so live
 tiles and the search widget do not move during adjustment. Items whose saved
 coordinates would change are marked before release. Invalid candidates remain
@@ -392,9 +405,9 @@ places shortcuts must reserve both visible widget footprints. That includes
 shortcut creation, Undo, context-menu additions, grid resizing, profile loading
 and copying, recovery, and imports. A widget drop or enablement moves only the
 shortcuts that the widget now covers, into cells it vacated or free cells, and
-never shuffles unrelated shortcuts. Resizing a widget is the one place where
-covered shortcuts go elsewhere: they move to the nearest empty cells (see
-[Widget sizes](#widget-sizes)).
+never shuffles unrelated shortcuts. Resizing a widget and shrinking the grid
+are the places where shortcuts go elsewhere: they move to the nearest empty
+cells (see [Widget sizes](#widget-sizes)).
 
 ### Widget sizes
 

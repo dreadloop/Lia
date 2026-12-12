@@ -7,7 +7,7 @@ const { appSource, loadFunctions } = require("./app-source-helper.cjs");
 const htmlSource = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
 const stylesSource = fs.readFileSync(path.join(__dirname, "../styles.css"), "utf8");
 
-function createCandidateHarness({ layout, canFit = true } = {}) {
+function createCandidateHarness({ layout, relocate, canFit = true } = {}) {
   const state = {
     settings: { columns: 6, rows: 4 },
     tiles: [
@@ -41,22 +41,19 @@ function createCandidateHarness({ layout, canFit = true } = {}) {
     }),
     sanitizeNotesWidget: (widget) => ({ ...widget }),
     gridCanFitTiles: () => canFit,
-    normalizeTilePositions: (tiles) => tiles.map((tile) => ({ ...tile })),
-    normalizeSearchLayout: (tiles, widget) => layout
-      ? layout(tiles, widget)
-      : { tiles, searchWidget: widget },
+    normalizeSearchLayout: (tiles, widget) => ({ tiles, searchWidget: layout ? layout(widget) : widget }),
     normalizeNotesLayout: (tiles, widget) => ({ tiles, notesWidget: widget }),
-    searchCellKeys: () => new Set()
+    relocateTilesToNearest: (tiles) => ({ tiles: relocate ? relocate(tiles) : tiles.map((tile) => ({ ...tile })) }),
+    searchCellKeys: () => new Set(),
+    notesCellKeys: () => new Set()
   });
   return { state, policy: harness.policy };
 }
 
 test("dimension candidates are detached and report shortcut and search relocation", () => {
   const { state, policy } = createCandidateHarness({
-    layout: (tiles, widget) => ({
-      tiles: [{ ...tiles[0], x: 3 }, { ...tiles[1] }],
-      searchWidget: { ...widget, y: 2 }
-    })
+    layout: (widget) => ({ ...widget, y: 2 }),
+    relocate: (tiles) => [{ ...tiles[0], x: 3 }, { ...tiles[1] }]
   });
 
   const candidate = policy.prepareGridDimensionCandidate("columns", 5);
@@ -76,10 +73,7 @@ test("dimension candidates are detached and report shortcut and search relocatio
 
 test("dimension preview warning pluralizes relocated shortcuts", () => {
   const { policy } = createCandidateHarness({
-    layout: (tiles, widget) => ({
-      tiles: [{ ...tiles[0], x: 3 }, { ...tiles[1], x: 2 }],
-      searchWidget: widget
-    })
+    relocate: (tiles) => [{ ...tiles[0], x: 3 }, { ...tiles[1], x: 2 }]
   });
 
   const candidate = policy.prepareGridDimensionCandidate("rows", 3);
@@ -201,11 +195,8 @@ function createRealPolicyHarness({ columns, rows, tiles, searchWidget, notesWidg
     "gridDimensionPreviewMessage",
     "joinNames",
     "gridCanFitTiles",
-    "normalizeTilePositions",
-    "findAvailablePositionInSet",
-    "positionKey",
-    "clamp",
-    "clampInteger"
+    "clampInteger",
+    "clamp"
   ], {
     state,
     SEARCH_WIDGET_HEIGHT: search.SEARCH_WIDGET_HEIGHT,
@@ -218,6 +209,8 @@ function createRealPolicyHarness({ columns, rows, tiles, searchWidget, notesWidg
     normalizeSearchLayout: search.normalizeSearchLayout,
     normalizeNotesLayout: notes.normalizeNotesLayout,
     searchCellKeys: search.searchCellKeys,
+    notesCellKeys: notes.notesCellKeys,
+    relocateTilesToNearest: notes.relocateTilesToNearest,
     combinedProfileLayoutHasSpace: notes.profileLayoutHasSpace,
     placementBlocker: notes.placementBlocker
   });
@@ -264,6 +257,52 @@ test("shrinking a full row reports only the overflow shortcut as moved", () => {
   assert.equal(candidate.valid, true);
   assert.deepEqual([...candidate.movedTileIds], ["overflow"]);
   assert.equal(policy.gridDimensionPreviewMessage(candidate), "Releasing will move 1 shortcut.");
+});
+
+// Letters are shortcuts, "." is empty. Returns where each moved shortcut went.
+function shrinkMoves({ rows, columns, to, dimension = "columns", searchWidget = hiddenSearch, notesWidget = hiddenNotes }) {
+  const tiles = [];
+  rows.forEach((row, y) => [...row].forEach((id, x) => { if (id !== ".") tiles.push({ id, x, y }); }));
+  const policy = createRealPolicyHarness({ columns, rows: rows.length, tiles, searchWidget, notesWidget });
+  const candidate = policy.prepareGridDimensionCandidate(dimension, to);
+  assert.equal(candidate.valid, true, candidate.message);
+  return Object.fromEntries(candidate.tiles
+    .filter((tile, index) => tile.x !== tiles[index].x || tile.y !== tiles[index].y)
+    .map((tile) => [tile.id, [tile.x, tile.y]]));
+}
+
+test("a shrink moves each shortcut that no longer fits to the nearest free cell", () => {
+  // The first free cell in reading order would be D's gap at the top left.
+  assert.deepEqual(shrinkMoves({ columns: 7, to: 6, rows: [
+    "A.CDEFG",
+    "HIJKLMN",
+    "OPQ.R.S",
+    "TU....."
+  ] }), { G: [5, 2], N: [5, 3], S: [4, 3] });
+  // Rows shrink the same way, toward the bottom edge.
+  assert.deepEqual(shrinkMoves({ columns: 4, to: 3, dimension: "rows", rows: [
+    "AB..",
+    "CDE.",
+    "FG.H",
+    "..IJ"
+  ] }), { I: [2, 2], J: [3, 1] });
+});
+
+test("shortcuts under a widget that a shrink slides inward also take the nearest free cell", () => {
+  // Notes at columns 6-8 slides to 5-7 and covers Z; C and L leave the cut
+  // column. Moves go in reading order, so C takes the gap beside Z first.
+  assert.deepEqual(shrinkMoves({
+    columns: 9, to: 8,
+    searchWidget: { ...hiddenSearch, enabled: true, x: 3, y: 0, width: 5 },
+    notesWidget: { ...hiddenNotes, enabled: true, x: 6, y: 2, width: 3, height: 3 },
+    rows: [
+      "AB......C",
+      "DEFGHIJKL",
+      "MNOP.Z...",
+      "QR..T....",
+      "UV..Y...."
+    ]
+  }), { C: [4, 2], L: [3, 3], Z: [3, 4] });
 });
 
 test("a narrower grid shrinks an oversized widget to fit instead of refusing", () => {
@@ -349,4 +388,56 @@ test("grid Undo messages list moves before shrinks, like the slider preview", ()
   assert.equal(message(3, ["notes"]), "Moved 3 shortcuts and Notes");
   assert.equal(message(2, [], ["notes"]), "Moved 2 shortcuts and shrank Notes");
   assert.equal(message(0, [], ["search", "notes"]), "Shrank Search and Notes");
+});
+
+test("Notes that a shrink pushes onto Search counts only shortcuts that still fit", () => {
+  // At 4 rows Notes clamps to (4,2) on Search's row and must move. G and J
+  // leave the cut row, so they do not count against any Notes position:
+  // (2,0) and (3,0) each cover one shortcut, and reading order picks (2,0).
+  const rows = ["A.....", ".HC.D.", "......", "..EF..", "..GJ.."];
+  const tiles = [];
+  rows.forEach((row, y) => [...row].forEach((id, x) => { if (id !== ".") tiles.push({ id, x, y }); }));
+  const policy = createRealPolicyHarness({
+    columns: 6, rows: 5, tiles,
+    searchWidget: { ...hiddenSearch, enabled: true, x: 1, y: 2, width: 4 },
+    notesWidget: { ...hiddenNotes, enabled: true, x: 4, y: 3, width: 2, height: 2 }
+  });
+  const candidate = policy.prepareGridDimensionCandidate("rows", 4);
+  assert.equal(candidate.valid, true, candidate.message);
+  assert.deepEqual([candidate.notesWidget.x, candidate.notesWidget.y], [2, 0]);
+  assert.deepEqual(Object.fromEntries(candidate.tiles
+    .filter((tile, index) => tile.x !== tiles[index].x || tile.y !== tiles[index].y)
+    .map((tile) => [tile.id, [tile.x, tile.y]])), { C: [1, 0], G: [1, 3], J: [4, 3] });
+});
+
+test("a shrink clears shortcuts from visible Search but not from hidden Notes", () => {
+  // Search slides from columns 3-6 to 2-5 and covers A. Hidden Notes keeps a
+  // stored rectangle over B that clamps inward, but it reserves nothing and
+  // the preview does not mention it.
+  const rows = ["..A....", "....B..", ".......", "......."];
+  const tiles = [];
+  rows.forEach((row, y) => [...row].forEach((id, x) => { if (id !== ".") tiles.push({ id, x, y }); }));
+  const policy = createRealPolicyHarness({
+    columns: 7, rows: 4, tiles,
+    searchWidget: { ...hiddenSearch, enabled: true, x: 3, y: 0, width: 4 },
+    notesWidget: { ...hiddenNotes, x: 4, y: 1, width: 3, height: 3 }
+  });
+  const candidate = policy.prepareGridDimensionCandidate("columns", 6);
+  assert.equal(candidate.valid, true, candidate.message);
+  assert.deepEqual([...candidate.tiles.map(({ id, x, y }) => `${id}@${x},${y}`)], ["A@1,0", "B@4,1"]);
+  assert.equal(candidate.notesMoved, false);
+  assert.equal(policy.gridDimensionPreviewMessage(candidate), "Releasing will move 1 shortcut and Search.");
+});
+
+test("a shrink does not warn that hidden Search will move", () => {
+  const policy = createRealPolicyHarness({
+    columns: 11, rows: 7, tiles: [],
+    searchWidget: { ...hiddenSearch, x: 6, y: 5, width: 5 },
+    notesWidget: { ...hiddenNotes, enabled: true, x: 0, y: 0, width: 3, height: 3 }
+  });
+  const candidate = policy.prepareGridDimensionCandidate("columns", 8);
+  assert.equal(candidate.valid, true, candidate.message);
+  assert.notEqual(candidate.searchWidget.x, 6);
+  assert.equal(candidate.searchMoved, false);
+  assert.equal(policy.gridDimensionPreviewMessage(candidate), "");
 });

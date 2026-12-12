@@ -376,26 +376,37 @@
     return index < 0 ? null : free[index];
   }
 
-  // Covered shortcuts take the nearest free cell by straight-line distance,
-  // in on-screen reading order, with reading order also breaking ties.
-  function relocateTilesToNearest(tiles, widgetCells, peerCells, bounds) {
-    const colliding = collidingTilesInReadingOrder(tiles, widgetCells);
-    const occupied = new Set([...peerCells, ...widgetCells]);
-    for (const tile of tiles) occupied.add(positionKey(tile.x, tile.y));
+  // Shortcuts on a blocked cell (a widget) or outside the grid take the nearest
+  // free cell by straight-line distance from where they were, in on-screen
+  // reading order, with reading order also breaking ties. Widget resizes and
+  // grid shrinks share this, so both move shortcuts the same way.
+  function relocateTilesToNearest(tiles, blockedCells, bounds) {
+    const inside = (tile) => tile.x >= 0 && tile.y >= 0
+      && tile.x < bounds.columns && tile.y < bounds.rows;
+    const displaced = tiles
+      .filter((tile) => !inside(tile) || blockedCells.has(positionKey(tile.x, tile.y)))
+      .sort((left, right) => left.y - right.y || left.x - right.x);
+    const moving = new Set(displaced);
+    const occupied = new Set(blockedCells);
+    for (const tile of tiles) {
+      if (!moving.has(tile)) occupied.add(positionKey(tile.x, tile.y));
+    }
     const free = [];
     for (let y = 0; y < bounds.rows; y += 1) {
       for (let x = 0; x < bounds.columns; x += 1) {
         if (!occupied.has(positionKey(x, y))) free.push({ x, y });
       }
     }
-    if (free.length < colliding.length) return null;
-    const destinationById = new Map();
-    for (const tile of colliding) {
-      destinationById.set(tile.id, free.splice(nearestCellIndex(free, tile), 1)[0]);
+    if (free.length < displaced.length) return null;
+    // Keyed by tile object, not ID, so a record with a repeated ID cannot
+    // drag a staying twin along with a displaced tile.
+    const destinations = new Map();
+    for (const tile of displaced) {
+      destinations.set(tile, free.splice(nearestCellIndex(free, tile), 1)[0]);
     }
     const changedTiles = [];
     const nextTiles = tiles.map((tile) => {
-      const destination = destinationById.get(tile.id);
+      const destination = destinations.get(tile);
       if (!destination) return { ...tile };
       const moved = { ...tile, ...destination };
       changedTiles.push(moved);
@@ -492,7 +503,7 @@
     }
     const cells = rectangleCellKeys(placed, size.width, size.height);
     const peerCells = nextPeer ? rectangleCellKeys(nextPeer, nextPeer.width, nextPeer.height) : new Set();
-    const relocated = relocateTilesToNearest(tiles, new Set([...cells, ...peerCells]), new Set(), bounds);
+    const relocated = relocateTilesToNearest(tiles, new Set([...cells, ...peerCells]), bounds);
     // Unreachable after the area check above; kept so a future change to it
     // cannot return a partial result.
     if (!relocated) return { blocked: "space" };
@@ -598,6 +609,7 @@
     rectangleCellKeys,
     rectangleFits,
     rectanglesOverlap,
+    relocateTilesToNearest,
     restoreWidgetLayout,
     sameWidgetLayout,
     sanitizeNotesWidget,
