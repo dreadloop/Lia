@@ -239,13 +239,13 @@ placed inside it. Lia rejects a grid size that cannot hold both the bar and
 every shortcut, or that has fewer than four columns while the bar is visible.
 A narrower grid makes a wide bar narrower to fit.
 
-Use **Widgets → Search** to hide or restore it. Hiding the bar frees its
+Use **Widgets → Search** to hide or restore it. Hiding the bar frees
 its cells but retains its mode, both
 providers, width, and last position. If shortcuts later occupy
 that position, Lia moves them to available cells when the bar is restored.
-**Restore defaults** in the search settings modal selects search mode, DuckDuckGo,
-ChatGPT, and a width of five cells without hiding the bar or erasing either
-retained custom definition. If Notes is in the way, it slides aside; if it
+**Restore defaults** in the search settings modal selects DuckDuckGo, ChatGPT,
+and a width of five cells without changing between search and chat, hiding the
+bar, or erasing either retained custom definition. If Notes is in the way, it slides aside; if it
 can't, the width stays as it is. The change applies when you select **Save**.
 
 Press Enter or select the arrow button to open a search or prompt in the

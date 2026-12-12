@@ -277,7 +277,7 @@ test("custom search and chatbot URLs are validated, named, and retained", async 
   await expect(liaPage.locator("#customChatbotName")).toHaveValue("My Assistant");
 });
 
-test("reset restores search mode and both provider defaults", async ({ liaPage }) => {
+test("reset restores both provider defaults and keeps chat mode", async ({ liaPage }) => {
   await liaPage.locator("#chatModeButton").click();
   await liaPage.locator("#searchConfigButton").click();
   await liaPage.locator("#searchEngineSelect").selectOption("brave");
@@ -289,12 +289,9 @@ test("reset restores search mode and both provider defaults", async ({ liaPage }
   await expect(liaPage.locator("#chatbotLoginNote")).toBeHidden();
   await liaPage.locator("#saveSearchConfigButton").click();
 
-  await expect(liaPage.locator("#searchInput")).toHaveAttribute(
-    "placeholder",
-    "Search with DuckDuckGo"
-  );
+  // The mode belongs to the switch on the widget, which the dialog doesn't show.
   await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
-    mode: "search",
+    mode: "chat",
     engine: "duckduckgo",
     chatbot: "chatgpt"
   });

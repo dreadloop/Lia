@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Restore defaults** in Search settings no longer switches the bar from chat back to search. It resets the search engine, chatbot, and width, the settings the dialog shows.
 - On a grid larger than the window, a shortcut added with **Add shortcut** or **Add multiple shortcuts** now scrolls into view, instead of landing out of sight.
 - A duplicated shortcut now slides out of the original into its cell, so you can see where the copy went. With reduced motion it appears in place.
 - **Duplicate** now puts the copy in the empty cell nearest the original, preferring the cell to its right, instead of the first empty cell on the grid.

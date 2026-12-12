@@ -169,7 +169,6 @@ const {
   CUSTOM_PROVIDER_ID,
   DEFAULT_CHATBOT,
   DEFAULT_SEARCH_ENGINE,
-  DEFAULT_SEARCH_MODE,
   DEFAULT_SEARCH_WIDGET_WIDTH,
   MAX_CUSTOM_PROVIDER_NAME_LENGTH,
   MAX_CUSTOM_PROVIDER_URL_LENGTH,
@@ -4888,7 +4887,6 @@ function openSearchConfigDialog(event) {
     populateSearchProviderOptions();
     state.searchProviderOptionsPopulated = true;
   }
-  searchConfigForm.dataset.mode = state.searchWidget.mode;
   searchEngineSelect.value = state.searchWidget.engine;
   chatbotSelect.value = state.searchWidget.chatbot;
   initializeCustomProviderInputs(
@@ -4921,8 +4919,9 @@ function closeSearchConfigDialog() {
   searchConfigDialog.close();
 }
 
+// Search and chat mode belongs to the switch on the widget, not to this
+// dialog, so Restore defaults leaves it as it is.
 function resetSearchConfigForm() {
-  searchConfigForm.dataset.mode = DEFAULT_SEARCH_MODE;
   searchEngineSelect.value = DEFAULT_SEARCH_ENGINE;
   chatbotSelect.value = DEFAULT_CHATBOT;
   updateCustomProviderFields();
@@ -4954,7 +4953,6 @@ async function handleSearchConfigSave(event) {
   const customChatbotSelected = chatbotSelect.value === CUSTOM_PROVIDER_ID;
   const candidate = sanitizeSearchWidget({
     ...state.searchWidget,
-    mode: searchConfigForm.dataset.mode,
     engine: searchEngineSelect.value,
     chatbot: chatbotSelect.value,
     customSearchName: customSearchSelected
