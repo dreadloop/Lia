@@ -429,7 +429,7 @@ test("the menu works from the keyboard, and Escape closes only the menu", async 
   await expect(liaPage.locator("#selectionCount")).toHaveText("2 selected");
 });
 
-test("the menu closes when a drag starts or another tab switches profiles under the editor", async ({ liaPage }) => {
+test("the menu closes when a drag starts, and another tab's profile switch closes the editor", async ({ liaPage }) => {
   const { work } = await setupProfiles(liaPage);
   await seedSource(liaPage, [["alpha", 0, 0], ["beta", 1, 0]]);
 
@@ -449,7 +449,15 @@ test("the menu closes when a drag starts or another tab switches profiles under 
   await openEditorFor(liaPage, "beta");
   await liaPage.locator("#copyTileButton").click();
   await expect(menu(liaPage).getByRole("menuitem", { name: "Work" })).toBeVisible();
+  // A save or copy still in flight has disabled the editor's controls.
+  await liaPage.evaluate(() => setTileEditorSaving(true));
   await liaPage.evaluate((id) => chrome.storage.local.set({ "liaActiveProfileId:v1": id }), work);
   await expect.poll(() => liaPage.evaluate(() => state.activeProfileId)).toBe(work);
   await expect(menu(liaPage)).toBeHidden();
+  await expect(liaPage.locator("#tileDialog")).toBeHidden();
+
+  // The next editor opens ready to use.
+  await liaPage.evaluate(() => openEditor());
+  await expect(liaPage.locator("#tileDialog")).toBeVisible();
+  await expect(liaPage.locator("#saveTileButton")).toBeEnabled();
 });

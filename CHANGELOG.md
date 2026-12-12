@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When another Lia tab switches profiles, an open shortcut editor now closes, instead of staying open on a shortcut from the other profile, sometimes with its buttons stuck disabled.
 - **Copy to** in the shortcut editor and the selection bar copies shortcuts into another profile, placing them in its first empty cells and skipping any it already has. It appears when profiles are on and you have more than one.
 - The last onboarding step, **Lia is ready**, no longer shows a green checkmark beside its title.
 - **Restore defaults** in Search settings no longer switches the bar from chat back to search. It resets the search engine, chatbot, and width, the settings the dialog shows.

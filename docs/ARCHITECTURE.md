@@ -881,6 +881,10 @@ Search and Notes keep their elements across a switch, so the commit turns off
 tile and widget transform transitions until it paints. Otherwise both widgets
 would ease from the departing profile's positions. Nothing waits on those
 frames, so a hidden tab's commit is not delayed.
+A switch from another tab can commit under an open shortcut editor. The
+commit closes it, because its shortcut belongs to the departing profile and can
+no longer be saved, and a save or copy still in flight would otherwise leave
+its controls disabled.
 
 Request IDs prevent an older, slower switch from overwriting a newer choice.
 Re-selecting the visible profile (menu row, Option/Alt + number, or any other

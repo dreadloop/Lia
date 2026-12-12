@@ -11671,6 +11671,10 @@ function commitProfileView(profile, view, {
     if (isProfileSwitch) {
       suppressPositionTransitionsUntilPaint();
       editorSessionId += 1;
+      // Only another tab can switch under an open editor. Its shortcut belongs
+      // to the departing profile, so it could never save, and a save or copy
+      // still in flight would leave it disabled.
+      if (typeof dialog !== "undefined" && dialog?.open && typeof closeEditor === "function") closeEditor();
       clearSelection();
       // A save queued before the switch can offer Undo for the departing
       // profile while the destination preloads, after the switch dismissed it.
@@ -11679,8 +11683,7 @@ function commitProfileView(profile, view, {
       }
       if (typeof searchInput !== "undefined" && searchInput) searchInput.value = "";
       if (typeof closeSearchProviderMenu === "function") closeSearchProviderMenu();
-      // A switch from another tab can commit under an open editor, whose menu
-      // would still list the new profile as a destination.
+      // The menu would still list the new profile as a destination.
       if (typeof closeCopyToMenu === "function") closeCopyToMenu();
     }
     state.activeProfileId = profile.id;
