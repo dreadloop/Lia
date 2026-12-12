@@ -515,6 +515,7 @@ const widgetSizeEditors = {
     name: "Notes",
     peerName: "Search",
     field: document.querySelector("#notesSizeField"),
+    body: document.querySelector("#notesSizeField .widget-size-body"),
     map: document.querySelector("#notesSizeMap"),
     status: document.querySelector("#notesSizeStatus"),
     announcement: document.querySelector("#notesSizeAnnouncement"),
@@ -528,6 +529,7 @@ const widgetSizeEditors = {
     name: "Search",
     peerName: "Notes",
     field: document.querySelector("#searchSizeField"),
+    body: document.querySelector("#searchSizeField .widget-size-body"),
     map: document.querySelector("#searchSizeMap"),
     status: document.querySelector("#searchSizeStatus"),
     announcement: document.querySelector("#searchSizeAnnouncement"),
@@ -3900,7 +3902,7 @@ const WIDGET_SIZE_EXTENT = { width: "wide", height: "tall" };
 function widgetSizeBlockedMessage(kind, blockedByDimension) {
   const editor = widgetSizeEditors[kind];
   const reasons = {
-    peer: `${editor.peerName} can't move out of the way`,
+    peer: `${editor.peerName} can't move`,
     space: "not enough empty cells"
   };
   const byReason = (reason) => Object.keys(blockedByDimension)
@@ -3915,8 +3917,8 @@ function widgetSizeBlockedMessage(kind, blockedByDimension) {
     const { reason } = growth[0];
     const directions = growth.map(({ dimension }) => WIDGET_SIZE_GROWTH[dimension]).join(" or ");
     messages.push(reason === "peer"
-      ? `${editor.name} can't get ${directions} here because ${editor.peerName} can't move out of the way.`
-      : `${editor.name} can't get ${directions} because the grid doesn't have enough empty cells.`);
+      ? `${editor.name} can't get ${directions} here because ${editor.peerName} can't move.`
+      : `There aren't enough empty cells to make ${editor.name} ${directions}.`);
   } else if (growth.length === 2) {
     const clauses = growth.map(({ dimension, reason }) => `${WIDGET_SIZE_GROWTH[dimension]} (${reasons[reason]})`);
     messages.push(`${editor.name} can't get ${clauses.join(" or ")}.`);
@@ -4037,17 +4039,35 @@ function renderWidgetSizeEditor(kind) {
   renderWidgetSizePreview(kind, preview);
 }
 
+// The narrowest status line beside the size map (the controls column's
+// minimum in styles.css), and the smallest map cell worth keeping beside the
+// steppers instead of stacking the map above them.
+const WIDGET_SIZE_STATUS_MIN_WIDTH = 150;
+const WIDGET_SIZE_SIDE_MIN_CELL = 10;
+
 function renderWidgetSizeMap(kind, preview, layout, bounds) {
   const editor = widgetSizeEditors[kind];
   const ownCells = kind === "notes" ? notesCellKeys(preview.widget) : searchCellKeys(preview.widget);
   const peerCells = kind === "notes" ? searchCellKeys(preview.peer) : notesCellKeys(preview.peer);
   const movedIds = new Set(preview.changedTiles.map((tile) => tile.id));
   const tileCells = new Map(preview.tiles.map((tile) => [positionKey(tile.x, tile.y), tile]));
-  const available = editor.field.clientWidth || 400;
   const gap = 2;
-  const cell = Math.max(4, Math.min(20,
-    Math.floor((available - (bounds.columns - 1) * gap) / bounds.columns),
+  // Cells grow up to 36px, so on small grids the map fills the space beside
+  // the controls instead of leaving a gap between them.
+  const fit = (width) => Math.max(4, Math.min(36,
+    Math.floor((width - (bounds.columns - 1) * gap) / bounds.columns),
     Math.floor((200 - (bounds.rows - 1) * gap) / bounds.rows)));
+  // Beside the map, the right column needs room for the widest stepper and a
+  // readable status line. The map moves above the status line, full width,
+  // only when that would give cells clearly larger than the side layout can.
+  const available = editor.body.clientWidth || 400;
+  const steppers = Array.from(editor.body.querySelectorAll(".widget-size-stepper"), (stepper) => stepper.offsetWidth);
+  const sideColumn = Math.max(WIDGET_SIZE_STATUS_MIN_WIDTH, ...steppers);
+  const sideCell = fit(available - sideColumn - (parseFloat(getComputedStyle(editor.body).columnGap) || 0));
+  const stackedCell = fit(available);
+  const stacked = sideCell < Math.min(WIDGET_SIZE_SIDE_MIN_CELL, stackedCell);
+  const cell = stacked ? stackedCell : sideCell;
+  editor.body.classList.toggle("is-stacked", stacked);
   editor.map.style.setProperty("--map-columns", String(bounds.columns));
   editor.map.style.setProperty("--map-cell", `${cell}px`);
   editor.map.style.setProperty("--map-gap", `${gap}px`);
@@ -4918,8 +4938,8 @@ function restoreDefaultSearchWidth() {
   const size = { width: DEFAULT_SEARCH_WIDGET_WIDTH, height: SEARCH_WIDGET_HEIGHT };
   const blocked = prepareWidgetSizeChange("search", size, committedWidgetLayout()).blocked;
   editor.notice = !blocked ? ""
-    : blocked === "peer" ? `Search can't return to width ${size.width} here because Notes can't move out of the way.`
-      : blocked === "space" ? `Search can't return to width ${size.width} because the grid doesn't have enough empty cells.`
+    : blocked === "peer" ? `Search can't return to width ${size.width} here because Notes can't move.`
+      : blocked === "space" ? `There aren't enough empty cells to return Search to width ${size.width}.`
         : `Search can't return to width ${size.width} in this grid.`;
   if (!blocked) setWidgetSizeDraft("search", size);
   else renderWidgetSizeEditor("search");

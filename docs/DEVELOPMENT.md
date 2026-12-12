@@ -459,7 +459,8 @@ Chromium version and list any checks you could not perform:
   Verify that a widget beside completely empty rows or columns grows into them
   before moving shortcuts. Verify that holding Enter on a stepper stops at its
   limit. Cancel restores the widget and its shortcuts; Save persists the size
-  and survives a reload. Check the shortened Search placeholder at width 4 with
+  and survives a reload. The map sits left of the steppers up to about 18
+  columns and moves above the status line on wider grids. Check the shortened Search placeholder at width 4 with
   the smallest icon size.
 - In Notes settings, switch between Auto, Yellow, and Custom. Verify the
   appearance previews immediately, including custom color input. Verify the

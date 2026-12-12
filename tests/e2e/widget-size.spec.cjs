@@ -88,6 +88,57 @@ test("Notes previews a taller size, Cancel reverts it, and Save persists it", as
   expect(await liaPage.evaluate(() => notesWidget.style.getPropertyValue("--notes-rows"))).toBe("5");
 });
 
+test("the size map sits left of the steppers and moves above the status line only on a wide grid", async ({ liaPage }) => {
+  await layout(liaPage, { notesWidget: { enabled: true, x: 0, y: 0 } });
+  const boxes = () => liaPage.evaluate(() => {
+    const box = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON();
+    return {
+      stacked: document.querySelector("#notesSizeField .widget-size-body").classList.contains("is-stacked"),
+      map: box("#notesSizeMap"),
+      steppers: box("#notesSizeField .widget-size-steppers"),
+      status: box("#notesSizeStatus"),
+      save: box("#saveNotesConfigButton")
+    };
+  });
+
+  await liaPage.locator("#notesConfigButton").click();
+  const side = await boxes();
+  expect(side.stacked).toBe(false);
+  expect(side.steppers.left).toBeGreaterThanOrEqual(side.map.right);
+  expect(side.status.left).toBe(side.steppers.left);
+  expect(side.status.top).toBeGreaterThanOrEqual(side.steppers.bottom);
+  // A step that shows a message keeps the dialog's buttons in place.
+  await stepButton(liaPage, "notes", "width", 1).click();
+  await expect(liaPage.locator("#notesSizeStatus")).not.toBeEmpty();
+  expect((await boxes()).save).toEqual(side.save);
+  await liaPage.getByRole("button", { name: "Cancel" }).filter({ visible: true }).click();
+
+  await liaPage.evaluate(async () => {
+    state.settings.columns = 25;
+    await saveSettings();
+    renderTiles();
+  });
+  await liaPage.locator("#notesConfigButton").click();
+  const wide = await boxes();
+  expect(wide.stacked).toBe(true);
+  expect(wide.map.top).toBeGreaterThanOrEqual(wide.steppers.bottom);
+  expect(wide.status.top).toBeGreaterThanOrEqual(wide.map.bottom);
+  await liaPage.getByRole("button", { name: "Cancel" }).filter({ visible: true }).click();
+
+  // On a small grid the map's cells grow until it reaches the controls, so no
+  // gap opens between them beyond the column gap and cell rounding.
+  await liaPage.evaluate(async () => {
+    state.settings.columns = 6;
+    state.settings.rows = 4;
+    await saveSettings();
+    renderTiles();
+  });
+  await liaPage.locator("#notesConfigButton").click();
+  const small = await boxes();
+  expect(small.stacked).toBe(false);
+  expect(small.steppers.left - small.map.right).toBeLessThan(24 + 6);
+});
+
 test("Search width steps stop at their limits with focus kept, and Restore defaults returns to 5", async ({ liaPage }) => {
   await liaPage.locator("#searchConfigButton").click();
   await expect(liaPage.locator("#searchWidthValue")).toHaveText("5");
@@ -309,7 +360,7 @@ test("Restore defaults keeps a width when Notes can't move and says why", async 
   await expect(stepButton(liaPage, "search", "width", 1)).toBeDisabled();
   await liaPage.locator("#resetSearchConfigButton").click();
   await expect(liaPage.locator("#searchWidthValue")).toHaveText("4");
-  const reason = "Search can't return to width 5 here because Notes can't move out of the way.";
+  const reason = "Search can't return to width 5 here because Notes can't move.";
   await expect(liaPage.locator("#searchSizeStatus")).toHaveText(reason);
   await expect(liaPage.locator("#searchSizeAnnouncement")).toHaveText(`Width 4. ${reason}`);
 });

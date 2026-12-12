@@ -207,19 +207,19 @@ test("the size status gives one reason for every disabled increase", () => {
   assert.equal(message("notes", {}), "");
   assert.equal(message("search", { width: "edge" }), "Search is as wide as the grid.");
   assert.equal(message("notes", { width: "edge", height: "edge" }), "Notes is as wide and tall as the grid.");
-  assert.equal(message("notes", { width: "peer" }), "Notes can't get wider here because Search can't move out of the way.");
+  assert.equal(message("notes", { width: "peer" }), "Notes can't get wider here because Search can't move.");
   // "Not enough", not "none left": a grid can have empty cells, just too few.
   assert.equal(
     message("notes", { width: "space", height: "space" }),
-    "Notes can't get wider or taller because the grid doesn't have enough empty cells."
+    "There aren't enough empty cells to make Notes wider or taller."
   );
   assert.equal(
     message("notes", { width: "peer", height: "space" }),
-    "Notes can't get wider (Search can't move out of the way) or taller (not enough empty cells)."
+    "Notes can't get wider (Search can't move) or taller (not enough empty cells)."
   );
   assert.equal(
     message("notes", { width: "edge", height: "peer" }),
-    "Notes is as wide as the grid. Notes can't get taller here because Search can't move out of the way."
+    "Notes is as wide as the grid. Notes can't get taller here because Search can't move."
   );
 });
 

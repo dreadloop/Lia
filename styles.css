@@ -2287,10 +2287,50 @@ textarea::placeholder {
   font-weight: 500;
 }
 
-/* Size steppers and the grid map in the Notes and Search settings dialogs. */
+/* Size steppers and the grid map in the Notes and Search settings dialogs.
+   The map sits on the left with the steppers stacked to its right and the
+   status line under them, so the status uses the space beside the map instead
+   of adding a band above the dialog buttons. When the grid is too wide for
+   readable cells beside the steppers, renderWidgetSizeMap adds is-stacked:
+   steppers in a row, then the full-width map, then the status line. */
+.widget-size-body {
+  display: grid;
+  /* The controls column sits flush right, in line with Save. Its 150px
+     minimum matches WIDGET_SIZE_STATUS_MIN_WIDTH in app.js. */
+  grid-template-columns: auto minmax(150px, max-content);
+  justify-content: space-between;
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "map steppers"
+    "map status";
+  /* renderWidgetSizeMap reads this gap when it sizes the map's cells. */
+  column-gap: 24px;
+  row-gap: 12px;
+  align-items: start;
+}
+
+.widget-size-body.is-stacked {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: none;
+  grid-template-areas:
+    "steppers"
+    "map"
+    "status";
+}
+
 .widget-size-steppers {
+  grid-area: steppers;
   display: flex;
+  flex-direction: column;
+  /* Keeps each stepper at its own width, which renderWidgetSizeMap measures. */
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.is-stacked > .widget-size-steppers {
+  flex-direction: row;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px 24px;
 }
 
@@ -2339,12 +2379,13 @@ textarea::placeholder {
   grid-template-columns: repeat(var(--map-columns, 11), var(--map-cell, 16px));
   grid-auto-rows: var(--map-cell, 16px);
   gap: var(--map-gap, 2px);
+  grid-area: map;
   justify-content: start;
-  margin-top: 12px;
 }
 
 .widget-size-map span {
-  border-radius: calc(var(--radius-sm) - 2px);
+  /* Small cells on wide grids keep square corners instead of turning into dots. */
+  border-radius: min(calc(var(--radius-sm) - 2px), calc(var(--map-cell, 16px) / 4));
   background: var(--control-track);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent);
 }
@@ -2378,12 +2419,23 @@ textarea::placeholder {
 }
 
 .widget-size-status {
+  grid-area: status;
   /* Two lines stay reserved, so the centered dialog doesn't shift and move
-     the stepper buttons between presses as the message appears or wraps. */
+     the stepper buttons between presses as the message appears or wraps.
+     Beside the map, the reserved lines usually fit within the map's height. */
   min-height: 2lh;
-  margin: 10px 0 0;
-  /* Avoids a single word alone on the last line. */
-  text-wrap: pretty;
+  margin: 0;
+  /* The message wraps within the steppers' width instead of widening the
+     controls column. */
+  contain: inline-size;
+  /* Evens out line lengths in the narrow column beside the map. */
+  text-wrap: balance;
+}
+
+/* At full width under the map, nearly every message fits on one line, and a
+   second reserved line would only widen the gap above the dialog buttons. */
+.is-stacked > .widget-size-status {
+  min-height: 1lh;
 }
 
 .notes-custom-color {

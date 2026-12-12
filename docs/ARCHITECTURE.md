@@ -421,7 +421,14 @@ widget elements take their size from `--search-span`, `--notes-columns`, and
 `--notes-rows`, which CSS multiplies by the live cell and gap.
 
 The Size field in each widget's settings dialog has Width (and for Notes,
-Height) steppers and a map of the whole grid. `prepareWidgetResize` in
+Height) steppers and a map of the whole grid. The map sits on the left, with
+the steppers stacked to its right and the status line under them, in line with
+the dialog's buttons. `renderWidgetSizeMap` sizes the map's cells to fill the
+space beside that column, up to 36px, so small grids leave no gap between the
+map and the controls. Only when those cells would be smaller than 10px, and a
+full-width map would give larger ones (very wide grids or a narrow window),
+does it add `is-stacked`: steppers in a row, then the map, then the status
+line. `prepareWidgetResize` in
 `widget-layout-policy.js` computes every draft from the committed widget, so
 stepping back returns the widget and its shortcuts to where they were:
 
@@ -458,11 +465,11 @@ stepping back returns the widget and its shortcuts to where they were:
 
 A blocked step marks its button `aria-disabled` rather than `disabled`, so
 focus stays on it: a held or repeated key stops at the limit instead of moving
-to the partner button and stepping back. The status line under the map says why
+to the partner button and stepping back. The status line says why
 (the other widget can't move, too few empty cells, or the grid edge), how far
-the other widget slides, and how many shortcuts the draft moves. It always
-reserves two lines, so the centered dialog doesn't shift the buttons between
-presses. Each increase button uses the status line as its description, and
+the other widget slides, and how many shortcuts the draft moves. It reserves
+two lines beside the map and one when stacked, where nearly every message fits
+on one line, so the centered dialog doesn't shift the buttons between presses. Each increase button uses the status line as its description, and
 pressing a blocked one announces the reason again. If only shortcuts or the
 grid changed under an edited draft, the reset notice says "The grid changed"
 without blaming another tab, because a context-menu add in this tab can do it.
