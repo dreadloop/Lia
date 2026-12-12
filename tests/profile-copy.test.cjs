@@ -9,9 +9,11 @@ test("profile copy toast uses 3000ms plain-message configuration", () => {
   assert.match(appSource, /const PROFILE_COPY_TIMEOUT_MS\s*=\s*3000;/);
   assert.match(appSource, /const PROFILE_COPY_EXIT_MS\s*=\s*SHORTCUT_UNDO_EXIT_MS;/);
   const showSrc = extractFunction("showProfileCopyNotification");
-  // Plain literal, no interpolation with copy name
-  assert.match(showSrc, /profileCopyMessage\.textContent\s*=\s*"Profile duplicated\."/);
-  assert.match(showSrc, /profileCopyStatus\.textContent\s*=\s*"Profile duplicated\."/);
+  // Profile duplication shows a plain literal, with no copy name. Copying
+  // shortcuts to another profile passes its own message.
+  assert.match(showSrc, /showProfileCopyNotification\(message\s*=\s*"Profile duplicated\."\)/);
+  assert.match(showSrc, /profileCopyMessage\.textContent\s*=\s*message;/);
+  assert.match(showSrc, /profileCopyStatus\.textContent\s*=\s*message;/);
   assert.match(showSrc, /profileCopyNotification\.hidden\s*=\s*false/);
   assert.match(showSrc, /startProfileCopyTimer\(\)/);
   // Must dismiss any existing copy toast immediately before showing

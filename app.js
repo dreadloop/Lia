@@ -251,6 +251,11 @@ const {
   tilesInBox
 } = globalThis.LiaTileSelectionPolicy;
 const {
+  copyResultMessage,
+  noRoomMessage,
+  planShortcutCopy
+} = globalThis.LiaShortcutCopyPolicy;
+const {
   DEFAULT_THEME,
   sanitizeTheme,
   resolveEffectiveTheme
@@ -476,6 +481,7 @@ const saveButton = document.querySelector("#saveTileButton");
 const tileDialogTitle = document.querySelector("#dialogTitle");
 const deleteButton = document.querySelector("#deleteTileButton");
 const duplicateButton = document.querySelector("#duplicateTileButton");
+const copyTileButton = document.querySelector("#copyTileButton");
 const settingsButton = document.querySelector("#settingsButton");
 const settingsMenu = document.querySelector("#settingsMenu");
 const showLabelsToggle = document.querySelector("#showLabelsToggle");
@@ -607,6 +613,8 @@ const shortcutUndoDismissButton = document.querySelector("#shortcutUndoDismissBu
 const selectionBar = document.querySelector("#selectionBar");
 const selectionCount = document.querySelector("#selectionCount");
 const deleteSelectionButton = document.querySelector("#deleteSelectionButton");
+const copySelectionButton = document.querySelector("#copySelectionButton");
+const copyToMenu = document.querySelector("#copyToMenu");
 const selectionStatus = document.querySelector("#selectionStatus");
 const selectionMarquee = document.querySelector("#selectionMarquee");
 const groupDropPreview = document.querySelector("#groupDropPreview");
@@ -944,6 +952,15 @@ function bindSecondaryListeners() {
     void handleDelete().catch(reportStorageChangeError);
   });
   duplicateButton.addEventListener("click", handleDuplicate);
+  copyTileButton.addEventListener("click", () => {
+    void toggleCopyToMenu(copyTileButton).catch(reportStorageChangeError);
+  });
+  copySelectionButton.addEventListener("click", () => {
+    void toggleCopyToMenu(copySelectionButton).catch(reportStorageChangeError);
+  });
+  copyToMenu.addEventListener("click", handleCopyToMenuClick);
+  copyToMenu.addEventListener("keydown", handleCopyToMenuKeydown);
+  dialog.addEventListener("close", () => closeCopyToMenu());
   shortcutUndoButton.addEventListener("click", () => (pendingLayoutUndo
     ? handleUndoWidgetLayout() : handleUndoShortcutDeletion()));
   shortcutUndoDismissButton.addEventListener("click", () => dismissShortcutUndoNotification());
@@ -10794,6 +10811,7 @@ async function saveProfileRecords(profiles, {
   baselineSummaries = null,
   baselineIndex = state.profileIndexBaseline,
   baselineProfiles = [],
+  baselineRecords = new Map(),
   restoredAssets = [],
   retainIf = () => true
 } = {}) {
@@ -10830,7 +10848,9 @@ async function saveProfileRecords(profiles, {
   }
   await persistThenCommit(
     { items, summaries: nextSummaries },
-    (candidate) => persistProfileStorage(candidate.items, { baselineSummaries, baselineIndex, baselineProfiles, retainIf }),
+    (candidate) => persistProfileStorage(candidate.items, {
+      baselineSummaries, baselineIndex, baselineProfiles, baselineRecords, retainIf
+    }),
     (candidate) => {
       state.profiles = candidate.summaries;
     }
@@ -11057,6 +11077,7 @@ function updateProfileSwitcher() {
   const activeProfile = state.profiles.find((profile) => profile.id === state.activeProfileId);
   profilesButton.setAttribute("aria-label", `Profiles${activeProfile ? `: ${activeProfile.name}` : ""}`);
   profilesButton.title = "Profiles";
+  syncCopyToControls();
 }
 
 function toggleProfilesMenu() {
@@ -11447,6 +11468,7 @@ async function switchProfile(profileId, {
     clearGridDimensionPreview();
     dismissShortcutUndoNotification({ immediate: true });
     dismissProfileCopyNotification({ immediate: true });
+    closeCopyToMenu();
     const switchRequestId = ++profileSwitchRequestId;
     clearStagedIconView();
     await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
@@ -11657,6 +11679,9 @@ function commitProfileView(profile, view, {
       }
       if (typeof searchInput !== "undefined" && searchInput) searchInput.value = "";
       if (typeof closeSearchProviderMenu === "function") closeSearchProviderMenu();
+      // A switch from another tab can commit under an open editor, whose menu
+      // would still list the new profile as a destination.
+      if (typeof closeCopyToMenu === "function") closeCopyToMenu();
     }
     state.activeProfileId = profile.id;
     state.activeProfile = profile;
@@ -11931,6 +11956,7 @@ function handleSearchFocusShortcut(event) {
     || !profilesMenu.hidden
     || !widgetsMenu.hidden
     || !searchProviderMenu.hidden
+    || !copyToMenu.hidden
     || state.dragging
     || state.searchDragging
     || state.notesDragging
@@ -12056,6 +12082,7 @@ function handleControlFlyoutTab(event) {
 // handleDocumentClick instead.
 function closeFlyoutsForDrag() {
   closeSearchProviderMenu();
+  closeCopyToMenu();
   closeSettingsMenu();
   closeProfilesMenu();
   closeWidgetsMenu();
@@ -12074,6 +12101,9 @@ function handleDocumentClick(event) {
   ));
   if (!searchProviderMenu.hidden && isOutside(searchProviderMenu, searchModeButton, chatModeButton)) {
     closeSearchProviderMenu();
+  }
+  if (!copyToMenu.hidden && isOutside(copyToMenu, copyTileButton, copySelectionButton)) {
+    closeCopyToMenu();
   }
   if (!settingsMenu.hidden && isOutside(settingsMenu, settingsButton)) {
     closeSettingsMenu();
@@ -12423,6 +12453,7 @@ function renderSelection(shown = state.selection) {
       ?.focus({ preventScroll: true });
   }
   selectionBar.hidden = !count;
+  if (!count && copyToMenu.dataset.source === "selection") closeCopyToMenu();
   document.body.classList.toggle("has-shortcut-selection", count > 0);
 }
 
@@ -12587,6 +12618,7 @@ function selectionShortcutsBlocked(event) {
     || !profilesMenu.hidden
     || !widgetsMenu.hidden
     || !searchProviderMenu.hidden
+    || !copyToMenu.hidden
     || state.dragging
     || state.searchDragging
     || state.notesDragging
@@ -12767,6 +12799,7 @@ function openEditor(tile = null, { focusTitle = true } = {}) {
   form.dataset.y = String(tile?.y ?? nextPosition.y);
   deleteButton.hidden = !tile?.id;
   duplicateButton.hidden = !tile?.id;
+  syncCopyToControls();
   tileDialogTitle.textContent = tile?.id ? "Shortcut details" : "Add shortcut";
   saveButton.textContent = tile?.id ? "Save" : "Add";
 
@@ -13364,10 +13397,11 @@ function showShortcutUndoFailure(message) {
   startShortcutUndoTimer();
 }
 
-function showProfileCopyNotification() {
+// Also reports the result of copying shortcuts to another profile.
+function showProfileCopyNotification(message = "Profile duplicated.") {
   dismissProfileCopyNotification({ immediate: true });
-  profileCopyMessage.textContent = "Profile duplicated.";
-  profileCopyStatus.textContent = "Profile duplicated.";
+  profileCopyMessage.textContent = message;
+  profileCopyStatus.textContent = message;
   profileCopyNotification.hidden = false;
   startProfileCopyTimer();
 }
@@ -13732,6 +13766,264 @@ async function handleDuplicate() {
   }
 }
 
+// ── Copy to another profile ───────────────────────────────────────────────
+
+// The trigger that opened the Copy to menu, and a counter that drops a menu
+// whose readability check finished after it was closed or reopened.
+let copyToMenuTrigger = null;
+let copyToMenuRequestId = 0;
+
+function syncCopyToControls() {
+  const available = state.profilesEnabled && state.profiles.length >= 2;
+  copySelectionButton.hidden = !available;
+  copyTileButton.hidden = !available || !fields.id.value;
+  if (!available) closeCopyToMenu();
+}
+
+async function toggleCopyToMenu(trigger) {
+  if (!copyToMenu.hidden && copyToMenuTrigger === trigger) {
+    closeCopyToMenu();
+    return;
+  }
+  closeCopyToMenu();
+  const requestId = ++copyToMenuRequestId;
+  const destinations = state.profiles.filter((profile) => profile.id !== state.activeProfileId);
+  // An unreadable record stays listed, disabled, so the menu keeps the order
+  // of the Profiles menu. Reading the records costs one local storage call.
+  const records = await storageGetItems(destinations.map((profile) => profileRecordKey(profile.id)));
+  if (requestId !== copyToMenuRequestId || trigger.hidden || trigger.disabled
+      || !document.contains(trigger) || !trigger.checkVisibility()) return;
+  const fragment = document.createDocumentFragment();
+  for (const profile of destinations) {
+    const raw = records[profileRecordKey(profile.id)];
+    const readable = Boolean(raw && sanitizeProfileRecord(raw, profile.id));
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = "copy-to-option";
+    option.dataset.profileId = profile.id;
+    option.setAttribute("role", "menuitem");
+    option.textContent = profile.name;
+    if (!readable) {
+      option.setAttribute("aria-disabled", "true");
+      option.title = "Lia could not read this profile.";
+      option.setAttribute("aria-label", `${profile.name}, could not be read`);
+    }
+    fragment.append(option);
+  }
+  copyToMenu.replaceChildren(fragment);
+  // A modal dialog makes everything outside it inert, so the menu opens
+  // inside the editor when the editor opened it.
+  const container = trigger.closest("dialog") || document.body;
+  if (copyToMenu.parentElement !== container) container.append(copyToMenu);
+  copyToMenuTrigger = trigger;
+  copyToMenu.dataset.source = trigger === copyTileButton ? "editor" : "selection";
+  copyToMenu.hidden = false;
+  trigger.setAttribute("aria-expanded", "true");
+  positionCopyToMenu();
+  const options = [...copyToMenu.querySelectorAll(".copy-to-option")];
+  (options.find((option) => !option.hasAttribute("aria-disabled")) || options[0])
+    ?.focus({ preventScroll: true });
+}
+
+// Opens above its trigger, which sits at the bottom of the screen or of the
+// editor, and stays inside the editor, whose overflow would clip it. In the
+// editor its left edge lines up with Copy to. From the selection bar it ends
+// at the bar's right edge, so a long profile name grows it to the left
+// instead of past the bar.
+function positionCopyToMenu() {
+  const trigger = copyToMenuTrigger;
+  if (copyToMenu.hidden || !trigger) return;
+  // Glass dialogs use a backdrop filter, which makes the dialog the
+  // containing block of a fixed child. Measure that origin at 0,0.
+  copyToMenu.style.left = "0px";
+  copyToMenu.style.top = "0px";
+  const origin = copyToMenu.getBoundingClientRect();
+  const fromBar = trigger === copySelectionButton;
+  const anchor = (fromBar ? selectionBar : trigger).getBoundingClientRect();
+  const host = trigger.closest("dialog");
+  const bounds = host
+    ? host.getBoundingClientRect()
+    : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+  const margin = host ? 8 : 12;
+  const gap = 6;
+  const preferredLeft = fromBar ? anchor.right - origin.width : anchor.left;
+  const left = Math.max(bounds.left + margin,
+    Math.min(preferredLeft, bounds.right - origin.width - margin));
+  const above = anchor.top - gap - origin.height;
+  const top = above >= bounds.top + margin
+    ? above
+    : Math.min(anchor.bottom + gap, bounds.bottom - origin.height - margin);
+  copyToMenu.style.left = `${left - origin.left}px`;
+  copyToMenu.style.top = `${top - origin.top}px`;
+}
+
+function closeCopyToMenu({ restoreFocus = false } = {}) {
+  copyToMenuRequestId += 1;
+  const trigger = copyToMenuTrigger;
+  copyToMenuTrigger = null;
+  delete copyToMenu.dataset.source;
+  copyTileButton.setAttribute("aria-expanded", "false");
+  copySelectionButton.setAttribute("aria-expanded", "false");
+  if (copyToMenu.hidden) return;
+  copyToMenu.hidden = true;
+  if (restoreFocus && trigger && !trigger.hidden) trigger.focus({ preventScroll: true });
+}
+
+function handleCopyToMenuKeydown(event) {
+  const options = [...copyToMenu.querySelectorAll(".copy-to-option")];
+  if (event.key === "Escape") {
+    // Escape closes only the menu, not the editor or the selection.
+    event.preventDefault();
+    event.stopPropagation();
+    closeCopyToMenu({ restoreFocus: true });
+    return;
+  }
+  if (event.key === "Tab") {
+    // Focus returns to the trigger first, so Tab continues from there.
+    closeCopyToMenu({ restoreFocus: true });
+    return;
+  }
+  const currentIndex = options.indexOf(document.activeElement);
+  let nextIndex;
+  if (event.key === "ArrowDown") nextIndex = (currentIndex + 1) % options.length;
+  else if (event.key === "ArrowUp") nextIndex = (currentIndex - 1 + options.length) % options.length;
+  else if (event.key === "Home") nextIndex = 0;
+  else if (event.key === "End") nextIndex = options.length - 1;
+  else return;
+  event.preventDefault();
+  options[nextIndex]?.focus({ preventScroll: true });
+}
+
+function handleCopyToMenuClick(event) {
+  const option = event.target.closest(".copy-to-option");
+  if (!option || !copyToMenu.contains(option) || option.hasAttribute("aria-disabled")) return;
+  const fromEditor = copyToMenu.dataset.source === "editor";
+  const ids = fromEditor ? [fields.id.value] : selectedTileIds();
+  closeCopyToMenu({ restoreFocus: true });
+  const copy = fromEditor
+    ? copyFromEditor(ids, option.dataset.profileId)
+    : withControlsDisabled([copySelectionButton], () => copyShortcuts(ids, option.dataset.profileId));
+  void copy.catch(reportStorageChangeError);
+}
+
+// Copies the saved shortcut, like Duplicate, and closes the editor once the
+// result is known so the notification is not hidden behind the dialog.
+async function copyFromEditor(ids, destinationId) {
+  if (form.dataset.saving === "true") return;
+  const session = editorSessionId;
+  setTileEditorSaving(true);
+  let reported = false;
+  try {
+    reported = await copyShortcuts(ids, destinationId);
+  } finally {
+    if (session === editorSessionId) {
+      if (reported) closeEditor();
+      else setTileEditorSaving(false);
+    }
+  }
+}
+
+// Reports the result in the notification and returns whether it did.
+async function copyShortcuts(ids, destinationId) {
+  const result = await copyShortcutsToProfile(ids, destinationId);
+  if (result.status === "stale") return false;
+  renderProfilesMenu();
+  if (result.status === "unreadable") {
+    showProfileCopyNotification(`Lia could not read ${result.name}. Nothing was copied.`);
+  } else if (result.status === "no-room") {
+    showProfileCopyNotification(noRoomMessage(result.plan, result.name));
+  } else {
+    showProfileCopyNotification(copyResultMessage({
+      copied: result.plan.placements.length,
+      duplicates: result.plan.duplicates
+    }, result.name));
+  }
+  return true;
+}
+
+// Adds copies of the active profile's shortcuts `ids` to another profile's
+// stored record, the way a context-menu add writes to a profile that is not
+// open. The source profile and the view stay as they are. The write checks
+// the stored index, the destination record, and the source record whose
+// uploaded icons the copies share, so another tab's change is never replaced.
+function copyShortcutsToProfile(ids, destinationId) {
+  const sourceProfileId = state.activeProfileId;
+  return enqueueActiveProfileSave(
+    () => copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationId),
+    () => ({ status: "stale" })
+  );
+}
+
+async function copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationId) {
+  let conflictRetries = 0;
+  while (true) {
+    const source = state.activeProfile;
+    if (!source || source.id !== sourceProfileId || destinationId === sourceProfileId) {
+      return { status: "stale" };
+    }
+    const wanted = new Set(ids);
+    const shortcuts = source.tiles.filter((tile) => wanted.has(tile.id));
+    if (!shortcuts.length) return { status: "stale" };
+
+    const sourceKey = profileRecordKey(sourceProfileId);
+    const destinationKey = profileRecordKey(destinationId);
+    const stored = await storageGetItems([PROFILES_INDEX_KEY, sourceKey, destinationKey]);
+    const profiles = normalizeProfilesIndex(stored[PROFILES_INDEX_KEY]);
+    const summary = profiles.find((profile) => profile.id === destinationId);
+    // Another tab removed a profile or changed the shortcuts being copied.
+    // This tab must show that change before it copies anything.
+    if (!summary || !profiles.some((profile) => profile.id === sourceProfileId)
+        || !profileRecordMatchesCommitted(stored[sourceKey], source, profiles)) {
+      storageChangeProcessing = storageChangeProcessing
+        .then(() => processExternalStorageChanges({ [PROFILES_INDEX_KEY]: { newValue: true } }))
+        .catch(reportStorageChangeError);
+      throw namedError("StorageConflictError", "Lia changed in another tab. This change was not saved. Wait for this page to update, then try again.", "external-storage");
+    }
+
+    const rawDestination = stored[destinationKey];
+    const destination = rawDestination ? sanitizeProfileRecord(rawDestination, destinationId, profiles) : null;
+    if (!destination) return { status: "unreadable", name: summary.name };
+    const settings = sanitizeSettings(destination.settings);
+    const plan = planShortcutCopy({
+      shortcuts,
+      destinationShortcuts: destination.tiles,
+      blockedKeys: [
+        ...searchCellKeys(sanitizeSearchWidget(destination.searchWidget, settings)),
+        ...notesCellKeys(sanitizeNotesWidget(destination.notesWidget, settings))
+      ],
+      columns: settings.columns,
+      rows: settings.rows,
+      canonicalUrl: canonicalShortcutUrl
+    });
+    if (!plan.fits) return { status: "no-room", name: summary.name, plan };
+    if (!plan.placements.length) return { status: "copied", name: summary.name, plan };
+
+    // A copy keeps every field, including an uploaded icon's asset ID, which
+    // cleanup keeps while any profile references it. A context-menu add's
+    // request ID belongs to the original only.
+    const copies = plan.placements.map(({ shortcut, x, y }) => {
+      const { pendingAddRequestId, ...fields } = shortcut;
+      return { ...fields, id: crypto.randomUUID(), x, y };
+    });
+    const nextDestination = { ...destination, tiles: [...destination.tiles, ...copies] };
+    try {
+      await saveProfileRecords([nextDestination], {
+        summaries: profiles,
+        baselineSummaries: profiles,
+        baselineProfiles: [destination],
+        baselineRecords: new Map([[sourceProfileId, stored[sourceKey]]]),
+        retainIf: () => state.activeProfileId === sourceProfileId
+      });
+    } catch (error) {
+      if (error?.name === "AbortError") return { status: "stale" };
+      // Retry once against fresh records; a second conflict reaches the user.
+      if (error?.name === "StorageConflictError" && conflictRetries++ < 1) continue;
+      throw error;
+    }
+    return { status: "copied", name: summary.name, plan };
+  }
+}
+
 // On a grid larger than the window, a new shortcut's cell can sit past the
 // visible edge. Scroll the board just enough to show it.
 function revealTileElement(element) {
@@ -13770,6 +14062,8 @@ function setTileEditorSaving(saving) {
   saveButton.disabled = saving;
   deleteButton.disabled = saving;
   duplicateButton.disabled = saving;
+  copyTileButton.disabled = saving;
+  if (saving && copyToMenu.dataset.source === "editor") closeCopyToMenu();
 }
 
 // Set while bulk add is open from the Add dialog, which it replaces on screen.

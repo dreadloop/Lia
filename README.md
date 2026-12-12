@@ -37,7 +37,7 @@ access.
   patterns, or an image from a URL or your device.
 - Maintains up to five independent profiles that can be renamed, reordered,
   duplicated, exported, imported, and optionally selected with Option/Alt +
-  1–5.
+  1–5. Shortcuts can be copied from one profile to another.
 - Stores configuration and uploaded assets locally and keeps bounded,
   disposable caches for remote images.
 
@@ -70,7 +70,8 @@ configuration first if you need to do either.
 - Drag a shortcut onto an empty cell to move it, or onto another shortcut to
   swap them.
 - Hold Cmd+Option (Ctrl+Alt on Windows and Linux) and click or box-select
-  shortcuts, then drag them together or press Delete.
+  shortcuts, then drag them together, copy them to another profile, or press
+  Delete.
 - Search directly from the grid widget. Select its three-dot handle to
   configure or resize it, or drag that handle to move it.
 - Open **Widgets** to show or hide Search and the local plain-text Notes

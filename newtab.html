@@ -373,6 +373,9 @@
     </main>
 
     <div class="search-provider-menu" id="searchProviderMenu" role="menu" hidden></div>
+    <!-- Moves into the shortcut editor while open from there, because a modal
+         dialog makes everything outside it inert. -->
+    <div class="copy-to-menu" id="copyToMenu" role="menu" aria-label="Copy to profile" hidden></div>
 
     <dialog class="url-prompt-dialog" id="urlPromptDialog" aria-labelledby="urlPromptTitle">
       <form id="urlPromptForm" method="dialog">
@@ -535,6 +538,8 @@
           <div class="action-pair">
             <button class="text-button ghost danger" id="deleteTileButton" type="button">Delete</button>
             <button class="text-button ghost" id="duplicateTileButton" type="button">Duplicate</button>
+            <button class="text-button ghost" id="copyTileButton" type="button"
+                    aria-haspopup="menu" aria-expanded="false" aria-controls="copyToMenu" hidden>Copy to</button>
           </div>
           <div class="action-pair">
             <button class="text-button" data-close-dialog type="button">Cancel</button>
@@ -931,7 +936,9 @@
     <span class="visually-hidden" id="shortcutUndoStatus" role="status" aria-live="polite" aria-atomic="true"></span>
     <div class="selection-bar" id="selectionBar" role="group" aria-label="Selected shortcuts" hidden>
       <span class="selection-bar-count" id="selectionCount"></span>
-      <span class="selection-bar-separator" aria-hidden="true">·</span>
+      <span class="selection-bar-separator" aria-hidden="true"></span>
+      <button class="text-button ghost" id="copySelectionButton" type="button"
+              aria-haspopup="menu" aria-expanded="false" aria-controls="copyToMenu" hidden>Copy to</button>
       <button class="text-button ghost danger" id="deleteSelectionButton" type="button">Delete</button>
     </div>
     <span class="visually-hidden" id="selectionStatus" role="status" aria-live="polite" aria-atomic="true"></span>
@@ -974,6 +981,7 @@
     <script src="connected-features-policy.js" defer></script>
     <script src="link-drop-policy.js" defer></script>
     <script src="tile-selection-policy.js" defer></script>
+    <script src="shortcut-copy-policy.js" defer></script>
     <script src="app.js" defer></script>
   </body>
 </html>

@@ -44,6 +44,7 @@ downloads the favicon for such a command ahead of time.
 | `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |
 | `link-drop-policy.js` | Pure dropped-link URL extraction and empty-cell target evaluation |
 | `tile-selection-policy.js` | Pure selection-chord test, box hit-testing, and group drop with displacement |
+| `shortcut-copy-policy.js` | Pure Copy to placement plan (first free cells, duplicate skips, room check) and its result messages |
 | `state-transaction.js` | Pure persist-before-commit helper |
 
 The policy files use a small UMD-style wrapper: Node tests consume
@@ -759,6 +760,58 @@ movement, and turns off on window blur. On Windows and Linux it stays off while
 a text field has focus, because AltGr reports Ctrl+Alt there; chord clicks
 still select. Delete, Backspace, Escape, and chord+Enter act only outside
 fields, dialogs, open flyouts, and drags.
+
+### Copy to another profile
+
+**Copy to** sits beside Duplicate in the shortcut editor and beside Delete in
+the selection bar. `syncCopyToControls` shows both only while profiles are on
+and at least two exist; it runs from `updateProfileSwitcher`, so every profile
+list or Profiles toggle change updates them. The editor's button copies the
+saved shortcut, as Duplicate does, not unsaved edits.
+
+`#copyToMenu` follows the search-provider menu's pattern: `role="menu"`, arrow
+keys, Home and End, Escape returns focus to the trigger without closing the
+editor or ending the selection, and Tab closes it and continues from the
+trigger. It also closes when a drag starts, when the selection ends, when the
+editor closes, and when any profile switch commits, including one from another
+tab. Opening it reads the other profiles' records once and marks each one
+that does not sanitize `aria-disabled`, so the list keeps the Profiles menu
+order. A modal dialog makes everything outside it inert, so the menu moves into
+the editor when the editor opens it. Glass dialogs have a backdrop filter,
+which makes the dialog the containing block of a fixed child, so
+`positionCopyToMenu` measures that origin before placing the menu above its
+trigger and inside the dialog. In the editor the menu's left edge lines up with
+Copy to; from the selection bar it ends at the bar's right edge, so a long
+profile name grows it to the left. The bar stacks above the menu so the menu's
+shadow does not darken it.
+
+`copyShortcutsToProfile` runs in the active-profile save queue and writes the
+other profile the way the [context-menu queue](#context-menu-queue) does. Each
+attempt resolves the shortcut IDs against the committed active record and
+rereads the stored index, that record, and the destination record. If the
+stored source no longer matches the committed one, another tab changed it, so
+the copy stops with the conflict error and refreshes. `planShortcutCopy`
+skips any shortcut whose canonical URL the destination already has (or that an
+earlier copy in the batch brings), then places the rest, in the source's
+reading order, into the destination's free cells in reading order, excluding
+both visible widget footprints at their stored sizes. When the rest needs more
+cells than exist, it places nothing and reports the room. Copies get new IDs
+and keep every other field except `pendingAddRequestId`; an uploaded icon keeps
+its asset ID.
+
+`saveProfileRecords` writes only the destination record and the index, whose
+summary `profileSummaryFromRecord` rebuilds with the shared asset refs, and
+checks the storage limits first. Inside the write lock it compares the stored
+index, the destination record, and, through `baselineRecords`, the exact
+source record. Asset cleanup runs under the same lock and checks every
+profile, so a deleted original cannot take a copy's icon with it. A conflict
+retries once with fresh records; a second one reaches the user, nothing is
+written, and the tab refreshes. The source record, the view, and the selection
+never change. The result reuses the profile-duplicate notification
+(`showProfileCopyNotification`); a copy from the editor closes it once the
+result is known, so the notification is not hidden behind the modal; that
+includes too little room and an unreadable destination. A thrown error, such as
+a conflict or a failed write, leaves the editor open. There is no Undo.
 
 ## Control-bar menus and dialog focus
 

@@ -356,6 +356,11 @@ Chromium version and list any checks you could not perform:
   click, Cmd/Shift/Option-click, drag, and pan works as before. On Windows or
   Linux, type AltGr characters into Search and Notes and confirm no circles
   appear. Check all four theme and Glass combinations over a busy wallpaper.
+- With two or more profiles, copy one shortcut from the editor and a selected
+  group from the bar into another profile, using both pointer and keyboard.
+  Include a duplicate URL, a destination with too little room, and an uploaded
+  icon; delete the original and confirm the copy's icon survives in the other
+  profile. Escape in the menu must keep the editor open and the selection.
 - Duplicate a shortcut with an uploaded icon and open the profile in two tabs.
   Delete one copy in each tab, keep the second Undo focused, and dismiss the
   first Undo. Restore the second shortcut and reload; its icon must survive.
@@ -531,6 +536,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Search widget | `search-policy.js`, `app.js` | profile storage, rectangular occupancy, imports, accessibility |
 | Notes widget | `widget-layout-policy.js`, `app.js` | Search occupancy, draft and retry saves, appearance previews, imports, `tests/notes-persistence.test.cjs` |
 | Shortcut selection | `tile-selection-policy.js`, `app.js`, `styles.css` | tile drag, delete and Undo, layout Undo, cross-tab sync, `tests/e2e/shortcut-selection.spec.cjs` |
+| Copy to another profile | `shortcut-copy-policy.js`, `app.js`, `newtab.html`, `styles.css` | context-menu writes to inactive profiles, asset cleanup, cross-tab conflicts, `tests/e2e/shortcut-copy.spec.cjs` |
 | Link drop | `link-drop-policy.js`, `app.js` | text-field and control-bar exclusions, drop preview, title lookup consent, `tests/e2e/link-drop.spec.cjs` |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
 | Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync |

@@ -127,6 +127,9 @@ text-drop behavior.
   **Duplicate** puts the copy in the empty cell nearest the original,
   preferring the cell to its right. The copy slides out of the original into
   place, unless your system is set to reduce motion.
+- With profiles on and more than one profile, **Copy to** copies the saved
+  shortcut into another profile (see [Copy shortcuts to another
+  profile](#copy-shortcuts-to-another-profile)).
 - After deleting a shortcut, select **Undo** in the notification within five
   seconds to restore it, or dismiss the notification with its close button.
   The notification pauses while hovered or keyboard-focused.
@@ -172,9 +175,30 @@ at the bottom shows how many are selected. Then:
   put everything back; a move into empty cells is undone by dragging back.
 - Press **Delete** or **Backspace**, or select **Delete** in the bar, to delete
   them all. One **Undo** restores every one.
+- Select **Copy to** in the bar to copy them all into another profile.
 - Press **Escape** or click empty space to end the selection. Clicking a
   shortcut also ends it and opens the shortcut as usual. Switching profiles
   also ends it.
+
+### Copy shortcuts to another profile
+
+With profiles on and more than one profile, **Copy to** appears next to
+**Duplicate** in the shortcut editor and next to **Delete** in the selection
+bar. It lists your other profiles in the order of the profile menu. A profile
+whose saved data Lia cannot read is listed but cannot be chosen.
+
+- Each copy keeps the name, URL, icon, and monogram color, including an
+  uploaded icon. Search and Notes are never copied.
+- Copies go into the other profile's first empty cells, left to right and top
+  to bottom, in the order the shortcuts appear here. Nothing already in that
+  profile moves.
+- A shortcut whose URL the other profile already has is skipped, and the
+  notification says how many were.
+- When the other profile has too few empty cells, nothing is copied and the
+  notification says how many would fit.
+
+The profile you are viewing does not change, and a selection stays selected.
+There is no Undo for a copy; delete the copies in the other profile instead.
 
 ## Search the web or chat with AI
 

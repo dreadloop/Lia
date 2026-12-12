@@ -29,6 +29,7 @@ const RUNTIME_FILES = Object.freeze([
   'remote-fetch.js',
   'newtab.html',
   'search-policy.js',
+  'shortcut-copy-policy.js',
   'state-transaction.js',
   'styles.css',
   'theme-policy.js',
