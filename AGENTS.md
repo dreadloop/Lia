@@ -210,6 +210,28 @@ and has no Undo.
 
 (Mechanism: [ARCHITECTURE.md, Copy and paste](docs/ARCHITECTURE.md#copy-and-paste).)
 
+### New shortcut marks
+
+A shortcut the user adds shows a small accent dot before its label until it is
+seen. Add shortcut, Add multiple shortcuts, Duplicate, link drops, Add page to
+Lia (including requests drained after no Lia tab was open), Paste, and Copy to
+(in the destination profile) mark what they add, and only after the add
+commits, so a failed add never shows a dot. Configuration imports, profile
+duplication, Undo restores, moves, drags, grid shrinks, widget reflow, and
+recovery never mark anything.
+
+The unseen IDs live in the installation-local `liaUnseenShortcuts:v1` key,
+capped at 625 with the oldest dropped first, never in profile records, so
+marking never triggers a cross-tab profile refresh. The key is never exported
+or imported. The mark is cosmetic: its writes never delay an add, and a failed
+write is logged, never reported through `reportStorageError` or the storage
+alert. A seen shortcut leaves storage but keeps its dot in that page until the
+page unloads; dragging, opening, editing, chord-selecting, or right-clicking
+one clears it at once. Every Lia tab shows dots for IDs any tab adds, and keeps
+a dot it already shows after another tab removes that ID.
+
+(Mechanism: [ARCHITECTURE.md, New shortcut marks](docs/ARCHITECTURE.md#new-shortcut-marks).)
+
 ### Single-tab persistence
 
 User changes must never remain committed in memory when their browser-storage
@@ -376,6 +398,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `link-drop-policy.js` | Dropped-link URL extraction and empty-cell target evaluation |
 | `tile-selection-policy.js` | Selection chord, box hit-testing, group drop with displacement, and Open order |
 | `shortcut-copy-policy.js` | Copy to and paste placement: first free cells, duplicate skips, and the room check; the pasted-links check |
+| `new-shortcut-policy.js` | The unseen-shortcut list: sanitation, the 625-ID cap, and ordered merging of marks and clears |
 | `state-transaction.js` | Persist-then-commit transaction helper |
 | `tests/*.test.cjs` | Node tests for extracted policies and source-level regressions |
 | `tests/e2e/*.spec.cjs` | Playwright tests against a disposable installed extension |
@@ -462,6 +485,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Shortcut selection | Chord clicks, boxes, and Shift boxes select; release keeps the selection; plain clicks end it and still open shortcuts; Open opens background tabs in reading order right after Lia, asks only above 10, stops and reports the count at a failed tab, opens one new window with Shift, and keeps the selection; group drags keep shape, move only landed-on shortcuts into vacated cells, preview every target, and snap back when invalid; a failed save restores every member; Delete and Undo cover the group; another tab's move or removal of a selected shortcut, Escape, and profile switches end it; no feedback while typing in a field on Windows and Linux; on a window 520px wide or less, the count sits above the buttons, every control stays on screen, and toasts stay 10px above the bar at any width or text size; an open Copy to menu follows a resize; nothing changes with nothing selected and no chord, except that Cmd/Ctrl+V on the page pastes |
 | Copy to another profile | Hidden with profiles off or one profile; menu lists other profiles in order, unreadable ones disabled; Escape returns focus without closing the editor or ending the selection; copies land in the destination's first free cells outside widgets; duplicates skip, too little room copies nothing; uploaded icons survive deleting the original; another tab's change to the destination is kept; the source, view, and selection stay unchanged |
 | Copy and paste | Cmd/Ctrl+C with a selection writes URLs in reading order and the session copy, and the notification reports it, or that only links will paste when the session copy failed; with nothing selected it is unchanged; Cmd/Ctrl+V pastes Lia's copy with titles and icons in another profile, tab, or window; plain-text links paste only when every line is a link; first free cells outside widgets, nothing moves; duplicates skip with the count; too little room pastes nothing; a cleaned-up uploaded icon falls back to the favicon; fields, dialogs, and menus keep native copy and paste, and highlighted page text copies as text; an older failed copy never erases a newer one; a paste after a switch lands in the newly open profile; version numbers such as 1.2.3 are not links; more than 625 lines shows the too-many message, and a line over 8,192 characters is not a link; the selection never changes |
+| New shortcut marks | Every user add path marks what it adds, after it commits; imports, profile duplicates, Undo, and moves mark nothing; a second at least half on screen in a visible tab clears storage but keeps the dot until reload, also across profile switches; drag, editor, chord-select, open, and the right-click or menu-key context menu clear it at once, without animation; a clear during the mark's own write still removes the stored ID; a failed mark write retries once; a long label truncates after the dot; with labels hidden the dot sits below the icon; screen readers hear "New"; other tabs show new dots, including marks made while they started, and keep shown ones; the 625-ID cap drops the oldest; failed mark writes stay silent |
 | Link drop | Only HTTP(S) links add to empty cells; text fields keep native drops; preview clears on exit and drop |
 | Search widget | One-row occupancy at its stored width; drops move covered shortcuts into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
 | Notes widget | Occupancy at its stored size; defaults off; local text autosaves; theme/custom color, size, position, and text persist; never overlaps Search |

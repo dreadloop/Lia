@@ -18,6 +18,7 @@ function bulkAddHarness({ text, existingUrls = [], free = 10 }) {
   const input = { value: text, focus() {} };
   const hint = { textContent: '' };
   const saved = [];
+  const marked = [];
   let closed = false;
   let nextCell = existingUrls.length;
   const sandbox = loadFunctions(['handleBulkAdd'], {
@@ -34,6 +35,8 @@ function bulkAddHarness({ text, existingUrls = [], free = 10 }) {
     createTileFromUrl: (_parsed, position, url) => ({ id: `new-${position.x}`, url, ...position }),
     assertActiveProfileWithinStorageLimit: () => {},
     saveTiles: async (next) => { saved.push(next); return true; },
+    findTile: (id) => saved.at(-1)?.find((tile) => tile.id === id),
+    markNewShortcuts: (ids) => marked.push(...ids),
     updateGridLayout() {},
     renderChangedTiles() {},
     tileElements: new Map(),
@@ -43,7 +46,7 @@ function bulkAddHarness({ text, existingUrls = [], free = 10 }) {
   });
   return {
     submit: () => sandbox.policy.handleBulkAdd({ preventDefault() {} }),
-    input, hint, saved, wasClosed: () => closed
+    input, hint, saved, marked, wasClosed: () => closed
   };
 }
 
@@ -63,6 +66,8 @@ test('bulk add skips repeated lines and shortcuts already on the grid', async ()
   assert.equal(run.input.value, 'ftp://invalid.test/');
   assert.equal(run.hint.textContent, 'Added 2. 1 invalid, 2 already added.');
   assert.equal(run.wasClosed(), false);
+  // Only the shortcuts this add saved get the "new" dot.
+  assert.deepEqual([...run.marked], [...run.saved[0].slice(1).map((tile) => tile.id)]);
 });
 
 test('bulk add closes after adding when the only skipped lines are duplicates', async () => {

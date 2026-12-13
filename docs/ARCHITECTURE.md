@@ -45,6 +45,7 @@ downloads the favicon for such a command ahead of time.
 | `link-drop-policy.js` | Pure dropped-link URL extraction and empty-cell target evaluation |
 | `tile-selection-policy.js` | Pure selection-chord test, box hit-testing, group drop with displacement, and Open order and result messages |
 | `shortcut-copy-policy.js` | Pure Copy to and paste placement plan (first free cells, duplicate skips, room check), the pasted-links check, and their result messages |
+| `new-shortcut-policy.js` | Pure unseen-shortcut list sanitation, the 625-ID cap, and ordered merging of marks and clears |
 | `state-transaction.js` | Pure persist-before-commit helper |
 
 The policy files use a small UMD-style wrapper: Node tests consume
@@ -115,8 +116,8 @@ changing the bar's hover state.
 
 1. Begin opening the remote-image Cache Storage buckets, then issue one batched
    browser-local read for global preferences, the profile index, active ID,
-   hot active-profile mirror, pending context-menu additions, and remote-cache
-   metadata. Cache opening overlaps
+   hot active-profile mirror, pending context-menu additions, the unseen-shortcut
+   list, and remote-cache metadata. Cache opening overlaps
    the profile read. When the mirror matches the active ID and its summary
    (name, size, and uploaded-asset references) agrees with the index entry, a
    fresh tab does not wait on a second browser-local read for the active
@@ -919,6 +920,78 @@ The copy and Undo notifications share the bottom-center spot, so they stack in
 the order they appeared, the newest at the bottom (`showStackedNotification`).
 An older one moves up by the newer one's height and slides back down when the
 newer one closes; neither replaces the other.
+
+### New shortcut marks
+
+A shortcut the user adds gets the `is-new` class, which draws an accent dot
+with a white ring as the label's `::before`. Being inline in the label's line,
+the dot and text center together; an overflowing label is start-aligned, so its
+ellipsis cuts the end of the text and never the dot. With labels hidden,
+`.tile-link::after` draws the dot centered between the icon and the cell's
+bottom edge. The dot scales with the label size, or with the icon size when
+labels are hidden. The link's `aria-describedby` adds the shared hidden "New"
+label (`syncTileDescription`), beside "Selected", so the accessible name stays
+the shortcut's title.
+
+`markNewShortcuts` runs after each add commits: in `persistEditorTile` for a
+new shortcut, after the saves of Duplicate, bulk add, and link drops, in
+`pasteIntoActiveProfile` and `copyShortcutsToProfileUnlocked` once their
+writes succeed, and in the context-menu drain after `saveProfileRecords`,
+including the startup drain, so queued adds join the first render with their
+dots. Imports, profile duplication, Undo restores, and every move go through
+none of these.
+
+The page keeps four sets. `newShortcutIds` holds the IDs that show a dot. It
+starts from the stored list, read in the startup batch, and lasts for the
+page's lifetime, across profile switches. `storedUnseenShortcutIds` is the
+stored list as this page last read, wrote, or heard of it; it can lag behind a
+write in flight, so a clear always queues its removal. `seenNewShortcutIds` holds IDs this page counted as seen, and
+`clearedNewShortcutIds` holds IDs it cleared at once or saw deleted, which a
+storage notification never marks again.
+
+An `IntersectionObserver` with a 0.5 threshold watches marked tiles. A tile at
+least half on screen while `document.visibilityState` is `visible` starts a
+one-second timer; leaving view or hiding the tab cancels it, and the next
+second starts over. When it fires, the ID leaves storage, but the dot stays.
+Dragging a shortcut (every member of a group drag), opening its editor, and
+opening it with a click, modifier click, middle click, the keyboard, or the
+selection bar's Open call `clearNewShortcuts`, and so do chord-selecting it
+(every member of a box) and opening the browser's context menu on it, by
+right-click or the menu key: the ID leaves storage and the dot goes at once.
+Lia cannot tell which menu item runs, and the menu's "Open link in new tab"
+never reaches the click handlers, so `handleGridContextMenu` clears on the
+menu itself, even when it is dismissed or used only to copy the link. The dot
+never animates; a fade read as a stray glyph inside the selected label's accent
+pill. A shortcut that leaves the grid while
+the same profile stays open was deleted, here or in another tab, so
+`renderTiles` and `removeRenderedTile` clear it, and Undo in that tab or one
+that displayed the deletion brings no dot back. A configuration import keeps its
+shortcuts' IDs, so it clears every stored ID.
+
+Writes go to the installation-local `liaUnseenShortcuts:v1` key, never a
+profile record, because a write to the active record makes every other tab
+run a full `synchronizeExternalStorageChanges` refresh. Marks and clears queue
+in order in `pendingUnseenShortcutChanges`, and `writeUnseenShortcutChanges`
+rereads the stored list, applies them with `applyUnseenShortcutChanges`, and
+writes only a changed list, so tabs merge rather than replace each other's
+marks. The read-modify-write holds its own Web Lock, `lia-unseen-shortcuts`:
+two visible windows can mark and clear at the same moment, and the lock keeps
+one from erasing the other's change without ever waiting on a profile write.
+Nothing awaits these writes. A failed write puts its batch back ahead of any
+newer change and tries once more after a second; a second failure is logged
+with `console.warn`. Neither reaches `reportStorageError`, because a lost dot is cosmetic and must not hide
+a real save failure behind the single-shot alert.
+
+The storage listener takes the key out of each notification before profile
+synchronization sees it, and the key's writes record no expected change for
+`filterExpectedLocalStorageChanges`. An ID that another tab added joins
+`newShortcutIds` unless this page cleared it. An ID another tab removed keeps
+any dot this page shows or has seen until it unloads. One this page never
+displayed loses its dot, so a shortcut another tab deleted and restored with
+Undo does not appear new here after a profile switch. A tab opened later reads
+the list without it and shows no dot. The startup batch reads the list before
+the listener exists, so `refreshUnseenShortcuts` reads it once more right
+after the listener is attached and applies the difference the same way.
 
 ## Control-bar menus and dialog focus
 

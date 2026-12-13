@@ -27,6 +27,7 @@ const RUNTIME_FILES = Object.freeze([
   'LICENSE',
   'manifest.json',
   'remote-fetch.js',
+  'new-shortcut-policy.js',
   'newtab.html',
   'search-policy.js',
   'shortcut-copy-policy.js',

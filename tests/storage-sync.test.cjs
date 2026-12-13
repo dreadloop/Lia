@@ -13,7 +13,8 @@ function createHarness() {
     "storageValueFingerprint"
   ], {
     expectedLocalStorageChanges: new Map(),
-    LOCAL_STORAGE_CHANGE_TTL_MS: 10_000
+    LOCAL_STORAGE_CHANGE_TTL_MS: 10_000,
+    UNSEEN_SHORTCUTS_KEY: "liaUnseenShortcuts:v1"
   });
 }
 
@@ -85,6 +86,16 @@ test("failed writes discard their expectations so a real external change is not 
       profile: { oldValue: { id: "profile-1" } }
     }
   );
+});
+
+test("writes to the unseen-shortcut list record no expectation, since its listener never consumes one", () => {
+  const harness = createHarness();
+  const records = harness.policy.trackExpectedLocalStorageChanges({
+    "liaUnseenShortcuts:v1": ["tile-1"],
+    profile: { id: "profile-1" }
+  });
+  assert.deepEqual([...records.map((record) => record.key)], ["profile"]);
+  assert.deepEqual([...harness.expectedLocalStorageChanges.keys()], ["profile"]);
 });
 
 test("matching same-page writes are filtered through the JSON round-trip", () => {

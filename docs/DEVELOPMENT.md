@@ -372,6 +372,14 @@ Chromium version and list any checks you could not perform:
   text that is not all links, duplicates, and more links than empty cells.
   Confirm Search, Notes, and the editor fields still copy and paste text, and
   the Edit menu's Copy and Paste behave like the keys.
+- Paste several links next to a selected shortcut, then add one shortcut with
+  each other add path. Each new shortcut shows a dot before its label, in both
+  themes, Glass and Opaque, on light and dark wallpapers, with a long title,
+  and with labels hidden; the selected shortcut shows none. Wait a second, open
+  a second tab (no dots), then reload the first (no dots). Drag, edit,
+  chord-select, open, and right-click a new shortcut, and open the menu on one
+  with the menu key; each dot disappears at once. Copy to another profile,
+  switch there, and confirm the copies' dots.
 - Duplicate a shortcut with an uploaded icon and open the profile in two tabs.
   Delete one copy in each tab, keep the second Undo focused, and dismiss the
   first Undo. Restore the second shortcut and reload; its icon must survive.
@@ -549,6 +557,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Shortcut selection | `tile-selection-policy.js`, `app.js`, `newtab.html`, `styles.css` | tile drag, delete and Undo, layout Undo, cross-tab sync, `tests/e2e/shortcut-selection.spec.cjs`, `tests/e2e/shortcut-open.spec.cjs` |
 | Copy to another profile | `shortcut-copy-policy.js`, `app.js`, `newtab.html`, `styles.css` | context-menu writes to inactive profiles, asset cleanup, cross-tab conflicts, `tests/e2e/shortcut-copy.spec.cjs` |
 | Copy and paste | `shortcut-copy-policy.js`, `app.js` | selection keys, bulk add, active-profile saves, asset cleanup, `tests/e2e/shortcut-paste.spec.cjs` |
+| New shortcut marks | `new-shortcut-policy.js`, `app.js`, `styles.css`, `newtab.html` | every add path, Undo, imports, tile drag and selection, cross-tab sync, `tests/e2e/new-shortcut-mark.spec.cjs` |
 | Link drop | `link-drop-policy.js`, `app.js` | text-field and control-bar exclusions, drop preview, title lookup consent, `tests/e2e/link-drop.spec.cjs` |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
 | Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync |

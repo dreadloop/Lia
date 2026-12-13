@@ -75,6 +75,20 @@ refresh fails; local images do not show the refresh control.
 
 Select **Save** to commit the shortcut.
 
+### New shortcuts
+
+A shortcut you add shows a small purple dot before its name, so you can find
+what landed after a paste, a copy to another profile, or a bulk add. Every way
+of adding a shortcut marks it, including **Duplicate**, dropping a link, and
+**Add page to Lia**. Importing a configuration or a profile, duplicating a
+profile, and **Undo** do not.
+
+A shortcut counts as seen once it has been on screen for about a second. Its
+dot stays until you reload or close the tab, so you can look around first, but
+a new tab no longer shows it. Opening, dragging, editing, selecting, or
+right-clicking a shortcut clears its dot at once. Shortcuts copied to another profile keep
+their dots until you switch to that profile and see them.
+
 ### Add many URLs
 
 In the first add dialog, select **Add multiple shortcuts** (the list icon beside

@@ -30,6 +30,7 @@ titles and remote images.
 | `liaBackgroundDerivativeMetadata:v1` | Disposable display-sized background-copy metadata, merged across tabs |
 | `liaFailedIconUrls:v1` | Icons that failed for a lasting reason (HTTP 4xx except 408 and 429, or a rejected image), kept for 24 hours. Temporary failures stay in tab memory |
 | `liaPendingAddRequests:v1` | Context-menu requests awaiting a new-tab page |
+| `liaUnseenShortcuts:v1` | Installation-local IDs of shortcuts added but not yet seen, oldest first, capped at 625; only IDs, no titles or URLs; never exported or imported; a failed write is logged and a missing or unreadable value means none |
 | `liaPendingNotice:v1` | Deferred user notice. The tab that removes it under the profile-store lock shows it |
 | `liaContextMenuState:v1` | Installation-local `{ profileId, full }` flag that the page rewrites when the active profile's grid gains or loses its last free cell. The service worker greys out the context-menu item while `full` is true for the active profile. Derived state, never exported or imported; a failed write is logged and a missing or unreadable value means enabled |
 | `liaCorruptProfilesBackup:v1` | Bounded recovery copy when damaged data is repaired |
@@ -41,8 +42,8 @@ the v1 preference keys (`liaProfilesEnabled:v1`, `liaControlBarPosition:v1`,
 `liaConnectedFeaturesConsent:v1`, `liaOnboardingStatus:v1`, and
 `liaActiveProfileId:v1`), and durable `liaProfileAsset:v1:<asset-id>` records.
 Keys added since that tag, such as `liaEmptyProfileHintDismissed:v1`,
-`liaProfileAssetCleanup:v1`, and `liaContextMenuState:v1`, are optional, and a
-missing key takes its default.
+`liaProfileAssetCleanup:v1`, `liaContextMenuState:v1`, and
+`liaUnseenShortcuts:v1`, are optional, and a missing key takes its default.
 Layouts older than `v1.0.0` are ignored rather than migrated or deleted.
 Configuration export version 2 remains the supported backup and transfer
 format, including valid files that omit newer optional fields.

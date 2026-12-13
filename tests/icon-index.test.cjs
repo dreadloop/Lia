@@ -178,6 +178,9 @@ function tileLifecycleHarness() {
     tileChildRefs,
     renderEmptyProfileHint() {},
     syncSelectionWithTiles() {},
+    stopWatchingNewShortcut() {},
+    clearNewShortcuts() {},
+    renderedTilesProfileId: null,
     shortcutList: { firstElementChild: null, insertBefore() {} },
     document: {
       createDocumentFragment: () => ({ append() {} })

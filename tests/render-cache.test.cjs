@@ -37,7 +37,8 @@ test("renderTile reuses child nodes and the decoded icon when only title or posi
     gridMetrics: () => ({ cell: 100, gap: 8 }),
     positionTilePixels: (_element, x, y) => positions.push([x, y]),
     applyIconToElement: () => { iconApplications++; },
-    setFallbackIconIdentity: (_icon, title, url) => fallbackIdentities.push([title, url])
+    setFallbackIconIdentity: (_icon, title, url) => fallbackIdentities.push([title, url]),
+    syncNewShortcutMark() {}
   });
   const tile = { id: "tile", url: "https://example.test", title: "First title", image: "blob:icon", x: 0, y: 0 };
   assert.equal(policy.renderTile(tile), element);

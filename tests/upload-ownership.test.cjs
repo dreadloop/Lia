@@ -182,7 +182,7 @@ function editorHarness({ upload, save, localIcon = { blob: {}, image: 'data:imag
     assertActiveProfileWithinStorageLimit() {},
     saveProfileRecord: async profile => { if (save) await save(profile); writes.push(profile); },
     activateIconView() {}, renderChangedTiles: tiles => paints.push(...tiles), updateGridLayout() {}, closeEditor() {},
-    tileElements: new Map(), revealTileElement() {},
+    tileElements: new Map(), revealTileElement() {}, markNewShortcuts() {},
     scheduleProfileAssetCleanup: ref => cleaned.push(ref)
   });
   return { ...context, context, state, form, fields, cleaned, writes, paints, alerts };

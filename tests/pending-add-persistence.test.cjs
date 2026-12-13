@@ -20,6 +20,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
   let tileId = 0;
   const errors = [];
   const events = [];
+  const marked = [];
   const controls = { failSave: false, failAck: false, storedActiveId: 'a' };
   const harness = loadFunctions([
     'processExternalStorageChanges', 'retainExternalStorageChanges', 'synchronizeExternalStorageChanges',
@@ -72,6 +73,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
       if (controls.failSave) throw new Error('save failed');
       profiles.forEach((profile) => records.set(profile.id, profile));
     },
+    markNewShortcuts: (ids) => marked.push(...ids),
     acknowledgePendingAddRequests: async (ids) => {
       events.push('ack');
       if (controls.failAck) return false;
@@ -82,7 +84,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     },
     activateIconView() {}, updateGridLayout() {}, renderSearchWidget() {}, renderTiles() {}, renderProfilesMenu() {}
   });
-  return { ...harness, state, records, queue, errors, events, controls, notesInput };
+  return { ...harness, state, records, queue, errors, events, marked, controls, notesInput };
 }
 
 for (const outcome of ['rejection', 'superseded']) {
@@ -110,11 +112,14 @@ test('a failed pending-add save remains queued and retries exactly once', async 
   assert.equal(h.records.get('a').tiles.length, 0);
   assert.equal(h.state.tiles.length, 0);
   assert.deepEqual(h.events, ['save']);
+  // A failed add shows no "new" dot.
+  assert.deepEqual(h.marked, []);
   h.controls.failSave = false;
   await h.policy.processPendingAddRequests();
   await h.policy.processPendingAddRequests();
   assert.equal(h.records.get('a').tiles.length, 1);
   assert.equal(h.queue.length, 0);
+  assert.deepEqual(h.marked, [h.records.get('a').tiles[0].id]);
 });
 
 test('an acknowledgement failure cannot duplicate a persisted addition on retry', async () => {
@@ -127,6 +132,8 @@ test('an acknowledgement failure cannot duplicate a persisted addition on retry'
   await h.policy.processPendingAddRequests();
   assert.equal(h.records.get('a').tiles.length, 1);
   assert.equal(h.queue.length, 0);
+  // The retry finds the shortcut already added and marks nothing more.
+  assert.equal(h.marked.length, 1);
 });
 
 test('a pending-add conflict retries without requiring another storage event', async () => {

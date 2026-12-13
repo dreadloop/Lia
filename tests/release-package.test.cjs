@@ -42,6 +42,7 @@ test('release metadata and every packaged runtime reference are valid', () => {
     'link-drop-policy.js',
     'tile-selection-policy.js',
     'shortcut-copy-policy.js',
+    'new-shortcut-policy.js',
     'app.js'
   ]);
 });

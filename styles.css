@@ -1288,7 +1288,6 @@ dialog .segmented span {
   color: #fff;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms ease;
 }
 
 .tile-select-mark svg {
@@ -1379,6 +1378,41 @@ dialog .segmented span {
   color: #fff;
   padding: 0 7px;
   text-shadow: none;
+}
+
+/* A new shortcut shows an accent dot before its label until it is seen. It
+   sits in the label's line, so the dot and text center together and an
+   overflowing label is start-aligned and truncates at its end, never hiding
+   the dot. It never touches the icon or resembles the selection check. The
+   white ring reads on light and dark wallpapers. It appears and goes without
+   animation. */
+.tile.is-new .tile-title::before,
+body.hide-labels .tile.is-new .tile-link::after {
+  --new-dot: clamp(5px, calc(var(--label-size) / 2), 10px);
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: var(--new-dot);
+  height: var(--new-dot);
+  border-radius: 50%;
+  background: var(--accent-fill);
+  box-shadow: 0 0 0 1.5px #fff;
+}
+
+.tile.is-new .tile-title::before {
+  /* The ring would otherwise be clipped at the start of a truncated label. */
+  margin-inline: 1.5px calc(var(--new-dot) * 0.6);
+  /* Centered on the label's lowercase letters. */
+  vertical-align: calc(0.32em - var(--new-dot) / 2);
+}
+
+/* With labels hidden, the dot centers below the icon, where the label was. */
+body.hide-labels .tile.is-new .tile-link::after {
+  --new-dot: clamp(5px, calc(var(--icon) / 10), 9px);
+  position: absolute;
+  top: calc((var(--cell) + var(--icon)) / 2 + (var(--cell) - var(--icon)) / 4);
+  left: 50%;
+  translate: -50% -50%;
 }
 
 /* A soft shadow in the opposite tone keeps labels legible where a background

@@ -23,6 +23,8 @@ const PROFILE_ASSET_CLEANUP_KEY = "liaProfileAssetCleanup:v1";
 // the browser quits, and never exported or imported. A copy holds at most one
 // profile's shortcuts, and a grid holds at most 25 × 25.
 const SHORTCUT_CLIPBOARD_KEY = "liaShortcutClipboard:v1";
+// Installation-local IDs of shortcuts added but not yet seen. Never exported.
+const UNSEEN_SHORTCUTS_KEY = "liaUnseenShortcuts:v1";
 const MAX_GRID_DIMENSION = 25;
 const MAX_CLIPBOARD_SHORTCUTS = MAX_GRID_DIMENSION * MAX_GRID_DIMENSION;
 // Each stored ref is about 60 bytes, so a full list rewrites in about 30 KB.
@@ -271,6 +273,12 @@ const {
   tooManyLinesMessage,
   tooManyPastedLines
 } = globalThis.LiaShortcutCopyPolicy;
+const {
+  addedUnseenShortcutIds,
+  applyUnseenShortcutChanges,
+  sameUnseenShortcutIds,
+  sanitizeUnseenShortcutIds
+} = globalThis.LiaNewShortcutPolicy;
 const {
   DEFAULT_THEME,
   sanitizeTheme,
@@ -807,6 +815,7 @@ async function init() {
   grid.addEventListener("pointerdown", handlePointerDown);
   grid.addEventListener("click", handleGridClick);
   grid.addEventListener("auxclick", handleGridAuxClick);
+  grid.addEventListener("contextmenu", handleGridContextMenu);
   searchForm.addEventListener("submit", handleSearchSubmit);
   searchInput.addEventListener("keydown", handleSearchSubmitKeydown);
   searchSubmitButton.addEventListener("click", handleSearchSubmitClick);
@@ -852,14 +861,19 @@ async function init() {
   document.addEventListener("scroll", resetTextFieldFade, { capture: true, passive: true });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void flushNotesDraft().catch(reportStorageChangeError);
+    updateNewShortcutSeenTimers();
   });
 
   if (globalThis.chrome?.storage?.onChanged) {
     // Startup recovery can write before this page begins listening. It cannot
     // trigger this listener, so do not leave its expectations around.
     expectedLocalStorageChanges.clear();
-    chrome.storage.onChanged.addListener((changes, namespace) => {
+    chrome.storage.onChanged.addListener((allChanges, namespace) => {
       if (namespace !== "local") return;
+      // New shortcut marks change no profile data and never refresh the view.
+      const { [UNSEEN_SHORTCUTS_KEY]: unseenChange, ...changes } = allChanges;
+      if (unseenChange) handleUnseenShortcutsStorageChange(unseenChange);
+      if (!Object.keys(changes).length) return;
       if (changes[PROFILES_INDEX_KEY] && state.profileRecordCleanupCandidates.size) {
         void removeUnreferencedProfileRecords([]).catch(error => console.warn("Unable to retry deferred profile cleanup", error));
       }
@@ -870,6 +884,7 @@ async function init() {
         .then(() => processExternalStorageChanges(externalChanges))
         .catch(reportStorageChangeError);
     });
+    void refreshUnseenShortcuts();
   }
 
   // Let the grid paint before wiring up secondary UI (dialogs, settings,
@@ -1328,6 +1343,7 @@ async function persistDroppedShortcut(droppedUrl, title, position) {
   if (saved === false || state.activeProfileId !== profileId) return null;
   const committed = findTile(tile.id);
   if (committed) {
+    markNewShortcuts([committed.id]);
     renderChangedTiles([committed]);
     void refineDroppedShortcutTitle(committed.id, committed.url, committed.title)
       .catch(reportStorageChangeError);
@@ -1663,9 +1679,11 @@ function storageRemoveItems(keys) {
 }
 
 function trackExpectedLocalStorageChanges(items) {
-  return Object.entries(items).map(([key, value]) => (
-    trackExpectedLocalStorageChange(key, value)
-  ));
+  // The listener handles every change to the unseen-shortcut list, its own
+  // included, so nothing would ever consume an expectation for it.
+  return Object.entries(items)
+    .filter(([key]) => key !== UNSEEN_SHORTCUTS_KEY)
+    .map(([key, value]) => trackExpectedLocalStorageChange(key, value));
 }
 
 function trackExpectedLocalStorageRemovals(keys) {
@@ -2726,6 +2744,7 @@ async function drainPendingAddRequestsUnlocked({ startup = false } = {}) {
     if (!profiles.some((profile) => profile.id === activeProfileId)) return;
 
     const acknowledgedIds = [];
+    const addedShortcutIds = [];
     let gridWasFull = false;
     const changedProfiles = new Map();
     const loadedProfiles = new Map();
@@ -2781,11 +2800,13 @@ async function drainPendingAddRequestsUnlocked({ startup = false } = {}) {
         continue;
       }
 
-      const nextTiles = [...tiles, {
+      const added = {
         ...createTileFromUrl(parsedUrl, position, url),
         title: [...request.title.trim()].slice(0, MAX_SHORTCUT_TITLE_LENGTH).join("") || titleFromUrl(parsedUrl),
         pendingAddRequestId: request.id
-      }];
+      };
+      addedShortcutIds.push(added.id);
+      const nextTiles = [...tiles, added];
       const nextProfile = { ...profile, tiles: nextTiles };
       changedProfiles.set(profile.id, nextProfile);
       loadedProfiles.set(profile.id, nextProfile);
@@ -2804,6 +2825,8 @@ async function drainPendingAddRequestsUnlocked({ startup = false } = {}) {
         throw error;
       }
       conflictRetries = 0;
+      // Before the first render too, so queued adds join it with their dots.
+      markNewShortcuts(addedShortcutIds);
       const activeProfile = changedProfiles.get(state.activeProfileId);
       if (activeProfile && profileRecordMatchesCommitted(baselineProfiles.get(activeProfile.id), state.activeProfile, profiles)) {
         state.activeProfile = activeProfile;
@@ -3025,14 +3048,22 @@ async function dismissEmptyProfileHint() {
  */
 function renderTiles() {
   const activeIds = new Set(state.tiles.map((tile) => tile.id));
+  // Within one profile, a shortcut that leaves the grid was deleted, here or
+  // in another tab. Across a profile switch it only left the view.
+  const deletedIds = [];
+  const sameProfile = renderedTilesProfileId === state.activeProfileId;
 
   for (const [id, element] of tileElements) {
     if (activeIds.has(id)) continue;
+    stopWatchingNewShortcut(id, element);
     clearTileRemoteIconUrl(element);
     element.remove();
     tileElements.delete(id);
     renderedTileStates.delete(id);
+    if (sameProfile) deletedIds.push(id);
   }
+  renderedTilesProfileId = state.activeProfileId;
+  if (deletedIds.length) clearNewShortcuts(deletedIds);
 
   for (const tile of state.tiles) renderTile(tile);
   reconcileTileDomOrder();
@@ -3100,6 +3131,8 @@ function renderTile(tile, { forcePosition = false } = {}) {
     positionTilePixels(element, pixelX, pixelY);
   }
 
+  syncNewShortcutMark(element, tile.id);
+
   renderedTileStates.set(tile.id, {
     title: tile.title,
     url: tile.url,
@@ -3127,13 +3160,240 @@ function renderChangedTiles(tiles) {
 function removeRenderedTile(id) {
   const element = tileElements.get(id);
   if (element) {
+    stopWatchingNewShortcut(id, element);
     clearTileRemoteIconUrl(element);
     element.remove();
   }
   tileElements.delete(id);
   renderedTileStates.delete(id);
+  // Only deletions remove a single tile. Undo must not bring the mark back.
+  clearNewShortcuts([id]);
   renderEmptyProfileHint();
   syncSelectionWithTiles();
+}
+
+// ── New shortcut marks ────────────────────────────────────────────────────
+//
+// A shortcut added by the user shows a dot before its label until it is seen.
+// The unseen IDs live in one installation-local key, apart from profile
+// records, so marking and clearing never trigger a cross-tab profile refresh.
+// The mark is cosmetic: its storage failures are logged, never reported.
+
+const NEW_SHORTCUT_SEEN_MS = 1000;
+const UNSEEN_SHORTCUTS_RETRY_MS = 1000;
+// The share of a shortcut's cell that must be on screen to count as seen.
+const NEW_SHORTCUT_VISIBLE_RATIO = 0.5;
+
+// IDs that show the dot in this page. A seen shortcut leaves storage but keeps
+// its dot here until the page unloads, across profile switches too.
+const newShortcutIds = new Set();
+// IDs this page cleared at once or saw deleted. A storage notification never
+// marks them again.
+const clearedNewShortcutIds = new Set();
+// IDs this page counted as seen and removed from storage.
+const seenNewShortcutIds = new Set();
+// The stored list as this page last read, wrote, or heard of it.
+let storedUnseenShortcutIds = new Set();
+// Marks and clears not yet written, by ID, in the order they happened.
+const pendingUnseenShortcutChanges = new Map();
+let unseenShortcutWrite = Promise.resolve();
+let unseenShortcutWriteScheduled = false;
+const newShortcutSeenTimers = new Map();
+const visibleNewShortcutIds = new Set();
+let newShortcutObserver = null;
+let renderedTilesProfileId = null;
+
+function loadUnseenShortcuts(raw) {
+  const ids = sanitizeUnseenShortcutIds(raw);
+  storedUnseenShortcutIds = new Set(ids);
+  for (const id of ids) newShortcutIds.add(id);
+}
+
+// Runs after an add commits, never before, so a failed add shows no dot. The
+// storage write happens later and nothing waits for it.
+function markNewShortcuts(ids) {
+  for (const id of ids) {
+    newShortcutIds.add(id);
+    queueUnseenShortcutChange(id, "add");
+    const element = tileElements.get(id);
+    if (element) syncNewShortcutMark(element, id);
+  }
+}
+
+// Dragging, opening, editing, or selecting a shortcut counts as seeing it at
+// once: its dot goes and its ID leaves storage. Deletions come here too.
+function clearNewShortcuts(ids) {
+  for (const id of ids) {
+    const shown = newShortcutIds.delete(id);
+    if (!shown && !storedUnseenShortcutIds.has(id) && !pendingUnseenShortcutChanges.has(id)) continue;
+    clearedNewShortcutIds.add(id);
+    cancelNewShortcutSeenTimer(id);
+    visibleNewShortcutIds.delete(id);
+    const element = tileElements.get(id);
+    if (element) {
+      newShortcutObserver?.unobserve(element);
+      syncNewShortcutMark(element, id);
+    }
+    // Queue the removal even when this page's copy of the list lacks the ID:
+    // the mark's own write may still be in flight. Removing an ID that is not
+    // stored writes nothing.
+    queueUnseenShortcutChange(id, "remove");
+  }
+}
+
+// A configuration import keeps its shortcuts' IDs. None of them is new.
+function clearAllNewShortcuts() {
+  clearNewShortcuts([...newShortcutIds, ...storedUnseenShortcutIds]);
+}
+
+// The dot appears and goes without animation.
+function syncNewShortcutMark(element, id) {
+  const marked = newShortcutIds.has(id);
+  if (element.classList.contains("is-new") !== marked) {
+    element.classList.toggle("is-new", marked);
+    syncTileDescription(element);
+  }
+  if (marked && !seenNewShortcutIds.has(id)) observeNewShortcut(element);
+}
+
+function observeNewShortcut(element) {
+  if (!globalThis.IntersectionObserver) return;
+  newShortcutObserver ||= new IntersectionObserver(handleNewShortcutIntersections, {
+    threshold: [NEW_SHORTCUT_VISIBLE_RATIO]
+  });
+  // Observing a target twice is a no-op.
+  newShortcutObserver.observe(element);
+}
+
+function stopWatchingNewShortcut(id, element) {
+  newShortcutObserver?.unobserve(element);
+  visibleNewShortcutIds.delete(id);
+  cancelNewShortcutSeenTimer(id);
+}
+
+function handleNewShortcutIntersections(entries) {
+  for (const entry of entries) {
+    const id = entry.target.dataset.id;
+    // Rounding can report an exact half as slightly less.
+    if (entry.isIntersecting && entry.intersectionRatio >= NEW_SHORTCUT_VISIBLE_RATIO - 0.001
+        && tileElements.get(id) === entry.target) {
+      visibleNewShortcutIds.add(id);
+    } else {
+      visibleNewShortcutIds.delete(id);
+    }
+  }
+  updateNewShortcutSeenTimers();
+}
+
+// The second counts only while the tab is visible and the shortcut stays at
+// least half on screen; leaving either restarts it.
+function updateNewShortcutSeenTimers() {
+  const counting = document.visibilityState === "visible";
+  for (const id of newShortcutSeenTimers.keys()) {
+    if (!counting || !visibleNewShortcutIds.has(id)) cancelNewShortcutSeenTimer(id);
+  }
+  if (!counting) return;
+  for (const id of visibleNewShortcutIds) {
+    if (newShortcutSeenTimers.has(id) || seenNewShortcutIds.has(id) || !newShortcutIds.has(id)) continue;
+    newShortcutSeenTimers.set(id, setTimeout(() => {
+      newShortcutSeenTimers.delete(id);
+      markNewShortcutSeen(id);
+    }, NEW_SHORTCUT_SEEN_MS));
+  }
+}
+
+function cancelNewShortcutSeenTimer(id) {
+  clearTimeout(newShortcutSeenTimers.get(id));
+  newShortcutSeenTimers.delete(id);
+}
+
+// Seen: the ID leaves storage, so tabs opened later show no dot, but this
+// page keeps its dot.
+function markNewShortcutSeen(id) {
+  seenNewShortcutIds.add(id);
+  visibleNewShortcutIds.delete(id);
+  const element = tileElements.get(id);
+  if (element) newShortcutObserver?.unobserve(element);
+  queueUnseenShortcutChange(id, "remove");
+}
+
+// Another tab's write adds its IDs here. A removed ID keeps its dot while
+// this page shows it or has seen it. One this page has not displayed loses it,
+// so a shortcut deleted and restored by Undo elsewhere is not new here later.
+function handleUnseenShortcutsStorageChange(change) {
+  const stored = sanitizeUnseenShortcutIds(change.newValue);
+  storedUnseenShortcutIds = new Set(stored);
+  for (const id of addedUnseenShortcutIds(change.oldValue, stored)) {
+    if (clearedNewShortcutIds.has(id) || newShortcutIds.has(id)) continue;
+    newShortcutIds.add(id);
+    const element = tileElements.get(id);
+    if (element) syncNewShortcutMark(element, id);
+  }
+  for (const id of newShortcutIds) {
+    if (storedUnseenShortcutIds.has(id) || tileElements.has(id) || seenNewShortcutIds.has(id)
+        || pendingUnseenShortcutChanges.get(id) === "add") continue;
+    newShortcutIds.delete(id);
+  }
+}
+
+// The list was read before this page began listening for changes. Read it
+// again once it listens, so marks another tab made in between still show.
+async function refreshUnseenShortcuts() {
+  try {
+    const raw = await storageGet(UNSEEN_SHORTCUTS_KEY);
+    handleUnseenShortcutsStorageChange({ oldValue: [...storedUnseenShortcutIds], newValue: raw });
+  } catch (error) {
+    console.warn("Unable to read new shortcut marks", error);
+  }
+}
+
+function queueUnseenShortcutChange(id, kind) {
+  pendingUnseenShortcutChanges.delete(id);
+  pendingUnseenShortcutChanges.set(id, kind);
+  if (unseenShortcutWriteScheduled) return;
+  unseenShortcutWriteScheduled = true;
+  unseenShortcutWrite = unseenShortcutWrite.then(writeUnseenShortcutChanges);
+}
+
+// Each write rereads the list and applies only this page's changes, so tabs
+// merge rather than replace each other's marks. A lock of its own keeps two
+// tabs' read-modify-write cycles from interleaving without ever waiting on a
+// profile write.
+async function writeUnseenShortcutChanges(retry = false) {
+  unseenShortcutWriteScheduled = false;
+  const changes = [...pendingUnseenShortcutChanges];
+  pendingUnseenShortcutChanges.clear();
+  if (!changes.length) return;
+  try {
+    await withUnseenShortcutsLock(async () => {
+      const stored = sanitizeUnseenShortcutIds(await storageGet(UNSEEN_SHORTCUTS_KEY));
+      const next = applyUnseenShortcutChanges(stored, changes);
+      if (!sameUnseenShortcutIds(stored, next)) await storageSet(UNSEEN_SHORTCUTS_KEY, next);
+      storedUnseenShortcutIds = new Set(next);
+    });
+  } catch (error) {
+    if (!retry) {
+      // Put the batch back ahead of anything newer for the same IDs, and try
+      // once more after a pause.
+      const newer = [...pendingUnseenShortcutChanges];
+      pendingUnseenShortcutChanges.clear();
+      for (const [id, kind] of [...changes, ...newer]) {
+        pendingUnseenShortcutChanges.delete(id);
+        pendingUnseenShortcutChanges.set(id, kind);
+      }
+      unseenShortcutWriteScheduled = true;
+      await new Promise((resolve) => setTimeout(resolve, UNSEEN_SHORTCUTS_RETRY_MS));
+      return writeUnseenShortcutChanges(true);
+    }
+    // Deliberately not reportStorageError: a lost mark must never raise the
+    // storage alert or hide a real profile save failure.
+    console.warn("Unable to update new shortcut marks", error);
+  }
+}
+
+function withUnseenShortcutsLock(operation) {
+  if (!globalThis.chrome?.storage?.local || !globalThis.navigator?.locks) return operation();
+  return navigator.locks.request("lia-unseen-shortcuts", operation);
 }
 
 function updateTilePosition(tile, element) {
@@ -6823,6 +7083,7 @@ function handleGridClick(event) {
   const link = event.target.closest(".tile-link");
   if (link) {
     link.blur();
+    if (!event.defaultPrevented) clearNewShortcuts([link.closest(".tile").dataset.id]);
   }
 
   const editButton = event.target.closest(".tile-edit");
@@ -6843,7 +7104,18 @@ function handleGridAuxClick(event) {
   const link = event.target.closest(".tile-link");
   if (link) {
     link.blur();
+    // A middle click opens the shortcut in a background tab.
+    if (event.button === 1 && !event.defaultPrevented) clearNewShortcuts([link.closest(".tile").dataset.id]);
   }
+}
+
+// Lia cannot tell which item the browser's menu runs, and "Open link in new
+// tab" there never reaches the click handlers. Opening the menu on a shortcut,
+// by right-click or the menu key, is a deliberate action on it, so it clears
+// the dot even when the menu is dismissed or used only to copy the link.
+function handleGridContextMenu(event) {
+  const link = event.target.closest(".tile-link");
+  if (link) clearNewShortcuts([link.closest(".tile").dataset.id]);
 }
 
 function handlePointerDown(event) {
@@ -6891,6 +7163,7 @@ function handlePointerMove(event) {
 
   if (!start.moved && Math.abs(dx) + Math.abs(dy) > TILE_DRAG_THRESHOLD) {
     start.moved = true;
+    clearNewShortcuts(start.group ? start.group.map(({ id }) => id) : [state.dragging.tile.id]);
     for (const { element } of start.group || [{ element: tileElement }]) {
       element.classList.add("dragging");
       element.style.willChange = "transform";
@@ -10059,6 +10332,7 @@ async function applyImportedConfigUnlocked(config) {
   state.notesWidget = nextView.notesWidget;
   state.notesDraft = nextView.notesWidget.text;
   activateIconView(state.tiles);
+  clearAllNewShortcuts();
   const staleProfileKeys = previousProfileIds
     .filter((id) => !state.profiles.some((profile) => profile.id === id))
     .map(profileRecordKey);
@@ -10209,6 +10483,7 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
     ...(includeCacheState
       ? [
           PENDING_ADD_REQUESTS_KEY,
+          UNSEEN_SHORTCUTS_KEY,
           ICON_CACHE_KEY,
           FAILED_ICON_URLS_KEY,
           BACKGROUND_CACHE_KEY,
@@ -10220,6 +10495,8 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
   if (includeCacheState) {
     state.startupHasPendingAdds = Array.isArray(base[PENDING_ADD_REQUESTS_KEY])
       && base[PENDING_ADD_REQUESTS_KEY].length > 0;
+    // Read with the rest of startup so the dots join the first render.
+    loadUnseenShortcuts(base[UNSEEN_SHORTCUTS_KEY]);
   }
   state.profilesEnabled = base[PROFILES_ENABLED_KEY] === true;
   state.controlBarPosition = sanitizeControlBarPosition(base[CONTROL_BAR_POSITION_KEY]);
@@ -12497,6 +12774,7 @@ function setSelection(ids, { announce = true } = {}) {
   const changed = next.size !== state.selection.size
     || [...next.keys()].some((id) => !state.selection.has(id));
   state.selection = next;
+  clearNewShortcuts(next.keys());
   renderSelection();
   if (changed && announce) selectionStatus.textContent = selectionCountMessage(next.size);
 }
@@ -12518,15 +12796,23 @@ function recordSelectionPositions() {
   setSelection(selectedTileIds(), { announce: false });
 }
 
+// Screen readers hear "Selected" and "New" after a shortcut's name.
+function syncTileDescription(element) {
+  const link = tileChild(element, ".tile-link");
+  const descriptions = [];
+  if (element.classList.contains("is-selected")) descriptions.push("tileSelectedDescription");
+  if (element.classList.contains("is-new")) descriptions.push("tileNewDescription");
+  if (descriptions.length) link.setAttribute("aria-describedby", descriptions.join(" "));
+  else link.removeAttribute("aria-describedby");
+}
+
 // A box drag previews its result without committing it.
 function renderSelection(shown = state.selection) {
   for (const [id, element] of tileElements) {
     const selected = shown.has(id);
     if (element.classList.contains("is-selected") === selected) continue;
     element.classList.toggle("is-selected", selected);
-    const link = tileChild(element, ".tile-link");
-    if (selected) link.setAttribute("aria-describedby", "tileSelectedDescription");
-    else link.removeAttribute("aria-describedby");
+    syncTileDescription(element);
   }
   // A box in progress shows its result; the live region announces only the
   // committed selection.
@@ -12752,6 +13038,7 @@ async function openSelectedShortcuts(event) {
       return;
     }
     // A change elsewhere while the dialog was open ends the selection.
+    clearNewShortcuts(selectedTileIds());
     const urls = selectedInReadingOrder(state.tiles, selectedTileIds())
       .map((tile) => normalizeUrl(tile.url))
       .filter((url) => isSupportedShortcutUrl(url));
@@ -12947,6 +13234,7 @@ async function persistGroupDrop(drag, dx, dy) {
 
 function openEditor(tile = null, { focusTitle = true } = {}) {
   editorSessionId += 1;
+  if (tile) clearNewShortcuts([tile.id]);
   editorMonogramColor = sanitizeMonogramColor(tile?.monogramColor);
   setTileEditorSaving(false);
   cancelTitleFetch();
@@ -13400,6 +13688,7 @@ async function persistEditorTile(tile, existingId, retainIf) {
     state.activeProfile = nextProfile;
     state.tiles = tiles;
     activateIconView(tiles);
+    if (!existing) markNewShortcuts([savedTile.id]);
     // Closing the dialog during the storage write does not undo that write.
     renderChangedTiles([savedTile]);
     if (!existing) revealTileElement(tileElements.get(savedTile.id));
@@ -13955,6 +14244,7 @@ async function handleDuplicate() {
   setTileEditorSaving(true);
   try {
     await saveTiles(nextTiles);
+    if (findTile(duplicate.id)) markNewShortcuts([duplicate.id]);
     updateGridLayout();
     renderChangedTiles([duplicate]);
     closeEditor();
@@ -14222,6 +14512,8 @@ async function copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationI
       if (error?.name === "StorageConflictError" && conflictRetries++ < 1) continue;
       throw error;
     }
+    // The dots wait in the destination for when the user opens it.
+    markNewShortcuts(copies.map((copy) => copy.id));
     return { status: "copied", name: summary.name, plan };
   }
 }
@@ -14427,6 +14719,7 @@ function pasteIntoActiveProfile(candidates) {
       state.activeProfile = nextProfile;
       state.tiles = tiles;
       activateIconView(tiles);
+      markNewShortcuts(copies.map((copy) => copy.id));
       return { status: "pasted", plan, copies };
     }
   }, () => ({ status: "stale" }));
@@ -14581,6 +14874,7 @@ async function handleBulkAdd(event) {
       const nextTiles = [...state.tiles, ...additions];
       assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
       if (await saveTiles(nextTiles) === false) return;
+      markNewShortcuts(additions.map((tile) => tile.id).filter((id) => findTile(id)));
       updateGridLayout();
       renderChangedTiles(additions);
       // Additions fill free cells in reading order; show where they start.
