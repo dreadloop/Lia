@@ -421,7 +421,7 @@ test('failed icon metadata is bounded and rejects future timestamps and oversize
   const state = { failedIconUrls: new Map() };
   let saves = 0;
   const { policy } = loadFunctions(['loadFailedIconUrls'], {
-    state, MAX_FAILED_ICON_URLS: 3, MAX_SHORTCUT_URL_LENGTH: 50, FAILED_ICON_URLS_TTL: 100,
+    state, MAX_FAILED_ICON_URLS: 3, MAX_URL_LENGTH: 50, FAILED_ICON_URLS_TTL: 100,
     Date: { now: () => 1000 }, isHttpUrl: value => value.startsWith('https://'),
     scheduleFailedIconUrlsSave: () => saves++
   });

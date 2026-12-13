@@ -8,7 +8,6 @@ importScripts(
 const ACTIVE_PROFILE_KEY = "liaActiveProfileId:v1";
 const PENDING_ADD_REQUESTS_KEY = "liaPendingAddRequests:v1";
 const CONTEXT_MENU_STATE_KEY = "liaContextMenuState:v1";
-const MAX_SHORTCUT_URL_LENGTH = 2048;
 const MAX_SHORTCUT_TITLE_LENGTH = 48;
 const MAX_PENDING_ADD_REQUESTS = 50;
 const ADD_PAGE_MENU_ID = "add-page-to-lia";
@@ -30,6 +29,7 @@ const SUPPORTED_ICON_TYPES = new Set([
   "image/vnd.microsoft.icon"
 ]);
 const {
+  MAX_URL_LENGTH,
   canonicalShortcutUrl,
   faviconForUrl,
   isSupportedShortcutUrl,
@@ -76,7 +76,7 @@ updateAddPageMenu({ ignoreMissingMenu: true });
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const rawUrl = info.menuItemId === ADD_PAGE_MENU_ID ? (info.pageUrl || tab?.url) : "";
   const url = normalizeShortcutUrl(rawUrl);
-  if (!isSupportedShortcutUrl(url, MAX_SHORTCUT_URL_LENGTH)) return;
+  if (!isSupportedShortcutUrl(url, MAX_URL_LENGTH)) return;
   try {
     const data = await chrome.storage.local.get(ACTIVE_PROFILE_KEY);
     await enqueuePendingAddRequest({

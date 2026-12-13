@@ -12,7 +12,7 @@ const {
   tooManyLinesMessage,
   tooManyPastedLines
 } = require("../shortcut-copy-policy.js");
-const { canonicalShortcutUrl, isSupportedShortcutUrl } = require("../url-policy.js");
+const { MAX_URL_LENGTH, canonicalShortcutUrl, isSupportedShortcutUrl } = require("../url-policy.js");
 
 function shortcut(id, x, y, url = `https://${id}.example/`) {
   return { id, title: id, url, x, y };
@@ -112,18 +112,18 @@ test("result messages name the count and the destination", () => {
 function links(text) {
   return linksFromText(text, {
     canonicalUrl: canonicalShortcutUrl,
-    isSupportedUrl: (url) => isSupportedShortcutUrl(url, 2048),
-    maxLineLength: 2048
+    isSupportedUrl: (url) => isSupportedShortcutUrl(url, MAX_URL_LENGTH),
+    maxLineLength: MAX_URL_LENGTH
   });
 }
 
 test("a pasted line longer than a shortcut URL may be is not a link", () => {
   // Checked before the URL parser sees the line, whatever the URL check allows.
-  const options = { canonicalUrl: canonicalShortcutUrl, isSupportedUrl: () => true, maxLineLength: 2048 };
-  const path = "a".repeat(2048 - "https://example.com/".length);
+  const options = { canonicalUrl: canonicalShortcutUrl, isSupportedUrl: () => true, maxLineLength: MAX_URL_LENGTH };
+  const path = "a".repeat(MAX_URL_LENGTH - "https://example.com/".length);
   assert.deepEqual(linksFromText(`https://example.com/${path}`, options), [`https://example.com/${path}`]);
   assert.equal(linksFromText(`https://example.com/${path}a\nexample.com`, options), null);
-  assert.equal(linksFromText(`${"a.".repeat(1500)}com`, options), null);
+  assert.equal(linksFromText(`${"a.".repeat(MAX_URL_LENGTH / 2)}com`, options), null);
 });
 
 test("a bare host of any length is checked without exhausting the stack", () => {

@@ -169,7 +169,7 @@ the existing image behavior and automatic hostname color. Explicit Monogram
 mode stores an empty image and makes no icon request. A chosen color remains
 stored when another icon source is selected. A shortcut saved on Favicon or
 Monogram may also store `lastImageUrl`, the HTTP(S) URL left in its Image field
-(at most 2,048 characters), so choosing Image again restores it. Lia never
+(at most 8,192 characters), so choosing Image again restores it. Lia never
 requests it while another source is selected. Clearing the Image field or adding
 a local image removes it, and a shortcut showing that URL omits the field. These
 fields survive profile copies and version 2 exports and imports; no new storage
@@ -346,8 +346,8 @@ privacy change, not a drop-in replacement for the choice about online features.
 | Search widget | One per profile, one row tall, 4 cells wide up to the grid's column count (5 by default) |
 | Notes widget | One local plain-text note per profile, 2×2 cells up to the grid's size (3×3 by default) and bounded to 10,000 Unicode code points; `colorMode` is `default` (Auto, follows Style and theme), `yellow` (theme-aware sticky-note colors), or `custom` (solid color); former `glass` values become Auto, with the custom color retained |
 | Shortcut title | 48 characters |
-| Shortcut or image URL | 2,048 characters |
-| Pasted text | 625 non-empty lines, each at most 2,048 characters |
+| Shortcut, icon, or background URL, or custom search or chatbot template | 8,192 characters |
+| Pasted text | 625 non-empty lines, each at most 8,192 characters |
 | Uploaded/remote icon source | 5 MB |
 | Newly stored normalized icon | 512 KB, 1,000 px per side, 1 megapixel |
 | Pre-decode icon source | 4,096 px per side, 4 megapixels |

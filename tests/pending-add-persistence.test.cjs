@@ -38,7 +38,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     AUTO_HIDE_CONTROL_BAR_KEY: 'autoHide', PROFILE_KEYBOARD_SHORTCUTS_KEY: 'keyboardShortcuts',
     ACTIVE_PROFILE_KEY: 'activeProfile', PROFILES_INDEX_KEY: 'profilesIndex',
     PENDING_ADD_REQUESTS_KEY: 'pendingAdds', PENDING_NOTICE_KEY: 'notice',
-    MAX_STORED_ID_LENGTH: 128, MAX_SHORTCUT_TITLE_LENGTH: 48, MAX_SHORTCUT_URL_LENGTH: 2048,
+    MAX_STORED_ID_LENGTH: 128, MAX_SHORTCUT_TITLE_LENGTH: 48, MAX_URL_LENGTH: 8192,
     MAX_PROFILES: 5, MAX_PROFILES_STORAGE_BYTES: 40_000_000, isProfileAssetRef: () => false,
     profileRecordKey: (id) => `profile:${id}`,
     flushNotesDraft: async () => { if (notesError) throw notesError; return notesResult; },

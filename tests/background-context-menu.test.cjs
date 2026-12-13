@@ -167,6 +167,17 @@ test("context-menu clicks queue only HTTP/S pages", async () => {
   assert.equal(harness.stored["liaPendingAddRequests:v1"].length, 1);
 });
 
+test("context-menu clicks queue pages up to the URL limit", async () => {
+  const harness = createBackgroundHarness();
+  const urlOfLength = (length) => `https://example.com/${"a".repeat(length - "https://example.com/".length)}`;
+  for (const length of [urlPolicy.MAX_URL_LENGTH, urlPolicy.MAX_URL_LENGTH + 1]) {
+    await harness.click({ menuItemId: "add-page-to-lia", pageUrl: urlOfLength(length) }, { title: "Long page" });
+  }
+  const queued = harness.stored["liaPendingAddRequests:v1"];
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].url.length, urlPolicy.MAX_URL_LENGTH);
+});
+
 test("context-menu clicks log a storage failure instead of throwing or dropping silently", async () => {
   const errors = [];
   const harness = createBackgroundHarness({

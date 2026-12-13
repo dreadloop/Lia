@@ -18,6 +18,7 @@ const {
   searchUrl,
   searchWidgetUrl
 } = require("../search-policy.js");
+const { MAX_URL_LENGTH } = require("../url-policy.js");
 
 const bounds = { columns: 12, rows: 6 };
 
@@ -115,9 +116,11 @@ test("custom provider templates require one HTTPS query placeholder without cred
     customProviderUrlError("https://%s.search.example.com/"),
     "Place %s after the URL's hostname."
   );
-  assert.match(
-    customProviderUrlError(`https://search.example.com/?q=%s&x=${"a".repeat(2_048)}`),
-    /2,048 characters or fewer/
+  const base = "https://search.example.com/?q=%s&x=";
+  assert.equal(customProviderUrlError(`${base}${"a".repeat(MAX_URL_LENGTH - base.length)}`), "");
+  assert.equal(
+    customProviderUrlError(`${base}${"a".repeat(MAX_URL_LENGTH + 1 - base.length)}`),
+    "Custom URLs must be 8,192 characters or fewer."
   );
 });
 

@@ -28,6 +28,11 @@ const DEFAULT_SETTINGS = Object.freeze({
   labelCustomColorSet: false
 });
 
+// An HTTPS URL exactly `length` characters long.
+function urlOfLength(length) {
+  return `https://example.com/${"a".repeat(length - "https://example.com/".length)}`;
+}
+
 function createHarness() {
   let nextId = 0;
   return loadFunctions([
@@ -73,8 +78,7 @@ function createHarness() {
     sanitizeGradientId: gradientPolicy.sanitizeGradientId,
     ICON_SIZE_MIN: 50,
     ICON_SIZE_MAX: 200,
-    MAX_SHORTCUT_URL_LENGTH: 2048,
-    MAX_ICON_URL_LENGTH: 2048,
+    MAX_URL_LENGTH: urlPolicy.MAX_URL_LENGTH,
     MAX_SHORTCUT_TITLE_LENGTH: 48,
     MAX_STORED_ID_LENGTH: 128,
     MAX_PROFILES: 5,
@@ -82,7 +86,7 @@ function createHarness() {
     MAX_TOTAL_UPLOADED_ASSET_BYTES: 75_000_000,
     PROFILE_ASSET_REF_PREFIX: "lia-asset:v1:",
     normalizeShortcutUrl: urlPolicy.normalizeShortcutUrl,
-    isSupportedShortcutUrl: (value) => urlPolicy.isSupportedShortcutUrl(value, 2048),
+    isSupportedShortcutUrl: (value) => urlPolicy.isSupportedShortcutUrl(value, urlPolicy.MAX_URL_LENGTH),
     isSafeImageDataUrl: () => false,
     isSafeTileImageDataUrl: () => false,
     isValidTileImage: (value) => value === ""
@@ -156,7 +160,7 @@ test("recovery keeps a valid remembered icon URL and drops an unsafe one", () =>
     tiles: [
       { ...original, iconMode: "monogram", lastImageUrl: remembered },
       { ...original, id: "script", x: 1, lastImageUrl: "javascript:alert(1)" },
-      { ...original, id: "long", x: 2, lastImageUrl: `https://icons.example/${"a".repeat(2048)}` },
+      { ...original, id: "long", x: 2, lastImageUrl: `https://icons.example/${"a".repeat(urlPolicy.MAX_URL_LENGTH)}` },
       { ...original, id: "object", x: 3, lastImageUrl: {} }
     ]
   }], "profile");
@@ -306,12 +310,33 @@ test("sanitizeSettings preserves a valid background URL draft and migrates legac
   });
   assert.equal(rejected.lastBgUrl, "");
 
-  const overlong = harness.policy.sanitizeSettings({
-    bgType: "solid",
-    bgVal: "#ffcc00",
-    lastBgUrl: `https://example.com/${"a".repeat(2100)}`
-  });
-  assert.equal(overlong.lastBgUrl, "");
+  const longest = urlOfLength(urlPolicy.MAX_URL_LENGTH);
+  const overlong = urlOfLength(urlPolicy.MAX_URL_LENGTH + 1);
+  assert.equal(harness.policy.sanitizeSettings({ bgType: "solid", bgVal: "#ffcc00", lastBgUrl: longest }).lastBgUrl === longest, true);
+  assert.equal(harness.policy.sanitizeSettings({ bgType: "solid", bgVal: "#ffcc00", lastBgUrl: overlong }).lastBgUrl, "");
+  assert.equal(harness.policy.sanitizeSettings({ bgType: "url", bgVal: longest }).bgVal === longest, true);
+  assert.equal(harness.policy.sanitizeSettings({ bgType: "url", bgVal: overlong }).bgVal === overlong, false);
+});
+
+test("stored shortcut and remembered icon URLs are kept up to the URL limit", () => {
+  const { policy } = createHarness();
+  const longest = urlOfLength(urlPolicy.MAX_URL_LENGTH);
+  const overlong = urlOfLength(urlPolicy.MAX_URL_LENGTH + 1);
+  const tile = { title: "Long", iconMode: "image", y: 0 };
+  const result = policy.recoverStoredProfiles([{
+    id: "profile", name: "Default", settings: { ...DEFAULT_SETTINGS },
+    tiles: [
+      { ...tile, id: "url", x: 0, url: longest, image: "" },
+      { ...tile, id: "long-url", x: 1, url: overlong, image: "" },
+      { ...tile, id: "remembered", x: 2, url: "https://c.example/", image: "", lastImageUrl: longest },
+      { ...tile, id: "long-remembered", x: 3, url: "https://d.example/", image: "", lastImageUrl: overlong }
+    ]
+  }], "profile");
+  const tiles = Object.fromEntries(result.profiles[0].tiles.map((entry) => [entry.id, entry]));
+  assert.equal(tiles.url.url === longest, true);
+  assert.equal(tiles["long-url"], undefined);
+  assert.equal(tiles.remembered.lastImageUrl === longest, true);
+  assert.equal(Object.hasOwn(tiles["long-remembered"], "lastImageUrl"), false);
 });
 
 test("sanitizeSettings backfills a missing retained solid color without overriding an explicit one", () => {

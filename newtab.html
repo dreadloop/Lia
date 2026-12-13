@@ -142,7 +142,7 @@
                       <div class="settings-background-options" id="bgImageOptions" hidden>
                         <div class="image-field" id="bgImageField">
                           <span class="settings-text-field text-field image-field-box">
-                            <input id="bgUrlInput" type="url" maxlength="2048" placeholder="Paste an image or URL"
+                            <input id="bgUrlInput" type="url" placeholder="Paste an image or URL"
                                    aria-label="Background image" aria-describedby="bgImageName bgImageHint">
                             <span class="image-field-chip" aria-hidden="true" hidden>
                               <span class="image-field-thumbnail"></span>
@@ -388,7 +388,7 @@
         <label>
           <span>Website URL</span>
           <span class="text-field">
-            <input id="urlPromptInput" name="url" type="text" autocomplete="url" maxlength="2048"
+            <input id="urlPromptInput" name="url" type="text" autocomplete="url"
                    placeholder="example.com" required>
           </span>
         </label>
@@ -485,7 +485,7 @@
         <label>
           <span>Link</span>
           <span class="text-field">
-            <input id="tileUrl" name="url" autocomplete="url" maxlength="2048" placeholder="https://example.com" required>
+            <input id="tileUrl" name="url" autocomplete="url" placeholder="https://example.com" required>
           </span>
         </label>
 
@@ -509,7 +509,7 @@
 
         <div class="image-field" id="tileImageField" hidden>
           <span class="text-field image-field-box">
-            <input id="tileImage" name="image" autocomplete="off" maxlength="2048"
+            <input id="tileImage" name="image" autocomplete="off"
                    placeholder="Paste an image or URL" aria-label="Icon image"
                    aria-describedby="tileImageName tileImageHint">
             <span class="image-field-chip" aria-hidden="true" hidden>
@@ -560,7 +560,7 @@
 
         <label>
           <span>URLs</span>
-          <textarea id="bulkUrlsInput" rows="9" maxlength="1280625" aria-describedby="bulkUrlsHint" placeholder="https://example.com&#10;github.com&#10;developer.mozilla.org"></textarea>
+          <textarea id="bulkUrlsInput" rows="9" aria-describedby="bulkUrlsHint" placeholder="https://example.com&#10;github.com&#10;developer.mozilla.org"></textarea>
         </label>
         <span class="dialog-note field-hint" id="bulkUrlsHint" role="status">One URL per line</span>
 
@@ -674,7 +674,7 @@
           <label>
             <span>Search URL</span>
             <span class="text-field">
-              <input id="customSearchUrl" type="text" maxlength="2048"
+              <input id="customSearchUrl" type="text"
                      inputmode="url" autocomplete="off" spellcheck="false"
                      placeholder="https://example.com/search?q=%s">
             </span>
@@ -700,7 +700,7 @@
           <label>
             <span>Chat URL</span>
             <span class="text-field">
-              <input id="customChatbotUrl" type="text" maxlength="2048"
+              <input id="customChatbotUrl" type="text"
                      inputmode="url" autocomplete="off" spellcheck="false"
                      placeholder="https://example.com/chat?q=%s">
             </span>

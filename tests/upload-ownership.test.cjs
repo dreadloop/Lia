@@ -169,7 +169,7 @@ function editorHarness({ upload, save, localIcon = { blob: {}, image: 'data:imag
     crypto: { randomUUID: () => 'new-tile' },
     document: { querySelector: () => ({ value: 'image' }) },
     findTile: id => state.tiles.find(tile => tile.id === id), normalizeUrl: value => value, canonicalShortcutUrl: value => value,
-    isSupportedShortcutUrl: () => true, isHttpUrl: () => true, MAX_ICON_URL_LENGTH: 2048, MAX_SHORTCUT_URL_LENGTH: 2048, MAX_SHORTCUT_TITLE_LENGTH: 48,
+    isSupportedShortcutUrl: () => true, isHttpUrl: () => true, MAX_URL_LENGTH: 8192, MAX_SHORTCUT_TITLE_LENGTH: 48,
     truncateCodePoints: (value, max) => [...value].slice(0, max).join(''),
     isProfileAssetRef: value => value.startsWith('asset:'),
     storeProfileAssetBlob: upload || (async () => 'asset:new'),

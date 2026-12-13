@@ -72,12 +72,11 @@ test('the editor rejects a URL whose canonical form exceeds the limit', async ({
   const alerts = [];
   liaPage.on('dialog', async (dialog) => { alerts.push(dialog.message()); await dialog.accept(); });
   await openAddEditor(liaPage, 'https://example.test/');
-  await liaPage.locator('#tileUrl').evaluate((input) => { input.maxLength = 5000; });
-  // 1,000 two-byte characters fit in the input but become 6,000 characters once encoded.
-  await liaPage.locator('#tileUrl').fill(`https://example.test/${'ä'.repeat(1000)}`);
+  // 1,400 two-byte characters fit in the input but become 8,400 characters once encoded.
+  await liaPage.locator('#tileUrl').fill(`https://example.test/${'ä'.repeat(1400)}`);
   await liaPage.locator('#saveTileButton').click();
   await expect.poll(() => alerts.length).toBe(1);
-  expect(alerts[0]).toContain('no longer than 2048 characters');
+  expect(alerts[0]).toBe('Enter an HTTP(S) shortcut URL no longer than 8,192 characters.');
   expect(await storedUrls(liaPage)).toEqual([]);
 });
 

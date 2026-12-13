@@ -29,7 +29,7 @@ downloads the favicon for such a command ahead of time.
 | `app.js` | Application state and orchestration |
 | `background.js` | Context menus, the pending-add queue, and favicon prefetch |
 | `remote-fetch.js` | The credential-free `fetchRemote` and the bounded image body reader, shared with the worker |
-| `url-policy.js` | Pure URL normalization and validation, and the default favicon address |
+| `url-policy.js` | Pure URL normalization and validation, the shared URL length limit, and the default favicon address |
 | `search-policy.js` | Pure search-provider, rectangular occupancy, and relocation rules |
 | `widget-layout-policy.js` | Shared rectangular widget placement, Notes sanitation, capacity, and relocation rules |
 | `connected-features-policy.js` | Pure installation-local consent sanitation and enablement rule |
@@ -655,7 +655,12 @@ form, and keeps the result only if `new URL(...)` of it yields the same `href`.
 Punycode that the user or a browser supplied stays as supplied. Input that
 is not a valid HTTP(S) URL comes back normalized but unchanged, so the existing
 validation still rejects it. The URL length limit applies to the canonical
-string, which can be longer than the typed text. Loading and importing run
+string, which can be longer than the typed text. That limit, `MAX_URL_LENGTH`
+in `url-policy.js`, is the only URL length limit: the page, the worker, and
+`search-policy.js` all read it, for shortcut, icon, and background URLs,
+custom search and chatbot templates, the fields' `maxLength`, and pasted
+lines. A build from before 8,192 replaced 2,048 refuses to import an export
+with a longer URL. Loading and importing run
 `normalizeShortcutUrl` over stored values and do not rewrite them, so older
 tiles keep the string they were saved with.
 
@@ -874,7 +879,7 @@ clipboard text (ignoring CRLF conversion), and sanitizes it with
 `linksFromText` must accept every non-empty line as a link, or nothing is
 pasted. Before either check, `tooManyPastedLines` rejects more than 625
 non-empty lines (`MAX_CLIPBOARD_SHORTCUTS`, the most a 25 × 25 grid holds),
-and `linksFromText` rejects any line longer than `MAX_SHORTCUT_URL_LENGTH`, so
+and `linksFromText` rejects any line longer than `MAX_URL_LENGTH`, so
 an accidental huge paste costs a few milliseconds. Bare hosts are checked with
 plain string splits rather than a nested regex, which overflowed the regex
 engine's stack on a line of millions of labels. Link candidates come from `createTileFromUrl`, as bulk add's do, so

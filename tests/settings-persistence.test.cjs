@@ -61,7 +61,7 @@ function createHarness({ write, validate = () => {}, enqueue } = {}) {
     URL,
     ...themePolicy, ...gradientPolicy, ...glassPolicy, ...labelPolicy,
     ICON_SIZE_MIN: 50, ICON_SIZE_MAX: 200,
-    MAX_SHORTCUT_URL_LENGTH: 2048,
+    MAX_URL_LENGTH: 8192,
     BACKGROUND_TYPES: new Set(["default", "solid", "url", "upload"]),
     BACKGROUND_TEXTURES: new Set(["none", "grid", "dots", "hstripes", "vstripes"]),
     isProfileAssetRef: () => false,

@@ -195,7 +195,7 @@ test("more lines than the largest grid holds, or an overlong line, paste nothing
   const lines = Array.from({ length: 626 }, (_, index) => `site${index}.example`).join("\n");
   for (const [text, message] of [
     [lines, "Too many lines to paste. Lia can hold up to 625 shortcuts."],
-    [`https://example.com/${"a".repeat(2048)}`, "Only links can be pasted as shortcuts."]
+    [`https://example.com/${"a".repeat(8192)}`, "Only links can be pasted as shortcuts."]
   ]) {
     await writeClipboard(liaPage, text);
     await focusPage(liaPage);
@@ -204,6 +204,16 @@ test("more lines than the largest grid holds, or an overlong line, paste nothing
     await liaPage.evaluate(() => dismissProfileCopyNotification({ immediate: true }));
   }
   expect(await readActiveProfile(liaPage)).toEqual(before);
+});
+
+test("a pasted link as long as the URL limit pastes", async ({ liaPage }) => {
+  await grantClipboard(liaPage);
+  const longest = `https://example.com/${"a".repeat(8192 - "https://example.com/".length)}`;
+  await writeClipboard(liaPage, longest);
+  await focusPage(liaPage);
+  await pasteKeys(liaPage);
+  await expect(toast(liaPage)).toHaveText("Pasted 1 shortcut.");
+  expect((await readActiveProfile(liaPage)).tiles.some((tile) => tile.url === longest)).toBe(true);
 });
 
 test("duplicates are skipped and counted", async ({ liaPage }) => {

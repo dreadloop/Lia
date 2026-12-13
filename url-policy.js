@@ -3,6 +3,12 @@
   if (typeof module === "object" && module.exports) module.exports = policy;
   else root.LiaUrlPolicy = policy;
 }(typeof globalThis === "object" ? globalThis : this, () => {
+  // The one length limit for every URL Lia stores or checks: shortcut, icon,
+  // and background addresses, custom search and chatbot templates, and
+  // pasted lines. Long enough for filtered dashboards, saved searches, and
+  // signed image links; about where common web servers stop accepting a
+  // request line (Apache 8,190, nginx 8 KB), so longer addresses rarely work.
+  const MAX_URL_LENGTH = 8_192;
   const SUPPORTED_SHORTCUT_PROTOCOLS = new Set([
     "http:",
     "https:"
@@ -82,6 +88,7 @@
   }
 
   return Object.freeze({
+    MAX_URL_LENGTH,
     canonicalShortcutUrl,
     faviconForUrl,
     isSupportedShortcutUrl,

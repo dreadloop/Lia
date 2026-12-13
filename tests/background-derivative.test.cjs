@@ -245,7 +245,7 @@ function derivativeMetadataHarness() {
     "loadBackgroundDerivatives", "isValidBackgroundDerivativeEntry", "backgroundDerivativeNeedsFormatUpgrade"
   ], {
     state,
-    MAX_SHORTCUT_URL_LENGTH: 2048,
+    MAX_URL_LENGTH: 8192,
     BACKGROUND_DERIVATIVE_URL_PREFIX: "https://lia-background-derivatives.invalid/v1/",
     BACKGROUND_DIMENSION_LIMITS: { maxDimension: 16384 },
     MAX_REMOTE_BACKGROUND_BYTES: 10_000_000,
@@ -292,7 +292,7 @@ test("derivative metadata validation rejects invalid keys, sizes, dimensions, an
     assert.equal(Object.keys(fixture.state.backgroundDerivatives).length, 0);
   }
   assert.equal(fixture.policy.isValidBackgroundDerivativeEntry("invalid:source", legacyEntry()), false);
-  assert.equal(fixture.policy.isValidBackgroundDerivativeEntry("url:" + "x".repeat(2080), legacyEntry()), false);
+  assert.equal(fixture.policy.isValidBackgroundDerivativeEntry("url:" + "x".repeat(8192 + 33), legacyEntry()), false);
 });
 
 test("format upgrades only inspect legacy WebP copies or replace JPEG-sourced WebP copies", () => {

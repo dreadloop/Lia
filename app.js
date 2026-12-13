@@ -85,8 +85,6 @@ const MAX_TITLE_RESPONSE_BYTES = 2_000_000;
 // The HTML standard's prescan also looks only at the first 1024 bytes.
 const TITLE_ENCODING_SNIFF_BYTES = 1024;
 const MAX_SHORTCUT_TITLE_LENGTH = 48;
-const MAX_SHORTCUT_URL_LENGTH = 2048;
-const MAX_ICON_URL_LENGTH = 2048;
 const MAX_TILE_ICON_DATA_URL_LENGTH = Math.ceil(MAX_STORED_ASSET_ICON_READ_BYTES / 3) * 4 + 64;
 const MAX_BACKGROUND_UPLOAD_BYTES = 10_000_000;
 const MAX_REMOTE_BACKGROUND_BYTES = MAX_BACKGROUND_UPLOAD_BYTES;
@@ -168,6 +166,7 @@ const {
   readLimitedImageBlob
 } = globalThis.LiaRemoteFetch;
 const {
+  MAX_URL_LENGTH,
   canonicalShortcutUrl,
   faviconForUrl,
   isSupportedShortcutUrl: shortcutUrlIsSupported,
@@ -180,7 +179,6 @@ const {
   DEFAULT_SEARCH_ENGINE,
   DEFAULT_SEARCH_WIDGET_WIDTH,
   MAX_CUSTOM_PROVIDER_NAME_LENGTH,
-  MAX_CUSTOM_PROVIDER_URL_LENGTH,
   MIN_SEARCH_WIDGET_WIDTH,
   SEARCH_ENGINES,
   SEARCH_WIDGET_HEIGHT,
@@ -581,6 +579,12 @@ const bulkAddForm = document.querySelector("#bulkAddForm");
 const bulkUrlsInput = document.querySelector("#bulkUrlsInput");
 const bulkUrlsHint = document.querySelector("#bulkUrlsHint");
 const bulkAddSubmitButton = document.querySelector("#bulkAddSubmitButton");
+// Every URL field takes the shared URL limit, and bulk add takes a line of it
+// for each cell of the largest grid.
+for (const input of document.querySelectorAll(
+  "#bgUrlInput, #urlPromptInput, #tileUrl, #tileImage, #customSearchUrl, #customChatbotUrl"
+)) input.maxLength = MAX_URL_LENGTH;
+bulkUrlsInput.maxLength = MAX_GRID_DIMENSION * MAX_GRID_DIMENSION * (MAX_URL_LENGTH + 1);
 const controlBar = document.querySelector("#controlBar");
 const profilesContainer = document.querySelector("#profilesContainer");
 const profilesButton = document.querySelector("#profilesButton");
@@ -1429,7 +1433,7 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
     bgVal = source.bgVal.toLowerCase();
   } else if (bgType === "url"
       && typeof source.bgVal === "string"
-      && source.bgVal.length <= MAX_SHORTCUT_URL_LENGTH
+      && source.bgVal.length <= MAX_URL_LENGTH
       && isHttpUrl(source.bgVal)) {
     bgVal = new URL(source.bgVal).href;
   } else if (bgType === "upload"
@@ -1476,7 +1480,7 @@ function sanitizeSettings(raw, trustedUploadedBackgrounds = null) {
       ? source.lastSolidColor.toLowerCase()
       : (bgType === "solid" && bgVal ? bgVal : ""),
     lastBgUrl: typeof source.lastBgUrl === "string"
-        && source.lastBgUrl.length <= MAX_SHORTCUT_URL_LENGTH
+        && source.lastBgUrl.length <= MAX_URL_LENGTH
         && isHttpUrl(source.lastBgUrl)
       ? new URL(source.lastBgUrl).href
       : (bgType === "url" && bgVal ? bgVal : ""),
@@ -2849,7 +2853,7 @@ function isPendingAddRequest(request) {
     && request.title.length <= MAX_SHORTCUT_TITLE_LENGTH * 2
     && [...request.title].length <= MAX_SHORTCUT_TITLE_LENGTH
     && typeof request.url === "string"
-    && request.url.length <= MAX_SHORTCUT_URL_LENGTH
+    && request.url.length <= MAX_URL_LENGTH
     && ((typeof request.profileId === "string" && request.profileId.length <= MAX_STORED_ID_LENGTH)
       || request.profileId === null);
 }
@@ -3196,8 +3200,6 @@ function positionSearchWidgetPixels(element, pixelX, pixelY) {
 function populateSearchProviderOptions() {
   customSearchNameInput.maxLength = MAX_CUSTOM_PROVIDER_NAME_LENGTH;
   customChatbotNameInput.maxLength = MAX_CUSTOM_PROVIDER_NAME_LENGTH;
-  customSearchUrlInput.maxLength = MAX_CUSTOM_PROVIDER_URL_LENGTH;
-  customChatbotUrlInput.maxLength = MAX_CUSTOM_PROVIDER_URL_LENGTH;
   const engineFragment = document.createDocumentFragment();
   for (const engine of SEARCH_ENGINES) {
     const option = document.createElement("option");
@@ -6512,7 +6514,7 @@ async function loadFailedIconUrls(raw) {
     if (raw.length > MAX_FAILED_ICON_URLS) changed = true;
     for (const entry of raw.slice(-MAX_FAILED_ICON_URLS)) {
       if (Array.isArray(entry) && typeof entry[0] === "string"
-          && entry[0].length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(entry[0])
+          && entry[0].length <= MAX_URL_LENGTH && isHttpUrl(entry[0])
           && Number.isFinite(entry[1]) && entry[1] <= now && now - entry[1] <= FAILED_ICON_URLS_TTL) {
         state.failedIconUrls.set(entry[0], entry[1]);
       } else {
@@ -7076,7 +7078,7 @@ function applySettings() {
         url = state.settings.lastBgUrl;
         bgUrlInput.value = url;
       }
-      state.settings.bgVal = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? new URL(url).href : "";
+      state.settings.bgVal = url.length <= MAX_URL_LENGTH && isHttpUrl(url) ? new URL(url).href : "";
       setBackgroundStatus(url && !state.settings.bgVal
         ? "Enter a valid HTTP(S) background URL."
         : "");
@@ -7133,7 +7135,7 @@ function applySettings() {
     // A local image keeps the URL text empty; only pasted text replaces it.
     if (previousType !== "url" && !(previousType === "upload" && url)) return;
     const previousBackground = state.settings.bgVal;
-    const nextUrl = url.length <= MAX_SHORTCUT_URL_LENGTH && isHttpUrl(url) ? new URL(url).href : "";
+    const nextUrl = url.length <= MAX_URL_LENGTH && isHttpUrl(url) ? new URL(url).href : "";
     if (previousType !== "url" || nextUrl !== previousBackground) state.settings.bgColorHint = "";
     state.settings.bgType = "url";
     state.settings.bgVal = nextUrl;
@@ -8182,7 +8184,7 @@ function loadBackgroundDerivatives(raw) {
 
 function isValidBackgroundDerivativeEntry(sourceIdentity, entry) {
   return typeof sourceIdentity === "string"
-    && sourceIdentity.length <= MAX_SHORTCUT_URL_LENGTH + 32
+    && sourceIdentity.length <= MAX_URL_LENGTH + 32
     && (sourceIdentity.startsWith("url:") || sourceIdentity.startsWith("asset:"))
     && entry
     && typeof entry.cacheKey === "string"
@@ -13011,7 +13013,7 @@ urlPromptForm?.addEventListener("submit", (e) => {
   if (!raw) return;
   const url = normalizeUrl(raw);
   if (!isSupportedShortcutUrl(url)) {
-    alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
+    alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_URL_LENGTH.toLocaleString("en-US")} characters.`);
     return;
   }
   inheritDialogOpener(dialog, urlPromptDialog);
@@ -13292,7 +13294,7 @@ async function handleSave(event) {
   // The limit applies to the stored form, which can be longer than the input.
   const tileUrl = canonicalShortcutUrl(fields.url.value.trim());
   if (!isSupportedShortcutUrl(tileUrl)) {
-    alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_SHORTCUT_URL_LENGTH} characters.`);
+    alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_URL_LENGTH.toLocaleString("en-US")} characters.`);
     return;
   }
   const title = truncateCodePoints(fields.title.value.trim(), MAX_SHORTCUT_TITLE_LENGTH);
@@ -13300,8 +13302,8 @@ async function handleSave(event) {
   const selectedSource = document.querySelector('input[name="imageSource"]:checked').value;
   const localIcon = selectedSource === "image" ? editorLocalIcon : null;
   let image = selectedSource === "image" && !localIcon ? fields.image.value.trim() : "";
-  if (image && (image.length > MAX_ICON_URL_LENGTH || !isHttpUrl(image))) {
-    alert(`Enter an HTTP(S) icon URL no longer than ${MAX_ICON_URL_LENGTH} characters.`);
+  if (image && (image.length > MAX_URL_LENGTH || !isHttpUrl(image))) {
+    alert(`Enter an HTTP(S) icon URL no longer than ${MAX_URL_LENGTH.toLocaleString("en-US")} characters.`);
     return;
   }
 
@@ -13348,7 +13350,7 @@ async function handleSave(event) {
 // Clearing the field or adding a local image forgets it.
 function rememberedIconUrl(value) {
   const url = String(value || "").trim();
-  return url.length <= MAX_ICON_URL_LENGTH && isHttpUrl(url) ? url : "";
+  return url.length <= MAX_URL_LENGTH && isHttpUrl(url) ? url : "";
 }
 
 function sanitizeTileLastImageUrl(rawTile) {
@@ -14314,7 +14316,7 @@ async function pasteShortcuts(text) {
       const links = linksFromText(text, {
         canonicalUrl: canonicalShortcutUrl,
         isSupportedUrl: isSupportedShortcutUrl,
-        maxLineLength: MAX_SHORTCUT_URL_LENGTH
+        maxLineLength: MAX_URL_LENGTH
       });
       if (!links) {
         showProfileCopyNotification("Only links can be pasted as shortcuts.");
@@ -15420,7 +15422,7 @@ function isHttpUrl(value) {
 }
 
 function isSupportedShortcutUrl(value) {
-  return shortcutUrlIsSupported(value, MAX_SHORTCUT_URL_LENGTH);
+  return shortcutUrlIsSupported(value, MAX_URL_LENGTH);
 }
 
 function isValidTileImage(value) {
@@ -15428,7 +15430,7 @@ function isValidTileImage(value) {
   if (typeof value !== "string") return false;
   if (isProfileAssetRef(value)) return true;
   if (value.startsWith("data:")) return isSafeTileImageDataUrl(value);
-  return value.length <= MAX_ICON_URL_LENGTH && isHttpUrl(value);
+  return value.length <= MAX_URL_LENGTH && isHttpUrl(value);
 }
 
 function normalizeTileImage(value, trustedUploadedIcons = null) {

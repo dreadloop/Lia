@@ -1,8 +1,12 @@
 (function initializeLiaSearchPolicy(root, factory) {
-  const policy = factory();
+  // newtab.html loads url-policy.js first.
+  const urlPolicy = typeof module === "object" && module.exports
+    ? require("./url-policy.js")
+    : root.LiaUrlPolicy;
+  const policy = factory(urlPolicy);
   if (typeof module === "object" && module.exports) module.exports = policy;
   else root.LiaSearchPolicy = policy;
-}(typeof globalThis === "object" ? globalThis : this, () => {
+}(typeof globalThis === "object" ? globalThis : this, ({ MAX_URL_LENGTH }) => {
   const DEFAULT_SEARCH_WIDGET_WIDTH = 5;
   // Four cells is the narrowest bar whose controls all fit at the smallest
   // icon size, with room left to type.
@@ -14,7 +18,6 @@
   const CUSTOM_PROVIDER_ID = "custom";
   const CUSTOM_QUERY_TOKEN = "%s";
   const MAX_CUSTOM_PROVIDER_NAME_LENGTH = 32;
-  const MAX_CUSTOM_PROVIDER_URL_LENGTH = 2_048;
   const COMMON_SECOND_LEVEL_DOMAINS = new Set([
     "ac",
     "co",
@@ -106,8 +109,8 @@
   function customProviderUrlError(value) {
     if (typeof value !== "string" || !value.trim()) return "Enter a custom URL.";
     const template = value.trim();
-    if (template.length > MAX_CUSTOM_PROVIDER_URL_LENGTH) {
-      return `Custom URLs must be ${MAX_CUSTOM_PROVIDER_URL_LENGTH.toLocaleString("en-US")} characters or fewer.`;
+    if (template.length > MAX_URL_LENGTH) {
+      return `Custom URLs must be ${MAX_URL_LENGTH.toLocaleString("en-US")} characters or fewer.`;
     }
     if (template.split(CUSTOM_QUERY_TOKEN).length !== 2) {
       return `Include exactly one ${CUSTOM_QUERY_TOKEN} placeholder for your query or prompt.`;
@@ -444,7 +447,6 @@
     DEFAULT_SEARCH_MODE,
     DEFAULT_SEARCH_WIDGET_WIDTH,
     MAX_CUSTOM_PROVIDER_NAME_LENGTH,
-    MAX_CUSTOM_PROVIDER_URL_LENGTH,
     MIN_SEARCH_WIDGET_WIDTH,
     SEARCH_ENGINES,
     SEARCH_WIDGET_HEIGHT,
