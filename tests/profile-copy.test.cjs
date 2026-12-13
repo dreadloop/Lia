@@ -14,7 +14,7 @@ test("profile copy toast uses 3000ms plain-message configuration", () => {
   assert.match(showSrc, /showProfileCopyNotification\(message\s*=\s*"Profile duplicated\."\)/);
   assert.match(showSrc, /profileCopyMessage\.textContent\s*=\s*message;/);
   assert.match(showSrc, /profileCopyStatus\.textContent\s*=\s*message;/);
-  assert.match(showSrc, /profileCopyNotification\.hidden\s*=\s*false/);
+  assert.match(showSrc, /showStackedNotification\(profileCopyNotification\)/);
   assert.match(showSrc, /startProfileCopyTimer\(\)/);
   // Must dismiss any existing copy toast immediately before showing
   assert.match(showSrc, /dismissProfileCopyNotification\(\{\s*immediate:\s*true\s*\}\)/);
@@ -172,13 +172,6 @@ test("handleDuplicateProfile does not claim success when its switch is supersede
   vm.runInContext(extractFunction("handleDuplicateProfile") + "\nthis.policy = { handleDuplicateProfile };", context);
   await context.policy.handleDuplicateProfile("p1");
   assert.equal(toasted, false);
-});
-
-test("shortcut feedback replaces a visible profile-copy notification", () => {
-  for (const name of ["showShortcutUndoNotification", "showShortcutUndoFailure"]) {
-    const src = extractFunction(name);
-    assert.match(src, /dismissProfileCopyNotification\(\{\s*immediate:\s*true\s*\}\)/);
-  }
 });
 
 test("handleDuplicateProfile does not toast when at profile limit or source missing", async () => {

@@ -3245,11 +3245,13 @@ input[type="color"]::-webkit-color-swatch {
   animation: data-transfer-spin 700ms linear infinite;
 }
 
+/* Notifications stack in the order they appeared, the newest at the bottom.
+   app.js sets --notice-stack to the height of the newer ones below. */
 .shortcut-undo-notification,
 .profile-copy-notification {
   position: fixed;
   left: 50%;
-  bottom: 24px;
+  bottom: calc(24px + var(--notice-stack, 0px));
   z-index: 30;
   display: flex;
   align-items: center;
@@ -3266,6 +3268,7 @@ input[type="color"]::-webkit-color-swatch {
   padding: 7px 8px 7px 16px;
   transform: translateX(-50%);
   animation: shortcut-undo-enter 160ms ease-out;
+  transition: bottom 160ms ease;
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
@@ -3370,7 +3373,7 @@ body:has(.control-bar[data-position="bottom"]) {
 }
 
 body.has-shortcut-selection :is(.shortcut-undo-notification, .profile-copy-notification) {
-  bottom: calc(var(--notice-bottom) + 44px + 10px);
+  bottom: calc(var(--notice-bottom) + 44px + 10px + var(--notice-stack, 0px));
 }
 
 @keyframes shortcut-undo-enter {
@@ -3649,7 +3652,7 @@ body.has-shortcut-selection :is(.shortcut-undo-notification, .profile-copy-notif
   }
 
   .shortcut-undo-notification {
-    bottom: 16px;
+    bottom: calc(16px + var(--notice-stack, 0px));
     max-width: calc(100vw - 24px);
   }
 }

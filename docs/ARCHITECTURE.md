@@ -813,6 +813,11 @@ result is known, so the notification is not hidden behind the modal; that
 includes too little room and an unreadable destination. A thrown error, such as
 a conflict or a failed write, leaves the editor open. There is no Undo.
 
+The copy and Undo notifications share the bottom-center spot, so they stack in
+the order they appeared, the newest at the bottom (`showStackedNotification`).
+An older one moves up by the newer one's height and slides back down when the
+newer one closes; neither replaces the other.
+
 ## Control-bar menus and dialog focus
 
 The Settings, Profiles, and Widgets flyouts are appended to the end of `<body>`

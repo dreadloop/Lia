@@ -13297,10 +13297,39 @@ function deletedShortcutsLabel(entries, quoted) {
   return quoted ? `"${entries[0].tile.title}"` : entries[0].tile.title;
 }
 
+// Visible notifications, oldest first. The newest sits at the bottom and each
+// older one stacks above the newer ones, so the result of the latest action
+// always appears in the same place.
+const notificationStack = [];
+const NOTIFICATION_STACK_GAP = 10;
+
+function showStackedNotification(notification) {
+  const index = notificationStack.indexOf(notification);
+  if (index !== -1) notificationStack.splice(index, 1);
+  notificationStack.push(notification);
+  notification.hidden = false;
+  layoutNotificationStack();
+}
+
+function removeStackedNotification(notification) {
+  const index = notificationStack.indexOf(notification);
+  if (index !== -1) notificationStack.splice(index, 1);
+  notification.style.removeProperty("--notice-stack");
+  layoutNotificationStack();
+}
+
+function layoutNotificationStack() {
+  let offset = 0;
+  for (let index = notificationStack.length - 1; index >= 0; index -= 1) {
+    const notification = notificationStack[index];
+    notification.style.setProperty("--notice-stack", `${offset}px`);
+    offset += notification.offsetHeight + NOTIFICATION_STACK_GAP;
+  }
+}
+
 // One Undo restores every shortcut a single delete removed. `entries` holds
 // each removed shortcut with its index in the committed list.
 function showShortcutUndoNotification(entries, profileId, assetSnapshots = []) {
-  dismissProfileCopyNotification({ immediate: true });
   dismissShortcutUndoNotification({ immediate: true });
   pendingShortcutDeletion = {
     entries: entries.map(({ tile, index }) => ({ tile: { ...tile }, index })),
@@ -13312,7 +13341,7 @@ function showShortcutUndoNotification(entries, profileId, assetSnapshots = []) {
   shortcutUndoButton.textContent = "Undo";
   shortcutUndoButton.disabled = false;
   shortcutUndoButton.hidden = false;
-  shortcutUndoNotification.hidden = false;
+  showStackedNotification(shortcutUndoNotification);
   startShortcutUndoTimer();
 }
 
@@ -13383,6 +13412,7 @@ function finishShortcutUndoDismissal() {
   clearTimeout(shortcutUndoExitTimerId);
   shortcutUndoExitTimerId = 0;
   shortcutUndoNotification.hidden = true;
+  removeStackedNotification(shortcutUndoNotification);
   shortcutUndoNotification.classList.remove("is-leaving");
   shortcutUndoMessage.textContent = "";
   shortcutUndoButton.hidden = false;
@@ -13391,12 +13421,11 @@ function finishShortcutUndoDismissal() {
 }
 
 function showShortcutUndoFailure(message) {
-  dismissProfileCopyNotification({ immediate: true });
   dismissShortcutUndoNotification({ immediate: true });
   shortcutUndoMessage.textContent = message;
   shortcutUndoStatus.textContent = message;
   shortcutUndoButton.hidden = true;
-  shortcutUndoNotification.hidden = false;
+  showStackedNotification(shortcutUndoNotification);
   startShortcutUndoTimer();
 }
 
@@ -13405,7 +13434,7 @@ function showProfileCopyNotification(message = "Profile duplicated.") {
   dismissProfileCopyNotification({ immediate: true });
   profileCopyMessage.textContent = message;
   profileCopyStatus.textContent = message;
-  profileCopyNotification.hidden = false;
+  showStackedNotification(profileCopyNotification);
   startProfileCopyTimer();
 }
 
@@ -13470,6 +13499,7 @@ function finishProfileCopyDismissal() {
   clearTimeout(profileCopyExitTimerId);
   profileCopyExitTimerId = 0;
   profileCopyNotification.hidden = true;
+  removeStackedNotification(profileCopyNotification);
   profileCopyNotification.classList.remove("is-leaving");
   profileCopyMessage.textContent = "";
 }
@@ -13640,7 +13670,6 @@ function offerLayoutUndo(kind, before, after, profileId, groupIds = []) {
     if (!othersMoved) return;
     message = layoutUndoMessage(kind, effects, groupIds.length);
   }
-  dismissProfileCopyNotification({ immediate: true });
   dismissShortcutUndoNotification({ immediate: true });
   pendingLayoutUndo = { kind, before, after, profileId, groupIds };
   shortcutUndoMessage.textContent = message;
@@ -13648,7 +13677,7 @@ function offerLayoutUndo(kind, before, after, profileId, groupIds = []) {
   shortcutUndoButton.textContent = "Undo";
   shortcutUndoButton.disabled = false;
   shortcutUndoButton.hidden = false;
-  shortcutUndoNotification.hidden = false;
+  showStackedNotification(shortcutUndoNotification);
   startShortcutUndoTimer();
 }
 
