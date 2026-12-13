@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Press **Cmd+C** (**Ctrl+C** on Windows and Linux) to copy selected shortcuts, then **Cmd+V** (**Ctrl+V**) in any Lia tab or profile to paste them with their names and icons. Pasting links copied from anywhere else adds them as shortcuts too.
 - **Open** in the selection bar opens every selected shortcut in a background tab, in order, right after Lia's tab. Hold Shift to open them in a new window instead. With more than 10 selected, Lia asks first.
 - With the control bar docked at the bottom, notifications such as **Undo** now appear above it instead of covering it. On narrow windows, every notification sits at the same height.
 - When two notifications show at once, such as a copy result and a deleted shortcut's **Undo**, they now stack with the newest at the bottom, instead of one covering or replacing the other.

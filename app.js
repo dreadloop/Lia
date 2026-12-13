@@ -18,6 +18,13 @@ const PROFILE_RECORD_KEY_PREFIX = "liaProfile:v2:";
 const PROFILE_ASSET_REF_PREFIX = "lia-asset:v1:";
 const PROFILE_ASSET_FALLBACK_KEY_PREFIX = "liaProfileAsset:v1:";
 const PROFILE_ASSET_CLEANUP_KEY = "liaProfileAssetCleanup:v1";
+// Lia's full copy of the shortcuts the last Cmd/Ctrl+C put on the clipboard,
+// in chrome.storage.session: shared by every Lia tab and window, cleared when
+// the browser quits, and never exported or imported. A copy holds at most one
+// profile's shortcuts, and a grid holds at most 25 × 25.
+const SHORTCUT_CLIPBOARD_KEY = "liaShortcutClipboard:v1";
+const MAX_GRID_DIMENSION = 25;
+const MAX_CLIPBOARD_SHORTCUTS = MAX_GRID_DIMENSION * MAX_GRID_DIMENSION;
 // Each stored ref is about 60 bytes, so a full list rewrites in about 30 KB.
 // A profile deletion or configuration replacement can queue a few hundred refs
 // at once. Overflow drops the oldest entries, which can only leak bytes.
@@ -255,9 +262,16 @@ const {
   tilesInBox
 } = globalThis.LiaTileSelectionPolicy;
 const {
+  clipboardCopyMessage,
   copyResultMessage,
+  linksFromText,
   noRoomMessage,
-  planShortcutCopy
+  pasteNoRoomMessage,
+  pasteResultMessage,
+  planShortcutCopy,
+  sameClipboardText,
+  tooManyLinesMessage,
+  tooManyPastedLines
 } = globalThis.LiaShortcutCopyPolicy;
 const {
   DEFAULT_THEME,
@@ -350,6 +364,7 @@ const state = {
   selectionPress: null,
   selectionDeleting: false,
   selectionOpening: false,
+  shortcutPasting: false,
   // Settles when the latest group move finishes saving.
   groupMoveOperation: Promise.resolve(),
   // Cells a group move is committing, so a render that runs before the move's
@@ -779,6 +794,8 @@ async function init() {
   emptyProfileHintChip.addEventListener("pointerleave", () => setEmptyProfileHintHovered(false));
   document.addEventListener("keydown", handleSelectionKeydown);
   document.addEventListener("keyup", handleSelectionKeyup);
+  document.addEventListener("copy", handleShortcutCopy);
+  document.addEventListener("paste", handleShortcutPaste);
   document.addEventListener("pointermove", handleSelectionPointerMove, { passive: true });
   boardWrap.addEventListener("pointerdown", handleSelectionPointerDown, true);
   boardWrap.addEventListener("click", handleSelectionClick, true);
@@ -1519,6 +1536,27 @@ function restoreCommittedSettingsPresentation() {
 
 function storageGet(key) {
   return storageGetItems([key]).then((items) => items[key] ?? null);
+}
+
+// Whether a key holds a value, without reading it: an uploaded asset's value
+// is the whole image.
+function storageHasItem(key) {
+  return new Promise((resolve, reject) => {
+    if (!globalThis.chrome?.storage?.local) {
+      resolve(localStorage.getItem(key) !== null);
+      return;
+    }
+    chrome.storage.local.getBytesInUse(key, (bytes) => {
+      const error = chromeStorageError("read from");
+      if (error) reject(error);
+      else resolve(bytes > 0);
+    });
+  });
+}
+
+async function missingProfileAssetRefs(refs) {
+  const present = await Promise.all(refs.map((ref) => storageHasItem(profileAssetStorageKey(profileAssetId(ref)))));
+  return refs.filter((ref, index) => !present[index]);
 }
 
 function storageGetItems(keys) {
@@ -10692,7 +10730,7 @@ function profileRecordMatchesCommitted(raw, profile, summaries = state.profiles)
 
 async function persistProfileStorage(requestedItems, {
   baselineSummaries = null, baselineIndex = state.profileIndexBaseline, baselineProfiles = [],
-  baselineRecords = new Map(), replaceAll = false, retainIf = () => true
+  baselineRecords = new Map(), replaceAll = false, requiredAssetRefs = [], retainIf = () => true
 } = {}) {
   if (!Array.isArray(requestedItems[PROFILES_INDEX_KEY])) {
     throw new Error("Profile storage writes require a profile index.");
@@ -10774,6 +10812,15 @@ async function persistProfileStorage(requestedItems, {
         }
       }
     }
+    // Asset cleanup holds this lock, so an uploaded icon found here cannot be
+    // removed before the record that references it is written. The durable
+    // record is the authority, not its Cache Storage copy.
+    if (requiredAssetRefs.length) {
+      const missingAssetRefs = await missingProfileAssetRefs(requiredAssetRefs);
+      if (missingAssetRefs.length) {
+        throw Object.assign(namedError("MissingAssetError", "An uploaded icon no longer exists."), { refs: missingAssetRefs });
+      }
+    }
     if (!retainIf()) throw namedError("AbortError", "The prepared change was canceled.");
     if (Object.keys(items).length) await storageSetItems(items);
     state.profileIndexBaseline = indexBaseline;
@@ -10825,6 +10872,7 @@ async function saveProfileRecords(profiles, {
   baselineProfiles = [],
   baselineRecords = new Map(),
   restoredAssets = [],
+  requiredAssetRefs = [],
   retainIf = () => true
 } = {}) {
   const nextSummaries = profileSummariesWithRecords(profiles, summaries);
@@ -10861,7 +10909,7 @@ async function saveProfileRecords(profiles, {
   await persistThenCommit(
     { items, summaries: nextSummaries },
     (candidate) => persistProfileStorage(candidate.items, {
-      baselineSummaries, baselineIndex, baselineProfiles, baselineRecords, retainIf
+      baselineSummaries, baselineIndex, baselineProfiles, baselineRecords, requiredAssetRefs, retainIf
     }),
     (candidate) => {
       state.profiles = candidate.summaries;
@@ -11471,7 +11519,8 @@ async function switchProfile(profileId, {
   insertAfterProfileId = null
 } = {}) {
   if (profileId === state.activeProfileId) return reselectActiveProfile(profileId);
-  const pendingSwitch = { cancelled: false };
+  let settleSwitch;
+  const pendingSwitch = { cancelled: false, settled: new Promise((resolve) => { settleSwitch = resolve; }) };
   pendingProfileSwitches.add(pendingSwitch);
   let stageToken = null;
   try {
@@ -11575,6 +11624,7 @@ async function switchProfile(profileId, {
   } finally {
     pendingProfileSwitches.delete(pendingSwitch);
     if (stageToken) clearStagedIconView(stageToken);
+    settleSwitch();
   }
 }
 
@@ -12524,6 +12574,9 @@ function handleSelectionPointerDown(event) {
     // typing makes no pointer presses, so this never interrupts typing.
     const focused = document.activeElement;
     if (isEditableKeyboardTarget(focused) && !focused.contains(event.target)) focused.blur();
+    // Cmd/Ctrl+C copies highlighted page text before a selection, so an old
+    // highlight must not outlast the start of one.
+    if (!isEditableKeyboardTarget(document.activeElement)) document.getSelection()?.removeAllRanges();
     if (selectionFeedbackAllowed()) setSelectionChordHeld(true);
     startSelectionGesture(event, tileId);
     return;
@@ -13533,8 +13586,8 @@ function showShortcutUndoFailure(message) {
   startShortcutUndoTimer();
 }
 
-// Also reports the result of copying shortcuts to another profile, and an
-// Open that could not open every selected shortcut.
+// Also reports the result of copying shortcuts to another profile or to the
+// clipboard, a paste, and an Open that could not open every selected shortcut.
 function showProfileCopyNotification(message = "Profile duplicated.") {
   dismissProfileCopyNotification({ immediate: true });
   profileCopyMessage.textContent = message;
@@ -14159,6 +14212,212 @@ async function copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationI
     }
     return { status: "copied", name: summary.name, plan };
   }
+}
+
+// Settles when the latest Cmd/Ctrl+C has stored Lia's full copy, so a paste
+// that follows at once still finds it.
+let shortcutClipboardWrite = Promise.resolve();
+// Numbers each copy, so a slower, older write never removes a newer copy or
+// replaces its notification.
+let shortcutClipboardSequence = 0;
+
+// Cmd/Ctrl+C with a selection puts the selected shortcuts' URLs on the
+// clipboard, one per line in reading order, for any app to paste. Lia keeps
+// the full shortcuts in session storage, tied to that exact text, so a paste
+// into any Lia tab or window keeps titles and icons. With nothing selected,
+// or while a field or menu has the keys, the browser copies as usual.
+function handleShortcutCopy(event) {
+  if (!state.selection.size || !event.clipboardData || selectionShortcutsBlocked(event)) return;
+  // Text the user highlighted on the page is copied as text. Starting a
+  // selection clears any highlight, so one here was made afterward.
+  if (document.getSelection()?.toString().trim()) return;
+  const shortcuts = selectedInReadingOrder(state.tiles, selectedTileIds());
+  if (!shortcuts.length) return;
+  const text = shortcuts.map((tile) => normalizeUrl(tile.url)).join("\n");
+  event.preventDefault();
+  event.clipboardData.setData("text/plain", text);
+  // A context-menu add's request ID belongs to the original only.
+  const entries = shortcuts.map(({ pendingAddRequestId, ...fields }) => fields);
+  shortcutClipboardWrite = writeShortcutClipboard({ text, shortcuts: entries }, ++shortcutClipboardSequence);
+}
+
+// The links are already on the clipboard. The notification, like a paste's,
+// waits for the stored copy, so it says once whether names and icons will
+// paste too. The write takes milliseconds. Its status region announces it.
+async function writeShortcutClipboard(value, sequence) {
+  const session = globalThis.chrome?.storage?.session;
+  let kept = Boolean(session);
+  if (session) {
+    try {
+      await session.set({ [SHORTCUT_CLIPBOARD_KEY]: value });
+    } catch (error) {
+      kept = false;
+      console.warn("Unable to keep a full copy of the copied shortcuts; pasting adds their links", error);
+      // An older copy with the same text must not stand in for this one,
+      // unless a newer copy has replaced it.
+      if (sequence === shortcutClipboardSequence) {
+        await session.remove(SHORTCUT_CLIPBOARD_KEY).catch(() => {});
+      }
+    }
+  }
+  if (sequence === shortcutClipboardSequence) {
+    showProfileCopyNotification(clipboardCopyMessage(value.shortcuts.length, { linksOnly: !kept }));
+  }
+}
+
+// Returns the stored shortcuts when `text` is exactly what Lia put on the
+// clipboard with them, sanitized like any stored record, or null.
+async function readShortcutClipboard(text) {
+  await shortcutClipboardWrite;
+  const session = globalThis.chrome?.storage?.session;
+  if (!session) return null;
+  let stored;
+  try {
+    stored = (await session.get(SHORTCUT_CLIPBOARD_KEY))[SHORTCUT_CLIPBOARD_KEY];
+  } catch (error) {
+    console.warn("Unable to read the full copy of the copied shortcuts", error);
+    return null;
+  }
+  if (!stored || typeof stored !== "object" || !sameClipboardText(stored.text, text)
+      || !Array.isArray(stored.shortcuts) || !stored.shortcuts.length
+      || stored.shortcuts.length > MAX_CLIPBOARD_SHORTCUTS) return null;
+  // Positions are the source's cells, which keep its reading order. Inline
+  // image bytes never belong in a profile record, so none are kept.
+  const shortcuts = sanitizeStoredTiles(
+    stored.shortcuts, { columns: MAX_GRID_DIMENSION, rows: MAX_GRID_DIMENSION }, { remaining: 0 }
+  );
+  return shortcuts.length === stored.shortcuts.length ? shortcuts : null;
+}
+
+// Cmd/Ctrl+V on the page, with or without a selection, adds Lia's full copy
+// or the clipboard's links to the open profile. A field, menu, dialog, or drag
+// keeps the browser's own paste.
+function handleShortcutPaste(event) {
+  if (!event.clipboardData || selectionShortcutsBlocked(event)) return;
+  event.preventDefault();
+  const text = event.clipboardData.getData("text/plain");
+  void pasteShortcuts(text).catch(reportStorageChangeError);
+}
+
+async function pasteShortcuts(text) {
+  // A held Cmd/Ctrl+V repeats; a second paste of the same text would replace
+  // the result with "already added".
+  if (state.shortcutPasting) return;
+  state.shortcutPasting = true;
+  try {
+    if (tooManyPastedLines(text, MAX_CLIPBOARD_SHORTCUTS)) {
+      showProfileCopyNotification(tooManyLinesMessage(MAX_CLIPBOARD_SHORTCUTS));
+      return;
+    }
+    let candidates = await readShortcutClipboard(text);
+    if (!candidates) {
+      const links = linksFromText(text, {
+        canonicalUrl: canonicalShortcutUrl,
+        isSupportedUrl: isSupportedShortcutUrl,
+        maxLineLength: MAX_SHORTCUT_URL_LENGTH
+      });
+      if (!links) {
+        showProfileCopyNotification("Only links can be pasted as shortcuts.");
+        return;
+      }
+      // Positions only order the batch; the plan assigns the cells.
+      candidates = links.map((url, index) => createTileFromUrl(parseUrl(url), { x: index, y: 0 }, url));
+    }
+    // A switch pressed before the paste loads its profile outside the save
+    // queue, so the paste would otherwise land in the profile being left.
+    // Wait for it: the paste goes to the profile the user switched to.
+    while (pendingProfileSwitches.size) {
+      await Promise.all([...pendingProfileSwitches].map((pendingSwitch) => pendingSwitch.settled));
+    }
+    const pressedIn = state.activeProfileId;
+    let result = await pasteIntoActiveProfile(candidates);
+    // A switch queued by another path, such as deleting the open profile,
+    // committed first. The paste goes to the profile now open.
+    if (result.status === "stale" && state.activeProfileId !== pressedIn) {
+      result = await pasteIntoActiveProfile(candidates);
+    }
+    if (result.status === "stale") return;
+    if (result.status === "no-room") {
+      showProfileCopyNotification(pasteNoRoomMessage(result.plan, { canGrow: result.canGrow }));
+      return;
+    }
+    if (result.copies.length) {
+      updateGridLayout();
+      renderChangedTiles(result.copies);
+      // Copies fill free cells in reading order; show where they start.
+      revealTileElement(tileElements.get(result.copies[0].id));
+    }
+    showProfileCopyNotification(pasteResultMessage({
+      pasted: result.copies.length,
+      duplicates: result.plan.duplicates
+    }));
+  } finally {
+    state.shortcutPasting = false;
+  }
+}
+
+// Plans against the committed record inside the save queue, so the paste
+// lands after earlier edits and never moves what is already on the grid.
+// Copies get new IDs and keep every other field except a context-menu add's
+// request ID, as Copy to does. An uploaded icon whose asset is gone (its
+// original was deleted and cleaned up) falls back to the URL's favicon, the
+// same fallback an export uses.
+function pasteIntoActiveProfile(candidates) {
+  const profileId = state.activeProfileId;
+  return enqueueActiveProfileSave(async () => {
+    // Known before the storage-limit check, which counts an uploaded icon's
+    // bytes: a gone asset must fall back, not fail the paste. The check
+    // inside the write lock catches cleanup that runs after this.
+    const missingAssetRefs = new Set(await missingProfileAssetRefs(
+      [...new Set(candidates.map((candidate) => candidate.image).filter(isProfileAssetRef))]
+    ));
+    while (true) {
+      const profile = state.activeProfile;
+      if (!profile || profile.id !== profileId) return { status: "stale" };
+      const bounds = sanitizeSettings(profile.settings);
+      const plan = planShortcutCopy({
+        shortcuts: candidates,
+        destinationShortcuts: profile.tiles,
+        blockedKeys: [...searchCellKeys(profile.searchWidget), ...notesCellKeys(profile.notesWidget)],
+        columns: bounds.columns,
+        rows: bounds.rows,
+        canonicalUrl: canonicalShortcutUrl
+      });
+      if (!plan.fits) {
+        const canGrow = bounds.columns < MAX_GRID_DIMENSION || bounds.rows < MAX_GRID_DIMENSION;
+        return { status: "no-room", plan, canGrow };
+      }
+      if (!plan.placements.length) return { status: "pasted", plan, copies: [] };
+      const copies = plan.placements.map(({ shortcut, x, y }) => {
+        const { pendingAddRequestId, ...fields } = shortcut;
+        const copy = { ...fields, id: crypto.randomUUID(), x, y };
+        if (missingAssetRefs.has(copy.image)) {
+          const parsedUrl = parseUrl(copy.url);
+          copy.image = parsedUrl ? faviconForUrl(parsedUrl) : "";
+        }
+        return copy;
+      });
+      const tiles = [...profile.tiles, ...copies];
+      assertActiveProfileWithinStorageLimit({ tiles });
+      const nextProfile = { ...profile, tiles };
+      try {
+        await saveProfileRecord(nextProfile, {
+          requiredAssetRefs: [...new Set(copies.map((copy) => copy.image).filter(isProfileAssetRef))]
+        });
+      } catch (error) {
+        if (error?.name === "AbortError") return { status: "stale" };
+        if (error?.name === "MissingAssetError") {
+          for (const ref of error.refs) missingAssetRefs.add(ref);
+          continue;
+        }
+        throw error;
+      }
+      state.activeProfile = nextProfile;
+      state.tiles = tiles;
+      activateIconView(tiles);
+      return { status: "pasted", plan, copies };
+    }
+  }, () => ({ status: "stale" }));
 }
 
 // On a grid larger than the window, a new shortcut's cell can sit past the

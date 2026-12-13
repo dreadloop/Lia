@@ -365,6 +365,13 @@ Chromium version and list any checks you could not perform:
   Include a duplicate URL, a destination with too little room, and an uploaded
   icon; delete the original and confirm the copy's icon survives in the other
   profile. Escape in the menu must keep the editor open and the selection.
+- Select shortcuts, including one with an uploaded icon, and press Cmd+C
+  (Ctrl+C). Paste the clipboard into a text editor and confirm one URL per
+  line. Press Cmd+V (Ctrl+V) on the page in another profile and in a second
+  window, and confirm names and icons. Paste links copied from another app,
+  text that is not all links, duplicates, and more links than empty cells.
+  Confirm Search, Notes, and the editor fields still copy and paste text, and
+  the Edit menu's Copy and Paste behave like the keys.
 - Duplicate a shortcut with an uploaded icon and open the profile in two tabs.
   Delete one copy in each tab, keep the second Undo focused, and dismiss the
   first Undo. Restore the second shortcut and reload; its icon must survive.
@@ -541,6 +548,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Notes widget | `widget-layout-policy.js`, `app.js` | Search occupancy, draft and retry saves, appearance previews, imports, `tests/notes-persistence.test.cjs` |
 | Shortcut selection | `tile-selection-policy.js`, `app.js`, `newtab.html`, `styles.css` | tile drag, delete and Undo, layout Undo, cross-tab sync, `tests/e2e/shortcut-selection.spec.cjs`, `tests/e2e/shortcut-open.spec.cjs` |
 | Copy to another profile | `shortcut-copy-policy.js`, `app.js`, `newtab.html`, `styles.css` | context-menu writes to inactive profiles, asset cleanup, cross-tab conflicts, `tests/e2e/shortcut-copy.spec.cjs` |
+| Copy and paste | `shortcut-copy-policy.js`, `app.js` | selection keys, bulk add, active-profile saves, asset cleanup, `tests/e2e/shortcut-paste.spec.cjs` |
 | Link drop | `link-drop-policy.js`, `app.js` | text-field and control-bar exclusions, drop preview, title lookup consent, `tests/e2e/link-drop.spec.cjs` |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
 | Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync |

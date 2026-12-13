@@ -144,7 +144,8 @@ While something is selected, a plain click on a shortcut or empty board space
 ends the selection and otherwise behaves as it always does, so a shortcut still
 opens. With nothing selected and no chord held,
 every click, modifier click, drag, pan, link drop, and keyboard shortcut must
-behave exactly as before.
+behave exactly as before, with one approved exception: Cmd/Ctrl+V on the page
+pastes links (see Copy and paste).
 
 Open in the selection bar opens every selected HTTP(S) shortcut in a
 background tab, at the address a click would use, in reading order, directly
@@ -184,6 +185,30 @@ the destination and the exact source record, retries once on a conflict, then
 reports it. Copy makes no network request and has no Undo.
 
 (Mechanism: [ARCHITECTURE.md, Copy to another profile](docs/ARCHITECTURE.md#copy-to-another-profile).)
+
+### Copy and paste
+
+Cmd/Ctrl+C copies only a selection; with nothing selected it stays the
+browser's own. Cmd/Ctrl+V on the page pastes with or without a selection.
+Both act only where selection keys do, so every field, dialog, menu, and drag
+keeps native copy and paste, and text highlighted on the page after a
+selection started is copied as text. Copy writes the selected URLs as plain text, one
+per line in reading order, and keeps Lia's full copy in
+`chrome.storage.session` tied to that exact text. That copy is bounded,
+session-only, and never exported or imported.
+
+Paste writes only the open profile, through the active-profile save path. It
+pastes Lia's full copy only when the clipboard text matches it; otherwise
+every non-empty line must be an HTTP(S) link or nothing is pasted. Placement,
+duplicate skips, and the all-or-nothing room check follow Copy to, and new IDs
+and the dropped `pendingAddRequestId` do too. An uploaded icon keeps its asset
+ID only if the asset still exists inside the write lock; otherwise the copy
+uses the favicon. A paste superseded by a profile switch pressed before it
+goes to the newly open profile. Paste never selects, never changes the selection, makes no
+request beyond an ordinary add's online-features-gated title and favicon work,
+and has no Undo.
+
+(Mechanism: [ARCHITECTURE.md, Copy and paste](docs/ARCHITECTURE.md#copy-and-paste).)
 
 ### Single-tab persistence
 
@@ -350,7 +375,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `connected-features-policy.js` | Installation-local consent and online-feature policy |
 | `link-drop-policy.js` | Dropped-link URL extraction and empty-cell target evaluation |
 | `tile-selection-policy.js` | Selection chord, box hit-testing, group drop with displacement, and Open order |
-| `shortcut-copy-policy.js` | Copy to placement: first free cells, duplicate skips, and the room check |
+| `shortcut-copy-policy.js` | Copy to and paste placement: first free cells, duplicate skips, and the room check; the pasted-links check |
 | `state-transaction.js` | Persist-then-commit transaction helper |
 | `tests/*.test.cjs` | Node tests for extracted policies and source-level regressions |
 | `tests/e2e/*.spec.cjs` | Playwright tests against a disposable installed extension |
@@ -434,8 +459,9 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Storage writes | Failed writes do not mutate committed live state; the hot record follows the stored-active profile; identical keys are skipped, not rewritten; cache metadata saves merge with other tabs' entries |
 | Shortcut drag | Invalid drops revert; occupied cells swap; persistence failure reverts |
 | Shortcut delete and Undo | The removal persists before it commits; Undo restores the uploaded bytes under the same asset ID with the shortcut in one storage batch, for one shortcut or a whole selection |
-| Shortcut selection | Chord clicks, boxes, and Shift boxes select; release keeps the selection; plain clicks end it and still open shortcuts; Open opens background tabs in reading order right after Lia, asks only above 10, stops and reports the count at a failed tab, opens one new window with Shift, and keeps the selection; group drags keep shape, move only landed-on shortcuts into vacated cells, preview every target, and snap back when invalid; a failed save restores every member; Delete and Undo cover the group; another tab's move or removal of a selected shortcut, Escape, and profile switches end it; no feedback while typing in a field on Windows and Linux; nothing changes with nothing selected and no chord |
+| Shortcut selection | Chord clicks, boxes, and Shift boxes select; release keeps the selection; plain clicks end it and still open shortcuts; Open opens background tabs in reading order right after Lia, asks only above 10, stops and reports the count at a failed tab, opens one new window with Shift, and keeps the selection; group drags keep shape, move only landed-on shortcuts into vacated cells, preview every target, and snap back when invalid; a failed save restores every member; Delete and Undo cover the group; another tab's move or removal of a selected shortcut, Escape, and profile switches end it; no feedback while typing in a field on Windows and Linux; nothing changes with nothing selected and no chord, except that Cmd/Ctrl+V on the page pastes |
 | Copy to another profile | Hidden with profiles off or one profile; menu lists other profiles in order, unreadable ones disabled; Escape returns focus without closing the editor or ending the selection; copies land in the destination's first free cells outside widgets; duplicates skip, too little room copies nothing; uploaded icons survive deleting the original; another tab's change to the destination is kept; the source, view, and selection stay unchanged |
+| Copy and paste | Cmd/Ctrl+C with a selection writes URLs in reading order and the session copy, and the notification reports it, or that only links will paste when the session copy failed; with nothing selected it is unchanged; Cmd/Ctrl+V pastes Lia's copy with titles and icons in another profile, tab, or window; plain-text links paste only when every line is a link; first free cells outside widgets, nothing moves; duplicates skip with the count; too little room pastes nothing; a cleaned-up uploaded icon falls back to the favicon; fields, dialogs, and menus keep native copy and paste, and highlighted page text copies as text; an older failed copy never erases a newer one; a paste after a switch lands in the newly open profile; version numbers such as 1.2.3 are not links; more than 625 lines shows the too-many message, and a line over 2,048 characters is not a link; the selection never changes |
 | Link drop | Only HTTP(S) links add to empty cells; text fields keep native drops; preview clears on exit and drop |
 | Search widget | One-row occupancy at its stored width; drops move covered shortcuts into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
 | Notes widget | Occupancy at its stored size; defaults off; local text autosaves; theme/custom color, size, position, and text persist; never overlaps Search |

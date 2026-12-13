@@ -44,7 +44,7 @@ downloads the favicon for such a command ahead of time.
 | `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |
 | `link-drop-policy.js` | Pure dropped-link URL extraction and empty-cell target evaluation |
 | `tile-selection-policy.js` | Pure selection-chord test, box hit-testing, group drop with displacement, and Open order and result messages |
-| `shortcut-copy-policy.js` | Pure Copy to placement plan (first free cells, duplicate skips, room check) and its result messages |
+| `shortcut-copy-policy.js` | Pure Copy to and paste placement plan (first free cells, duplicate skips, room check), the pasted-links check, and their result messages |
 | `state-transaction.js` | Pure persist-before-commit helper |
 
 The policy files use a small UMD-style wrapper: Node tests consume
@@ -841,6 +841,66 @@ never change. The result reuses the profile-duplicate notification
 result is known, so the notification is not hidden behind the modal; that
 includes too little room and an unreadable destination. A thrown error, such as
 a conflict or a failed write, leaves the editor open. There is no Undo.
+
+### Copy and paste
+
+`handleShortcutCopy` handles the document `copy` event and
+`handleShortcutPaste` the `paste` event, so the Edit menu works as well as the
+keys. Both ignore any event `selectionShortcutsBlocked` rejects, so Search,
+Notes, every other field, open dialogs and menus, drags, and IME composition
+keep the browser's own copy and paste. Copy acts only with a selection; paste
+acts with or without one and never changes it. Among the selection keys,
+paste is the only one that acts with nothing selected. Text highlighted on the
+page is copied as text; a chord press clears any highlight that is not in a
+field, so only a highlight made after the selection started wins.
+
+Copy writes the selected URLs as plain text, one per line in reading order,
+and stores the full shortcuts (every field except `pendingAddRequestId`) with
+that exact text under `liaShortcutClipboard:v1` in `chrome.storage.session`,
+which every Lia tab and window shares and the browser clears on quit. Copy
+reports its result in the shared notification once that write settles:
+"Copied 3 shortcuts.", or, when the write failed, that only the links will
+paste. A failed write also tries to remove any older entry, so an earlier copy
+with the same text cannot stand in for this one. Each copy takes a number
+from `shortcutClipboardSequence`; only the latest copy removes the entry or
+shows the notification, so a slow, failed older write cannot erase a newer
+copy. `shortcutClipboardWrite` lets a paste in the same tab that follows at
+once wait for the write; a paste in another tab within those milliseconds can
+miss the full copy and paste the links.
+
+Paste reads the stored copy only when `sameClipboardText` matches it to the
+clipboard text (ignoring CRLF conversion), and sanitizes it with
+`sanitizeStoredTiles` with no budget for inline image bytes. Otherwise
+`linksFromText` must accept every non-empty line as a link, or nothing is
+pasted. Before either check, `tooManyPastedLines` rejects more than 625
+non-empty lines (`MAX_CLIPBOARD_SHORTCUTS`, the most a 25 × 25 grid holds),
+and `linksFromText` rejects any line longer than `MAX_SHORTCUT_URL_LENGTH`, so
+an accidental huge paste costs a few milliseconds. Bare hosts are checked with
+plain string splits rather than a nested regex, which overflowed the regex
+engine's stack on a line of millions of labels. Link candidates come from `createTileFromUrl`, as bulk add's do, so
+title and favicon work follows the online-features choice.
+
+`pasteIntoActiveProfile` runs in the active-profile save queue and plans with
+`planShortcutCopy` against the committed record and both visible widget
+footprints, so duplicates and room follow Copy to's rules and nothing already
+on the grid moves. It saves through `saveProfileRecord` like any active-profile
+edit, so a conflict with another tab is reported and refreshes the view. An
+uploaded icon keeps its asset ID only if the durable asset record still
+exists. `missingProfileAssetRefs` checks before the storage-limit check, which
+counts an uploaded icon's bytes, so a gone asset falls back instead of failing
+the paste. `persistProfileStorage` checks the `requiredAssetRefs` again inside
+the write lock that asset cleanup also holds and throws `MissingAssetError`,
+and the paste retries with the favicon fallback an export uses. A switch loads
+and preloads its profile before it joins the save queue, so a paste first
+waits for every pending switch (each entry in `pendingProfileSwitches` carries
+a `settled` promise). A paste that another queued profile change, such as
+deleting the open profile, supersedes runs once more against the profile now
+open. The result reuses
+`showProfileCopyNotification`; at the 25 × 25 maximum the no-room message
+leaves out "Increase the grid size." Results last 3 seconds, while the
+Undo notification, which asks for an action, lasts 5. A paste that is still saving
+ignores another, so a held Cmd/Ctrl+V does not replace the result with
+"already added". There is no Undo.
 
 The copy and Undo notifications share the bottom-center spot, so they stack in
 the order they appeared, the newest at the bottom (`showStackedNotification`).

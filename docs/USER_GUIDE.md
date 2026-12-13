@@ -182,6 +182,8 @@ at the bottom shows how many are selected. Then:
 - Press **Delete** or **Backspace**, or select **Delete** in the bar, to delete
   them all. One **Undo** restores every one.
 - Select **Copy to** in the bar to copy them all into another profile.
+- Press **Cmd+C** (**Ctrl+C**) to copy them; see [Copy and paste
+  shortcuts](#copy-and-paste-shortcuts).
 - Press **Escape** or click empty space to end the selection. Clicking a
   shortcut also ends it and opens the shortcut as usual. Switching profiles
   also ends it.
@@ -205,6 +207,35 @@ whose saved data Lia cannot read is listed but cannot be chosen.
 
 The profile you are viewing does not change, and a selection stays selected.
 There is no Undo for a copy; delete the copies in the other profile instead.
+
+### Copy and paste shortcuts
+
+With shortcuts selected, press **Cmd+C** on a Mac or **Ctrl+C** on Windows and
+Linux. Their URLs go on the clipboard, one per line, so you can paste them into
+any app, and a notification says how many were copied.
+
+Press **Cmd+V** (**Ctrl+V**) anywhere on the page outside a text field to paste
+into the open profile. You can switch profiles, or use another Lia tab or
+window, first.
+
+- Shortcuts copied in Lia keep their names, icons, and monogram colors. After
+  you delete the original of a shortcut with an uploaded icon, Lia soon
+  removes that icon, and a later paste uses the site's favicon instead.
+- Links copied from anywhere else, one per line, become shortcuts the way
+  **Add multiple shortcuts** adds them. A line can be a full `http://` or
+  `https://` URL or a bare address such as `example.com`. If any line is not a
+  link, nothing is pasted.
+- Pasted shortcuts go into the first empty cells, left to right and top to
+  bottom. Nothing already on the grid moves.
+- A shortcut whose URL the profile already has is skipped, and the notification
+  says how many were.
+- When there are too few empty cells, nothing is pasted and the notification
+  says how many would fit.
+
+Lia keeps its copy of the names and icons until you copy something else or quit
+the browser. Pasting does not select the new shortcuts or end a selection, and
+there is no Undo for a paste. In Search, Notes, and every other text field,
+copy and paste work on text as usual.
 
 ## Search the web or chat with AI
 

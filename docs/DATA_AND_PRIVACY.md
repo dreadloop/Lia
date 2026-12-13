@@ -55,6 +55,18 @@ When `chrome.storage.local` is unavailable in a direct source-file preview,
 configuration helpers fall back to the page's `localStorage`. That preview is
 not equivalent to the installed extension.
 
+### Session storage
+
+`chrome.storage.session` holds one key, `liaShortcutClipboard:v1`: Lia's full
+copy of the shortcuts the last Cmd/Ctrl+C copied from a selection, with every
+shortcut field except `pendingAddRequestId`, including an uploaded icon's asset
+ID but never its bytes, and the exact text Lia put on the clipboard. Every Lia
+tab and window can read it, and the browser clears it when it quits. It holds
+at most 625 shortcuts (one 25 × 25 grid), is never exported or imported, and
+is read only when a paste's text matches. The `storage` permission covers it.
+An uploaded icon referenced only here is not protected from cleanup; a paste
+after cleanup uses the site's favicon instead.
+
 ### Cache Storage
 
 Cache Storage keeps binary response copies in four named caches:
@@ -288,13 +300,18 @@ require sign-in or leave the prompt in a composer for the user to review and
 send. Account requirements and URL behavior are controlled by those providers
 and can change independently of Lia.
 
-## Pasted images
+## Pasted images and shortcuts
 
 Lia has no clipboard permission and never reads the clipboard on its own. An
 image field receives clipboard contents only from a paste the user performs in
 that field, with the keyboard or the browser's context menu. A pasted image is
 validated and stored locally like a chosen file; pasted text is used only as an
 HTTP(S) image URL.
+
+Likewise, the page reads the clipboard's plain text only from a Cmd/Ctrl+V the
+user presses outside a text field, and writes to it only from a Cmd/Ctrl+C with
+shortcuts selected. A paste adds HTTP(S) shortcuts and nothing else; their
+titles and favicons follow the same online-features choice as any other add.
 
 ## Manifest permissions
 
@@ -330,6 +347,7 @@ privacy change, not a drop-in replacement for the choice about online features.
 | Notes widget | One local plain-text note per profile, 2×2 cells up to the grid's size (3×3 by default) and bounded to 10,000 Unicode code points; `colorMode` is `default` (Auto, follows Style and theme), `yellow` (theme-aware sticky-note colors), or `custom` (solid color); former `glass` values become Auto, with the custom color retained |
 | Shortcut title | 48 characters |
 | Shortcut or image URL | 2,048 characters |
+| Pasted text | 625 non-empty lines, each at most 2,048 characters |
 | Uploaded/remote icon source | 5 MB |
 | Newly stored normalized icon | 512 KB, 1,000 px per side, 1 megapixel |
 | Pre-decode icon source | 4,096 px per side, 4 megapixels |
