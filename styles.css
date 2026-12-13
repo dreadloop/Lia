@@ -3251,7 +3251,7 @@ input[type="color"]::-webkit-color-swatch {
 .profile-copy-notification {
   position: fixed;
   left: 50%;
-  bottom: calc(24px + var(--notice-stack, 0px));
+  bottom: calc(var(--notice-bottom) + var(--notice-stack, 0px));
   z-index: 30;
   display: flex;
   align-items: center;
@@ -3311,16 +3311,18 @@ input[type="color"]::-webkit-color-swatch {
   background: var(--panel);
 }
 
-/* The selection bar takes the toast's place at the bottom edge. A toast that
-   appears while something is selected, such as a group move's Undo, sits
-   above it. A control bar docked at the bottom stays clear of the bar, which
-   can stay up much longer than a toast. */
+/* The selection bar and the toasts share one bottom offset. The selection bar
+   takes the toast's place at the bottom edge, and a toast that appears while
+   something is selected, such as a group move's Undo, sits above it. A control
+   bar docked at the bottom keeps both 16px clear of it, even while it is
+   auto-hidden, so they don't move whenever the bar is revealed. The 52px is
+   the bar's height. */
 body {
   --notice-bottom: 24px;
 }
 
 body:has(.control-bar[data-position="bottom"]) {
-  --notice-bottom: 84px;
+  --notice-bottom: calc(16px + 52px + 16px);
 }
 
 /* The bar sits above the Copy to menu (31) so the menu's shadow does not
@@ -3651,8 +3653,17 @@ body.has-shortcut-selection :is(.shortcut-undo-notification, .profile-copy-notif
     --control-bar-edge-offset: 10px;
   }
 
-  .shortcut-undo-notification {
-    bottom: calc(16px + var(--notice-stack, 0px));
+  body {
+    --notice-bottom: 16px;
+  }
+
+  /* The bar sits 10px from the edge here. */
+  body:has(.control-bar[data-position="bottom"]) {
+    --notice-bottom: calc(10px + 52px + 16px);
+  }
+
+  .shortcut-undo-notification,
+  .profile-copy-notification {
     max-width: calc(100vw - 24px);
   }
 }

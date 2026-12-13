@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With the control bar docked at the bottom, notifications such as **Undo** now appear above it instead of covering it. On narrow windows, every notification sits at the same height.
 - When two notifications show at once, such as a copy result and a deleted shortcut's **Undo**, they now stack with the newest at the bottom, instead of one covering or replacing the other.
 - When another Lia tab switches profiles, an open shortcut editor now closes, instead of staying open on a shortcut from the other profile, sometimes with its buttons stuck disabled.
 - **Copy to** in the shortcut editor and the selection bar copies shortcuts into another profile, placing them in its first empty cells and skipping any it already has. It appears when profiles are on and you have more than one.

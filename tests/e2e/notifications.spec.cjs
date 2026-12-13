@@ -1,7 +1,7 @@
 const { test, expect } = require("./fixtures.cjs");
 
-// Notifications stack in the order they appeared: the newest sits at the
-// bottom, where every new result appears, and older ones move up.
+// Notifications at the bottom edge: they stack in the order they appeared,
+// the newest at the bottom, and keep clear of a control bar docked there.
 test.use({ seedShortcuts: true });
 
 const GAP = 10;
@@ -62,4 +62,31 @@ test("an Undo that arrives after a copy notification stacks below it instead of 
     const copied = await box(liaPage, "profileCopyNotification");
     return Math.round(undo.y - (copied.y + copied.height));
   }).toBe(GAP);
+});
+
+test("notifications stay clear of a control bar docked at the bottom", async ({ liaPage }) => {
+  await liaPage.evaluate(() => setControlBarPosition("bottom"));
+  await expect(liaPage.locator("#controlBar")).toHaveAttribute("data-position", "bottom");
+  await deleteFirstShortcut(liaPage);
+  await liaPage.evaluate(() => showProfileCopyNotification("Copied 1 shortcut to Work."));
+  // The bar slides to its new edge, so measure once it has arrived.
+  const controls = await box(liaPage, "controlBar");
+  const copied = await box(liaPage, "profileCopyNotification");
+  // The newest sits lowest, with the same 16px gap the selection bar keeps.
+  // Within a pixel: the bar's measured height includes subpixel borders.
+  expect(Math.abs(controls.y - (copied.y + copied.height) - 16)).toBeLessThanOrEqual(1);
+  const undo = await box(liaPage, "shortcutUndoNotification");
+  expect(undo.y + undo.height).toBeLessThan(copied.y);
+});
+
+test("on a narrow window both kinds of notification sit at the same height", async ({ liaPage }) => {
+  await liaPage.setViewportSize({ width: 480, height: 720 });
+  await deleteFirstShortcut(liaPage);
+  const undo = await box(liaPage, "shortcutUndoNotification");
+  await liaPage.locator("#shortcutUndoDismissButton").click();
+  await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden();
+  await liaPage.evaluate(() => showProfileCopyNotification("Copied 1 shortcut to Work."));
+  const copied = await box(liaPage, "profileCopyNotification");
+  expect(copied.y + copied.height).toBeCloseTo(undo.y + undo.height, 0);
+  expect(Math.round(720 - (copied.y + copied.height))).toBe(16);
 });

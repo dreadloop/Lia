@@ -749,8 +749,9 @@ A chord press keeps focus where it was, so it first blurs a focused text field
 outside the press; otherwise Delete and Escape would edit that field. When a
 delete removes a focused shortcut, or starts from the bar's Delete button,
 focus moves to the toast's Undo. A failed or canceled delete returns focus to
-the bar's button. The bar and the toasts above it rise clear of a control bar
-docked at the bottom.
+the bar's button. The bar and the toasts share one bottom offset,
+`--notice-bottom`, so they rise clear of a control bar docked at the bottom,
+with or without a selection, and line up on narrow windows.
 
 `syncSelectionWithTiles` runs after every grid render. If a selected shortcut
 is gone or no longer at its recorded cell, the whole selection ends. Profile
