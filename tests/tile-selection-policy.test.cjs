@@ -159,4 +159,7 @@ test("Open reports how many shortcuts opened", () => {
   assert.equal(openResultMessage(3, 5), "Opened 3 of 5 shortcuts. Lia could not open the rest.");
   assert.equal(openResultMessage(0, 5), "Lia could not open your shortcuts.");
   assert.equal(openResultMessage(0, 1), "Lia could not open your shortcut.");
+  assert.equal(openResultMessage(4, 4, { inWindow: true }), "Opened 4 shortcuts in a new window.");
+  assert.equal(openResultMessage(1, 1, { inWindow: true }), "Opened 1 shortcut in a new window.");
+  assert.equal(openResultMessage(0, 4, { inWindow: true }), "Lia could not open your shortcuts.");
 });

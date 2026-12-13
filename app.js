@@ -12406,6 +12406,14 @@ function selectionFeedbackAllowed() {
 
 function updateSelectionChordHeld(event) {
   setSelectionChordHeld(selectionChordFrom(event) && selectionFeedbackAllowed());
+  setOpenInWindowShown(Boolean(event.shiftKey));
+}
+
+// Shift turns Open into "open in a new window"; its glyph says so while Open
+// is hovered or focused. It follows the same key and pointer events as the
+// chord feedback, so it tracks exactly what a click would do.
+function setOpenInWindowShown(shown) {
+  openSelectionButton.classList.toggle("opens-window", shown);
 }
 
 function setSelectionChordHeld(held) {
@@ -12623,6 +12631,7 @@ function handleSelectionPointerMove(event) {
 
 function releaseSelectionChord() {
   setSelectionChordHeld(false);
+  setOpenInWindowShown(false);
   cancelSelectionGesture();
 }
 
@@ -12662,15 +12671,18 @@ function handleSelectionKeydown(event) {
 }
 
 // Opens every selected shortcut in a background tab, in reading order, right
-// after Lia's tab, the way Cmd/Ctrl-click opens one. Like a click, this is
-// ordinary navigation: it needs no online-features consent and Lia itself
-// requests nothing. The selection and the view stay as they are.
+// after Lia's tab, the way Cmd/Ctrl-click opens one. With Shift, as with a
+// Shift-click on a link, they open together in a new window instead. Like a
+// click, this is ordinary navigation: it needs no online-features consent and
+// Lia itself requests nothing. The selection and the view stay as they are.
 async function openSelectedShortcuts(event) {
   if (state.selectionOpening || !state.selection.size) return;
   state.selectionOpening = true;
+  // Read now: the confirmation's own click must not change the choice.
+  const inWindow = Boolean(event?.shiftKey);
   try {
     const count = state.selection.size;
-    if (count > OPEN_SELECTION_CONFIRM_LIMIT && !await confirmOpenSelection(count, event)) {
+    if (count > OPEN_SELECTION_CONFIRM_LIMIT && !await confirmOpenSelection(count, event, { inWindow })) {
       openSelectionButton.focus({ preventScroll: true });
       return;
     }
@@ -12681,9 +12693,9 @@ async function openSelectedShortcuts(event) {
     if (!urls.length) return;
     let opened = 0;
     await withControlsDisabled([openSelectionButton], async () => {
-      opened = await openTabsAfterLia(urls);
+      opened = await (inWindow ? openWindow(urls) : openTabsAfterLia(urls));
     });
-    const message = openResultMessage(opened, urls.length);
+    const message = openResultMessage(opened, urls.length, { inWindow });
     if (opened === urls.length) selectionStatus.textContent = message;
     else showProfileCopyNotification(message);
     if (!openSelectionButton.closest("[hidden]")) openSelectionButton.focus({ preventScroll: true });
@@ -12692,10 +12704,10 @@ async function openSelectedShortcuts(event) {
   }
 }
 
-function confirmOpenSelection(count, event) {
+function confirmOpenSelection(count, event, { inWindow }) {
   return new Promise((resolve) => {
     rememberDialogOpener(openSelectionDialog, event, openSelectionButton);
-    openSelectionTitle.textContent = `Open ${count} shortcuts in new tabs?`;
+    openSelectionTitle.textContent = `Open ${count} shortcuts in ${inWindow ? "a new window" : "new tabs"}?`;
     // Escape and the backdrop close without a value; a stale one must not
     // count as Open.
     openSelectionDialog.returnValue = "";
@@ -12725,6 +12737,18 @@ async function openTabsAfterLia(urls) {
     opened += 1;
   }
   return opened;
+}
+
+// One call creates the window with every tab, in order, so it opens all of
+// them or none. Like a Shift-clicked link, the new window comes to the front.
+async function openWindow(urls) {
+  try {
+    await chrome.windows.create({ url: urls, focused: true });
+    return urls.length;
+  } catch (error) {
+    console.warn("Lia could not open the selected shortcuts in a new window", error);
+    return 0;
+  }
 }
 
 async function deleteSelectedShortcuts() {

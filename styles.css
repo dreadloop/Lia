@@ -1650,6 +1650,12 @@ body.hide-labels .notes-widget {
   --trailing-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M8 7h9v9'/%3E%3C/svg%3E");
 }
 
+/* With Shift held, Open opens a new window; an arrow leaving a box says so.
+   Only the glyph changes, so the bar keeps its width under the pointer. */
+.text-button.opens-tabs.opens-window:is(:hover, :focus-visible) {
+  --trailing-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 13v4.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-11A2.5 2.5 0 0 1 6.5 4H11'/%3E%3Cpath d='M14 4h6v6M20 4l-8 8'/%3E%3C/svg%3E");
+}
+
 /* Inside the editor, the glass dialog is the menu's backdrop root, so a blur
    would show the fields beneath it. A solid raised fill reads instead. */
 dialog .copy-to-menu {

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Open** in the selection bar opens every selected shortcut in a background tab, in order, right after Lia's tab. With more than 10 selected, Lia asks first.
+- **Open** in the selection bar opens every selected shortcut in a background tab, in order, right after Lia's tab. Hold Shift to open them in a new window instead. With more than 10 selected, Lia asks first.
 - With the control bar docked at the bottom, notifications such as **Undo** now appear above it instead of covering it. On narrow windows, every notification sits at the same height.
 - When two notifications show at once, such as a copy result and a deleted shortcut's **Undo**, they now stack with the newest at the bottom, instead of one covering or replacing the other.
 - When another Lia tab switches profiles, an open shortcut editor now closes, instead of staying open on a shortcut from the other profile, sometimes with its buttons stuck disabled.

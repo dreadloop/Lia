@@ -359,6 +359,7 @@ Chromium version and list any checks you could not perform:
 - Select a few shortcuts and select Open, by pointer and by keyboard. Confirm
   the tabs open in reading order right after Lia, in the background, and that
   the selection and focus stay. Select 11 and confirm Cancel opens nothing.
+  Shift-click Open and confirm one new window opens with the tabs in order.
 - With two or more profiles, copy one shortcut from the editor and a selected
   group from the bar into another profile, using both pointer and keyboard.
   Include a duplicate URL, a destination with too little room, and an uploaded

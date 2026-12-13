@@ -770,6 +770,17 @@ full success only updates `#selectionStatus`. Like a shortcut click, Open is
 ordinary navigation: it checks no online-features consent and Lia requests
 nothing. The selection and the view stay, and focus returns to Open.
 
+With Shift held on the click (Shift+Enter carries it too), Open reads that
+choice before any confirmation, whose dialog then says "in a new window", and
+passes every URL to one `chrome.windows.create({ url, focused: true })` call.
+The window opens with all its tabs in order or not at all, so a failure
+reports that nothing opened. Like a Shift-clicked link, the new window comes
+to the front. `chrome.windows` needs no permission either. While Shift is
+down, the same key and pointer events that drive the chord feedback add
+`.opens-window` to Open, which swaps only its glyph (an arrow leaving a box)
+while it is hovered or keyboard-focused, so the bar keeps its width under the
+pointer. Window blur clears it.
+
 `syncSelectionWithTiles` runs after every grid render. If a selected shortcut
 is gone or no longer at its recorded cell, the whole selection ends. Profile
 switches clear it explicitly. Chord feedback (the `is-selection-armed` class:

@@ -106,9 +106,9 @@
   }
 
   // Open stops at the first tab that fails, so `opened` tabs stay open and
-  // the rest were never tried.
-  function openResultMessage(opened, total) {
-    if (opened >= total) return `Opened ${shortcutCount(total)}.`;
+  // the rest were never tried. A new window opens all of them or none.
+  function openResultMessage(opened, total, { inWindow = false } = {}) {
+    if (opened >= total) return `Opened ${shortcutCount(total)}${inWindow ? " in a new window" : ""}.`;
     if (!opened) return `Lia could not open your ${total === 1 ? "shortcut" : "shortcuts"}.`;
     return `Opened ${opened} of ${shortcutCount(total)}. Lia could not open the rest.`;
   }
