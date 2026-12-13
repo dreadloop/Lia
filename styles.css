@@ -1622,17 +1622,32 @@ body.hide-labels .notes-widget {
   background: var(--control-hover);
 }
 
-/* An up chevron marks a text button that opens a menu above it, so Copy to
-   doesn't read as an immediate action like its neighbors. The mask lets the
-   chevron take the label's color. */
-.text-button[aria-haspopup="menu"]::after {
+/* A trailing glyph tells the selection bar's actions apart. An up chevron
+   marks a text button that opens a menu above it, so Copy to doesn't read as
+   an immediate action like its neighbors; an up-right arrow marks Open, which
+   leaves the page for new tabs. The mask lets the glyph take the label's
+   color. */
+.text-button[aria-haspopup="menu"]::after,
+.text-button.opens-tabs::after {
   content: "";
   display: inline-block;
-  width: 11px;
-  height: 11px;
+  width: var(--trailing-glyph-size);
+  height: var(--trailing-glyph-size);
   background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 15 6-6 6 6'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 15 6-6 6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: var(--trailing-glyph) center / contain no-repeat;
+  mask: var(--trailing-glyph) center / contain no-repeat;
+}
+
+/* The diagonal arrow spans less of its box than the chevron does, so it
+   takes a larger box to look the same size. */
+.text-button[aria-haspopup="menu"] {
+  --trailing-glyph-size: 13px;
+  --trailing-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 15 6-6 6 6'/%3E%3C/svg%3E");
+}
+
+.text-button.opens-tabs {
+  --trailing-glyph-size: 14px;
+  --trailing-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M8 7h9v9'/%3E%3C/svg%3E");
 }
 
 /* Inside the editor, the glass dialog is the menu's backdrop root, so a blur

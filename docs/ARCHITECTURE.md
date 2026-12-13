@@ -43,7 +43,7 @@ downloads the favicon for such a command ahead of time.
 | `cache-policy.js` | Pure asset-reference and icon-eviction selection |
 | `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |
 | `link-drop-policy.js` | Pure dropped-link URL extraction and empty-cell target evaluation |
-| `tile-selection-policy.js` | Pure selection-chord test, box hit-testing, and group drop with displacement |
+| `tile-selection-policy.js` | Pure selection-chord test, box hit-testing, group drop with displacement, and Open order and result messages |
 | `shortcut-copy-policy.js` | Pure Copy to placement plan (first free cells, duplicate skips, room check) and its result messages |
 | `state-transaction.js` | Pure persist-before-commit helper |
 
@@ -752,6 +752,23 @@ focus moves to the toast's Undo. A failed or canceled delete returns focus to
 the bar's button. The bar and the toasts share one bottom offset,
 `--notice-bottom`, so they rise clear of a control bar docked at the bottom,
 with or without a selection, and line up on narrow windows.
+
+The bar's Open (`openSelectedShortcuts`) takes the selected shortcuts in
+reading order (`selectedInReadingOrder`), with the same `normalizeUrl` address
+the tile link uses, and keeps only HTTP(S) ones. Above
+`OPEN_SELECTION_CONFIRM_LIMIT` (10) it first shows `#openSelectionDialog`;
+Escape, the backdrop, and Cancel all close it without a value, so only Open
+proceeds, and the dialog closes if the selection ends meanwhile. Each URL then
+goes to `chrome.tabs.create` with `active: false`, one at a time, at
+`index` Lia's tab index plus one plus the number opened so far, in Lia's window,
+with Lia as `openerTabId`, so the tabs land in order right after Lia as
+Cmd/Ctrl-click would place them. Neither call needs the `tabs` permission. If
+`chrome.tabs.getCurrent()` fails, the tabs take Chrome's default placement. The
+first rejected `create` stops the loop without a retry, so the opened tabs stay
+and nothing opens out of order; that result shows in the notification, while
+full success only updates `#selectionStatus`. Like a shortcut click, Open is
+ordinary navigation: it checks no online-features consent and Lia requests
+nothing. The selection and the view stay, and focus returns to Open.
 
 `syncSelectionWithTiles` runs after every grid render. If a selected shortcut
 is gone or no longer at its recorded cell, the whole selection ends. Profile

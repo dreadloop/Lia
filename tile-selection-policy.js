@@ -94,14 +94,35 @@
     return new Set(additive ? [...current, ...boxIds] : boxIds);
   }
 
+  // The selected shortcuts in reading order (top to bottom, then left to
+  // right), which is the order Open uses for the new tabs.
+  function selectedInReadingOrder(tiles, ids) {
+    const wanted = new Set(ids);
+    return tiles.filter((tile) => wanted.has(tile.id)).sort(readingOrder);
+  }
+
+  function shortcutCount(count) {
+    return `${count} ${count === 1 ? "shortcut" : "shortcuts"}`;
+  }
+
+  // Open stops at the first tab that fails, so `opened` tabs stay open and
+  // the rest were never tried.
+  function openResultMessage(opened, total) {
+    if (opened >= total) return `Opened ${shortcutCount(total)}.`;
+    if (!opened) return `Lia could not open your ${total === 1 ? "shortcut" : "shortcuts"}.`;
+    return `Opened ${opened} of ${shortcutCount(total)}. Lia could not open the rest.`;
+  }
+
   function selectionCountMessage(count) {
     if (!count) return "Selection cleared";
-    return `${count} ${count === 1 ? "shortcut" : "shortcuts"} selected`;
+    return `${shortcutCount(count)} selected`;
   }
 
   return Object.freeze({
     isSelectionChord,
+    openResultMessage,
     prepareGroupDrop,
+    selectedInReadingOrder,
     selectionAfterBox,
     selectionCountMessage,
     tilesInBox

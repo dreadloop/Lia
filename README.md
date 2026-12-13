@@ -70,8 +70,8 @@ configuration first if you need to do either.
 - Drag a shortcut onto an empty cell to move it, or onto another shortcut to
   swap them.
 - Hold Cmd+Option (Ctrl+Alt on Windows and Linux) and click or box-select
-  shortcuts, then drag them together, copy them to another profile, or press
-  Delete.
+  shortcuts, then drag them together, open them all in background tabs, copy
+  them to another profile, or press Delete.
 - Search directly from the grid widget. Select its three-dot handle to
   configure or resize it, or drag that handle to move it.
 - Open **Widgets** to show or hide Search and the local plain-text Notes

@@ -146,6 +146,13 @@ opens. With nothing selected and no chord held,
 every click, modifier click, drag, pan, link drop, and keyboard shortcut must
 behave exactly as before.
 
+Open in the selection bar opens every selected HTTP(S) shortcut in a
+background tab, at the address a click would use, in reading order, directly
+after Lia's tab. Above 10 it asks first, and Cancel opens nothing. It stops
+at the first tab that fails, keeps the ones that opened, and reports the
+count. Like a click, it is ordinary navigation: no online-features check and
+no Lia request. The selection and view stay.
+
 A plain drag from a selected shortcut moves the whole group by one offset and
 keeps its shape. Only shortcuts the group lands on move, into the cells it
 vacated, in reading order; a member off the grid or on Search or Notes makes
@@ -341,7 +348,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `transfer-policy.js` | Base64 asset byte accounting |
 | `connected-features-policy.js` | Installation-local consent and online-feature policy |
 | `link-drop-policy.js` | Dropped-link URL extraction and empty-cell target evaluation |
-| `tile-selection-policy.js` | Selection chord, box hit-testing, and group drop with displacement |
+| `tile-selection-policy.js` | Selection chord, box hit-testing, group drop with displacement, and Open order |
 | `shortcut-copy-policy.js` | Copy to placement: first free cells, duplicate skips, and the room check |
 | `state-transaction.js` | Persist-then-commit transaction helper |
 | `tests/*.test.cjs` | Node tests for extracted policies and source-level regressions |
@@ -426,7 +433,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Storage writes | Failed writes do not mutate committed live state; the hot record follows the stored-active profile; identical keys are skipped, not rewritten; cache metadata saves merge with other tabs' entries |
 | Shortcut drag | Invalid drops revert; occupied cells swap; persistence failure reverts |
 | Shortcut delete and Undo | The removal persists before it commits; Undo restores the uploaded bytes under the same asset ID with the shortcut in one storage batch, for one shortcut or a whole selection |
-| Shortcut selection | Chord clicks, boxes, and Shift boxes select; release keeps the selection; plain clicks end it and still open shortcuts; group drags keep shape, move only landed-on shortcuts into vacated cells, preview every target, and snap back when invalid; a failed save restores every member; Delete and Undo cover the group; another tab's move or removal of a selected shortcut, Escape, and profile switches end it; no feedback while typing in a field on Windows and Linux; nothing changes with nothing selected and no chord |
+| Shortcut selection | Chord clicks, boxes, and Shift boxes select; release keeps the selection; plain clicks end it and still open shortcuts; Open opens background tabs in reading order right after Lia, asks only above 10, stops and reports the count at a failed tab, and keeps the selection; group drags keep shape, move only landed-on shortcuts into vacated cells, preview every target, and snap back when invalid; a failed save restores every member; Delete and Undo cover the group; another tab's move or removal of a selected shortcut, Escape, and profile switches end it; no feedback while typing in a field on Windows and Linux; nothing changes with nothing selected and no chord |
 | Copy to another profile | Hidden with profiles off or one profile; menu lists other profiles in order, unreadable ones disabled; Escape returns focus without closing the editor or ending the selection; copies land in the destination's first free cells outside widgets; duplicates skip, too little room copies nothing; uploaded icons survive deleting the original; another tab's change to the destination is kept; the source, view, and selection stay unchanged |
 | Link drop | Only HTTP(S) links add to empty cells; text fields keep native drops; preview clears on exit and drop |
 | Search widget | One-row occupancy at its stored width; drops move covered shortcuts into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |

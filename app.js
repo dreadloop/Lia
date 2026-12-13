@@ -54,6 +54,8 @@ const FAILED_ICON_URLS_TTL = 24 * 60 * 60 * 1000;
 const TEMPORARY_ICON_FAILURE_BACKOFF = 5 * 60 * 1000;
 const MAX_FAILED_ICON_URLS = 150;
 const MAX_STORED_ICON_BYTES = 512_000;
+// Opening more selected shortcuts than this at once asks first.
+const OPEN_SELECTION_CONFIRM_LIMIT = 10;
 const MAX_ICON_SOURCE_BYTES = 5_000_000;
 // Stored assets that passed an earlier accepted ceiling remain readable. New
 // uploads are normalized to MAX_STORED_ICON_BYTES.
@@ -245,7 +247,9 @@ const {
 } = globalThis.LiaLinkDropPolicy;
 const {
   isSelectionChord,
+  openResultMessage,
   prepareGroupDrop,
+  selectedInReadingOrder,
   selectionAfterBox,
   selectionCountMessage,
   tilesInBox
@@ -345,6 +349,7 @@ const state = {
   selectionGesture: null,
   selectionPress: null,
   selectionDeleting: false,
+  selectionOpening: false,
   // Settles when the latest group move finishes saving.
   groupMoveOperation: Promise.resolve(),
   // Cells a group move is committing, so a render that runs before the move's
@@ -614,6 +619,9 @@ const selectionBar = document.querySelector("#selectionBar");
 const selectionCount = document.querySelector("#selectionCount");
 const deleteSelectionButton = document.querySelector("#deleteSelectionButton");
 const copySelectionButton = document.querySelector("#copySelectionButton");
+const openSelectionButton = document.querySelector("#openSelectionButton");
+const openSelectionDialog = document.querySelector("#openSelectionDialog");
+const openSelectionTitle = document.querySelector("#openSelectionTitle");
 const copyToMenu = document.querySelector("#copyToMenu");
 const selectionStatus = document.querySelector("#selectionStatus");
 const selectionMarquee = document.querySelector("#selectionMarquee");
@@ -967,6 +975,10 @@ function bindSecondaryListeners() {
   deleteSelectionButton.addEventListener("click", () => {
     void deleteSelectedShortcuts().catch(reportStorageChangeError);
   });
+  openSelectionButton.addEventListener("click", (event) => {
+    void openSelectedShortcuts(event).catch(reportStorageChangeError);
+  });
+  bindDialogBackdropDismiss(openSelectionDialog, () => openSelectionDialog.close());
   shortcutUndoNotification.addEventListener("pointerenter", pauseShortcutUndoTimer);
   shortcutUndoNotification.addEventListener("pointerleave", resumeShortcutUndoTimer);
   shortcutUndoNotification.addEventListener("focusin", pauseShortcutUndoTimer);
@@ -12457,6 +12469,8 @@ function renderSelection(shown = state.selection) {
   }
   selectionBar.hidden = !count;
   if (!count && copyToMenu.dataset.source === "selection") closeCopyToMenu();
+  // Its count would no longer match what Open would open.
+  if (!count && openSelectionDialog.open) openSelectionDialog.close();
   document.body.classList.toggle("has-shortcut-selection", count > 0);
 }
 
@@ -12645,6 +12659,72 @@ function handleSelectionKeydown(event) {
     event.preventDefault();
     void deleteSelectedShortcuts().catch(reportStorageChangeError);
   }
+}
+
+// Opens every selected shortcut in a background tab, in reading order, right
+// after Lia's tab, the way Cmd/Ctrl-click opens one. Like a click, this is
+// ordinary navigation: it needs no online-features consent and Lia itself
+// requests nothing. The selection and the view stay as they are.
+async function openSelectedShortcuts(event) {
+  if (state.selectionOpening || !state.selection.size) return;
+  state.selectionOpening = true;
+  try {
+    const count = state.selection.size;
+    if (count > OPEN_SELECTION_CONFIRM_LIMIT && !await confirmOpenSelection(count, event)) {
+      openSelectionButton.focus({ preventScroll: true });
+      return;
+    }
+    // A change elsewhere while the dialog was open ends the selection.
+    const urls = selectedInReadingOrder(state.tiles, selectedTileIds())
+      .map((tile) => normalizeUrl(tile.url))
+      .filter((url) => isSupportedShortcutUrl(url));
+    if (!urls.length) return;
+    let opened = 0;
+    await withControlsDisabled([openSelectionButton], async () => {
+      opened = await openTabsAfterLia(urls);
+    });
+    const message = openResultMessage(opened, urls.length);
+    if (opened === urls.length) selectionStatus.textContent = message;
+    else showProfileCopyNotification(message);
+    if (!openSelectionButton.closest("[hidden]")) openSelectionButton.focus({ preventScroll: true });
+  } finally {
+    state.selectionOpening = false;
+  }
+}
+
+function confirmOpenSelection(count, event) {
+  return new Promise((resolve) => {
+    rememberDialogOpener(openSelectionDialog, event, openSelectionButton);
+    openSelectionTitle.textContent = `Open ${count} shortcuts in new tabs?`;
+    // Escape and the backdrop close without a value; a stale one must not
+    // count as Open.
+    openSelectionDialog.returnValue = "";
+    openSelectionDialog.addEventListener("close", () => {
+      resolve(openSelectionDialog.returnValue === "open");
+    }, { once: true });
+    openSelectionDialog.showModal();
+  });
+}
+
+// Returns how many tabs opened. Stops at the first failure without retrying,
+// so the tabs that opened stay and none open out of order.
+async function openTabsAfterLia(urls) {
+  // Without Lia's own tab, Chrome places each tab at the end of the window.
+  const lia = await chrome.tabs.getCurrent().catch(() => null);
+  const placement = (offset) => (lia && Number.isInteger(lia.index)
+    ? { windowId: lia.windowId, index: lia.index + 1 + offset, openerTabId: lia.id }
+    : {});
+  let opened = 0;
+  for (const url of urls) {
+    try {
+      await chrome.tabs.create({ url, active: false, ...placement(opened) });
+    } catch (error) {
+      console.warn("Lia could not open a selected shortcut", error);
+      break;
+    }
+    opened += 1;
+  }
+  return opened;
 }
 
 async function deleteSelectedShortcuts() {
@@ -13429,7 +13509,8 @@ function showShortcutUndoFailure(message) {
   startShortcutUndoTimer();
 }
 
-// Also reports the result of copying shortcuts to another profile.
+// Also reports the result of copying shortcuts to another profile, and an
+// Open that could not open every selected shortcut.
 function showProfileCopyNotification(message = "Profile duplicated.") {
   dismissProfileCopyNotification({ immediate: true });
   profileCopyMessage.textContent = message;

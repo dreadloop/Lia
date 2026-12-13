@@ -586,6 +586,18 @@
       </form>
     </dialog>
 
+    <dialog class="confirm-dialog" id="openSelectionDialog" aria-labelledby="openSelectionTitle">
+      <form method="dialog">
+        <h2 id="openSelectionTitle"></h2>
+        <menu class="dialog-actions">
+          <div class="action-pair">
+            <button class="text-button" type="submit" value="cancel">Cancel</button>
+            <button class="text-button primary" type="submit" value="open">Open</button>
+          </div>
+        </menu>
+      </form>
+    </dialog>
+
     <dialog class="data-dialog" id="dataDialog" aria-labelledby="dataDialogTitle">
       <div class="dialog-head">
         <h2 id="dataDialogTitle">Import or export</h2>
@@ -937,6 +949,7 @@
     <div class="selection-bar" id="selectionBar" role="group" aria-label="Selected shortcuts" hidden>
       <span class="selection-bar-count" id="selectionCount"></span>
       <span class="selection-bar-separator" aria-hidden="true"></span>
+      <button class="text-button ghost opens-tabs" id="openSelectionButton" type="button">Open</button>
       <button class="text-button ghost" id="copySelectionButton" type="button"
               aria-haspopup="menu" aria-expanded="false" aria-controls="copyToMenu" hidden>Copy to</button>
       <button class="text-button ghost danger" id="deleteSelectionButton" type="button">Delete</button>

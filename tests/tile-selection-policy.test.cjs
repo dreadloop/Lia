@@ -2,7 +2,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   isSelectionChord,
+  openResultMessage,
   prepareGroupDrop,
+  selectedInReadingOrder,
   selectionAfterBox,
   selectionCountMessage,
   tilesInBox
@@ -139,4 +141,22 @@ test("selection count announcements name the count or the cleared state", () => 
   assert.equal(selectionCountMessage(0), "Selection cleared");
   assert.equal(selectionCountMessage(1), "1 shortcut selected");
   assert.equal(selectionCountMessage(4), "4 shortcuts selected");
+});
+
+test("Open orders the selected shortcuts top to bottom, then left to right", () => {
+  const tiles = [tile("c", 0, 2), tile("a", 3, 0), tile("x", 1, 0), tile("b", 1, 1), tile("d", 0, 1)];
+  assert.deepEqual(
+    selectedInReadingOrder(tiles, ["c", "a", "b", "d"]).map(({ id }) => id),
+    ["a", "d", "b", "c"]
+  );
+  assert.deepEqual(selectedInReadingOrder(tiles, ["b"]).map(({ id }) => id), ["b"]);
+  assert.deepEqual(selectedInReadingOrder(tiles, ["gone"]), []);
+});
+
+test("Open reports how many shortcuts opened", () => {
+  assert.equal(openResultMessage(1, 1), "Opened 1 shortcut.");
+  assert.equal(openResultMessage(5, 5), "Opened 5 shortcuts.");
+  assert.equal(openResultMessage(3, 5), "Opened 3 of 5 shortcuts. Lia could not open the rest.");
+  assert.equal(openResultMessage(0, 5), "Lia could not open your shortcuts.");
+  assert.equal(openResultMessage(0, 1), "Lia could not open your shortcut.");
 });

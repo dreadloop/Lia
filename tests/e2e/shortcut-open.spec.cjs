@@ -1,0 +1,187 @@
+const { test, expect } = require("./fixtures.cjs");
+const { readActiveProfile } = require("./page-helpers.cjs");
+
+// Open in the selection bar opens every selected shortcut in a background
+// tab, in reading order, right after Lia's tab.
+const PRIMARY = process.platform === "darwin" ? "Meta" : "Control";
+
+// Lays out monogram shortcuts named by ID at [column, row] offsets from the
+// row below Search.
+async function seedGrid(page, layout) {
+  await page.evaluate(async (layout) => {
+    const search = defaultSearchPosition(state.settings);
+    await saveTiles(layout.map(([id, dx, dy]) => ({
+      id, title: id, url: `https://${id}.example/`, iconMode: "monogram",
+      x: search.x + dx, y: search.y + 1 + dy
+    })));
+    renderTiles();
+  }, layout);
+}
+
+// `count` shortcuts filling rows of five (Search's width) below Search, IDs
+// s0, s1, ...
+function rowsOf(count) {
+  return Array.from({ length: count }, (_, index) => [`s${index}`, index % 5, Math.floor(index / 5)]);
+}
+
+async function chordClick(page, ...ids) {
+  await page.keyboard.down(PRIMARY);
+  await page.keyboard.down("Alt");
+  for (const id of ids) {
+    const box = await page.locator(`.tile[data-id="${id}"]`).boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  }
+  await page.keyboard.up("Alt");
+  await page.keyboard.up(PRIMARY);
+}
+
+async function selectIds(page, ids) {
+  await page.evaluate((ids) => setSelection(ids), ids);
+  await expect(page.locator("#selectionBar")).toBeVisible();
+}
+
+// Every tab in Lia's window, in tab-strip order. Lia reads as "lia" and the
+// tabs listed in `earlier` (IDs open before the action) as "earlier"; the
+// rest give their address and whether Lia's tab opened them.
+async function windowTabs(page, earlier = []) {
+  return page.evaluate(async (earlier) => {
+    const lia = await chrome.tabs.getCurrent();
+    const tabs = await chrome.tabs.query({ windowId: lia.windowId });
+    return tabs.map((tab) => {
+      if (tab.id === lia.id) return { url: "lia", active: tab.active };
+      if (earlier.includes(tab.id)) return { url: "earlier", active: tab.active };
+      return { url: tab.pendingUrl || tab.url, active: tab.active, opener: tab.openerTabId === lia.id };
+    });
+  }, earlier);
+}
+
+async function tabIds(page) {
+  return page.evaluate(async () => (await chrome.tabs.query({})).map((tab) => tab.id));
+}
+
+async function viewSnapshot(page) {
+  return {
+    profile: await readActiveProfile(page),
+    selected: await page.evaluate(() => selectedTileIds().sort()),
+    scroll: await page.evaluate(() => [boardWrap.scrollLeft, boardWrap.scrollTop]),
+    url: page.url()
+  };
+}
+
+const openButton = (page) => page.locator("#selectionBar").getByRole("button", { name: "Open", exact: true });
+const confirmDialog = (page) => page.getByRole("dialog", { name: /in new tabs\?$/ });
+
+test("Open opens the selection in reading order right after Lia, in the background, and keeps the selection", async ({ liaPage, context }) => {
+  await seedGrid(liaPage, [["alpha", 2, 1], ["beta", 0, 0], ["gamma", 1, 2], ["delta", 3, 0], ["other", 1, 0]]);
+  // A tab after Lia shows that the new tabs go next to Lia, not at the end.
+  const later = await context.newPage();
+  await later.goto("about:blank");
+  await liaPage.bringToFront();
+  await chordClick(liaPage, "alpha", "beta", "gamma", "delta");
+  await expect(liaPage.locator("#selectionCount")).toHaveText("4 selected");
+  await expect(liaPage.locator("#selectionBar button:visible")).toHaveText(["Open", "Delete"]);
+  const before = await viewSnapshot(liaPage);
+  const earlier = await tabIds(liaPage);
+
+  await openButton(liaPage).click();
+
+  await expect.poll(() => windowTabs(liaPage, earlier)).toEqual([
+    { url: "lia", active: true },
+    { url: "https://beta.example/", active: false, opener: true },
+    { url: "https://delta.example/", active: false, opener: true },
+    { url: "https://alpha.example/", active: false, opener: true },
+    { url: "https://gamma.example/", active: false, opener: true },
+    { url: "earlier", active: false }
+  ]);
+  await expect(liaPage.locator("#selectionStatus")).toHaveText("Opened 4 shortcuts.");
+  await expect(liaPage.locator("#profileCopyNotification")).toBeHidden();
+  await expect(openButton(liaPage)).toBeFocused();
+  expect(await viewSnapshot(liaPage)).toEqual(before);
+});
+
+test("Open works for a single shortcut, from the keyboard, without profiles", async ({ liaPage }) => {
+  await seedGrid(liaPage, [["alpha", 0, 0], ["beta", 1, 0]]);
+  expect(await liaPage.evaluate(() => state.profilesEnabled)).toBe(false);
+  await chordClick(liaPage, "beta");
+  await expect(liaPage.locator("#selectionCount")).toHaveText("1 selected");
+  await expect(liaPage.locator("#selectionBar button:visible")).toHaveText(["Open", "Delete"]);
+
+  // Tab moves between Open and its neighbor like the bar's other buttons.
+  await liaPage.locator("#deleteSelectionButton").focus();
+  await liaPage.keyboard.press("Shift+Tab");
+  await expect(openButton(liaPage)).toBeFocused();
+  await liaPage.keyboard.press("Tab");
+  await expect(liaPage.locator("#deleteSelectionButton")).toBeFocused();
+  await liaPage.keyboard.press("Shift+Tab");
+  await liaPage.keyboard.press("Enter");
+
+  await expect.poll(async () => (await windowTabs(liaPage)).map(({ url }) => url))
+    .toEqual(["lia", "https://beta.example/"]);
+  await expect(liaPage.locator("#selectionStatus")).toHaveText("Opened 1 shortcut.");
+  await expect(openButton(liaPage)).toBeFocused();
+  expect(await liaPage.evaluate(() => selectedTileIds())).toEqual(["beta"]);
+});
+
+test("Open asks first above 10 shortcuts, and Cancel opens nothing", async ({ liaPage }) => {
+  await seedGrid(liaPage, rowsOf(11));
+  await selectIds(liaPage, rowsOf(11).map(([id]) => id));
+
+  await openButton(liaPage).focus();
+  await liaPage.keyboard.press("Enter");
+  await expect(confirmDialog(liaPage)).toBeVisible();
+  await expect(confirmDialog(liaPage).getByRole("heading")).toHaveText("Open 11 shortcuts in new tabs?");
+  await confirmDialog(liaPage).getByRole("button", { name: "Cancel" }).click();
+  await expect(confirmDialog(liaPage)).toBeHidden();
+  await expect(openButton(liaPage)).toBeFocused();
+
+  // Escape cancels too, and leaves the selection alone.
+  await liaPage.keyboard.press("Enter");
+  await expect(confirmDialog(liaPage)).toBeVisible();
+  await liaPage.keyboard.press("Escape");
+  await expect(confirmDialog(liaPage)).toBeHidden();
+  await expect(openButton(liaPage)).toBeFocused();
+  expect(await liaPage.evaluate(() => state.selection.size)).toBe(11);
+  expect(await windowTabs(liaPage)).toHaveLength(1);
+
+  await liaPage.keyboard.press("Enter");
+  await confirmDialog(liaPage).getByRole("button", { name: "Open", exact: true }).click();
+  await expect.poll(async () => (await windowTabs(liaPage)).map(({ url }) => url))
+    .toEqual(["lia", ...rowsOf(11).map(([id]) => `https://${id}.example/`)]);
+  await expect(liaPage.locator("#selectionStatus")).toHaveText("Opened 11 shortcuts.");
+  await expect(openButton(liaPage)).toBeFocused();
+});
+
+test("Open does not ask for exactly 10 shortcuts", async ({ liaPage }) => {
+  await seedGrid(liaPage, rowsOf(10));
+  await selectIds(liaPage, rowsOf(10).map(([id]) => id));
+  await openButton(liaPage).click();
+  await expect.poll(async () => (await windowTabs(liaPage)).length).toBe(11);
+  await expect(liaPage.locator("#openSelectionDialog")).not.toHaveAttribute("open", "");
+  await expect(liaPage.locator("#selectionStatus")).toHaveText("Opened 10 shortcuts.");
+});
+
+test("Open stops at the first tab that fails and reports how many opened", async ({ liaPage }) => {
+  await seedGrid(liaPage, rowsOf(5));
+  await selectIds(liaPage, rowsOf(5).map(([id]) => id));
+  await liaPage.evaluate(() => {
+    const create = chrome.tabs.create.bind(chrome.tabs);
+    let calls = 0;
+    window.tabCreateCalls = () => calls;
+    chrome.tabs.create = (options) => {
+      calls += 1;
+      return calls === 4 ? Promise.reject(new Error("Tab limit")) : create(options);
+    };
+  });
+
+  await openButton(liaPage).click();
+
+  await expect(liaPage.locator("#profileCopyMessage"))
+    .toHaveText("Opened 3 of 5 shortcuts. Lia could not open the rest.");
+  await expect(liaPage.locator("#profileCopyNotification")).toBeVisible();
+  // No retry, and nothing after the failure.
+  expect(await liaPage.evaluate(() => window.tabCreateCalls())).toBe(4);
+  expect((await windowTabs(liaPage)).map(({ url }) => url))
+    .toEqual(["lia", "https://s0.example/", "https://s1.example/", "https://s2.example/"]);
+  await expect(openButton(liaPage)).toBeFocused();
+  expect(await liaPage.evaluate(() => state.selection.size)).toBe(5);
+});

@@ -173,6 +173,11 @@ at the bottom shows how many are selected. Then:
   moves. A drop that would put any of them off the grid or on Search or Notes
   snaps back. When the group pushed other shortcuts aside, select **Undo** to
   put everything back; a move into empty cells is undone by dragging back.
+- Select **Open** in the bar to open them all in background tabs, right after
+  Lia's tab, in order from top to bottom and left to right. Lia stays in front
+  and the selection stays. With more than 10 selected, Lia asks first. If the
+  browser cannot open a tab, Lia stops there, keeps the tabs that opened, and
+  says how many did.
 - Press **Delete** or **Backspace**, or select **Delete** in the bar, to delete
   them all. One **Undo** restores every one.
 - Select **Copy to** in the bar to copy them all into another profile.
