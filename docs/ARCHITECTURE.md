@@ -756,7 +756,15 @@ delete removes a focused shortcut, or starts from the bar's Delete button,
 focus moves to the toast's Undo. A failed or canceled delete returns focus to
 the bar's button. The bar and the toasts share one bottom offset,
 `--notice-bottom`, so they rise clear of a control bar docked at the bottom,
-with or without a selection, and line up on narrow windows.
+with or without a selection, and line up on narrow windows. A toast shown
+during a selection sits 10px above the bar: a `ResizeObserver` writes the
+bar's measured height to `--selection-bar-height`, because the height depends
+on the window width and text size. At 520px and below the bar spans the
+window like a notification, with the count on its own row above the buttons.
+One row (about 400px with Copy to) would only run past the window's edges
+below about 434px; switching with the notifications leaves a margin. On the
+narrowest windows or with large text, Delete wraps to a third row. A window
+resize also repositions an open Copy to menu.
 
 The bar's Open (`openSelectedShortcuts`) takes the selected shortcuts in
 reading order (`selectedInReadingOrder`), with the same `normalizeUrl` address

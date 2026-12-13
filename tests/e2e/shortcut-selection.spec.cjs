@@ -513,6 +513,72 @@ test("the selection bar and its toast stay clear of a control bar docked at the 
   expect(toast.y + toast.height).toBeLessThanOrEqual(bar.y);
 });
 
+async function enableTwoProfiles(page) {
+  // Profiles on shows Copy to, the bar's widest form.
+  await page.evaluate(async () => {
+    await storageSet("liaProfilesEnabled:v1", true);
+    state.profilesEnabled = true;
+    updateProfilesVisibility();
+    await handleAddProfile();
+    await switchProfile(state.profiles[0].id);
+  });
+}
+
+// The space between a toast and the selection bar below it, once the toast's
+// entry animation has finished.
+async function toastGap(page) {
+  return page.evaluate(() => {
+    const bar = selectionBar.getBoundingClientRect();
+    return bar.top - profileCopyNotification.getBoundingClientRect().bottom;
+  });
+}
+
+test("on a narrow window the bar keeps every control on screen and its toast above it", async ({ liaPage }) => {
+  await seedGrid(liaPage, [["alpha", 0, 0], ["beta", 1, 0]]);
+  await enableTwoProfiles(liaPage);
+  await chordClick(liaPage, "alpha", "beta");
+  await expect(liaPage.locator("#copySelectionButton")).toBeVisible();
+  await liaPage.evaluate(() => showProfileCopyNotification("Copied 2 shortcuts."));
+  await expect(liaPage.locator("#profileCopyNotification")).toBeVisible();
+  const buttons = ["#openSelectionButton", "#copySelectionButton", "#deleteSelectionButton"];
+  // At 280px Delete wraps to a third row; the larger text stands in for
+  // Chrome's minimum font size setting.
+  for (const [width, fontSize] of [[600, null], [360, null], [320, null], [280, null], [360, "20px"]]) {
+    await liaPage.setViewportSize({ width, height: 640 });
+    const style = fontSize
+      ? await liaPage.addStyleTag({ content: `.selection-bar, .selection-bar button { font-size: ${fontSize}; }` })
+      : null;
+    const label = `${width}px${fontSize ? ` at ${fontSize}` : ""}`;
+    for (const selector of ["#selectionCount", ...buttons]) {
+      const box = await liaPage.locator(selector).boundingBox();
+      expect(box.x, `${selector} at ${label}`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `${selector} at ${label}`).toBeLessThanOrEqual(width);
+    }
+    await expect.poll(() => toastGap(liaPage), label).toBeCloseTo(10, 0);
+    if (width >= 320 && !fontSize) {
+      const rows = new Set();
+      for (const selector of buttons) rows.add(Math.round((await liaPage.locator(selector).boundingBox()).y));
+      expect(rows.size, `buttons share one row at ${label}`).toBe(1);
+    }
+    if (style) await style.evaluate((node) => node.remove());
+  }
+});
+
+test("an open Copy to menu follows the selection bar when the window narrows", async ({ liaPage }) => {
+  await seedGrid(liaPage, [["alpha", 0, 0], ["beta", 1, 0]]);
+  await enableTwoProfiles(liaPage);
+  await liaPage.setViewportSize({ width: 800, height: 640 });
+  await chordClick(liaPage, "alpha", "beta");
+  await liaPage.locator("#copySelectionButton").click();
+  await expect(liaPage.locator("#copyToMenu")).toBeVisible();
+  await liaPage.setViewportSize({ width: 360, height: 640 });
+  await expect.poll(async () => {
+    const menu = await liaPage.locator("#copyToMenu").boundingBox();
+    const bar = await liaPage.locator("#selectionBar").boundingBox();
+    return menu.x >= 0 && menu.x + menu.width <= 360 && menu.y + menu.height <= bar.y;
+  }).toBe(true);
+});
+
 test("the bar counts what a box in progress would select", async ({ liaPage }) => {
   await seedGrid(liaPage, [["alpha", 0, 0], ["beta", 1, 0], ["gamma", 2, 0]]);
   await chordClick(liaPage, "gamma");

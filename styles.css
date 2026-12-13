@@ -3337,9 +3337,12 @@ input[type="color"]::-webkit-color-swatch {
    something is selected, such as a group move's Undo, sits above it. A control
    bar docked at the bottom keeps both 16px clear of it, even while it is
    auto-hidden, so they don't move whenever the bar is revealed. The 52px is
-   the bar's height. */
+   the bar's height. --selection-bar-height is the selection bar's height,
+   which toasts clear while something is selected; app.js measures it, and
+   46px is the one-row bar's. */
 body {
   --notice-bottom: 24px;
+  --selection-bar-height: 46px;
 }
 
 body:has(.control-bar[data-position="bottom"]) {
@@ -3396,7 +3399,7 @@ body:has(.control-bar[data-position="bottom"]) {
 }
 
 body.has-shortcut-selection :is(.shortcut-undo-notification, .profile-copy-notification) {
-  bottom: calc(var(--notice-bottom) + 44px + 10px + var(--notice-stack, 0px));
+  bottom: calc(var(--notice-bottom) + var(--selection-bar-height) + 10px + var(--notice-stack, 0px));
 }
 
 @keyframes shortcut-undo-enter {
@@ -3686,6 +3689,32 @@ body.has-shortcut-selection :is(.shortcut-undo-notification, .profile-copy-notif
   .shortcut-undo-notification,
   .profile-copy-notification {
     max-width: calc(100vw - 24px);
+  }
+
+  /* One row (about 400px with Copy to) runs past both window edges below
+     about 434px; switching here, with the notifications, leaves a margin. The
+     count takes a row of its own, the buttons share the row below, and the
+     bar is as wide as a notification. On the narrowest windows or with large
+     text, Delete wraps to a third row, and app.js measures the taller bar. */
+  .selection-bar {
+    flex-wrap: wrap;
+    gap: 0 4px;
+    width: calc(100vw - 24px);
+    padding: 4px;
+  }
+
+  .selection-bar-count {
+    flex-basis: 100%;
+    padding-top: 6px;
+    text-align: center;
+  }
+
+  .selection-bar-separator {
+    display: none;
+  }
+
+  .selection-bar > button {
+    flex: 1 1 0;
   }
 }
 

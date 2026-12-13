@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On narrow windows, such as a zoomed-in page, the selection bar now shows the count above its buttons instead of running off both edges and hiding **Delete**, and notifications stay above it. An open **Copy to** menu now follows the bar when the window is resized.
 - Shortcut, icon, and background addresses, and custom search and chatbot URLs, can now be up to 8,192 characters instead of 2,048, so long links such as filtered dashboards, saved searches, and map directions fit.
 - Press **Cmd+C** (**Ctrl+C** on Windows and Linux) to copy selected shortcuts, then **Cmd+V** (**Ctrl+V**) in any Lia tab or profile to paste them with their names and icons. Pasting links copied from anywhere else adds them as shortcuts too.
 - **Open** in the selection bar opens every selected shortcut in a background tab, in order, right after Lia's tab. Hold Shift to open them in a new window instead. With more than 10 selected, Lia asks first.

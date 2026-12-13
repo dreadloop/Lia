@@ -1124,12 +1124,22 @@ function bindSecondaryListeners() {
       handleResize();
       positionSearchProviderMenu();
       positionOpenControlFlyouts();
+      positionCopyToMenu();
     });
     resizeObserver.observe(boardWrap);
+    // Toasts shown during a selection sit above the selection bar, whose
+    // height depends on the window width and text size (it wraps on narrow
+    // windows), so it is measured rather than assumed. A hidden bar measures
+    // 0 and keeps the last height.
+    new ResizeObserver(([entry]) => {
+      const height = entry.borderBoxSize?.[0]?.blockSize;
+      if (height) document.body.style.setProperty("--selection-bar-height", `${height}px`);
+    }).observe(selectionBar);
   } else {
     addEventListener("resize", debounce(handleResize, 150));
     addEventListener("resize", positionSearchProviderMenu);
     addEventListener("resize", positionOpenControlFlyouts);
+    addEventListener("resize", positionCopyToMenu);
   }
   monitorBackgroundResolution();
   addEventListener("resize", drawGradientBackground);
