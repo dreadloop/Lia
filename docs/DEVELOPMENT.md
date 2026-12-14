@@ -512,8 +512,8 @@ Chromium version and list any checks you could not perform:
   custom color survives switching, Cancel and Escape restore the saved appearance, and text
   survives every appearance change. Check Auto in Light, Dark, and Auto themes over
   bright, dark, and detailed backgrounds, with both Style choices. Verify
-  Yellow follows the effective theme with light paper or golden yellow while
-  Custom keeps its chosen color. Both stay solid in either style, and a failed
+  Yellow is the same pale yellow in every theme while Custom keeps its chosen
+  color, and every background has the same outline. Both stay solid in either style, and a failed
   Style save restores Notes too. Auto Notes must match Search in every combination.
   Verify Glass and Opaque have matching outlines and shadows on the control
   bar, Search, Auto Notes, menus, and dialogs. Control-bar buttons should stand

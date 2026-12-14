@@ -320,7 +320,7 @@ test("raised controls sit above their track in every theme and style", async ({ 
   }
 });
 
-test("Yellow follows the theme in both styles and survives reload and v2 transfer", async ({ liaPage }) => {
+test("Yellow stays the same in both themes and styles and survives reload and v2 transfer", async ({ liaPage }) => {
   await enableNotes(liaPage);
   await liaPage.locator("#notesInput").fill("Keep this yellow note");
   await selectBackground(liaPage, "Custom");
@@ -334,17 +334,15 @@ test("Yellow follows the theme in both styles and survives reload and v2 transfe
     for (const style of ["Glass", "Opaque"]) {
       await selectStyle(liaPage, style);
       await expect(liaPage.locator("#notesWidget")).toHaveAttribute("data-background", "yellow");
-      await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color",
-        colorScheme === "dark" ? "rgb(212, 195, 106)" : "rgb(242, 228, 184)");
+      await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(240, 219, 158)");
       await expect(liaPage.locator("#notesWidget")).toHaveCSS("backdrop-filter", "none");
-      await expect(liaPage.locator("#notesWidget")).toHaveCSS("color",
-        colorScheme === "dark" ? "rgb(48, 43, 19)" : "rgb(60, 51, 26)");
+      await expect(liaPage.locator("#notesWidget")).toHaveCSS("color", "rgb(59, 46, 24)");
       await expect(liaPage.locator("#notesInput")).toHaveValue("Keep this yellow note");
     }
   }
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(212, 195, 106)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(240, 219, 158)");
   const transferred = await liaPage.evaluate(async () => {
     await flushNotesDraft();
     const profiles = structuredClone(await loadAllProfileRecords());
@@ -360,7 +358,7 @@ test("Yellow follows the theme in both styles and survives reload and v2 transfe
   await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(32, 64, 96)");
 });
 
-test("Yellow follows effective theme and onboarding previews without replacing drafts", async ({ liaPage }) => {
+test("Yellow stays the same across theme changes and onboarding previews without replacing drafts", async ({ liaPage }) => {
   await liaPage.emulateMedia({ colorScheme: "light" });
   await enableNotes(liaPage);
   await selectBackground(liaPage, "Yellow");
@@ -379,14 +377,52 @@ test("Yellow follows effective theme and onboarding previews without replacing d
       return { dark, restored: getComputedStyle(notesWidgetElement).backgroundColor, draft: notesInput.value };
     } finally { onboardingDraft = null; }
   });
-  expect(preview).toEqual({ dark: "rgb(212, 195, 106)", restored: "rgb(242, 228, 184)",
+  expect(preview).toEqual({ dark: "rgb(240, 219, 158)", restored: "rgb(240, 219, 158)",
     draft: "Keep this unsaved yellow draft" });
   await liaPage.evaluate(() => setTheme("dark"));
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(212, 195, 106)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(240, 219, 158)");
   await liaPage.emulateMedia({ colorScheme: "dark" });
   await liaPage.evaluate(() => setTheme("light"));
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(242, 228, 184)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(240, 219, 158)");
   await liaPage.evaluate(() => setTheme("auto"));
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(212, 195, 106)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(240, 219, 158)");
   await expect(liaPage.locator("#notesInput")).toHaveValue("Keep this unsaved yellow draft");
+});
+
+test("every Notes background shares one outline in both themes", async ({ liaPage }) => {
+  await enableNotes(liaPage);
+  await selectStyle(liaPage, "Glass");
+  const readRim = () => liaPage.locator("#notesWidget").evaluate(node => {
+    const style = getComputedStyle(node);
+    return { border: style.borderColor, shadow: style.boxShadow };
+  });
+  const backgrounds = [["Auto"], ["Yellow"], ["Custom", "#204060"], ["Custom", "#b9cbb0"]];
+  for (const colorScheme of ["light", "dark"]) {
+    await liaPage.emulateMedia({ colorScheme });
+    const resting = [];
+    const focused = [];
+    for (const [name, color] of backgrounds) {
+      await selectBackground(liaPage, name);
+      if (color) await liaPage.locator("#notesCustomColorInput").fill(color);
+      await liaPage.locator("#saveNotesConfigButton").click();
+      await expect(liaPage.locator("#notesConfigDialog")).toBeHidden();
+      // Closing the dialog returns focus to the three-dot button inside the note.
+      focused.push(await readRim());
+      await liaPage.locator("#notesConfigButton").blur();
+      resting.push(await readRim());
+    }
+    // Light and dark text on the note no longer pick a light or dark outline.
+    for (const rim of resting.slice(1)) expect(rim).toEqual(resting[0]);
+    for (const rim of focused.slice(1)) expect(rim).toEqual(focused[0]);
+    expect(focused[0].border).not.toEqual(resting[0].border);
+  }
+});
+
+test("Notes and Search settings keep plain accessible names behind the two-tone title", async ({ liaPage }) => {
+  await enableNotes(liaPage);
+  await liaPage.locator("#notesConfigButton").click();
+  await expect(liaPage.getByRole("dialog", { name: "Notes settings", exact: true })).toBeVisible();
+  await liaPage.keyboard.press("Escape");
+  await liaPage.locator("#searchConfigButton").click();
+  await expect(liaPage.getByRole("dialog", { name: "Search settings", exact: true })).toBeVisible();
 });

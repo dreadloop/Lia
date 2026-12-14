@@ -47,9 +47,9 @@
   --glass-blur: blur(40px) saturate(1.5);
   --glass-shadow-surface: 0 12px 28px -18px rgba(0, 0, 0, 0.4);
   --glass-shadow-menu: 0 16px 32px -16px rgba(0, 0, 0, 0.3);
-  --notes-yellow-background: #f2e4b8;
-  --notes-yellow-ink: #3c331a;
-  --notes-yellow-muted: #756438;
+  --notes-yellow-background: #f0db9e;
+  --notes-yellow-ink: #3b2e18;
+  --notes-yellow-muted: #715d38;
   /* Ink-based veils stay visible even when opaque surfaces remove the
      wallpaper contrast that glass relies on. Tracks must sit below raised
      controls, so dark replaces this track with a black veil. */
@@ -138,9 +138,6 @@
     --selected-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.25);
     --panel-soft: #2d2d2d;
     --control-track: rgba(0, 0, 0, 0.18);
-    --notes-yellow-background: #d4c36a;
-    --notes-yellow-ink: #302b13;
-    --notes-yellow-muted: #554b1d;
     --line: rgba(255, 255, 255, 0.08);
     --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
     --glass-shadow-modal: rgba(0, 0, 0, 0.4);
@@ -184,9 +181,6 @@
   --selected-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.25);
   --panel-soft: #2d2d2d;
   --control-track: rgba(0, 0, 0, 0.18);
-  --notes-yellow-background: #d4c36a;
-  --notes-yellow-ink: #302b13;
-  --notes-yellow-muted: #554b1d;
   --line: rgba(255, 255, 255, 0.08);
   --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
   --glass-shadow-modal: rgba(0, 0, 0, 0.4);
@@ -404,6 +398,23 @@ h2 {
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.25;
+}
+
+/* Two-tone dialog title: "Notes | Settings". The h2 carries the plain name in
+   aria-label, and the bar is hidden from screen readers. */
+.dialog-title-scope {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.dialog-title-divider {
+  display: inline-block;
+  width: 1px;
+  height: 0.9em;
+  margin: 0 10px;
+  vertical-align: -0.08em;
+  background: var(--muted);
+  opacity: 0.5;
 }
 
 .settings,
@@ -1905,13 +1916,15 @@ textarea::placeholder {
   width: calc(var(--notes-width) - 2 * var(--widget-inline-inset));
   height: calc(var(--notes-height) - var(--notes-inset-top) - var(--notes-inset-bottom));
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--notes-ink) 18%, transparent);
+  /* Every note background shares the glass rim, so the outline stays the same
+     whatever the note's color and text color. */
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   background: var(--notes-background);
   color: var(--notes-ink);
   box-shadow:
     var(--glass-shadow-surface),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    inset 0 1px 0 var(--glass-highlight);
   transform: translate(
     calc(var(--notes-x, 0px) + var(--widget-inline-inset)),
     calc(var(--notes-y, 0px) + var(--notes-inset-top))
@@ -1922,10 +1935,6 @@ textarea::placeholder {
 
 /* Keep the textarea transparent so the widget applies the blur only once. */
 .notes-widget:is([data-background="glass"], [data-background="opaque"]) {
-  border-color: var(--glass-border);
-  box-shadow:
-    var(--glass-shadow-surface),
-    inset 0 1px 0 var(--glass-highlight);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
@@ -1967,8 +1976,7 @@ textarea::placeholder {
   color: var(--muted);
   opacity: 1;
 }
-.notes-widget:focus-within { border-color: color-mix(in srgb, var(--notes-ink) 30%, transparent); }
-.notes-widget:is([data-background="glass"], [data-background="opaque"]):focus-within {
+.notes-widget:focus-within {
   border-color: color-mix(in srgb, var(--ink) 24%, var(--glass-border));
 }
 
