@@ -131,8 +131,13 @@ test("URL fields fade the edge that hides scrolled text", async ({ liaPage }) =>
   await input.fill("short.example");
   await expect.poll(fades).toEqual(["0px", "0px"]);
   // Typing leaves the caret at the end, so the hidden text is at the start.
-  await input.fill(`https://example.com/${"long-path-segment/".repeat(6)}icon.png`);
-  await expect.poll(fades).toEqual(["24px", "0px"]);
+  // Chromium can stop that scroll 1px short when the text width is
+  // fractional, so check several lengths: on Linux 4 and 6 segments hit it,
+  // on macOS 3, 7 and 8 did.
+  for (const segments of [3, 4, 5, 6, 7, 8]) {
+    await input.fill(`https://example.com/${"long-path-segment/".repeat(segments)}icon.png`);
+    await expect.poll(fades, { message: `${segments} segments` }).toEqual(["24px", "0px"]);
+  }
   await input.press("Home");
   await expect.poll(fades).toEqual(["0px", "24px"]);
 });

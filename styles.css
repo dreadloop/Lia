@@ -3095,7 +3095,11 @@ select:focus {
    overflow the timeline is inactive and both fades stay at 0. The search
    bar's input paints its own frameless field, so it fades directly. Its clear
    button sits inside the masked box, so the end fade stops short of it.
-   resetTextFieldFade in app.js clears a fade left over from earlier overflow. */
+   resetTextFieldFade in app.js clears a fade left over from earlier overflow.
+   The end fade finishes 1px before the scroll end: Chromium scrolls the caret
+   at the end into view in whole pixels, and when the text width is fractional
+   that can stop 1px short of the scroll range's end, which would leave a 1px
+   fade that never clears. */
 @supports (animation-timeline: scroll()) {
   .text-field > input,
   .search-widget-input {
@@ -3112,7 +3116,7 @@ select:focus {
     mask-repeat: no-repeat;
     animation: text-field-fade-start linear both, text-field-fade-end linear both;
     animation-timeline: scroll(self inline), scroll(self inline);
-    animation-range: 0 24px, calc(100% - 24px) 100%;
+    animation-range: 0 24px, calc(100% - 25px) calc(100% - 1px);
   }
 
   /* Text stops short of the clear button's reserved space, so the fade
