@@ -380,6 +380,13 @@ Chromium version and list any checks you could not perform:
   chord-select, open, and right-click a new shortcut, and open the menu on one
   with the menu key; each dot disappears at once. Copy to another profile,
   switch there, and confirm the copies' dots.
+- Shrink the grid, resize Notes and Search into shortcuts, drop a widget and a
+  selected group onto shortcuts, and turn Search and Notes on over shortcuts.
+  Each shortcut Lia moved shows an amber dot where the blue one sits, in both
+  themes, with a long title, and with labels hidden; the dragged group and a
+  plain swap show none. Undo removes only that action's dots. Touch a marked
+  shortcut the ways that clear a blue dot; its dot goes. A second tab and a
+  reload show no amber dots.
 - Duplicate a shortcut with an uploaded icon and open the profile in two tabs.
   Delete one copy in each tab, keep the second Undo focused, and dismiss the
   first Undo. Restore the second shortcut and reload; its icon must survive.
@@ -564,6 +571,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Copy to another profile | `shortcut-copy-policy.js`, `app.js`, `newtab.html`, `styles.css` | context-menu writes to inactive profiles, asset cleanup, cross-tab conflicts, `tests/e2e/shortcut-copy.spec.cjs` |
 | Copy and paste | `shortcut-copy-policy.js`, `app.js` | selection keys, bulk add, active-profile saves, asset cleanup, `tests/e2e/shortcut-paste.spec.cjs` |
 | New shortcut marks | `new-shortcut-policy.js`, `app.js`, `styles.css`, `newtab.html` | every add path, Undo, imports, tile drag and selection, cross-tab sync, `tests/e2e/new-shortcut-mark.spec.cjs` |
+| Moved shortcut marks | `widget-layout-policy.js`, `app.js`, `styles.css`, `newtab.html` | grid resize, widget resize and drop, Search and Notes toggles, group drop, Undo, `tests/moved-shortcut-marks.test.cjs`, `tests/e2e/moved-shortcut-mark.spec.cjs` |
 | Link drop | `link-drop-policy.js`, `app.js` | text-field and control-bar exclusions, drop preview, title lookup consent, `tests/e2e/link-drop.spec.cjs` |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
 | Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync |

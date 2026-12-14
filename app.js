@@ -207,6 +207,7 @@ const {
   createDefaultNotesWidget,
   findRectanglePlacement,
   gridResizeSideEffects,
+  movedShortcutIds,
   nearestFreeCell,
   normalizeNotesLayout,
   notesCellKeys,
@@ -3226,6 +3227,9 @@ const newShortcutIds = new Set();
 const clearedNewShortcutIds = new Set();
 // IDs this page counted as seen and removed from storage.
 const seenNewShortcutIds = new Set();
+// IDs whose dot this page has drawn. Another tab's clear leaves their dots,
+// even after a profile switch has taken the tile off the page.
+const drawnNewShortcutIds = new Set();
 // The stored list as this page last read, wrote, or heard of it.
 let storedUnseenShortcutIds = new Set();
 // Marks and clears not yet written, by ID, in the order they happened.
@@ -3255,10 +3259,15 @@ function markNewShortcuts(ids) {
 }
 
 // Dragging, opening, editing, or selecting a shortcut counts as seeing it at
-// once: its dot goes and its ID leaves storage. Deletions come here too.
+// once: its dot goes and its ID leaves storage. Deletions come here too. The
+// same acts clear a moved mark. Callers may pass an iterator, which can be read
+// only once, so it is copied first.
 function clearNewShortcuts(ids) {
+  ids = [...ids];
+  clearMovedShortcuts(ids);
   for (const id of ids) {
     const shown = newShortcutIds.delete(id);
+    drawnNewShortcutIds.delete(id);
     if (!shown && !storedUnseenShortcutIds.has(id) && !pendingUnseenShortcutChanges.has(id)) continue;
     clearedNewShortcutIds.add(id);
     cancelNewShortcutSeenTimer(id);
@@ -3275,18 +3284,21 @@ function clearNewShortcuts(ids) {
   }
 }
 
-// A configuration import keeps its shortcuts' IDs. None of them is new.
+// A configuration import keeps its shortcuts' IDs. None of them is new or
+// moved.
 function clearAllNewShortcuts() {
-  clearNewShortcuts([...newShortcutIds, ...storedUnseenShortcutIds]);
+  clearNewShortcuts([...newShortcutIds, ...storedUnseenShortcutIds, ...movedShortcutMarks]);
 }
 
 // The dot appears and goes without animation.
 function syncNewShortcutMark(element, id) {
   const marked = newShortcutIds.has(id);
+  if (marked) drawnNewShortcutIds.add(id);
   if (element.classList.contains("is-new") !== marked) {
     element.classList.toggle("is-new", marked);
     syncTileDescription(element);
   }
+  syncMovedShortcutMark(element, id);
   if (marked && !seenNewShortcutIds.has(id)) observeNewShortcut(element);
 }
 
@@ -3351,9 +3363,10 @@ function markNewShortcutSeen(id) {
   queueUnseenShortcutChange(id, "remove");
 }
 
-// Another tab's write adds its IDs here. A removed ID keeps its dot while
-// this page shows it or has seen it. One this page has not displayed loses it,
-// so a shortcut deleted and restored by Undo elsewhere is not new here later.
+// Another tab's write adds its IDs here. A removed ID keeps its dot when this
+// page has drawn it, as every dot stays until it is touched or the page
+// reloads. One this page never drew loses it, so a shortcut deleted and
+// restored by Undo elsewhere is not new here later.
 function handleUnseenShortcutsStorageChange(change) {
   const stored = sanitizeUnseenShortcutIds(change.newValue);
   storedUnseenShortcutIds = new Set(stored);
@@ -3364,7 +3377,7 @@ function handleUnseenShortcutsStorageChange(change) {
     if (element) syncNewShortcutMark(element, id);
   }
   for (const id of newShortcutIds) {
-    if (storedUnseenShortcutIds.has(id) || tileElements.has(id) || seenNewShortcutIds.has(id)
+    if (storedUnseenShortcutIds.has(id) || drawnNewShortcutIds.has(id)
         || pendingUnseenShortcutChanges.get(id) === "add") continue;
     newShortcutIds.delete(id);
   }
@@ -3428,6 +3441,45 @@ async function writeUnseenShortcutChanges(retry = false) {
 function withUnseenShortcutsLock(operation) {
   if (!globalThis.chrome?.storage?.local || !globalThis.navigator?.locks) return operation();
   return navigator.locks.request("lia-unseen-shortcuts", operation);
+}
+
+// ── Moved shortcut marks ──────────────────────────────────────────────────
+//
+// A shortcut that Lia moved to make room for something else shows an amber dot
+// before its label, in this page only, until the user touches it the same ways
+// that clear a new mark or the page unloads. Nothing is stored, so reloads and
+// other tabs never show it. A new mark outranks it on the same shortcut.
+
+const movedShortcutMarks = new Set();
+
+// Runs after the move commits. Returns the IDs this call marked, so Undo can
+// take back only those and leave marks from earlier moves.
+function markMovedShortcuts(ids) {
+  const marked = [];
+  for (const id of ids) {
+    if (movedShortcutMarks.has(id)) continue;
+    movedShortcutMarks.add(id);
+    marked.push(id);
+    const element = tileElements.get(id);
+    if (element) syncMovedShortcutMark(element, id);
+  }
+  return marked;
+}
+
+function clearMovedShortcuts(ids) {
+  for (const id of ids) {
+    if (!movedShortcutMarks.delete(id)) continue;
+    const element = tileElements.get(id);
+    if (element) syncMovedShortcutMark(element, id);
+  }
+}
+
+function syncMovedShortcutMark(element, id) {
+  const marked = movedShortcutMarks.has(id) && !newShortcutIds.has(id);
+  if (element.classList.contains("is-moved") !== marked) {
+    element.classList.toggle("is-moved", marked);
+    syncTileDescription(element);
+  }
 }
 
 function updateTilePosition(tile, element) {
@@ -3906,6 +3958,8 @@ async function handleSearchVisibilityChange() {
   }
 
   showSearchWidgetToggle.disabled = true;
+  const profileId = state.activeProfileId;
+  let before = null;
   try {
     const committed = await persistSearchLayout((profile) => {
       const searchWidget = { ...profile.searchWidget, enabled };
@@ -3913,12 +3967,14 @@ async function handleSearchVisibilityChange() {
       const placement = findRectanglePlacement(profile.tiles, searchWidget,
         notesCellKeys(profile.notesWidget), gridBounds(), searchWidget.width, SEARCH_WIDGET_HEIGHT);
       if (!placement) throw new Error("Search no longer fits in the available grid space.");
+      before = widgetLayoutOf(profile);
       return { tiles: placement.tiles, searchWidget: placement.widget };
     });
     if (!committed) return;
     updateGridLayout();
     renderTiles();
     renderSearchWidget();
+    markShortcutsMovedSince(before, profileId);
   } catch (error) {
     showSearchWidgetToggle.checked = state.searchWidget.enabled;
     throw error;
@@ -4103,6 +4159,8 @@ async function handleNotesVisibilityChange() {
     }
   }
   showNotesWidgetToggle.disabled = true;
+  const profileId = state.activeProfileId;
+  let before = null;
   try {
     if (!await persistWidgetLayout((profile) => {
       const notesWidget = { ...profile.notesWidget, enabled };
@@ -4110,10 +4168,12 @@ async function handleNotesVisibilityChange() {
       const placement = findRectanglePlacement(profile.tiles, notesWidget,
         searchCellKeys(profile.searchWidget), gridBounds(), notesWidget.width, notesWidget.height);
       if (!placement) throw new Error("Notes no longer fits in the available grid space.");
+      before = widgetLayoutOf(profile);
       return { tiles: placement.tiles, notesWidget: placement.widget };
     })) return;
     renderTiles();
     renderNotesWidget();
+    markShortcutsMovedSince(before, profileId);
   } catch (error) {
     showNotesWidgetToggle.checked = state.notesWidget.enabled;
     throw error;
@@ -5006,6 +5066,7 @@ async function applyOnboardingSetup() {
       const rebased = prepareOnboardingDraftFromControls({ choices: candidate, profile });
       if (!rebased) throw new Error("These widgets no longer fit the current grid. Review the setup choices and try again.");
       const { settings, tiles, searchWidget, notesWidget, profilesEnabled } = rebased;
+      const before = widgetLayoutOf(profile);
       const nextProfile = { ...profile, settings, tiles, searchWidget, notesWidget };
       assertActiveProfileWithinStorageLimit({ settings, tiles, searchWidget, notesWidget });
       const nextSummaries = profileSummariesWithRecords([nextProfile], state.profiles);
@@ -5032,6 +5093,9 @@ async function applyOnboardingSetup() {
       renderTiles();
       renderSearchWidget();
       renderNotesWidget({ syncDraft: true });
+      // Turning Search or Notes on here moves shortcuts as the same toggle in
+      // Settings does, so they get the same moved marks.
+      markShortcutsMovedSince(before, profileId);
       onboardingUsedSetup = true;
       onboardingConnectedBackStep = "setup";
       showOnboardingStep("connected");
@@ -12843,12 +12907,13 @@ function recordSelectionPositions() {
   setSelection(selectedTileIds(), { announce: false });
 }
 
-// Screen readers hear "Selected" and "New" after a shortcut's name.
+// Screen readers hear "Selected" and "New" or "Moved" after a shortcut's name.
 function syncTileDescription(element) {
   const link = tileChild(element, ".tile-link");
   const descriptions = [];
   if (element.classList.contains("is-selected")) descriptions.push("tileSelectedDescription");
   if (element.classList.contains("is-new")) descriptions.push("tileNewDescription");
+  if (element.classList.contains("is-moved")) descriptions.push("tileMovedDescription");
   if (descriptions.length) link.setAttribute("aria-describedby", descriptions.join(" "));
   else link.removeAttribute("aria-describedby");
 }
@@ -14151,6 +14216,14 @@ function widgetLayoutOf(profile) {
   return widgetLayoutSnapshot(profile, sanitizeSettings(profile.settings));
 }
 
+// Showing Search or Notes moves the shortcuts it covers but offers no Undo, so
+// its moved marks are made here rather than in offerLayoutUndo.
+function markShortcutsMovedSince(before, profileId) {
+  if (before && state.activeProfileId === profileId) {
+    markMovedShortcuts(movedShortcutIds(before, widgetLayoutOf(state.activeProfile)));
+  }
+}
+
 // Offers Undo only when the action also moved shortcuts or the other widget.
 // Moving or resizing a widget into empty cells is easy to reverse by hand.
 async function persistUndoableWidgetLayout(kind, persist, prepare) {
@@ -14202,15 +14275,28 @@ function layoutUndoMessage(kind, { peerMoved, shortcutsMoved }, groupSize) {
 // A grid resize qualifies when it moved shortcuts or moved or shrank a visible
 // widget. Consecutive grid resizes while the notification shows merge into one
 // Undo, because each slider key press saves on its own.
+// Every committed layout action comes here, so this is also where shortcuts it
+// moved besides the dragged ones get their moved mark, whether or not Undo is
+// offered.
 function offerLayoutUndo(kind, before, after, profileId, groupIds = []) {
+  // Dragging one selected shortcut onto another is a swap, like dragging an
+  // unselected one, so it marks nothing either.
+  const swap = kind === "shortcuts" && groupIds.length === 1;
+  let markedIds = swap ? [] : markMovedShortcuts(movedShortcutIds(before, after, groupIds));
   let message;
   if (kind === "grid") {
     const previous = pendingLayoutUndo;
     const merged = previous?.kind === "grid" && previous.profileId === profileId
       && sameWidgetLayout(previous.after, before);
-    if (merged) before = previous.before;
+    if (merged) {
+      before = previous.before;
+      markedIds = [...previous.markedIds, ...markedIds];
+    }
     const effects = gridResizeSideEffects(before, after);
     if (!effects.shortcutsMoved && !effects.movedWidgets.length && !effects.shrunkWidgets.length) {
+      // Every shortcut is back where the first step found it, so none of
+      // these steps' marks still holds.
+      clearMovedShortcuts(markedIds);
       if (merged) dismissShortcutUndoNotification({ immediate: true });
       return;
     }
@@ -14224,7 +14310,7 @@ function offerLayoutUndo(kind, before, after, profileId, groupIds = []) {
     message = layoutUndoMessage(kind, effects, groupIds.length);
   }
   dismissShortcutUndoNotification({ immediate: true });
-  pendingLayoutUndo = { kind, before, after, profileId, groupIds };
+  pendingLayoutUndo = { kind, before, after, profileId, groupIds, markedIds };
   shortcutUndoMessage.textContent = message;
   shortcutUndoStatus.textContent = `${message}. Undo is available for five seconds.`;
   shortcutUndoButton.textContent = "Undo";
@@ -14274,6 +14360,9 @@ async function handleUndoWidgetLayout() {
     });
     if (changed) return stale();
     if (!committed || state.activeProfileId !== pending.profileId) return;
+    // Shortcuts the action moved are back where they were. Marks from earlier
+    // moves stay.
+    clearMovedShortcuts(pending.markedIds);
     if (pendingLayoutUndo === pending) dismissShortcutUndoNotification();
     if (pending.kind === "shortcuts") {
       // Undoing a group move keeps the group selected where it returns to.

@@ -561,6 +561,19 @@
     return { peerMoved: !sameFields(before[peer], after[peer]), shortcutsMoved };
   }
 
+  // Shortcuts whose cell changed between two snapshots. A shortcut missing
+  // from either side was added or deleted, not moved. `excludedIds` are the
+  // ones the user dragged.
+  function movedShortcutIds(before, after, excludedIds = []) {
+    const excluded = new Set(excludedIds);
+    const moved = [];
+    for (const [id, position] of before.tiles) {
+      const next = after.tiles.get(id);
+      if (next && !excluded.has(id) && !sameFields(position, next)) moved.push(id);
+    }
+    return moved;
+  }
+
   // What a grid resize changed that the user can see: moved shortcuts, and
   // visible widgets it moved or shrank. A hidden widget's stored rectangle is
   // clamped too, but that is not worth an Undo on its own.
@@ -598,6 +611,7 @@
     createDefaultNotesWidget,
     findRectanglePlacement,
     gridResizeSideEffects,
+    movedShortcutIds,
     nearestFreeCell,
     normalizeNotesLayout,
     notesCellKeys,

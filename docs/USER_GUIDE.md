@@ -81,7 +81,7 @@ Select **Save** to commit the shortcut.
 
 ### New shortcuts
 
-A shortcut you add shows a small purple dot before its name, so you can find
+A shortcut you add shows a small blue dot before its name, so you can find
 what landed after a paste, a copy to another profile, or a bulk add. Every way
 of adding a shortcut marks it, including **Duplicate**, dropping a link, and
 **Add page to Lia**. Importing a configuration or a profile, duplicating a
@@ -92,6 +92,18 @@ dot stays until you reload or close the tab, so you can look around first, but
 a new tab no longer shows it. Opening, dragging, editing, selecting, or
 right-clicking a shortcut clears its dot at once. Shortcuts copied to another profile keep
 their dots until you switch to that profile and see them.
+
+### Moved shortcuts
+
+When Lia moves shortcuts to make room, they show a small amber dot in the same
+place, so you can see what changed. That happens when you make the grid
+smaller, resize or drop Search or Notes onto shortcuts, turn Search or Notes
+on, or drop a group of shortcuts onto others. Swapping one shortcut with
+another doesn't mark them.
+
+The amber dot shows only in that tab and goes away when you reload it, or when
+you open, drag, edit, select, or right-click the shortcut. **Undo** removes the
+dots it added. A shortcut that is also new shows the blue dot.
 
 ### Add many URLs
 

@@ -601,6 +601,25 @@ test.describe("across tabs", () => {
     await expect(other.locator(".tile.is-new")).toHaveCount(0);
   });
 
+  test("a dot this tab drew stays when another tab clears it while this tab shows another profile", async ({ liaPage, context, extensionId }) => {
+    await setPageVisible(liaPage, false);
+    const { source, work } = await setupProfiles(liaPage);
+    const other = await openLia(context, extensionId, { hidden: true });
+    await addShortcut(liaPage, "https://drawn.example/", "Drawn");
+    const id = await tileFor(liaPage, "Drawn").getAttribute("data-id");
+    await expect(tileFor(liaPage, "Drawn")).toHaveClass(/is-new/);
+
+    // Before a second passes here, this tab switches away and the other tab
+    // counts the shortcut as seen, which takes it out of storage.
+    await liaPage.evaluate((work) => switchProfile(work), work);
+    await expect(liaPage.locator(`.tile[data-id="${id}"]`)).toHaveCount(0);
+    await other.evaluate((key) => chrome.storage.local.set({ [key]: [] }), UNSEEN_KEY);
+    await expect.poll(() => liaPage.evaluate(() => storedUnseenShortcutIds.size)).toBe(0);
+
+    await liaPage.evaluate((source) => switchProfile(source), source);
+    await expect(tileFor(liaPage, "Drawn")).toHaveClass(/is-new/);
+  });
+
   test("concurrent marks from two tabs merge", async ({ liaPage, context, extensionId }) => {
     await setPageVisible(liaPage, false);
     const other = await openLia(context, extensionId, { hidden: true });

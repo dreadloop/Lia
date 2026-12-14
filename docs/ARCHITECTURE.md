@@ -941,9 +941,9 @@ newer one closes; neither replaces the other.
 
 ### New shortcut marks
 
-A shortcut the user adds gets the `is-new` class, which draws an accent dot
-with a white ring as the label's `::before`. Being inline in the label's line,
-the dot and text center together; an overflowing label is start-aligned, so its
+A shortcut the user adds gets the `is-new` class, which draws a blue dot
+(`--new-mark`, the same in both themes) with a white ring as the label's
+`::before`. Being inline in the label's line, the dot and text center together; an overflowing label is start-aligned, so its
 ellipsis cuts the end of the text and never the dot. With labels hidden,
 `.tile-link::after` draws the dot centered between the icon and the cell's
 bottom edge. The dot scales with the label size, or with the icon size when
@@ -1004,12 +1004,39 @@ The storage listener takes the key out of each notification before profile
 synchronization sees it, and the key's writes record no expected change for
 `filterExpectedLocalStorageChanges`. An ID that another tab added joins
 `newShortcutIds` unless this page cleared it. An ID another tab removed keeps
-any dot this page shows or has seen until it unloads. One this page never
-displayed loses its dot, so a shortcut another tab deleted and restored with
-Undo does not appear new here after a profile switch. A tab opened later reads
+its dot until this page unloads if this page has drawn it, as
+`drawnNewShortcutIds` records, even when a profile switch has since taken the
+tile off the page. One this page never drew loses its dot, so a shortcut
+another tab deleted and restored with Undo does not appear new here after a
+profile switch. A tab opened later reads
 the list without it and shows no dot. The startup batch reads the list before
 the listener exists, so `refreshUnseenShortcuts` reads it once more right
 after the listener is attached and applies the difference the same way.
+
+A shortcut Lia moved to make room gets the `is-moved` class, which draws the
+same dot in amber (`--moved-mark`), with "Moved" in place of "New" for screen
+readers. `syncMovedShortcutMark` runs from `syncNewShortcutMark`, so every
+render applies it, and it leaves the class off while the ID is in
+`newShortcutIds`, so a shortcut that is both shows only the blue dot. The amber
+rule also excludes `.is-new`, so blue wins even if both classes were present. The marks live only in the page's `movedShortcutMarks` set,
+which is never stored or shared, so other tabs and reloads show none.
+
+`offerLayoutUndo` is the one place every committed grid resize, group drop,
+and widget resize or drop passes through, so it diffs the before and after
+snapshots with `movedShortcutIds` from `widget-layout-policy.js` and marks
+each shortcut whose cell changed, leaving out the dragged group's IDs. It
+keeps the IDs that call newly marked in the pending Undo, and merged grid
+resizes keep the union, so `handleUndoWidgetLayout` clears only those and an
+earlier action's marks survive. When merged steps leave every shortcut where
+the first found it, no Undo is offered and their marks are cleared. A plain
+shortcut swap never reaches `offerLayoutUndo`; dragging one selected shortcut
+does, as a group of one, so `offerLayoutUndo` marks nothing for a group of one,
+which can only swap. Turning Search or Notes on, in Settings or in the setup
+step's `applyOnboardingSetup`, places the widget without an Undo, so
+`markShortcutsMovedSince` diffs the layout around that save and marks only if
+the same profile is still active. `clearNewShortcuts` clears
+moved marks first, so every act that clears a new dot clears an amber one,
+and `clearAllNewShortcuts` drops them on import.
 
 ## Control-bar menus and dialog focus
 

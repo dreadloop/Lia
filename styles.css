@@ -84,6 +84,11 @@
      surface. */
   --danger: #b8232e;
   --danger-fill: #c42b35;
+  /* Shortcut marks, the same in both themes: blue for a shortcut the user
+     added, amber for one Lia moved to make room. Amber already means "moves"
+     in the grid size preview and the widget size map. */
+  --new-mark: #2f6fed;
+  --moved-mark: #f0b400;
   /* Drag previews sit directly over arbitrary user backgrounds, so their
      contrast cannot depend on the active theme or accent alone. */
   --drop-preview-veil: rgba(12, 18, 26, 0.1);
@@ -1400,35 +1405,46 @@ dialog .segmented span {
   text-shadow: none;
 }
 
-/* A new shortcut shows an accent dot before its label until it is seen. It
-   sits in the label's line, so the dot and text center together and an
-   overflowing label is start-aligned and truncates at its end, never hiding
-   the dot. It never touches the icon or resembles the selection check. The
-   white ring reads on light and dark wallpapers. It appears and goes without
-   animation. */
+/* A new shortcut shows a blue dot before its label until it is seen, and a
+   shortcut Lia moved to make room shows an amber one until it is touched. A
+   shortcut never shows both. The dot sits in the label's line, so the dot and
+   text center together and an overflowing label is start-aligned and
+   truncates at its end, never hiding the dot. It never touches the icon or
+   resembles the selection check. The white ring reads on light and dark
+   wallpapers. It appears and goes without animation. */
 .tile.is-new .tile-title::before,
-body.hide-labels .tile.is-new .tile-link::after {
-  --new-dot: clamp(5px, calc(var(--label-size) / 2), 10px);
+.tile.is-moved .tile-title::before,
+body.hide-labels .tile.is-new .tile-link::after,
+body.hide-labels .tile.is-moved .tile-link::after {
+  --mark-dot: clamp(5px, calc(var(--label-size) / 2), 10px);
   content: "";
   display: inline-block;
   box-sizing: border-box;
-  width: var(--new-dot);
-  height: var(--new-dot);
+  width: var(--mark-dot);
+  height: var(--mark-dot);
   border-radius: 50%;
-  background: var(--accent-fill);
+  background: var(--new-mark);
   box-shadow: 0 0 0 1.5px #fff;
 }
 
-.tile.is-new .tile-title::before {
+/* app.js never leaves both classes on a tile, but blue wins if it did. */
+.tile.is-moved:not(.is-new) .tile-title::before,
+body.hide-labels .tile.is-moved:not(.is-new) .tile-link::after {
+  background: var(--moved-mark);
+}
+
+.tile.is-new .tile-title::before,
+.tile.is-moved .tile-title::before {
   /* The ring would otherwise be clipped at the start of a truncated label. */
-  margin-inline: 1.5px calc(var(--new-dot) * 0.6);
+  margin-inline: 1.5px calc(var(--mark-dot) * 0.6);
   /* Centered on the label's lowercase letters. */
-  vertical-align: calc(0.32em - var(--new-dot) / 2);
+  vertical-align: calc(0.32em - var(--mark-dot) / 2);
 }
 
 /* With labels hidden, the dot centers below the icon, where the label was. */
-body.hide-labels .tile.is-new .tile-link::after {
-  --new-dot: clamp(5px, calc(var(--icon) / 10), 9px);
+body.hide-labels .tile.is-new .tile-link::after,
+body.hide-labels .tile.is-moved .tile-link::after {
+  --mark-dot: clamp(5px, calc(var(--icon) / 10), 9px);
   position: absolute;
   top: calc((var(--cell) + var(--icon)) / 2 + (var(--cell) - var(--icon)) / 4);
   left: 50%;
