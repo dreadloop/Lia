@@ -1259,15 +1259,6 @@ dialog .segmented span {
   transition: none;
 }
 
-.tile.will-relocate {
-  border-radius: var(--radius-lg);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-.grid.is-dimension-previewing .tile.will-relocate {
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, #f0b400 82%, var(--ink));
-}
-
 /* Selected shortcuts get an accent ring that follows the icon's shape and a
    filled check on the icon's corner. The icon artwork itself never changes. */
 .tile.is-selected .icon-art {
@@ -1406,16 +1397,18 @@ dialog .segmented span {
 }
 
 /* A new shortcut shows a blue dot before its label until it is seen, and a
-   shortcut Lia moved to make room shows an amber one until it is touched. A
-   shortcut never shows both. The dot sits in the label's line, so the dot and
+   shortcut Lia moved to make room shows an amber one until it is touched.
+   While a drop or resize is pending, a shortcut it would move already sits in
+   its destination with the amber dot (will-move). A shortcut never shows both
+   colors. The dot sits in the label's line, so the dot and
    text center together and an overflowing label is start-aligned and
    truncates at its end, never hiding the dot. It never touches the icon or
    resembles the selection check. The white ring reads on light and dark
    wallpapers. It appears and goes without animation. */
 .tile.is-new .tile-title::before,
-.tile.is-moved .tile-title::before,
+.tile:is(.is-moved, .will-move) .tile-title::before,
 body.hide-labels .tile.is-new .tile-link::after,
-body.hide-labels .tile.is-moved .tile-link::after {
+body.hide-labels .tile:is(.is-moved, .will-move) .tile-link::after {
   --mark-dot: clamp(5px, calc(var(--label-size) / 2), 10px);
   content: "";
   display: inline-block;
@@ -1427,14 +1420,14 @@ body.hide-labels .tile.is-moved .tile-link::after {
   box-shadow: 0 0 0 1.5px #fff;
 }
 
-/* app.js never leaves both classes on a tile, but blue wins if it did. */
-.tile.is-moved:not(.is-new) .tile-title::before,
-body.hide-labels .tile.is-moved:not(.is-new) .tile-link::after {
+/* A shortcut can be new and moved, or new and about to move: blue wins. */
+.tile:is(.is-moved, .will-move):not(.is-new) .tile-title::before,
+body.hide-labels .tile:is(.is-moved, .will-move):not(.is-new) .tile-link::after {
   background: var(--moved-mark);
 }
 
 .tile.is-new .tile-title::before,
-.tile.is-moved .tile-title::before {
+.tile:is(.is-moved, .will-move) .tile-title::before {
   /* The ring would otherwise be clipped at the start of a truncated label. */
   margin-inline: 1.5px calc(var(--mark-dot) * 0.6);
   /* Centered on the label's lowercase letters. */
@@ -1443,7 +1436,7 @@ body.hide-labels .tile.is-moved:not(.is-new) .tile-link::after {
 
 /* With labels hidden, the dot centers below the icon, where the label was. */
 body.hide-labels .tile.is-new .tile-link::after,
-body.hide-labels .tile.is-moved .tile-link::after {
+body.hide-labels .tile:is(.is-moved, .will-move) .tile-link::after {
   --mark-dot: clamp(5px, calc(var(--icon) / 10), 9px);
   position: absolute;
   top: calc((var(--cell) + var(--icon)) / 2 + (var(--cell) - var(--icon)) / 4);
@@ -2560,7 +2553,7 @@ textarea::placeholder {
   box-shadow: none;
 }
 
-/* Matches the outline on shortcuts that a grid resize will move. */
+/* Matches the amber dot on shortcuts that a resize moves. */
 .widget-size-map .is-moved {
   background: color-mix(in srgb, #f0b400 30%, transparent);
   box-shadow: inset 0 0 0 2px color-mix(in srgb, #f0b400 var(--map-move-amber), var(--ink));

@@ -28,7 +28,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     'enqueueActiveProfileSave', 'isPendingAddRequest', 'findOpenPositionForProfile',
     'positionKey', 'renderNotesWidget', 'applyNotesAppearance', 'normalizeProfilesIndex'
   ], {
-    renderEmptyProfileHint() {}, renderOpenWidgetSizeEditors() {},
+    renderEmptyProfileHint() {}, reapplyWidgetPreviews() {},
     EMPTY_PROFILE_HINT_DISMISSED_KEY: "emptyHint",
     renderNotesSaveStatus() {},
     state, notesInput, document: { activeElement: null },

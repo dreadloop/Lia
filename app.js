@@ -356,8 +356,9 @@ const state = {
   searchDragging: null,
   notesDragging: null,
   dropPreviewKey: "",
-  dropPreviewRelocatingIds: new Set(),
+  shortcutMovePreview: { moves: new Map(), origin: { x: 0, y: 0 }, markedIds: null, holds: 0 },
   gridDimensionPreview: null,
+  heldGridDimensionPreview: null,
   gridDimensionPreviewGeneration: 0,
   searchSelectionSaving: false,
   searchProviderOptionsPopulated: false,
@@ -3674,7 +3675,7 @@ function renderSearchWidget() {
   searchForm.setAttribute("aria-busy", String(state.searchSelectionSaving));
   updateSearchModeButtonLabels(search, chat);
   if (!widget.enabled) {
-    renderOpenWidgetSizeEditors();
+    reapplyWidgetPreviews();
     return;
   }
 
@@ -3694,7 +3695,7 @@ function renderSearchWidget() {
   searchInput.setAttribute("aria-label", label);
   searchSubmitButton.setAttribute("aria-label", label);
   searchSubmitButton.title = label;
-  renderOpenWidgetSizeEditors();
+  reapplyWidgetPreviews();
 }
 
 function updateSearchModeButtonLabels(search, chat) {
@@ -3996,18 +3997,31 @@ function renderNotesWidget({ syncDraft = false, preserveDraft = false } = {}) {
   renderNotesSaveStatus();
   applyNotesAppearance(widget);
   if (!widget.enabled) {
-    renderOpenWidgetSizeEditors();
+    reapplyWidgetPreviews();
     return;
   }
   const { cell, gap } = gridMetrics();
   applyNotesWidgetSize(widget);
   notesWidgetElement.style.setProperty("--notes-x", `${widget.x * (cell + gap)}px`);
   notesWidgetElement.style.setProperty("--notes-y", `${widget.y * (cell + gap)}px`);
+  reapplyWidgetPreviews();
+}
+
+// A grid size preview, including one whose commit is still saving, and either
+// size dialog's preview can move both widgets, so rendering either widget
+// reapplies whichever preview is showing.
+function reapplyWidgetPreviews() {
+  const gridPreview = state.gridDimensionPreview || state.heldGridDimensionPreview;
+  if (gridPreview?.profileId === state.activeProfileId && gridPreview.candidate.valid) {
+    const { candidate } = gridPreview;
+    previewWidgetPlacements(
+      { search: candidate.searchWidget, notes: candidate.notesWidget },
+      gridDimensionPreviewOrigin(candidate)
+    );
+  }
   renderOpenWidgetSizeEditors();
 }
 
-// Either dialog's preview can move both widgets, so rendering either widget
-// reapplies whichever preview is open.
 function renderOpenWidgetSizeEditors() {
   if (widgetSizeDrafts.notes) renderWidgetSizeEditor("notes");
   if (widgetSizeDrafts.search) renderWidgetSizeEditor("search");
@@ -4298,7 +4312,7 @@ function endWidgetSizeDraft(kind) {
 
 function closeWidgetSizeEditor(kind) {
   endWidgetSizeDraft(kind);
-  updateRelocationPreviews([]);
+  clearShortcutMovePreview();
   // The preview may have slid the other widget too.
   renderNotesWidget();
   renderSearchWidget();
@@ -4551,23 +4565,30 @@ function widgetSizeMapArea(cellKeys) {
 }
 
 // The widget itself previews the draft size behind the dialog, and covered
-// shortcuts take the same relocation outline as a widget drag.
+// shortcuts move to their destinations as they do during a widget drag.
 function renderWidgetSizePreview(kind, preview) {
+  previewWidgetPlacements({
+    notes: kind === "notes" ? preview.widget : preview.peer,
+    search: kind === "notes" ? preview.peer : preview.widget
+  });
+  previewShortcutMoves(preview.changedTiles);
+}
+
+// Shows Search and Notes at a pending size and position. renderSearchWidget
+// and renderNotesWidget put them back.
+function previewWidgetPlacements({ search, notes }, origin = { x: 0, y: 0 }) {
   const { cell, gap } = gridMetrics();
-  const notes = kind === "notes" ? preview.widget : preview.peer;
-  const search = kind === "notes" ? preview.peer : preview.widget;
+  const stride = cell + gap;
   if (notes.enabled) {
     applyNotesWidgetSize(notes);
-    notesWidgetElement.style.setProperty("--notes-x", `${notes.x * (cell + gap)}px`);
-    notesWidgetElement.style.setProperty("--notes-y", `${notes.y * (cell + gap)}px`);
+    notesWidgetElement.style.setProperty("--notes-x", `${origin.x + notes.x * stride}px`);
+    notesWidgetElement.style.setProperty("--notes-y", `${origin.y + notes.y * stride}px`);
   }
   if (search.enabled) {
     applySearchWidgetSize(search);
-    positionSearchWidgetPixels(searchWidgetElement, search.x * (cell + gap), search.y * (cell + gap));
+    positionSearchWidgetPixels(searchWidgetElement, origin.x + search.x * stride, origin.y + search.y * stride);
     updateSearchPlaceholder();
   }
-  const coveredIds = new Set(preview.changedTiles.map((tile) => tile.id));
-  updateRelocationPreviews(state.tiles.filter((tile) => coveredIds.has(tile.id)));
 }
 
 // Recomputes the draft against the profile being saved, so a grid that
@@ -4735,12 +4756,16 @@ function handleNotesPointerMove(event) {
   drag.dropTarget = valid ? target : null;
   renderEmptyProfileHint();
   showDropPreview({ target: fits ? target : null, width, height, valid });
-  updateRelocationPreviews(drop?.changedTiles || []);
+  previewShortcutMoves(drop?.changedTiles || []);
 }
 
 async function handleNotesPointerUp(event) {
   const drag = state.notesDragging;
   if (!drag || event.pointerId !== drag.pointerId) return;
+  await holdShortcutMovePreview(() => finishNotesDrag(event, drag));
+}
+
+async function finishNotesDrag(event, drag) {
   stopNotesDrag();
   if (!drag.moved) return;
   event.preventDefault();
@@ -5470,6 +5495,10 @@ function handleSearchPointerMove(event) {
 async function handleSearchPointerUp(event) {
   const drag = state.searchDragging;
   if (!drag || event.pointerId !== drag.pointerId) return;
+  await holdShortcutMovePreview(() => finishSearchDrag(event, drag));
+}
+
+async function finishSearchDrag(event, drag) {
   stopSearchDrag();
   if (!drag.moved) return;
 
@@ -5552,7 +5581,7 @@ function updateSearchDropPreview(event, drag) {
     height: SEARCH_WIDGET_HEIGHT,
     valid
   });
-  updateRelocationPreviews(drop?.changedTiles || []);
+  previewShortcutMoves(drop?.changedTiles || []);
 }
 
 /**
@@ -9253,23 +9282,51 @@ function gridDimensionPreviewMessage(candidate) {
   return `Releasing will ${actions.join(" and ")}.`;
 }
 
+// The grid sits centered in the board by auto margins, which shrink to zero
+// once the grid outgrows the board, and a shrinking grid can pull the board's
+// scroll position back. This is where the resized grid's origin lands, in the
+// current grid's coordinates, so the commit puts every item where the preview
+// showed it.
+function gridDimensionPreviewOrigin(candidate) {
+  const { cell, gap } = gridMetrics();
+  const span = (count) => count * cell + (count - 1) * gap;
+  const style = getComputedStyle(boardWrap);
+  const axis = (current, next, client, paddingStart, paddingEnd, scroll) => {
+    const available = client - parseFloat(paddingStart) - parseFloat(paddingEnd);
+    const start = (size, scrolled) => Math.max(0, (available - size) / 2) - scrolled;
+    const nextScroll = Math.min(scroll, Math.max(0, next - available));
+    return start(next, nextScroll) - start(current, scroll);
+  };
+  return {
+    x: axis(span(state.settings.columns), span(candidate.bounds.columns), boardWrap.clientWidth,
+      style.paddingLeft, style.paddingRight, boardWrap.scrollLeft),
+    y: axis(span(state.settings.rows), span(candidate.bounds.rows), boardWrap.clientHeight,
+      style.paddingTop, style.paddingBottom, boardWrap.scrollTop)
+  };
+}
+
 function renderGridDimensionPreview(candidate) {
   const { cell, gap } = gridMetrics();
-  const currentWidth = state.settings.columns * cell + (state.settings.columns - 1) * gap;
-  const currentHeight = state.settings.rows * cell + (state.settings.rows - 1) * gap;
   const candidateWidth = candidate.bounds.columns * cell
     + (candidate.bounds.columns - 1) * gap;
   const candidateHeight = candidate.bounds.rows * cell
     + (candidate.bounds.rows - 1) * gap;
-  grid.style.setProperty("--dimension-preview-x", `${(currentWidth - candidateWidth) / 2 - gap / 2}px`);
-  grid.style.setProperty("--dimension-preview-y", `${(currentHeight - candidateHeight) / 2 - gap / 2}px`);
+  const origin = gridDimensionPreviewOrigin(candidate);
+  grid.style.setProperty("--dimension-preview-x", `${origin.x - gap / 2}px`);
+  grid.style.setProperty("--dimension-preview-y", `${origin.y - gap / 2}px`);
   grid.style.setProperty("--dimension-preview-width", `${candidateWidth + gap}px`);
   grid.style.setProperty("--dimension-preview-height", `${candidateHeight + gap}px`);
   grid.classList.add("is-dimension-previewing");
   grid.classList.toggle("is-dimension-preview-invalid", !candidate.valid);
-  updateRelocationPreviews(candidate.valid
-    ? candidate.movedTileIds.map((id) => ({ id }))
-    : []);
+  if (candidate.valid) {
+    previewShortcutMoves(candidate.tiles, {
+      origin: () => gridDimensionPreviewOrigin(candidate),
+      markedIds: new Set(candidate.movedTileIds)
+    });
+    previewWidgetPlacements({ search: candidate.searchWidget, notes: candidate.notesWidget }, origin);
+  } else {
+    restoreGridDimensionPreviewItems();
+  }
 
   const status = settingsElement("gridDimensionStatus");
   const message = gridDimensionPreviewMessage(candidate);
@@ -9296,12 +9353,20 @@ function clearUnchangedGridDimensionPreview(dimension, input) {
   clearGridDimensionPreview();
 }
 
+function restoreGridDimensionPreviewItems() {
+  clearShortcutMovePreview();
+  renderSearchWidget();
+  renderNotesWidget();
+}
+
 function clearGridDimensionPreview() {
   if (!state.gridDimensionPreview) return;
   state.gridDimensionPreview = null;
   state.gridDimensionPreviewGeneration += 1;
   grid.classList.remove("is-dimension-previewing", "is-dimension-preview-invalid");
-  updateRelocationPreviews([]);
+  restoreGridDimensionPreviewItems();
+  // Leaving the slider without a change puts its value back too.
+  syncGridDimensionInputs();
   const status = settingsElement("gridDimensionStatus");
   status.hidden = true;
   status.textContent = "";
@@ -9324,9 +9389,10 @@ function takeGridDimensionPreview(dimension, input) {
         generation: ++state.gridDimensionPreviewGeneration,
         candidate: prepareGridDimensionCandidate(dimension, input.value)
       };
+  // The board keeps showing the result until updateGridDimension settles.
   state.gridDimensionPreview = null;
+  state.heldGridDimensionPreview = prepared.candidate.valid ? prepared : null;
   grid.classList.remove("is-dimension-previewing", "is-dimension-preview-invalid");
-  updateRelocationPreviews([]);
   const status = settingsElement("gridDimensionStatus");
   status.hidden = true;
   status.textContent = "";
@@ -9335,6 +9401,17 @@ function takeGridDimensionPreview(dimension, input) {
 }
 
 async function updateGridDimension(dimension, input) {
+  try {
+    await holdShortcutMovePreview(() => commitGridDimension(dimension, input));
+  } finally {
+    // Puts back widgets the preview moved when the change did not commit.
+    state.heldGridDimensionPreview = null;
+    renderSearchWidget();
+    renderNotesWidget();
+  }
+}
+
+async function commitGridDimension(dimension, input) {
   const previous = state.settings[dimension];
   const preview = takeGridDimensionPreview(dimension, input);
   const candidate = preview.candidate;
@@ -9370,6 +9447,10 @@ async function updateGridDimension(dimension, input) {
       state.tiles = tiles;
       state.searchWidget = searchWidget;
       state.notesWidget = notesWidget;
+      state.heldGridDimensionPreview = null;
+      // The grid re-centers at once, so easing would start each item from
+      // the old origin instead of where the preview already shows it.
+      suppressPositionTransitionsUntilPaint();
       updateGridLayout();
       renderTiles();
       renderSearchWidget();
@@ -12584,7 +12665,10 @@ function handleDocumentClick(event) {
 async function handlePointerUp(event) {
   const drag = state.dragging;
   if (!drag || event.pointerId !== drag.pointerId) return;
+  await holdShortcutMovePreview(() => finishTileDrag(event, drag));
+}
 
+async function finishTileDrag(event, drag) {
   stopTileDrag();
   const { tile, start } = drag;
   const dx = event.clientX - start.pointerX;
@@ -12807,13 +12891,65 @@ function showDropPreview({ target, width = 1, height = 1, valid }) {
   grid.style.setProperty("--drop-preview-height", `${height * cell + (height - 1) * gap}px`);
 }
 
-function updateRelocationPreviews(changedTiles) {
-  const nextIds = new Set(changedTiles.map((tile) => tile.id));
-  for (const id of state.dropPreviewRelocatingIds) {
-    if (!nextIds.has(id)) tileElements.get(id)?.classList.remove("will-relocate");
+// A pending drop, widget resize or grid resize shows its result before it
+// commits. Each shortcut it would move sits in its destination cell, and those
+// that change cells show the moved dot. origin offsets every cell when the
+// grid itself would change size and re-center, and can be a function so a
+// redraw after a window resize measures it again. Clearing writes each
+// shortcut's committed position back, so after a commit nothing moves and
+// after a cancel or a failed save the shortcuts slide home. Each call starts a
+// new preview, which a later interaction's preview replaces.
+function previewShortcutMoves(moves, { origin = { x: 0, y: 0 }, markedIds = null } = {}) {
+  const { cell, gap } = gridMetrics();
+  const stride = cell + gap;
+  const next = new Map(moves.map(({ id, x, y }) => [id, { x, y }]));
+  const leaving = [...state.shortcutMovePreview.moves.keys()].filter((id) => !next.has(id));
+  if (leaving.length) {
+    const committed = new Map(state.tiles.map((tile) => [tile.id, tile]));
+    for (const id of leaving) {
+      const element = tileElements.get(id);
+      if (!element) continue;
+      element.classList.remove("will-move");
+      const tile = committed.get(id);
+      if (tile) positionTilePixels(element, tile.x * stride, tile.y * stride);
+    }
   }
-  for (const id of nextIds) tileElements.get(id)?.classList.add("will-relocate");
-  state.dropPreviewRelocatingIds = nextIds;
+  state.shortcutMovePreview = { moves: next, origin, markedIds, holds: 0 };
+  drawShortcutMovePreview();
+}
+
+function drawShortcutMovePreview() {
+  const { cell, gap } = gridMetrics();
+  const stride = cell + gap;
+  const { moves, markedIds } = state.shortcutMovePreview;
+  const origin = typeof state.shortcutMovePreview.origin === "function"
+    ? state.shortcutMovePreview.origin()
+    : state.shortcutMovePreview.origin;
+  for (const [id, { x, y }] of moves) {
+    const element = tileElements.get(id);
+    if (!element) continue;
+    positionTilePixels(element, origin.x + x * stride, origin.y + y * stride);
+    element.classList.toggle("will-move", !markedIds || markedIds.has(id));
+  }
+}
+
+function clearShortcutMovePreview() {
+  if (!state.shortcutMovePreview.holds) previewShortcutMoves([]);
+}
+
+// A release keeps its preview until its save settles. Clearing first would
+// slide the shortcuts home and then back to the cells they already show. The
+// hold covers only the preview shown at release, so a newer drag's preview
+// clears and stays as usual.
+async function holdShortcutMovePreview(operation) {
+  const held = state.shortcutMovePreview;
+  held.holds += 1;
+  try {
+    return await operation();
+  } finally {
+    held.holds -= 1;
+    if (state.shortcutMovePreview === held) clearShortcutMovePreview();
+  }
 }
 
 function clearDropPreview() {
@@ -12828,7 +12964,7 @@ function clearDropPreview() {
   // these variables here would briefly move the still-visible target to 0,0.
   groupDropPreview.replaceChildren();
   groupDropPreview.classList.remove("is-invalid");
-  updateRelocationPreviews([]);
+  clearShortcutMovePreview();
 }
 
 // ── Shortcut selection ────────────────────────────────────────────────────
@@ -13292,7 +13428,11 @@ function updateGroupDropPreview(drag, dx, dy) {
     element.style.left = `${target.x * (cell + gap)}px`;
     element.style.top = `${target.y * (cell + gap)}px`;
   });
-  updateRelocationPreviews(drop?.valid ? drop.displacedIds?.map((id) => ({ id })) || [] : []);
+  // One selected shortcut dropped on another is a swap, which shows no
+  // preview, like an unselected one.
+  const previewed = drop?.valid && drag.start.group.length > 1;
+  const displacedIds = new Set(previewed ? drop.displacedIds : []);
+  previewShortcutMoves(previewed ? drop.tiles.filter((tile) => displacedIds.has(tile.id)) : []);
 }
 
 function restoreGroupDragPositions(group) {
@@ -15657,6 +15797,9 @@ function gridMetrics() {
 function handleResize() {
   updateGridLayout();
   repositionTiles();
+  // repositionTiles writes committed cells at the new size, so a drag's or a
+  // pending release's preview is drawn again over them.
+  drawShortcutMovePreview();
   renderSearchWidget();
   renderNotesWidget();
   scheduleActiveBackgroundDerivativeUpgrade();

@@ -356,7 +356,7 @@ test("moving search relocates covered shortcuts into its previous cells", async 
   ]);
 });
 
-test("search dragging previews its full footprint and shortcuts that will relocate", async ({ liaPage }) => {
+test("search dragging previews its full footprint and slides displaced shortcuts into place", async ({ liaPage }) => {
   await liaPage.evaluate(async () => {
     await saveTiles(state.tiles.map((tile, index) => ({ ...tile, x: index, y: 0 })));
     renderTiles();
@@ -398,11 +398,11 @@ test("search dragging previews its full footprint and shortcuts that will reloca
     width: `${searchWidth}px`,
     height: `${searchHeight}px`
   });
-  await expect(liaPage.locator(".tile.will-relocate")).toHaveCount(5);
+  await expect(liaPage.locator(".tile.will-move")).toHaveCount(5);
   await liaPage.mouse.up();
 
   await expect(grid).not.toHaveClass(/is-drop-previewing/);
-  await expect(liaPage.locator(".tile.will-relocate")).toHaveCount(0);
+  await expect(liaPage.locator(".tile.will-move")).toHaveCount(0);
   await expect(searchWidget).toHaveCSS("--search-x", "0px");
   await expect(searchWidget).toHaveCSS("--search-y", "0px");
 });

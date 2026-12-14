@@ -272,13 +272,12 @@ test("icon sizing stays live while centered-grid position easing is suppressed",
   expect(resizeState.afterSecondFrame).toBe(false);
 });
 
-test("grid dimensions preview without moving live items and commit on release", async ({ liaPage }) => {
+test("grid dimensions preview the resized board in place and commit on release", async ({ liaPage }) => {
   await liaPage.locator("#settingsButton").click();
   const grid = liaPage.locator("#grid");
   const searchWidget = liaPage.locator("#searchWidget");
   const columnsInput = liaPage.locator("#columnsInput");
   const gridBefore = await grid.boundingBox();
-  const searchBefore = await searchWidget.boundingBox();
 
   await columnsInput.evaluate((slider) => {
     slider.value = "5";
@@ -289,8 +288,17 @@ test("grid dimensions preview without moving live items and commit on release", 
   await expect(grid).not.toHaveClass(/is-dimension-preview-invalid/);
   await expect(liaPage.locator("#gridDimensionStatus"))
     .toHaveText("Releasing will move 3 shortcuts and Search.");
+  // The live grid keeps its size while Search previews at its cell in the
+  // re-centered 5-column board.
   expect(await grid.boundingBox()).toEqual(gridBefore);
-  expect(await searchWidget.boundingBox()).toEqual(searchBefore);
+  const searchPreview = await liaPage.evaluate(() => {
+    const { candidate } = state.gridDimensionPreview;
+    const { cell, gap } = gridMetrics();
+    const currentWidth = state.settings.columns * cell + (state.settings.columns - 1) * gap;
+    const candidateWidth = 5 * cell + 4 * gap;
+    return `${(currentWidth - candidateWidth) / 2 + candidate.searchWidget.x * (cell + gap)}px`;
+  });
+  await expect(searchWidget).toHaveCSS("--search-x", searchPreview);
   await expect.poll(() => grid.evaluate((element) => (
     getComputedStyle(element, "::before").opacity
   ))).toBe("1");

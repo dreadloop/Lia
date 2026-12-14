@@ -102,10 +102,13 @@ test("dimension sliders expose a live status and use a detached footprint", () =
   );
   assert.match(stylesSource, /\.grid\.is-dimension-previewing::before\s*\{/);
   assert.match(stylesSource, /\.grid\.is-dimension-preview-invalid::before\s*\{/);
+  // A shortcut the pending size would move shows the amber moved dot.
   assert.match(
     stylesSource,
-    /\.grid\.is-dimension-previewing \.tile\.will-relocate\s*\{[^}]*#f0b400/s
+    /\.tile:is\(\.is-moved, \.will-move\):not\(\.is-new\) \.tile-title::before[^{]*\{[^}]*var\(--moved-mark\)/s
   );
+  // Only the shortcuts whose saved cell changes get it.
+  assert.match(appSource, /markedIds: new Set\(candidate\.movedTileIds\)/);
 
   const settingsSource = appSource.slice(
     appSource.indexOf("function applySettings()"),
@@ -142,7 +145,8 @@ function createCommitHarness({ save }) {
   const candidate = { valid: true, requested: 12, settings: { columns: 12 }, tiles: [],
     searchWidget: { enabled: false }, notesWidget: { text: 'old text', x: 0 } };
   const offers = [];
-  const { policy } = loadFunctions(['updateGridDimension'], {
+  const { policy } = loadFunctions(['updateGridDimension', 'commitGridDimension'], {
+    holdShortcutMovePreview: (operation) => operation(), suppressPositionTransitionsUntilPaint() {},
     prepareGridDimensionCandidate: () => candidate,
     state, takeGridDimensionPreview: () => ({ candidate, generation: 1 }),
     document: { getElementById: () => ({}) }, settingsElement: () => ({}),

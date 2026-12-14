@@ -412,13 +412,22 @@ shortcut icons. Their reserved cell rectangles and drag destinations stay
 unchanged.
 
 Row and column slider input prepares a detached candidate with the same
-placement used by the final commit. A CSS-generated
-candidate footprint is centered independently of the committed grid, so live
-tiles and the search widget do not move during adjustment. Items whose saved
-coordinates would change are marked before release. Invalid candidates remain
-preview-only and revert on release; valid candidates are persisted before the
-prepared settings, tiles, and search widget become live state. Profile identity
-and interaction-generation guards prevent stale previews from committing.
+placement used by the final commit. While the slider moves, the board shows
+that candidate: the CSS-generated lattice and edge outline the new size,
+centered as the committed grid will be, and every shortcut, Search, and Notes
+sit at their candidate cells offset by the re-centering (see
+[Move previews](#move-previews)). `gridDimensionPreviewOrigin` computes that
+offset per axis the way the board will lay out: `.board-wrap` centers the grid
+with auto margins, which drop to zero once the grid outgrows the wrap, and the
+wrap's scroll position clamps to the new scroll range. A plain half-difference
+of the two sizes would misplace items on any board that overflows or is
+scrolled. Only shortcuts whose saved cell changes get
+the moved dot. The commit places items without their transform transitions,
+because the grid re-centers at once and easing would start each item from the
+old origin. Invalid candidates outline the size in red, leave the board as it
+is, and revert on release; valid candidates are persisted before the prepared
+settings, tiles, and widgets become live state. Profile identity and
+interaction-generation guards prevent stale previews from committing.
 
 Search and Notes are rectangular occupants, not shortcuts. Every path that
 places shortcuts must reserve both visible widget footprints. That includes
@@ -501,7 +510,8 @@ outputs are not live regions. Each step instead updates one hidden status
 region with the new value, the slide, the shortcut count, and any block reason,
 so opening the dialog announces nothing. Both widgets preview the draft behind
 the dialog, and rendering either widget reapplies the open preview. The
-shortcuts the draft would move take the relocation outline used by drags.
+shortcuts the draft would move sit in their new cells with the moved dot, as in
+a drag ([Move previews](#move-previews)).
 Closing the dialog without saving restores both widgets and the shortcuts.
 
 The dialog records both widgets' committed rectangles and visibility when it
@@ -663,6 +673,39 @@ shortcuts that the prepared drop would relocate. Notes uses the same
 target-change check and outside-grid boundary feedback for its footprint.
 The grid lattice is CSS-generated, so pointer movement does not create or
 rebuild per-cell DOM nodes.
+
+#### Move previews
+
+A pending Search, Notes, or group drop, a widget size draft, and a grid slider
+scrub show their result before it commits. `previewShortcutMoves` writes each
+affected shortcut's destination into its `--tile-x` and `--tile-y`, so it
+slides there on the tile's own transform transition (instantly with reduced
+motion), and adds `will-move`, which draws the amber moved dot. It leaves the
+committed state and `renderedTileStates` untouched. Shortcuts that leave the
+preview get their committed position written back, which slides them home
+after a cancel, a move off the target, or a failed save. A single swap shows no
+preview, because the drop target already shows where the dragged shortcut
+lands.
+
+`state.shortcutMovePreview` holds the previewed moves, their origin offset
+(a value, or a function the slider uses so the offset follows the current
+board size), the IDs that get the dot, and a hold count. `drawShortcutMovePreview`
+writes them to the page; `handleResize` calls it after `repositionTiles`,
+because a window resize or a compact-breakpoint change rewrites every
+committed position, including the previewed ones. A Search or Notes render
+during a slider scrub calls `reapplyWidgetPreviews`, which puts that widget
+back at its candidate rectangle, from `gridDimensionPreview` or, while a
+released slider saves, `heldGridDimensionPreview`.
+
+Releasing a drop or a slider keeps the preview until the save settles:
+`holdShortcutMovePreview` wraps the release and counts on the preview object
+that was showing when it started. `clearShortcutMovePreview` does nothing while
+that object holds, and the hold clears only its own preview when it ends, so a
+newer drag's preview survives an older save, and Escape still clears the newer
+preview while the older save is pending. Clearing at release, before the save,
+would slide the shortcuts home and then back. When the hold ends, writing the
+committed positions back changes nothing after a commit and restores them
+after a failure.
 
 ### Shortcut URL canonicalization
 

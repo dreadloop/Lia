@@ -32,7 +32,7 @@ test("Notes previews a taller size, Cancel reverts it, and Save persists it", as
   await expect(liaPage.locator("#notesHeightValue")).toHaveText("5");
   const preview = await liaPage.evaluate(() => ({
     rows: notesWidget.style.getPropertyValue("--notes-rows"),
-    moved: document.querySelectorAll(".tile.will-relocate").length,
+    moved: document.querySelectorAll(".tile.will-move").length,
     // Each widget is one block over its cells, and every other cell still has
     // its own square.
     mapOwn: Array.from(document.querySelectorAll("#notesSizeMap .is-own"), (block) => block.style.gridArea),
@@ -56,7 +56,7 @@ test("Notes previews a taller size, Cancel reverts it, and Save persists it", as
   await liaPage.getByRole("button", { name: "Cancel" }).filter({ visible: true }).click();
   await expect(liaPage.locator("#notesConfigDialog")).not.toHaveAttribute("open", "");
   expect(await liaPage.evaluate(() => notesWidget.style.getPropertyValue("--notes-rows"))).toBe("3");
-  await expect(liaPage.locator(".tile.will-relocate")).toHaveCount(0);
+  await expect(liaPage.locator(".tile.will-move")).toHaveCount(0);
   expect((await readActiveProfile(liaPage)).notesWidget.height).toBe(3);
 
   await liaPage.locator("#notesConfigButton").click();
@@ -192,7 +192,7 @@ test("a widened Search moves the shortcuts it covers", async ({ liaPage }) => {
   await wider.click();
   await expect(liaPage.locator("#searchSizeStatus")).toHaveText("Moves 1 shortcut to the outlined cell.");
   await expect(liaPage.locator("#searchSizeMap .is-moved")).toHaveCount(1);
-  await expect(liaPage.locator(".tile.will-relocate")).toHaveCount(1);
+  await expect(liaPage.locator(".tile.will-move")).toHaveCount(1);
   await liaPage.locator("#saveSearchConfigButton").click();
   await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget.width).toBe(7);
   const saved = await readActiveProfile(liaPage);

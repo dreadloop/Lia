@@ -220,7 +220,7 @@ for (const failure of [false, true]) {
     const status = {};
     const retry = {};
     const { policy } = loadFunctions(['renderNotesWidget', 'applyNotesAppearance', 'renderNotesSaveStatus', 'applyNotesWidgetSize'], {
-      renderEmptyProfileHint() {}, renderOpenWidgetSizeEditors() {},
+      renderEmptyProfileHint() {}, reapplyWidgetPreviews() {},
       state: h.state, notesInput, notesSaveStatus: status, notesRetryButton: retry,
       notesWidgetElement: { dataset: {}, style: { setProperty() {} }, classList: { toggle() {} } },
       showNotesWidgetToggle: {}, effectiveThemeIsDark: () => false,
@@ -279,8 +279,8 @@ test('a rejected Notes drop restores presentation and retains its draft', async 
     notesDragging: { pointerX: 0, pointerY: 0, pixelX: 0, pixelY: 0, moved: true }
   };
   let painted;
-  const { policy } = loadFunctions(['handleNotesPointerUp'], {
-    state, setTimeout() {}, stopNotesDrag() {}, gridMetrics: () => ({ cell: 100, gap: 8 }),
+  const { policy } = loadFunctions(['handleNotesPointerUp', 'finishNotesDrag'], {
+    state, holdShortcutMovePreview: (operation) => operation(), setTimeout() {}, stopNotesDrag() {}, gridMetrics: () => ({ cell: 100, gap: 8 }),
     gridBounds: () => ({ columns: 11, rows: 7 }), searchCellKeys: () => new Set(),
     prepareNotesDrop: notes.prepareNotesDrop,
     persistWidgetLayout: async () => { throw new Error('save failed'); },
@@ -404,8 +404,8 @@ test('a drag with no synthetic click does not swallow the next intentional Notes
   let reset, opened = 0;
   const state = { notesDragging: { moved: true, pixelX: 0, pixelY: 0, pointerX: 0, pointerY: 0 },
     tiles: [], notesWidget: { x: 0, y: 0 }, searchWidget: {} };
-  const { policy } = loadFunctions(['handleNotesPointerUp', 'handleNotesConfigClick'], {
-    state, stopNotesDrag() {}, setTimeout: callback => { reset = callback; },
+  const { policy } = loadFunctions(['handleNotesPointerUp', 'finishNotesDrag', 'handleNotesConfigClick'], {
+    state, holdShortcutMovePreview: (operation) => operation(), stopNotesDrag() {}, setTimeout: callback => { reset = callback; },
     gridMetrics: () => ({ cell: 10, gap: 0 }), gridBounds: () => ({}), searchCellKeys: () => new Set(),
     prepareNotesDrop: () => null, renderNotesWidget() {}, openNotesConfigDialog: () => opened++
   });

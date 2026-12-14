@@ -473,9 +473,16 @@ Chromium version and list any checks you could not perform:
   send.
 - Configure, reset, hide, restore, and drag search. Cover empty, overlapping,
   shortcut-occupied, and out-of-grid drops, plus grids below five columns.
-- Adjust row and column sliders in both directions. Confirm the candidate grid
-  previews without moving live items, relocation warnings match the affected
-  shortcuts/search bar, invalid sizes revert, and valid sizes persist on
+  While dragging Search, Notes, or a selected group over shortcuts, they slide
+  into the cells the dragged item leaves, with the amber dot, and slide back
+  when you move off or press Escape. Releasing must not slide them home and
+  back. With reduced motion they jump instead of sliding.
+- Drag the sliders in both directions. Confirm the board shows the new size
+  while you hold it, with the lattice and edge, shortcuts and widgets in the
+  cells they will take, and the amber dot only on shortcuts that change cells.
+  Releasing must not move anything; leaving the slider at its old value or
+  moving focus away puts the board back. The status line matches what moves,
+  invalid sizes show a red edge and revert, and valid sizes persist on
   release. Shrink so shortcuts move; each lands on the nearest empty cell,
   including any a widget covers as it slides inward. Then select **Undo**; the
   old size and positions return. Press an arrow key several times on a focused
@@ -488,8 +495,9 @@ Chromium version and list any checks you could not perform:
   changes and resizing, shows **Not saved**, and succeeds through **Retry**.
   Check that a failed widget move restores its committed position.
 - In Search and Notes settings, step the size up and down with the mouse and
-  the keyboard. The map and the widget behind the dialog preview each step, and
-  moved shortcuts are outlined in both. Verify a size blocked by the grid edge,
+  the keyboard. The map and the widget behind the dialog preview each step. The
+  map outlines moved shortcuts, and behind the dialog they sit in their new
+  cells with the amber dot. Verify a size blocked by the grid edge,
   a full grid, or an other widget that can't slide disables its button and
   says why. Verify that growing into the other widget with no open side slides
   it, shows the slide in the map and status line, and Cancel puts it back.
@@ -571,6 +579,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Copy to another profile | `shortcut-copy-policy.js`, `app.js`, `newtab.html`, `styles.css` | context-menu writes to inactive profiles, asset cleanup, cross-tab conflicts, `tests/e2e/shortcut-copy.spec.cjs` |
 | Copy and paste | `shortcut-copy-policy.js`, `app.js` | selection keys, bulk add, active-profile saves, asset cleanup, `tests/e2e/shortcut-paste.spec.cjs` |
 | New shortcut marks | `new-shortcut-policy.js`, `app.js`, `styles.css`, `newtab.html` | every add path, Undo, imports, tile drag and selection, cross-tab sync, `tests/e2e/new-shortcut-mark.spec.cjs` |
+| Move previews | `app.js`, `styles.css` | Search, Notes, and group drags, widget size drafts, grid slider scrub and release, cancel and failed saves, `tests/e2e/move-preview.spec.cjs` |
 | Moved shortcut marks | `widget-layout-policy.js`, `app.js`, `styles.css`, `newtab.html` | grid resize, widget resize and drop, Search and Notes toggles, group drop, Undo, `tests/moved-shortcut-marks.test.cjs`, `tests/e2e/moved-shortcut-mark.spec.cjs` |
 | Link drop | `link-drop-policy.js`, `app.js` | text-field and control-bar exclusions, drop preview, title lookup consent, `tests/e2e/link-drop.spec.cjs` |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
