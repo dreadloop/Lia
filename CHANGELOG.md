@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Notes three-dot control's hover highlight is smaller and sits inside the card's rounded corner instead of running into it, and its keyboard focus ring is no longer cut off at the card's edge.
 - A monogram can now show any letter, number, symbol, or emoji you type in the shortcut editor's new **Character** box instead of the name's first letter. Turn off **Fill** to show it straight on your background without the colored tile. A favicon that can't load falls back to the same character.
 - Shortcuts you add now show a small blue dot before their name until you've seen them, so you can spot what a paste, a bulk add, or **Copy to** added. Opening, dragging, editing, or selecting a shortcut clears it.
 - Shortcuts that Lia moves to make room now show a small amber dot in that tab. That happens when you shrink the grid, resize or drop Search or Notes, turn either on, or drop a group of shortcuts onto others. The dot goes when you touch the shortcut or reload, and **Undo** removes the dots it added.

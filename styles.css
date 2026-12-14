@@ -1893,8 +1893,13 @@ textarea::placeholder {
   position: absolute;
   z-index: 2;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 40px;
-  grid-template-rows: 40px minmax(0, 1fr);
+  /* The settings button's 32px circle sits 6px in from the top and right
+     edges, the same gap Search leaves around its button. Less inset lets the
+     card's 16px corner radius clip the circle and the button's focus ring. */
+  --notes-config-size: 32px;
+  --notes-config-inset: 6px;
+  grid-template-columns: minmax(0, 1fr) calc(var(--notes-config-size) + var(--notes-config-inset));
+  grid-template-rows: calc(var(--notes-config-size) + var(--notes-config-inset)) minmax(0, 1fr);
   /* --notes-columns and --notes-rows are the widget's size in cells, set when it renders. */
   --notes-width: calc(var(--notes-columns, 3) * var(--cell) + (var(--notes-columns, 3) - 1) * var(--gap));
   --notes-height: calc(var(--notes-rows, 3) * var(--cell) + (var(--notes-rows, 3) - 1) * var(--gap));
@@ -2003,11 +2008,13 @@ textarea::placeholder {
 .notes-widget-config {
   grid-column: 2;
   grid-row: 1;
+  align-self: end;
+  justify-self: start;
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: var(--notes-config-size);
+  height: var(--notes-config-size);
   border: 0;
   border-radius: 50%;
   background: transparent;

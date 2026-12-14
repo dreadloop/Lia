@@ -245,3 +245,45 @@ test('Notes preserves imported code points and restores a failed hide toggle', a
   });
   expect(result).toEqual({ length: 10000, failed: true, checked: true, enabled: true });
 });
+
+test("Notes settings button and its focus ring stay inside the card's rounded corner", async ({ liaPage }) => {
+  await liaPage.locator("#widgetsButton").click();
+  await liaPage.locator(".settings-row").filter({ hasText: "Notes" }).locator("label.switch").click();
+  await liaPage.keyboard.press("Escape");
+  await expect(liaPage.locator("#notesWidget")).toBeVisible();
+  await liaPage.locator("#notesInput").focus();
+  await liaPage.keyboard.press("Tab");
+  await expect(liaPage.locator("#notesConfigButton")).toBeFocused();
+
+  const geometry = await liaPage.locator("#notesConfigButton").evaluate((button) => {
+    const widget = button.closest("#notesWidget");
+    const card = widget.getBoundingClientRect();
+    const cardStyle = getComputedStyle(widget);
+    const border = parseFloat(cardStyle.borderTopWidth);
+    const box = button.getBoundingClientRect();
+    const style = getComputedStyle(button);
+    const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    // The card clips its children to its padding box: the inner edge, with the
+    // corner radius reduced by the border.
+    const top = card.top + border;
+    const right = card.right - border;
+    const radius = parseFloat(cardStyle.borderTopRightRadius) - border;
+    const center = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    const outer = box.width / 2 + ring;
+    const arc = { x: right - radius, y: top + radius };
+    const inside = ({ x, y }) => y >= top - 0.01 && x <= right + 0.01
+      && (x <= arc.x || y >= arc.y || Math.hypot(x - arc.x, y - arc.y) <= radius + 0.01);
+    const ringPoints = Array.from({ length: 360 }, (_, degree) => ({
+      x: center.x + outer * Math.cos(degree * Math.PI / 180),
+      y: center.y + outer * Math.sin(degree * Math.PI / 180)
+    }));
+    return {
+      size: [box.width, box.height],
+      inset: [box.top - top, right - box.right],
+      ringInsideCard: ringPoints.every(inside)
+    };
+  });
+  expect(geometry.size).toEqual([32, 32]);
+  expect(geometry.inset).toEqual([6, 6]);
+  expect(geometry.ringInsideCard).toBe(true);
+});
