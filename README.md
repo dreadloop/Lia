@@ -25,7 +25,8 @@ access.
   the browser context menu.
 - Uses a site's favicon by default and supports monograms and custom images,
   either from a URL or pasted, dropped, or chosen from your device. Click a
-  monogram in the shortcut editor to change its color.
+  monogram in the shortcut editor to change its color, or give it your own
+  letter, symbol, or emoji, with or without its colored tile.
 - Adjusts grid dimensions, icon size, label size, label color, and label
   visibility.
 - Provides a profile-specific search bar that switches between seven built-in

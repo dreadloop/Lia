@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A monogram can now show any letter, number, symbol, or emoji you type in the shortcut editor's new **Character** box instead of the name's first letter. Turn off **Fill** to show it straight on your background without the colored tile. A favicon that can't load falls back to the same character.
 - Shortcuts you add now show a small dot before their name until you've seen them, so you can spot what a paste, a bulk add, or **Copy to** added. Opening, dragging, editing, or selecting a shortcut clears it.
 - On narrow windows, such as a zoomed-in page, the selection bar now shows the count above its buttons instead of running off both edges and hiding **Delete**, and notifications stay above it. An open **Copy to** menu now follows the bar when the window is resized.
 - Shortcut, icon, and background addresses, and custom search and chatbot URLs, can now be up to 8,192 characters instead of 2,048, so long links such as filtered dashboards, saved searches, and map directions fit.

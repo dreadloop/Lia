@@ -1354,6 +1354,26 @@ dialog .segmented span {
   letter-spacing: -0.01em;
 }
 
+/* An emoji is drawn larger than its letter box suggests, so on a fill it uses
+   0.5x to keep a margin like a letter's. Without the fill it is the whole
+   icon, so 0.78x takes about the room a favicon does. */
+.icon-art[data-fallback-letter][data-monogram-emoji]::before,
+.dialog-icon-preview[data-fallback-letter][data-monogram-emoji]::before {
+  font-size: calc(var(--icon-art-size) * 0.5);
+}
+
+.icon-art[data-fallback-letter][data-monogram-emoji][data-monogram-fill="off"]::before,
+.dialog-icon-preview[data-fallback-letter][data-monogram-emoji][data-monogram-fill="off"]::before {
+  font-size: calc(var(--icon-art-size) * 0.78);
+}
+
+/* A letter without its fill keeps 0.6x, level with filled letters, and reads
+   like the label beneath it on any background. */
+.icon-art[data-monogram-fill="off"]:not([data-monogram-emoji])::before {
+  color: var(--tile-label-color);
+  text-shadow: var(--tile-label-shadow, none);
+}
+
 .tile-title {
   width: 100%;
   overflow: hidden;
@@ -2587,6 +2607,18 @@ textarea::placeholder {
   background-repeat: no-repeat;
 }
 
+/* The editor sits on the dialog, not the page background, so an unfilled
+   monogram there uses the dialog's ink and a dashed outline shows the icon's
+   extent. */
+.dialog-icon-preview[data-monogram-fill="off"] {
+  outline: 1px dashed color-mix(in srgb, var(--ink) 28%, transparent);
+  outline-offset: -1px;
+}
+
+.dialog-icon-preview[data-monogram-fill="off"]:not([data-monogram-emoji])::before {
+  color: var(--ink);
+}
+
 /* Refresh progress and its result cover the preview; there is no hover overlay. */
 .dialog-icon-refresh-overlay {
   position: absolute;
@@ -2787,6 +2819,39 @@ select:focus {
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+}
+
+/* Monogram mode's character box and Fill switch share one row, each with its
+   label beside it. */
+.monogram-field {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 44px;
+}
+
+.monogram-field[hidden] {
+  display: none;
+}
+
+.monogram-field-pair {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* One character reads as a glyph, so the box sets it larger and bolder than
+   other fields' text. The automatic letter keeps the placeholder color. */
+.monogram-text-input {
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 600;
 }
 
 /* Image fields take a URL as text, or a local image pasted, dropped, or chosen

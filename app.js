@@ -288,7 +288,9 @@ const {
   DEFAULT_GLASS_MODE,
   sanitizeGlassMode
 } = globalThis.LiaGlassPolicy;
-const { fallbackIconFor, sanitizeMonogramColor, sanitizeTileMonogram } = globalThis.LiaFallbackIconPolicy;
+const {
+  fallbackIconFor, sanitizeMonogramColor, sanitizeMonogramText, nextMonogramText, sanitizeTileMonogram
+} = globalThis.LiaFallbackIconPolicy;
 // Shown only before a new shortcut has a title or URL to identify it.
 const BLANK_FALLBACK_ICON_COLOR = "rgba(128, 128, 128, 0.15)";
 const DEFAULT_SETTINGS = Object.freeze({
@@ -499,7 +501,13 @@ const dialogIconPreview = document.querySelector("#dialogIconPreview");
 const dialogIconActionButton = document.querySelector("#dialogIconActionButton");
 const dialogIconRetryButton = document.querySelector("#dialogIconRetryButton");
 const monogramColorInput = document.querySelector("#monogramColorInput");
+const monogramField = document.querySelector("#monogramField");
+const monogramTextInput = document.querySelector("#monogramTextInput");
+const monogramFillToggle = document.querySelector("#monogramFillToggle");
 let editorMonogramColor = "";
+let editorMonogramText = "";
+let editorMonogramFill = true;
+let monogramTextEdit = null;
 let editorColorPickerSessionId = 0;
 const iconRefreshStatus = document.querySelector("#iconRefreshStatus");
 const addButton = document.querySelector("#addTileButton");
@@ -1079,7 +1087,7 @@ function bindSecondaryListeners() {
     if (form.dataset.saving === "true") return;
     if (dialogIconPreview.dataset.iconAction === "color") {
       editorColorPickerSessionId = editorSessionId;
-      monogramColorInput.value = fallbackIconFor(fields.title.value, normalizeUrl(fields.url.value), editorMonogramColor)?.color || "#1a73e8";
+      monogramColorInput.value = fallbackIconFor(fields.title.value, normalizeUrl(fields.url.value), editorMonogram())?.color || "#1a73e8";
       monogramColorInput.showPicker();
       monogramPicker.track();
     } else {
@@ -1090,6 +1098,28 @@ function bindSecondaryListeners() {
     if (!dialog.open || editorColorPickerSessionId !== editorSessionId || form.dataset.saving === "true") return;
     editorMonogramColor = sanitizeMonogramColor(monogramColorInput.value);
     syncEditorFallbackIcon();
+  });
+  // The box's value and selection just before an edit tell a typed character
+  // from a paste that starts with the same character. A composition keeps the
+  // value from before it started.
+  monogramTextInput.addEventListener("beforeinput", (event) => {
+    if (!event.isComposing) rememberMonogramEdit();
+  });
+  monogramTextInput.addEventListener("compositionstart", rememberMonogramEdit);
+  // Rewriting the box mid-composition would cancel an input method's
+  // candidate, so a composed character settles when composition ends.
+  monogramTextInput.addEventListener("input", (event) => {
+    if (!event.isComposing) acceptMonogramTextInput();
+  });
+  monogramTextInput.addEventListener("compositionend", acceptMonogramTextInput);
+  monogramFillToggle.addEventListener("change", () => {
+    if (form.dataset.saving === "true") {
+      monogramFillToggle.checked = editorMonogramFill;
+      return;
+    }
+    editorMonogramFill = monogramFillToggle.checked;
+    syncEditorFallbackIcon();
+    syncEditorIconAction();
   });
   document.querySelectorAll("[data-close-dialog]").forEach((button) => {
     button.addEventListener("click", closeEditor);
@@ -3115,8 +3145,10 @@ function renderTile(tile, { forcePosition = false } = {}) {
     tileChild(element, ".tile-title").textContent = tile.title;
     tileChild(element, ".tile-edit").setAttribute("aria-label", `Shortcut details for ${tile.title}`);
   }
-  if (!previous || previous.title !== tile.title || previous.url !== tile.url || previous.monogramColor !== tile.monogramColor) {
-    setFallbackIconIdentity(tileChild(element, ".icon-art"), tile.title, normalizeUrl(tile.url), tile.monogramColor);
+  if (!previous || previous.title !== tile.title || previous.url !== tile.url
+      || previous.monogramColor !== tile.monogramColor || previous.monogramText !== tile.monogramText
+      || previous.monogramFill !== tile.monogramFill) {
+    setFallbackIconIdentity(tileChild(element, ".icon-art"), tile.title, normalizeUrl(tile.url), tile);
   }
   if (!previous || previous.image !== tile.image || previous.iconMode !== tile.iconMode) {
     const icon = tileChild(element, ".icon-art");
@@ -3139,6 +3171,8 @@ function renderTile(tile, { forcePosition = false } = {}) {
     image: tile.image,
     iconMode: tile.iconMode,
     monogramColor: tile.monogramColor,
+    monogramText: tile.monogramText,
+    monogramFill: tile.monogramFill,
     pixelX,
     pixelY
   });
@@ -6320,17 +6354,20 @@ function revokeObjectUrlsAfterPaint(objectUrls) {
 function paintIconImage(el, imageUrl) {
   fallbackIconElements.delete(el);
   delete el.dataset.fallbackLetter;
+  delete el.dataset.monogramEmoji;
+  delete el.dataset.monogramFill;
   el.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
   el.style.backgroundColor = "transparent";
   if (el.id === "dialogIconPreview") syncEditorIconAction();
 }
 
 /**
- * Records the title and URL a fallback icon represents, and repaints the
- * fallback when it is already showing so renames update in place.
+ * Records the title, URL, and custom monogram fields a fallback icon
+ * represents, and repaints the fallback when it is already showing so renames
+ * update in place.
  */
-function setFallbackIconIdentity(el, title, url, customColor = "") {
-  fallbackIconIdentities.set(el, fallbackIconFor(title, url, customColor));
+function setFallbackIconIdentity(el, title, url, monogram = {}) {
+  fallbackIconIdentities.set(el, fallbackIconFor(title, url, monogram));
   if (fallbackIconElements.has(el)) paintFallbackIcon(el);
 }
 
@@ -6340,10 +6377,16 @@ function paintFallbackIcon(el) {
   const identity = fallbackIconIdentities.get(el);
   fallbackIconElements.add(el);
   el.style.backgroundImage = "none";
-  el.style.backgroundColor = identity?.color || BLANK_FALLBACK_ICON_COLOR;
+  // Without its fill, a monogram stands on the background as a favicon does.
+  el.style.backgroundColor = identity && !identity.fill
+    ? "transparent" : identity?.color || BLANK_FALLBACK_ICON_COLOR;
   el.style.setProperty("--monogram-text-color", identity?.textColor || "#ffffff");
   if (identity?.letter) el.dataset.fallbackLetter = identity.letter;
   else delete el.dataset.fallbackLetter;
+  if (identity?.emoji) el.dataset.monogramEmoji = "";
+  else delete el.dataset.monogramEmoji;
+  if (identity && !identity.fill) el.dataset.monogramFill = "off";
+  else delete el.dataset.monogramFill;
   if (el.id === "dialogIconPreview") syncEditorIconAction();
 }
 
@@ -10757,6 +10800,8 @@ function storedProfileMatches(rawProfile, profile) {
       && rawTile.image === tile.image
       && rawTile.iconMode === tile.iconMode
       && rawTile.monogramColor === tile.monogramColor
+      && rawTile.monogramText === tile.monogramText
+      && rawTile.monogramFill === tile.monogramFill
       && rawTile.lastImageUrl === tile.lastImageUrl
       && rawTile.x === tile.x
       && rawTile.y === tile.y
@@ -11935,6 +11980,8 @@ function profileViewNeedsCommit(currentName, currentSettings, currentTiles, curr
         || current.image !== tile.image
         || current.iconMode !== tile.iconMode
         || current.monogramColor !== tile.monogramColor
+        || current.monogramText !== tile.monogramText
+        || current.monogramFill !== tile.monogramFill
         || current.lastImageUrl !== tile.lastImageUrl
         || current.x !== tile.x
         || current.y !== tile.y
@@ -13236,6 +13283,11 @@ function openEditor(tile = null, { focusTitle = true } = {}) {
   editorSessionId += 1;
   if (tile) clearNewShortcuts([tile.id]);
   editorMonogramColor = sanitizeMonogramColor(tile?.monogramColor);
+  editorMonogramText = sanitizeMonogramText(tile?.monogramText);
+  editorMonogramFill = tile?.monogramFill !== false;
+  monogramTextInput.value = editorMonogramText;
+  monogramTextEdit = null;
+  monogramFillToggle.checked = editorMonogramFill;
   setTileEditorSaving(false);
   cancelTitleFetch();
   const nextPosition = findOpenPosition();
@@ -13348,11 +13400,15 @@ document.querySelectorAll("[data-close-url-prompt]").forEach((btn) =>
 if (urlPromptDialog) bindDialogBackdropDismiss(urlPromptDialog, closeUrlPrompt);
 
 function updateImageSourceUI() {
-  const usesImage = document.querySelector('input[name="imageSource"]:checked').value === "image";
+  const source = document.querySelector('input[name="imageSource"]:checked').value;
+  const usesImage = source === "image";
   // The hidden field stays disabled so it cannot take part in validation or
   // submission.
   document.getElementById("tileImageField").hidden = !usesImage;
   document.getElementById("tileImage").disabled = !usesImage;
+  // The character and fill also shape a favicon's fallback, but they are
+  // edited only where the monogram is the chosen icon.
+  monogramField.hidden = source !== "monogram";
 }
 
 function setEditorIconRefreshState(refreshState, statusMessage = "") {
@@ -13441,6 +13497,8 @@ function syncEditorIconAction() {
   const busy = refreshState === "loading";
   const feedbackVisible = refreshState === "successful" || refreshState === "failed";
   dialogIconPreview.dataset.iconAction = usesMonogram ? "color" : "refresh";
+  // A monogram without its fill has no color to change.
+  dialogIconActionButton.hidden = usesMonogram && !editorMonogramFill;
   dialogIconActionButton.disabled = !usesMonogram && !refreshable;
   dialogIconActionButton.setAttribute("aria-busy", String(!usesMonogram && busy));
   dialogIconActionButton.setAttribute("aria-disabled", String(!usesMonogram && (!refreshable || busy || feedbackVisible)));
@@ -13457,8 +13515,14 @@ function syncEditorIconAction() {
   dialogIconRetryButton.disabled = !refreshable;
   dialogIconRetryButton.setAttribute("aria-busy", String(busy));
   dialogIconRetryButton.setAttribute("aria-disabled", String(!refreshable || busy || feedbackVisible));
-  if (retryFocused && dialogIconRetryButton.hidden && !dialogIconActionButton.disabled) {
-    dialogIconActionButton.focus({ preventScroll: true });
+  // A hidden or disabled button can't take focus, so the chosen icon source
+  // keeps it instead.
+  if (retryFocused && dialogIconRetryButton.hidden) {
+    if (!dialogIconActionButton.hidden && !dialogIconActionButton.disabled) {
+      dialogIconActionButton.focus({ preventScroll: true });
+    } else {
+      document.querySelector('input[name="imageSource"]:checked')?.focus({ preventScroll: true });
+    }
   }
 }
 
@@ -13515,8 +13579,36 @@ async function handleEditorIconRefresh() {
   }, 1400);
 }
 
+function editorMonogram() {
+  return { monogramColor: editorMonogramColor, monogramText: editorMonogramText, monogramFill: editorMonogramFill };
+}
+
 function syncEditorFallbackIcon() {
-  setFallbackIconIdentity(dialogIconPreview, fields.title.value, normalizeUrl(fields.url.value.trim()), editorMonogramColor);
+  const url = normalizeUrl(fields.url.value.trim());
+  setFallbackIconIdentity(dialogIconPreview, fields.title.value, url, editorMonogram());
+  // An empty box means automatic, so it shows the automatic letter muted.
+  monogramTextInput.placeholder = fallbackIconFor(fields.title.value, url)?.letter || "";
+}
+
+function rememberMonogramEdit() {
+  const before = monogramTextInput.value;
+  monogramTextEdit = {
+    before,
+    start: monogramTextInput.selectionStart ?? before.length,
+    end: monogramTextInput.selectionEnd ?? before.length
+  };
+}
+
+function acceptMonogramTextInput() {
+  const edit = monogramTextEdit;
+  monogramTextEdit = null;
+  if (form.dataset.saving === "true") {
+    monogramTextInput.value = editorMonogramText;
+    return;
+  }
+  editorMonogramText = nextMonogramText(monogramTextInput.value, edit);
+  if (monogramTextInput.value !== editorMonogramText) monogramTextInput.value = editorMonogramText;
+  syncEditorFallbackIcon();
 }
 
 async function updateFaviconPreview() {
@@ -13628,6 +13720,8 @@ async function handleSave(event) {
       id: existing?.id || crypto.randomUUID(), title, url: tileUrl, image,
       iconMode: usesMonogram ? "monogram" : "",
       monogramColor: editorMonogramColor,
+      monogramText: editorMonogramText,
+      monogramFill: editorMonogramFill,
       lastImageUrl: selectedSource === "image" ? "" : rememberedIconUrl(fields.image.value)
     }, existing?.id || null, isCurrent);
     if (!savedTile) return;

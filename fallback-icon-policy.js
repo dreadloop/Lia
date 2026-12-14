@@ -22,6 +22,29 @@
     "#546577"
   ]);
   const LETTER_OR_NUMBER = /^[\p{L}\p{N}]/u;
+  const LOWERCASE_LETTER = /^\p{Ll}/u;
+  // A control character or a lone surrogate anywhere makes a grapheme unsafe
+  // to store. A grapheme that starts with a mark, a format character such as
+  // a zero-width joiner, a separator, or an unassigned code point draws
+  // nothing of its own, so it would hide the automatic letter behind a blank.
+  const UNSAFE_CHARACTER = /[\p{Cc}\p{Cs}]/u;
+  const INVISIBLE_START = /^[\p{M}\p{Cf}\p{Cn}\p{Z}]/u;
+  const TRAILING_JOINER = /\u{200D}+$/u;
+  const SEGMENTED_PREFIX_LENGTH = 1024;
+  // Long enough for every standard emoji sequence, including skin-toned
+  // couples and subdivision flags, short enough to refuse a letter buried
+  // under stacked combining marks.
+  const MAX_MONOGRAM_TEXT_LENGTH = 32;
+  // An emoji renders in color when its first code point defaults to emoji
+  // presentation, or when an emoji-capable code point carries the emoji
+  // variation selector or a skin-tone modifier. A digit, # or * is an emoji
+  // only as a full keycap. The text variation selector asks for the text form
+  // instead. A text symbol such as a music note, a playing card, or a letter
+  // followed by a stray selector keeps letter sizing.
+  const EMOJI_START = /^(?:\p{Emoji_Presentation}|[#*0-9]\u{FE0F}\u{20E3}|(?![#*0-9])\p{Emoji}(?:\u{FE0F}|\p{Emoji_Modifier}))/u;
+  const TEXT_PRESENTATION = /\u{FE0E}/u;
+  // ß has a one-character capital, though JavaScript capitalizes it as SS.
+  const SINGLE_CAPITALS = new Map([["ß", "ẞ"]]);
   const segmenter = typeof Intl === "object" && typeof Intl.Segmenter === "function"
     ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
     : null;
@@ -33,6 +56,64 @@
   function firstLetter(text) {
     const grapheme = graphemes(String(text || "")).find((segment) => LETTER_OR_NUMBER.test(segment));
     return grapheme ? grapheme.toLocaleUpperCase() : "";
+  }
+
+  /**
+   * Returns up to `count` graphemes from the start of `text`, ignoring
+   * whitespace. Only a short prefix is segmented, so a huge pasted or stored
+   * string costs no more than a short one.
+   */
+  function leadingGraphemes(text, count) {
+    const prefix = text.replace(/^\s+/u, "").slice(0, SEGMENTED_PREFIX_LENGTH).replace(/\s+/gu, "");
+    return graphemes(prefix).slice(0, count);
+  }
+
+  /**
+   * Returns the one character a custom monogram shows: the first grapheme
+   * after whitespace, with a lowercase letter capitalized. Anything that is
+   * not one visible grapheme returns "", which means automatic.
+   */
+  function sanitizeMonogramText(value) {
+    if (typeof value !== "string") return "";
+    // A joiner left at the end of a grapheme joins nothing.
+    const first = (leadingGraphemes(value, 1)[0] || "").replace(TRAILING_JOINER, "");
+    if (!first || first.length > MAX_MONOGRAM_TEXT_LENGTH
+      || UNSAFE_CHARACTER.test(first) || INVISIBLE_START.test(first)) return "";
+    if (!LOWERCASE_LETTER.test(first)) return first;
+    if (SINGLE_CAPITALS.has(first)) return SINGLE_CAPITALS.get(first);
+    // A capital that spells more than one character (the ligature ﬀ becomes
+    // FF) would no longer be one character, so the letter stays as typed.
+    const capital = first.toLocaleUpperCase();
+    return leadingGraphemes(capital, 2).length === 1 ? capital : first;
+  }
+
+  /**
+   * Keeps one character in the editor's box after an edit. `edit` holds the
+   * box's value and selection just before the edit, so the inserted text is
+   * known exactly: a typed character replaces the old one, and a paste, a drop,
+   * or a composed word keeps its first character. Text that is still one
+   * grapheme, such as an emoji finished with a skin tone or a flag's second
+   * letter, stays whole. When the inserted text has nothing that can be shown,
+   * the old character stays.
+   */
+  function nextMonogramText(value, edit = null) {
+    const text = String(value || "");
+    const leading = leadingGraphemes(text, 2);
+    if (leading.length === 0) return "";
+    if (leading.length === 1) return sanitizeMonogramText(leading[0]);
+    const before = edit && typeof edit.before === "string" ? edit.before : null;
+    let inserted = text;
+    if (before !== null) {
+      const start = Math.min(Math.max(Number(edit.start) || 0, 0), before.length);
+      const end = Math.min(Math.max(Number(edit.end) || 0, start), before.length);
+      inserted = text.slice(start, Math.max(start, text.length - (before.length - end)));
+    }
+    return sanitizeMonogramText(inserted) || sanitizeMonogramText(before || "");
+  }
+
+  function isEmojiMonogram(text) {
+    const value = String(text || "");
+    return EMOJI_START.test(value) && !TEXT_PRESENTATION.test(value);
   }
 
   function fallbackHostname(url) {
@@ -61,7 +142,9 @@
   function sanitizeTileMonogram(tile) {
     return {
       ...(tile.iconMode !== undefined ? { iconMode: tile.iconMode === "monogram" ? "monogram" : "" } : {}),
-      ...(tile.monogramColor !== undefined ? { monogramColor: sanitizeMonogramColor(tile.monogramColor) } : {})
+      ...(tile.monogramColor !== undefined ? { monogramColor: sanitizeMonogramColor(tile.monogramColor) } : {}),
+      ...(tile.monogramText !== undefined ? { monogramText: sanitizeMonogramText(tile.monogramText) } : {}),
+      ...(tile.monogramFill !== undefined ? { monogramFill: tile.monogramFill !== false } : {})
     };
   }
 
@@ -75,16 +158,20 @@
   }
 
   /**
-   * Returns a monogram, or null when neither title nor URL identifies anything.
-   * Automatic fills follow the hostname; a custom fill survives identity changes.
+   * Returns a monogram, or null when nothing identifies the shortcut.
+   * `monogram` holds a shortcut's optional monogramColor, monogramText, and
+   * monogramFill. Automatic letters follow the title and fills follow the
+   * hostname; a custom character or fill survives identity changes.
    */
-  function fallbackIconFor(title, url, customColor = "") {
+  function fallbackIconFor(title, url, monogram = {}) {
     const hostname = fallbackHostname(url);
-    const letter = firstLetter(title) || firstLetter(hostname);
+    const letter = sanitizeMonogramText(monogram.monogramText) || firstLetter(title) || firstLetter(hostname);
     if (!letter && !hostname) return null;
-    const chosenColor = sanitizeMonogramColor(customColor);
+    const chosenColor = sanitizeMonogramColor(monogram.monogramColor);
     return {
       letter,
+      emoji: isEmojiMonogram(letter),
+      fill: monogram.monogramFill !== false,
       color: chosenColor || FALLBACK_ICON_COLORS[hashString(hostname) % FALLBACK_ICON_COLORS.length],
       ...(chosenColor ? { textColor: monogramTextColor(chosenColor) } : {})
     };
@@ -93,6 +180,9 @@
   return Object.freeze({
     FALLBACK_ICON_COLORS,
     sanitizeMonogramColor,
+    sanitizeMonogramText,
+    nextMonogramText,
+    isEmojiMonogram,
     sanitizeTileMonogram,
     monogramTextColor,
     fallbackIconFor

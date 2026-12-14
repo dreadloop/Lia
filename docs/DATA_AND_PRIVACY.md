@@ -165,8 +165,11 @@ Opaque uploaded-asset references encode an asset ID and byte count; their
 internal string format is implementation-defined.
 
 Shortcuts may also store `iconMode` (`"monogram"` or an empty string) and
-`monogramColor` (a six-digit hex color or an empty string). Missing fields keep
-the existing image behavior and automatic hostname color. Explicit Monogram
+`monogramColor` (a six-digit hex color or an empty string), `monogramText` (one
+character or emoji, or an empty string for the automatic letter), and
+`monogramFill` (`false` draws the monogram without its colored tile). Missing
+fields keep the existing image behavior, automatic letter, hostname color, and
+fill. Explicit Monogram
 mode stores an empty image and makes no icon request. A chosen color remains
 stored when another icon source is selected. A shortcut saved on Favicon or
 Monogram may also store `lastImageUrl`, the HTTP(S) URL left in its Image field
@@ -347,6 +350,7 @@ privacy change, not a drop-in replacement for the choice about online features.
 | Search widget | One per profile, one row tall, 4 cells wide up to the grid's column count (5 by default) |
 | Notes widget | One local plain-text note per profile, 2×2 cells up to the grid's size (3×3 by default) and bounded to 10,000 Unicode code points; `colorMode` is `default` (Auto, follows Style and theme), `yellow` (theme-aware sticky-note colors), or `custom` (solid color); former `glass` values become Auto, with the custom color retained |
 | Shortcut title | 48 characters |
+| Custom monogram character | One grapheme, at most 32 UTF-16 code units |
 | Shortcut, icon, or background URL, or custom search or chatbot template | 8,192 characters |
 | Pasted text | 625 non-empty lines, each at most 8,192 characters |
 | Uploaded/remote icon source | 5 MB |

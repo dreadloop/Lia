@@ -507,6 +507,22 @@
           </div>
         </fieldset>
 
+        <div class="monogram-field" id="monogramField" hidden>
+          <span class="monogram-field-pair">
+            <label for="monogramTextInput">Character</label>
+            <input id="monogramTextInput" class="monogram-text-input" autocomplete="off" spellcheck="false"
+                   aria-describedby="monogramTextHint">
+            <span class="visually-hidden" id="monogramTextHint">One character. Typing another replaces it. Leave empty to use the first letter or number of the name, or of the address when the name has none.</span>
+          </span>
+          <span class="monogram-field-pair">
+            <span id="monogramFillLabel">Fill</span>
+            <label class="switch">
+              <input id="monogramFillToggle" type="checkbox" aria-labelledby="monogramFillLabel" checked>
+              <span class="slider"></span>
+            </label>
+          </span>
+        </div>
+
         <div class="image-field" id="tileImageField" hidden>
           <span class="text-field image-field-box">
             <input id="tileImage" name="image" autocomplete="off"

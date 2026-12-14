@@ -165,7 +165,7 @@ function editorHarness({ upload, save, localIcon = { blob: {}, image: 'data:imag
   fields.title.value = 'Synthetic upload'; fields.url.value = 'https://example.test';
   const cleaned = [], writes = [], paints = [], alerts = [];
   const context = loadFunctions(['handleSave', 'persistEditorTile'], {
-    state, form, fields, dialog: { open: true }, editorSessionId: 1, editorMonogramColor: '', editorLocalIcon: localIcon, URL, Error,
+    state, form, fields, dialog: { open: true }, editorSessionId: 1, editorMonogramColor: '', editorMonogramText: '', editorMonogramFill: true, editorLocalIcon: localIcon, URL, Error,
     crypto: { randomUUID: () => 'new-tile' },
     document: { querySelector: () => ({ value: 'image' }) },
     findTile: id => state.tiles.find(tile => tile.id === id), normalizeUrl: value => value, canonicalShortcutUrl: value => value,
@@ -278,7 +278,7 @@ test('uploaded icon write failures are surfaced by the editor instead of falling
   const saves = [];
   const form = { dataset: {} };
   const { policy } = loadFunctions(['handleSave'], {
-    state: { activeProfileId: 'a' }, form, dialog: { open: true }, Error, editorSessionId: 1, editorMonogramColor: '',
+    state: { activeProfileId: 'a' }, form, dialog: { open: true }, Error, editorSessionId: 1, editorMonogramColor: '', editorMonogramText: '', editorMonogramFill: true,
     fields: { id: { value: '' }, title: { value: 'Title' }, url: { value: 'https://example.test' }, image: { value: '' } },
     editorLocalIcon: { blob: {}, image: 'data:image/png;base64,AA==', name: 'icon.png' },
     document: { querySelector: () => ({ value: 'image' }) },

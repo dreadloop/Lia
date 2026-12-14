@@ -390,7 +390,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `gradient-policy.js` | Gradient background presets, preset ID sanitation, and per-theme colors |
 | `gradient-renderer.js` | Dithered WebGL drawing of gradient backgrounds; CSS gradients remain the fallback |
 | `glass-policy.js` | Glass-effect sanitation and the Glass/Opaque surface treatment |
-| `fallback-icon-policy.js` | Fallback monogram letter and fixed hostname color |
+| `fallback-icon-policy.js` | Fallback monogram letter, custom character and fill, and fixed hostname color |
 | `image-policy.js` | Header-level raster dimension parsing and limits, and the static PNG, static WebP, and ICO format checks |
 | `cache-policy.js` | Pure cache eviction/reference policies |
 | `transfer-policy.js` | Base64 asset byte accounting |
@@ -491,7 +491,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Notes widget | Occupancy at its stored size; defaults off; local text autosaves; theme/custom color, size, position, and text persist; never overlaps Search |
 | Widget sizes | Steppers block edge, full-grid, and immovable-widget sizes with a visible reason; a resize slides the other widget only when nothing else fits, and Cancel puts it back; covered shortcuts move to the nearest empty cells; Cancel restores widget and shortcuts; a smaller grid shrinks widgets to fit and moves displaced shortcuts to the nearest empty cells; missing sizes load as 5×1 and 3×3; Undo appears only when other things moved and reports a changed layout instead of overwriting it; a grid shrink that moved or shrank something offers Undo of the grid size too, and consecutive slider steps merge into one Undo |
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup; a tab that unloads mid-decode keeps cached icons and the atlas; atlas fallback, invalidation, profile-switch guards, and shared cache budget; lasting failures block for 24 hours, temporary ones back off five minutes in memory and clear on `online` |
-| Monograms | The explicit Monogram mode makes no icon request; the chosen color persists across icon-source changes, import, and duplication |
+| Monograms | The explicit Monogram mode makes no icon request; the chosen color, custom character, and fill persist across icon-source changes, import, and duplication; an empty character stays automatic |
 | Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup; a tab that unloads mid-decode keeps the cached original and derivative; gradient presets follow the effective theme, keep their own pattern, and survive reload, profile switch, and failed saves; the WebGL drawing stays dithered, stacks overlapping clouds like the CSS fallback (first layer on top), falls back to CSS without WebGL, and recovers a lost context when the tab becomes visible; orphan deletion checks stored metadata |
 | Image fields | Paste, drop, and Choose validate before use; a rejected image keeps the current one; the local-image chip shows a thumbnail and the stored dimensions, the same after a reload; typing cannot change a local image; × also forgets the remembered background URL; file drops that miss the field never replace Lia |
 | Label colors | Automatic solid/image contrast; White, Black, and retained Custom values |

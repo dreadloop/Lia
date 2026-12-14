@@ -52,7 +52,11 @@ that requires sign-in may be generic.
 Choose one icon source:
 
 - **Favicon** requests the site's icon through Google's favicon service.
-- **Monogram** draws the name's first letter on a color you can change.
+- **Monogram** draws the name's first letter on a color you can change. Type
+  a letter, number, symbol, or emoji in **Character** to use it instead; leave
+  it empty to follow the name. Turn off **Fill** to drop the colored tile and
+  show the character on the background. A favicon that can't load shows the
+  same character.
 - **Image** uses an image you provide. Type or paste an HTTP(S) image URL, and
   Lia downloads it without your cookies or sign-in and keeps a validated local
   cache. Images that need a sign-in do not load. Or paste an image with Cmd+V
@@ -209,8 +213,8 @@ With profiles on and more than one profile, **Copy to** appears next to
 bar. It lists your other profiles in the order of the profile menu. A profile
 whose saved data Lia cannot read is listed but cannot be chosen.
 
-- Each copy keeps the name, URL, icon, and monogram color, including an
-  uploaded icon. Search and Notes are never copied.
+- Each copy keeps the name, URL, icon, and monogram color, character, and
+  Fill, including an uploaded icon. Search and Notes are never copied.
 - Copies go into the other profile's first empty cells, left to right and top
   to bottom, in the order the shortcuts appear here. Nothing already in that
   profile moves.
@@ -232,9 +236,10 @@ Press **Cmd+V** (**Ctrl+V**) anywhere on the page outside a text field to paste
 into the open profile. You can switch profiles, or use another Lia tab or
 window, first.
 
-- Shortcuts copied in Lia keep their names, icons, and monogram colors. After
-  you delete the original of a shortcut with an uploaded icon, Lia soon
-  removes that icon, and a later paste uses the site's favicon instead.
+- Shortcuts copied in Lia keep their names, icons, and monogram colors,
+  characters, and Fill. After you delete the original of a shortcut with an
+  uploaded icon, Lia soon removes that icon, and a later paste uses the site's
+  favicon instead.
 - Links copied from anywhere else, one per line, become shortcuts the way
   **Add multiple shortcuts** adds them. A line can be a full `http://` or
   `https://` URL or a bare address such as `example.com`. If any line is not a

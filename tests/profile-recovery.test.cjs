@@ -151,6 +151,33 @@ test("recovery retains monogram choices, repairs unsafe colors, and detects colo
   assert.equal(policy.storedProfileMatches({ ...profile, tiles: profile.tiles.map((tile, index) => index ? tile : { ...tile, monogramColor: "#000000" }) }, profile), false);
 });
 
+test("recovery keeps a custom monogram character and fill, repairs bad ones, and detects changes", () => {
+  const { policy } = createHarness();
+  const original = { id: "char", title: "Bank", url: "https://bank.example/", image: "", iconMode: "monogram", x: 0, y: 0 };
+  const stored = {
+    id: "profile", name: "Default", settings: { ...DEFAULT_SETTINGS },
+    tiles: [
+      { ...original, monogramText: "🏦", monogramFill: false },
+      { ...original, id: "legacy", x: 1 },
+      { ...original, id: "unsafe", x: 2, monogramText: "bank", monogramFill: "off" }
+    ]
+  };
+  const profile = policy.recoverStoredProfiles([stored], "profile").profiles[0];
+  assert.equal(profile.tiles[0].monogramText, "🏦");
+  assert.equal(profile.tiles[0].monogramFill, false);
+  // Records saved before these fields existed stay as they are.
+  assert.equal("monogramText" in profile.tiles[1], false);
+  assert.equal("monogramFill" in profile.tiles[1], false);
+  assert.equal(profile.tiles[2].monogramText, "B");
+  assert.equal(profile.tiles[2].monogramFill, true);
+  assert.equal(policy.storedProfileMatches(profile, profile), true);
+  // The repaired record differs from what is stored, so it is written back once.
+  assert.equal(policy.storedProfileMatches(stored, profile), false);
+  for (const change of [{ monogramText: "C" }, { monogramFill: true }]) {
+    assert.equal(policy.storedProfileMatches({ ...profile, tiles: profile.tiles.map((tile, index) => index ? tile : { ...tile, ...change }) }, profile), false);
+  }
+});
+
 test("recovery keeps a valid remembered icon URL and drops an unsafe one", () => {
   const { policy } = createHarness();
   const original = { id: "kept", title: "Garden", url: "https://garden.example/", image: "", x: 0, y: 0 };
