@@ -134,8 +134,8 @@ the menu, Lia shows the "Grid is full" message in the next Lia tab you view.
 ### Drop a link
 
 Add a shortcut by dragging a link from a web page, the bookmarks bar, or the
-address bar's site icon onto an empty grid cell. The outlined cell shows where
-it will land. The shortcut appears right away, titled with the link text or the
+address bar's site icon onto an empty grid cell. A glowing slot shows where
+its icon will land. The shortcut appears right away, titled with the link text or the
 site's hostname. With Online features on, Lia then replaces that with the page's
 title, the same title it suggests when you add a shortcut with **+**, unless you
 rename the shortcut first. Drops on shortcuts, Search, Notes, outside the grid, and links
@@ -148,8 +148,9 @@ text-drop behavior.
 - Drag a shortcut by its icon or three-dot control to an empty cell to move it.
 - Drag it onto another shortcut to swap their positions.
 - Press **Escape** to cancel a shortcut or widget drag.
-- While dragging, Lia reveals the grid and outlines the current landing cell.
-  Blocked cells and movement beyond the grid use an invalid-target treatment.
+- While dragging, Lia shows a slot in each empty cell, and the place the
+  shortcut will land glows blue. A blocked place glows red, and dragging
+  beyond the grid dims what you hold.
   Starting a drag closes any open menu.
 - Drag empty board space to pan when the configured grid is larger than the
   viewport.
@@ -167,12 +168,15 @@ text-drop behavior.
 Settings allow 1–25 columns and 1–25 rows. Lia refuses a smaller grid that
 cannot hold all current shortcuts and refuses new shortcuts when no cell is
 available. While a dimension slider is being adjusted, the board shows the
-new size in place: shortcuts that would move slide into their new cells with
+new size in place, with its size at the top and a slot in each
+empty cell: shortcuts that would move slide into their new cells with
 the amber moved dot, the search bar and notes move or shrink with it, and an
 inline warning also reports when the search bar will move. A shortcut that no
 longer fits, or that a widget now covers, moves to the nearest empty cell.
 Releasing a valid slider change saves it and leaves everything where the
-preview showed it; an invalid size returns to the current value.
+preview showed it. A size too small for your shortcuts dims the board, which
+stays where it is, shows the requested size as a soft red tray behind it with
+**Too small** next to the size, and returns to the current value on release.
 
 When a smaller grid moves shortcuts or a widget, or shrinks a widget, a
 notification offers **Undo** for five seconds. Undo restores the earlier grid
@@ -322,7 +326,7 @@ control is its drag handle:
 - click or keyboard-activate it to choose the search engine and chatbot service,
   or to change its width;
 - drag it to move the complete search bar;
-- use the outlined preview to see whether its current destination is valid;
+- use the glowing preview to see whether its current destination is valid;
 - when a valid destination covers shortcuts, Lia moves those shortcuts into
   the cells the search bar just vacated. Before the drop, those shortcuts
   already sit in their new cells with the amber moved dot.

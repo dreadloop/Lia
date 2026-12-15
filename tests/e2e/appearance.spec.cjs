@@ -284,8 +284,10 @@ test("grid dimensions preview the resized board in place and commit on release",
     slider.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
-  await expect(grid).toHaveClass(/is-dimension-previewing/);
-  await expect(grid).not.toHaveClass(/is-dimension-preview-invalid/);
+  const gridPreview = liaPage.locator("#gridPreview");
+  await expect(gridPreview).toHaveClass(/is-visible/);
+  await expect(gridPreview).toHaveClass(/is-sizing/);
+  await expect(gridPreview).not.toHaveClass(/is-invalid/);
   await expect(liaPage.locator("#gridDimensionStatus"))
     .toHaveText("Releasing will move 3 shortcuts and Search.");
   // The live grid keeps its size while Search previews at its cell in the
@@ -299,17 +301,18 @@ test("grid dimensions preview the resized board in place and commit on release",
     return `${(currentWidth - candidateWidth) / 2 + candidate.searchWidget.x * (cell + gap)}px`;
   });
   await expect(searchWidget).toHaveCSS("--search-x", searchPreview);
-  await expect.poll(() => grid.evaluate((element) => (
-    getComputedStyle(element, "::before").opacity
-  ))).toBe("1");
-  expect(await grid.evaluate((element) => (
-    Number.parseFloat(getComputedStyle(element, "::before").width)
-      < element.getBoundingClientRect().width
+  const frame = liaPage.locator("#gridPreviewSlots");
+  await expect.poll(() => frame.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
+  expect(await frame.evaluate((element) => (
+    Number.parseFloat(getComputedStyle(element).width)
+      < grid.getBoundingClientRect().width
   ))).toBe(true);
-  // The preview frames the candidate 5-column grid, centered on the live grid.
-  const dimensionPreview = await grid.evaluate((element) => {
+  // The preview spans the candidate 5-column grid, centered on the live grid.
+  // It eases to its size, so wait for it to settle.
+  await liaPage.waitForTimeout(250);
+  const dimensionPreview = await frame.evaluate((element) => {
     const { cell, gap } = gridMetrics();
-    const style = getComputedStyle(element, "::before");
+    const style = getComputedStyle(element);
     const candidateWidth = 5 * cell + 4 * gap;
     const currentWidth = state.settings.columns * cell + (state.settings.columns - 1) * gap;
     const currentHeight = state.settings.rows * cell + (state.settings.rows - 1) * gap;
@@ -334,7 +337,7 @@ test("grid dimensions preview the resized board in place and commit on release",
     slider.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
-  await expect(grid).not.toHaveClass(/is-dimension-previewing/);
+  await expect(gridPreview).not.toHaveClass(/is-visible/);
   await expect(liaPage.locator("#gridDimensionStatus")).toBeHidden();
   await expect.poll(async () => (await readActiveProfile(liaPage)).settings.columns).toBe(5);
   await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget.x).toBe(0);
@@ -351,18 +354,19 @@ test("grid dimension preview clears when the slider returns to its starting valu
     slider.value = String(Number(slider.value) - 1);
     slider.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await expect(grid).toHaveClass(/is-dimension-previewing/);
+  const gridPreview = liaPage.locator("#gridPreview");
+  await expect(gridPreview).toHaveClass(/is-visible/);
 
   await columnsInput.evaluate((slider, value) => {
     slider.value = value;
     slider.dispatchEvent(new Event("input", { bubbles: true }));
   }, committedColumns);
 
-  await expect(grid).toHaveClass(/is-dimension-previewing/);
+  await expect(gridPreview).toHaveClass(/is-visible/);
   await columnsInput.dispatchEvent("pointerup");
 
-  await expect(grid).not.toHaveClass(/is-dimension-previewing/);
-  await expect(grid).not.toHaveClass(/is-dimension-preview-invalid/);
+  await expect(gridPreview).not.toHaveClass(/is-visible/);
+  await expect(gridPreview).not.toHaveClass(/is-invalid/);
   await expect(liaPage.locator("#gridDimensionStatus")).toBeHidden();
   await expect.poll(async () => (await readActiveProfile(liaPage)).settings.columns)
     .toBe(Number(committedColumns));

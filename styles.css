@@ -89,27 +89,39 @@
      in the grid size preview and the widget size map. */
   --new-mark: #2f6fed;
   --moved-mark: #f0b400;
-  /* Drag previews sit directly over arbitrary user backgrounds, so their
-     contrast cannot depend on the active theme or accent alone. */
-  --drop-preview-veil: rgba(12, 18, 26, 0.1);
-  --drop-preview-grid-light: rgba(255, 255, 255, 0.3);
-  --drop-preview-grid-dark: rgba(8, 12, 18, 0.32);
-  --drop-preview-edge-light: rgba(255, 255, 255, 0.9);
-  --drop-preview-edge-dark: rgba(8, 12, 18, 0.68);
-  --drop-preview-invalid-edge: #b51b1d;
-  /* Landing targets: one cell for a shortcut, a footprint for a widget, and
-     one cell per member for a group. */
-  --drop-target-edge: color-mix(in srgb, #2f6fed 74%, var(--ink));
-  --drop-target-fill: color-mix(in srgb, #2f6fed 13%, transparent);
-  --drop-target-shadow: 0 4px 16px color-mix(in srgb, #2f6fed 22%, transparent);
-  --drop-target-invalid-fill: color-mix(in srgb, #c71616 13%, transparent);
-  --drop-target-invalid-shadow: 0 4px 16px color-mix(in srgb, #c71616 24%, transparent);
+  /* Drag and grid size previews sit directly over arbitrary user backgrounds,
+     so their contrast cannot depend on the active theme or accent alone. Each
+     slot pairs a light hairline with a dark one so it reads on pale and dark
+     wallpapers alike. */
+  --grid-preview-slot-fill: rgba(150, 156, 168, 0.16);
+  --grid-preview-slot-edge-light: rgba(255, 255, 255, 0.14);
+  --grid-preview-slot-edge-dark: rgba(0, 0, 0, 0.16);
+  /* A grid size too small to keep everything shows the requested size as a
+     soft red tray behind the dimmed board. */
+  --grid-preview-tray-fill: rgba(255, 107, 107, 0.1);
+  --grid-preview-tray-edge: rgba(255, 107, 107, 0.3);
+  --grid-preview-tray-glow: rgba(255, 107, 107, 0.12);
+  --grid-preview-dimmed-opacity: 0.4;
+  --drag-outside-opacity: 0.5;
+  /* Landing targets glow: an icon-shaped slot for a shortcut, a card for a
+     widget, and one slot per member for a group. */
+  --drop-target-edge: color-mix(in srgb, #2f6fed 70%, white);
+  --drop-target-fill: color-mix(in srgb, #2f6fed 24%, transparent);
+  --drop-target-shadow:
+    0 0 0 3px color-mix(in srgb, #2f6fed 16%, transparent),
+    0 0 24px color-mix(in srgb, #2f6fed 42%, transparent);
+  --drop-target-invalid-edge: color-mix(in srgb, #e5484d 72%, white);
+  --drop-target-invalid-fill: color-mix(in srgb, #e5484d 22%, transparent);
+  --drop-target-invalid-shadow:
+    0 0 0 3px color-mix(in srgb, #e5484d 14%, transparent),
+    0 0 22px color-mix(in srgb, #e5484d 38%, transparent);
   --columns: 11;
   --rows: 7;
   --radius-sm: 6px;
   --radius: 8px;
   --radius-md: 10px;
   --radius-lg: 16px;
+  --radius-xl: 20px;
   accent-color: var(--accent);
 }
 
@@ -1087,63 +1099,31 @@ dialog .segmented span {
   initial-value: 0px;
 }
 
-@property --dimension-preview-x {
+/* The preview frame's rectangle, in grid coordinates. Registered so the frame,
+   its cut-off shading and the size label ease together when the requested
+   size changes, and inherited so all three read one value. */
+@property --grid-preview-x {
   syntax: "<length>";
-  inherits: false;
+  inherits: true;
   initial-value: 0px;
 }
 
-@property --dimension-preview-y {
+@property --grid-preview-y {
   syntax: "<length>";
-  inherits: false;
+  inherits: true;
   initial-value: 0px;
 }
 
-@property --dimension-preview-width {
-  syntax: "<length-percentage>";
-  inherits: false;
-  initial-value: 100%;
+@property --grid-preview-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
 }
 
-@property --dimension-preview-height {
-  syntax: "<length-percentage>";
-  inherits: false;
-  initial-value: 100%;
-}
-
-.grid::before,
-.grid::after {
-  position: absolute;
-  pointer-events: none;
-  content: "";
-  opacity: 0;
-}
-
-.grid::before {
-  inset: var(--grid-overlay-inset, 0);
-  z-index: 0;
-  border-radius: var(--radius-md);
-  background-color: var(--drop-preview-veil);
-  background-image:
-    linear-gradient(
-      to right,
-      var(--drop-preview-grid-light) 1px,
-      var(--drop-preview-grid-dark) 1px 2px,
-      transparent 2px
-    ),
-    linear-gradient(
-      to bottom,
-      var(--drop-preview-grid-light) 1px,
-      var(--drop-preview-grid-dark) 1px 2px,
-      transparent 2px
-    );
-  background-size:
-    calc(var(--cell) + var(--gap)) calc(var(--cell) + var(--gap)),
-    calc(var(--cell) + var(--gap)) calc(var(--cell) + var(--gap));
-  box-shadow:
-    inset 0 0 0 1px var(--drop-preview-edge-light),
-    inset 0 0 0 2px var(--drop-preview-edge-dark);
-  transition: opacity 100ms ease;
+@property --grid-preview-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
 }
 
 .grid::after {
@@ -1151,16 +1131,20 @@ dialog .segmented span {
   --drop-preview-y: inherit;
   --drop-preview-width: inherit;
   --drop-preview-height: inherit;
+  position: absolute;
   top: var(--drop-preview-y);
   left: var(--drop-preview-x);
   z-index: 4;
   box-sizing: border-box;
   width: var(--drop-preview-width);
   height: var(--drop-preview-height);
-  border: 2px solid var(--drop-target-edge);
+  border: 1.5px solid var(--drop-target-edge);
   border-radius: var(--radius-lg);
   background: var(--drop-target-fill);
   box-shadow: var(--drop-target-shadow);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
   transform: scale(0.97);
   transition:
     opacity 80ms ease,
@@ -1168,43 +1152,181 @@ dialog .segmented span {
     transform 80ms ease;
 }
 
-.grid.is-drop-previewing::before,
-.grid.is-drop-previewing.has-drop-target::after {
-  opacity: 1;
+/* A shortcut lands as an icon-shaped slot where its icon will sit. */
+.grid.has-slot-target::after {
+  --icon-art-size: var(--icon);
+  top: calc(var(--drop-preview-y) + var(--tile-padding-top));
+  left: calc(var(--drop-preview-x) + (var(--cell) - var(--icon)) / 2);
+  width: var(--icon);
+  height: var(--icon);
+  border-radius: calc(var(--icon-art-size) * 16 / 90);
 }
 
-.grid.is-dimension-previewing::before {
-  --dimension-preview-x: inherit;
-  --dimension-preview-y: inherit;
-  --dimension-preview-width: inherit;
-  --dimension-preview-height: inherit;
-  inset: auto;
-  top: var(--dimension-preview-y);
-  left: var(--dimension-preview-x);
-  width: var(--dimension-preview-width);
-  height: var(--dimension-preview-height);
-  opacity: 1;
-}
-
-.grid.is-dimension-preview-invalid::before {
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, #c71616 72%, var(--ink));
+body.hide-labels .grid.has-slot-target::after {
+  --icon-art-size: var(--icon);
+  top: calc(var(--drop-preview-y) + (var(--cell) - var(--icon)) / 2);
 }
 
 .grid.is-drop-previewing.has-drop-target::after {
+  opacity: 1;
   transform: scale(1);
 }
 
 .grid.is-drop-previewing.has-invalid-drop-target::after {
-  border-color: var(--drop-preview-invalid-edge);
+  border-color: var(--drop-target-invalid-edge);
   background: var(--drop-target-invalid-fill);
   box-shadow: var(--drop-target-invalid-shadow);
 }
 
-.grid.is-drop-outside::before {
-  box-shadow: inset 0 0 0 2px var(--drop-preview-invalid-edge);
+/* The grid preview shows during drags and while a grid size slider is held:
+   an icon-shaped slot in every cell that nothing will cover, so the free
+   cells are visible without lines across the shortcuts and widgets. A size
+   too small to keep everything adds a soft red tray of the requested size
+   and dims the board, which holds still. The container sets no z-index or
+   opacity, so it adds no stacking context and its layers sit among the
+   board's: the tray and slots under the shortcuts and widgets, which slide
+   over them, and the size label, which shows only while a slider is held,
+   above everything on the board. */
+.grid-preview {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition:
+    --grid-preview-x 140ms ease,
+    --grid-preview-y 140ms ease,
+    --grid-preview-width 140ms ease,
+    --grid-preview-height 140ms ease;
 }
 
-/* A group drag shows one target per member, styled like the single target. */
+/* A rectangle the preview takes at once, such as after a window resize or
+   when it comes back during a cancelled scrub's fade, does not ease. */
+.grid-preview.is-placing {
+  transition: none;
+}
+
+/* A preview whose view is replaced, as on a profile switch, goes at once. */
+.grid-preview.is-hiding > * {
+  transition: none;
+}
+
+.grid-preview > * {
+  position: absolute;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.grid-preview.is-visible > .grid-preview-slots,
+.grid-preview.is-visible.is-invalid.is-sizing > .grid-preview-tray,
+.grid-preview.is-visible.is-sizing > .grid-preview-size {
+  opacity: 1;
+  transition-duration: 120ms;
+}
+
+.grid-preview-tray,
+.grid-preview-slots {
+  top: var(--grid-preview-y);
+  left: var(--grid-preview-x);
+  width: var(--grid-preview-width);
+  height: var(--grid-preview-height);
+  z-index: 0;
+}
+
+/* The tray has no hard line, only a faint inner rim and glow, so it reads as
+   the space the requested size would have. */
+.grid-preview-tray {
+  border-radius: var(--radius-xl);
+  background: var(--grid-preview-tray-fill);
+  box-shadow:
+    inset 0 0 0 1px var(--grid-preview-tray-edge),
+    inset 0 0 40px var(--grid-preview-tray-glow);
+}
+
+/* Shortcuts and widgets dim while the requested size cannot keep them, and
+   the held item dims while it is outside the grid, where it cannot land. */
+.grid:has(> .grid-preview.is-visible.is-invalid.is-sizing) :is(.tile, .search-widget, .notes-widget) {
+  opacity: var(--grid-preview-dimmed-opacity);
+}
+
+.grid:has(> .grid-preview.is-visible.is-invalid:not(.is-sizing)) :is(.tile, .search-widget, .notes-widget).dragging {
+  opacity: var(--drag-outside-opacity);
+}
+
+/* Slots match the shortcut icon's size, shape and place in its cell. */
+.grid-preview-slot {
+  --icon-art-size: var(--icon);
+  position: absolute;
+  top: calc(var(--gap) / 2 + var(--slot-y) * (var(--cell) + var(--gap)) + var(--tile-padding-top));
+  left: calc(var(--gap) / 2 + var(--slot-x) * (var(--cell) + var(--gap)) + (var(--cell) - var(--icon)) / 2);
+  width: var(--icon);
+  height: var(--icon);
+  border-radius: calc(var(--icon-art-size) * 16 / 90);
+  background: var(--grid-preview-slot-fill);
+  box-shadow:
+    0 0 0 1px var(--grid-preview-slot-edge-dark),
+    inset 0 0 0 1px var(--grid-preview-slot-edge-light);
+  animation: grid-preview-slot-in 140ms ease both;
+}
+
+body.hide-labels .grid-preview-slot {
+  top: calc(var(--gap) / 2 + var(--slot-y) * (var(--cell) + var(--gap)) + (var(--cell) - var(--icon)) / 2);
+}
+
+@keyframes grid-preview-slot-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The requested size, centered on the preview's top edge while a slider is
+   held. The settings status line already announces the change, so this
+   label is hidden from assistive technology. */
+.grid-preview-size {
+  top: var(--grid-preview-y);
+  left: calc(var(--grid-preview-x) + var(--grid-preview-width) / 2 + var(--grid-preview-size-shift, 0px));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  color: #ededed;
+  background: rgba(24, 24, 28, 0.86);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 4px 14px rgba(0, 0, 0, 0.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.grid-preview-size-times {
+  color: #b8b8bc;
+  font-weight: 500;
+}
+
+.grid-preview-size-warning {
+  margin-left: 6px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ff8a8a;
+}
+
+.grid-preview-size-warning[hidden] {
+  display: none;
+}
+
+.grid-preview.is-invalid > .grid-preview-size {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 107, 107, 0.55),
+    0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+/* A group drag shows one slot per member, styled like the single target. */
 .group-drop-preview {
   position: absolute;
   inset: 0;
@@ -1213,14 +1335,20 @@ dialog .segmented span {
 }
 
 .group-drop-preview > span {
+  --icon-art-size: var(--icon);
   position: absolute;
   box-sizing: border-box;
-  width: var(--cell);
-  height: var(--cell);
-  border: 2px solid var(--drop-target-edge);
-  border-radius: var(--radius-lg);
+  width: var(--icon);
+  height: var(--icon);
+  margin: var(--tile-padding-top) 0 0 calc((var(--cell) - var(--icon)) / 2);
+  border: 1.5px solid var(--drop-target-edge);
+  border-radius: calc(var(--icon-art-size) * 16 / 90);
   background: var(--drop-target-fill);
   box-shadow: var(--drop-target-shadow);
+}
+
+body.hide-labels .group-drop-preview > span {
+  margin-top: calc((var(--cell) - var(--icon)) / 2);
 }
 
 .group-drop-preview > span[hidden] {
@@ -1228,7 +1356,7 @@ dialog .segmented span {
 }
 
 .group-drop-preview.is-invalid > span {
-  border-color: var(--drop-preview-invalid-edge);
+  border-color: var(--drop-target-invalid-edge);
   background: var(--drop-target-invalid-fill);
   box-shadow: var(--drop-target-invalid-shadow);
 }

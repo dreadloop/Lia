@@ -67,7 +67,7 @@ test("dragging shortcuts into edge cells uses the full visible drop area and per
   expect(mdnReloaded.x).toBeCloseTo(chromiumStart.x, 0);
 });
 
-test("shortcut dragging reveals the grid and reports valid, blocked, and outside targets", async ({ liaPage }) => {
+test("shortcut dragging shows the grid preview and reports valid, blocked, and outside targets", async ({ liaPage }) => {
   const grid = liaPage.locator("#grid");
   const mdnTile = liaPage.locator(".tile").filter({ hasText: "Wikipedia" });
   const tileBox = await mdnTile.boundingBox();
@@ -77,10 +77,16 @@ test("shortcut dragging reveals the grid and reports valid, blocked, and outside
     return {
       cell: Number.parseFloat(styles.getPropertyValue("--cell")),
       gap: Number.parseFloat(styles.getPropertyValue("--gap")),
-      overlayInset: Number.parseFloat(getComputedStyle(element, "::before").left)
+      icon: Number.parseFloat(styles.getPropertyValue("--icon")),
+      paddingTop: Number.parseFloat(styles.getPropertyValue("--tile-padding-top")),
+      // The hidden preview waits on the committed grid, half a gap outside it.
+      overlayInset: Number.parseFloat(getComputedStyle(document.querySelector("#gridPreviewSlots")).left)
     };
   });
   const stride = metrics.cell + metrics.gap;
+  // A shortcut's target is a slot where its icon will sit.
+  const slotX = (x) => `${x * stride + (metrics.cell - metrics.icon) / 2}px`;
+  const slotY = (y) => `${y * stride + metrics.paddingTop}px`;
   expect(metrics.overlayInset).toBe(metrics.gap / -2);
   expect(tileBox).not.toBeNull();
   expect(gridBox).not.toBeNull();
@@ -99,21 +105,28 @@ test("shortcut dragging reveals the grid and reports valid, blocked, and outside
   await expect(grid).toHaveClass(/is-drop-previewing/);
   await expect(grid).toHaveClass(/has-drop-target/);
   await expect(grid).not.toHaveClass(/has-invalid-drop-target/);
+  await expect(liaPage.locator("#gridPreview")).toHaveClass(/is-visible/);
+  await expect(liaPage.locator("#gridPreview")).not.toHaveClass(/is-invalid/);
   await expect.poll(
-    () => grid.evaluate((element) => getComputedStyle(element, "::before").opacity)
+    () => liaPage.locator("#gridPreviewSlots").evaluate((element) => getComputedStyle(element).opacity)
   ).toBe("1");
   await expect(grid).toHaveCSS("--drop-preview-x", `${6 * stride}px`);
+  await expect(grid).toHaveClass(/has-slot-target/);
   expect(await grid.evaluate((element) => {
     const preview = getComputedStyle(element, "::after");
     return {
       boxSizing: preview.boxSizing,
+      left: preview.left,
+      top: preview.top,
       width: preview.width,
       height: preview.height
     };
   })).toEqual({
     boxSizing: "border-box",
-    width: `${metrics.cell}px`,
-    height: `${metrics.cell}px`
+    left: slotX(6),
+    top: slotY(0),
+    width: `${metrics.icon}px`,
+    height: `${metrics.icon}px`
   });
 
   await liaPage.mouse.move(
@@ -123,13 +136,15 @@ test("shortcut dragging reveals the grid and reports valid, blocked, and outside
   );
   await expect(grid).toHaveClass(/has-invalid-drop-target/);
   expect(await grid.evaluate((element) => getComputedStyle(element, "::after").left))
-    .toBe(`${3 * stride}px`);
+    .toBe(slotX(3));
   expect(await grid.evaluate((element) => getComputedStyle(element, "::after").top))
-    .toBe(`${2 * stride}px`);
+    .toBe(slotY(2));
 
   await liaPage.mouse.move(gridBox.x - 8, gridBox.y + tileBox.height / 2, { steps: 4 });
-  await expect(grid).toHaveClass(/is-drop-outside/);
+  await expect(liaPage.locator("#gridPreview")).toHaveClass(/is-invalid/);
   await expect(grid).not.toHaveClass(/has-drop-target/);
+  // The held shortcut dims while it cannot land.
+  await expect.poll(() => mdnTile.evaluate((element) => getComputedStyle(element).opacity)).toBe("0.5");
 
   await liaPage.mouse.move(
     gridBox.x + 2 * stride + tileBox.width / 2,
@@ -141,10 +156,11 @@ test("shortcut dragging reveals the grid and reports valid, blocked, and outside
   await liaPage.mouse.up();
 
   await expect(grid).not.toHaveClass(/is-drop-previewing/);
+  await expect(liaPage.locator("#gridPreview")).not.toHaveClass(/is-visible/);
   expect(await grid.evaluate((element) => getComputedStyle(element, "::after").left))
-    .toBe(`${2 * stride}px`);
+    .toBe(slotX(2));
   expect(await grid.evaluate((element) => getComputedStyle(element, "::after").top))
-    .toBe(`${stride}px`);
+    .toBe(slotY(1));
   await expect.poll(async () => (await mdnTile.boundingBox()).x)
     .toBeCloseTo(gridBox.x + 2 * stride, 0);
   await expect.poll(async () => (await mdnTile.boundingBox()).y)
@@ -155,7 +171,7 @@ test("shortcut dragging reveals the grid and reports valid, blocked, and outside
     const root = getComputedStyle(document.documentElement);
     return {
       gap: Number.parseFloat(root.getPropertyValue("--gap")),
-      overlayInset: Number.parseFloat(getComputedStyle(element, "::before").left)
+      overlayInset: Number.parseFloat(getComputedStyle(document.querySelector("#gridPreviewSlots")).left)
     };
   })).toEqual({ gap: 6, overlayInset: -3 });
 });

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Holding the Columns or Rows slider, or dragging anything on the board, now shows a soft icon-shaped slot in each empty cell, instead of drawing lines across every cell and an outline around the grid. The slider also shows the new size, such as **7 × 5**, at the top of the new size. A size too small for your shortcuts dims the board, which holds still, and shows the requested size as a soft red tray behind it, with **Too small** next to the size. A dragged shortcut now lands on a glowing slot where its icon will sit, and Search and Notes on a glowing card, instead of an outlined cell. Dragging anything outside the grid dims it, instead of turning an outline red.
+- Switching to another window while holding the Columns or Rows slider now ends the preview and puts the slider back, instead of leaving the unsaved size on screen.
+- Resizing the window during a drag now keeps the drop target on the cell under the pointer.
 - **Undo** after a Columns or Rows change now leaves Settings open, with the slider back at the size you undid to, instead of closing it. Dismissing the notification no longer closes Settings either.
 - With profiles on, the settings panel's first heading names the profile you're editing, such as **Personal | Settings**, and follows renames and switches. With profiles off it reads **Profile | Settings**, and the second heading reads **System | Settings**. Small icons tell the two apart, and a long profile name ends in "…".
 - Notes **Yellow** is now a pale butter yellow in light themes and a warmer sticky-note yellow in dark themes, instead of a mustard yellow in dark. Every Notes background now has the same outline as Auto, instead of a light or dark line that followed the note's text color. The Notes and Search settings titles read **Notes | Settings** and **Search | Settings**. Clicking into Notes or Search shows a softer outline, half as bright as before.

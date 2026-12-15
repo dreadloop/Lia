@@ -415,8 +415,8 @@ unchanged.
 
 Row and column slider input prepares a detached candidate with the same
 placement used by the final commit. While the slider moves, the board shows
-that candidate: the CSS-generated lattice and edge outline the new size,
-centered as the committed grid will be, and every shortcut, Search, and Notes
+that candidate: the grid preview's edge outlines the new size, centered as
+the committed grid will be, with a slot in each empty cell, and every shortcut, Search, and Notes
 sit at their candidate cells offset by the re-centering (see
 [Move previews](#move-previews)). `gridDimensionPreviewOrigin` computes that
 offset per axis the way the board will lay out: `.board-wrap` centers the grid
@@ -676,8 +676,8 @@ the final shortcut drop. Search dragging calls `prepareSearchDrop()` only when
 its rounded target changes, previews its full footprint, and marks only
 shortcuts that the prepared drop would relocate. Notes uses the same
 target-change check and outside-grid boundary feedback for its footprint.
-The grid lattice is CSS-generated, so pointer movement does not create or
-rebuild per-cell DOM nodes.
+The grid preview (`#gridPreview`, below) shows its slots and edge during every
+drag.
 
 #### Move previews
 
@@ -711,6 +711,83 @@ preview while the older save is pending. Clearing at release, before the save,
 would slide the shortcuts home and then back. When the hold ends, writing the
 committed positions back changes nothing after a commit and restores them
 after a failure.
+
+#### Grid preview
+
+`#gridPreview` is an `aria-hidden` layer inside `#grid`. It shows while a grid
+slider is held and during every drag (shortcut, group, Search, Notes, or a
+link dragged in), and replaces the grid lines Lia drew before. It has three
+parts that read one rectangle from `--grid-preview-x`, `-y`, `-width`, and
+`-height`. The container sets no z-index, so each part stacks among the
+board's own layers. It draws no edge around the grid:
+
+- `.grid-preview-tray` shows only when a held slider's size is too small: a
+  soft red fill with a faint inner rim and glow, 20px corners
+  (`--radius-xl`), and no hard line. It sits at z-index 0, behind the
+  shortcuts and widgets. While it shows, a `.grid:has(...)` rule dims every
+  shortcut and widget to `--grid-preview-dimmed-opacity` (0.4), and the board
+  stays where it is, since an invalid candidate moves nothing.
+- `.grid-preview-slots` holds the slots, under shortcuts (z-index 1) and
+  widgets (2), so an item sliding into a cell passes over its slot.
+- `.grid-preview-size` is the "7 × 5" pill on the preview's top edge, shown
+  only while a slider is held, with "Too small" when the size is invalid.
+  `placeGridPreviewSize` shifts it sideways, through
+  `--grid-preview-size-shift`, only as far as it takes to stay inside the
+  board's visible area and clear of the open Settings menu, where the slider
+  is.
+
+Drop targets glow: a blue fill, a light hairline, and a soft outer glow from
+`--drop-target-edge`, `-fill`, and `-shadow`, or their `-invalid-` red
+versions on a blocked target. `showDropPreview` takes `slot`, true by default
+for a shortcut or a link dropped in, false for Search and Notes. A slot target
+adds `has-slot-target` to `#grid`, which shapes `.grid::after` like the icon:
+`--icon` square, inset like the icon in its cell, with the icon's corner
+radius, including the hidden-labels position. The class changes only with a
+new target, so a target that goes away fades in its own shape. Widget targets
+keep their footprint's card shape. A group's `.group-drop-preview > span`
+members are slots too.
+
+`gridPreviewLayout` returns what to draw. During a slider scrub it uses the
+candidate's bounds, origin (from `gridDimensionPreviewOrigin`), shortcuts,
+Search, and Notes; an invalid candidate draws no slots. During a drag it uses
+the committed bounds with an origin of zero, places shortcuts at their
+previewed moves, leaves out the dragged shortcut or group and the dragged
+widget, and counts the drop target's footprint as covered. A slider preview
+still held while its save runs places shortcuts on the candidate grid, so a
+drag started meanwhile ignores it. A drop outside the grid is invalid: the
+held item, `.dragging`, dims to `--drag-outside-opacity` (0.5), and the tray
+shows only for a size too small. Slots fill the cells that `gridPreviewCoveredCells` leaves
+free, so the dragged item's own cell shows one unless the drop target covers
+it.
+
+`renderGridPreview` runs from every place that changes those inputs:
+`renderGridDimensionPreview`, `showDropPreview`, `updateGroupDropPreview`
+(through `previewShortcutMoves`), `previewShortcutMoves`, `clearDropPreview`, the slider clear and take paths,
+and `handleResize`. Slots are pooled by cell key in `gridPreviewSlots`, so
+pointer movement adds or removes only the slots whose cells changed, and each
+new slot fades in. The four variables transition over 140ms, the tiles' own
+duration, so the preview grows with the board. A preview that appears
+starts from the committed grid, where the hidden preview normally sits and where
+the shortcuts start, so a slider's first step eases with them too. Only when
+the hidden preview is somewhere else, during a cancelled scrub's fade, does
+`is-placing` turn the transition off for one frame so the preview takes its
+rectangle at once. `handleResize` does the same, because the shortcuts and
+slots take a new cell size at once; it also rewrites the drop targets' pixel
+geometry through `positionDropTargets`. A hidden preview must sit on the committed grid, because one left at a
+larger candidate size keeps the board's scroll range open. When a slider
+commit changes the grid size, `updateGridLayout` calls
+`placeFadingGridPreview`, which snaps the fading preview there at once, or the
+commit would land shifted. After any other hide, such as a cancelled scrub or
+a drop, `settleGridPreview` runs once the 160ms fade ends: it moves the preview
+the same way and removes the slots, since a cancelled scrub's slots sit in
+cells past the committed grid. With reduced motion nothing fades, so it runs
+at once. The 160ms in `GRID_PREVIEW_FADE_MS` must match the CSS fade-out; a
+unit test checks that. A profile view commit calls `hideGridPreviewNow`, which
+drops the departing view's preview in the same frame instead of fading it over
+the new one. A window blur ends a slider preview as it ends a drag, because a
+slider released outside the window never reports the release. `setGridPreviewRect`
+skips writes that change nothing, so that call costs nothing on the many
+`updateGridLayout` calls where the preview is already in place.
 
 ### Shortcut URL canonicalization
 
@@ -1635,7 +1712,8 @@ The [startup backdrop](#startup-backdrop) uses the same canvas colors.
   26px and weights 400, 500, and 600. Shortcut labels are the exception; their
   size comes from the profile's label-size setting.
 - **Corners.** Rules use `--radius-sm` (6px), `--radius` (8px), `--radius-md`
-  (10px), and `--radius-lg` (16px), plus full pills and circles. Shortcut
+  (10px), `--radius-lg` (16px), and `--radius-xl` (20px, the grid preview's
+  edge), plus full pills and circles. Shortcut
   icons and the editor preview are the exception: their corner radius is
   16/90 (about 18%) of the icon's side, so the shape stays the same at every
   icon size.

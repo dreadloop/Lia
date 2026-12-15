@@ -481,11 +481,20 @@ Chromium version and list any checks you could not perform:
   when you move off or press Escape. Releasing must not slide them home and
   back. With reduced motion they jump instead of sliding.
 - Drag the sliders in both directions. Confirm the board shows the new size
-  while you hold it, with the lattice and edge, shortcuts and widgets in the
-  cells they will take, and the amber dot only on shortcuts that change cells.
+  while you hold it, with no edge, the size pill at its top, a slot in
+  each empty cell, shortcuts and widgets in the cells they will take, and the
+  amber dot only on shortcuts that change cells. A size too small leaves the
+  board in place and dims it, shows a soft red tray of the requested size
+  behind it with no hard line, and the pill reads **Too small**. Drag a
+  shortcut, a group, Search, and Notes: slots show for each, the dragged
+  item's own cell shows a slot, a shortcut or group member lands on a glowing
+  slot where its icon will sit (also with labels hidden), Search and Notes on
+  a glowing card, and dragging outside the grid dims the held item. Widen past the window with Settings open:
+  the size pill stays in view, clear of the menu. Switch away from the window
+  while holding a slider: the preview ends and the slider goes back.
   Releasing must not move anything; leaving the slider at its old value or
   moving focus away puts the board back. The status line matches what moves,
-  invalid sizes show a red edge and revert, and valid sizes persist on
+  invalid sizes show the red tray and revert, and valid sizes persist on
   release. Shrink so shortcuts move; each lands on the nearest empty cell,
   including any a widget covers as it slides inward. Then select **Undo**; the
   old size and positions return. Press an arrow key several times on a focused

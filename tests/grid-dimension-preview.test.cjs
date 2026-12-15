@@ -100,8 +100,10 @@ test("dimension sliders expose a live status and use a detached footprint", () =
     htmlSource,
     /id="gridDimensionStatus" role="status" aria-live="polite" hidden/
   );
-  assert.match(stylesSource, /\.grid\.is-dimension-previewing::before\s*\{/);
-  assert.match(stylesSource, /\.grid\.is-dimension-preview-invalid::before\s*\{/);
+  // The preview's size label is hidden from assistive technology, because the
+  // status line already announces the change.
+  assert.match(htmlSource, /id="gridPreview" aria-hidden="true"/);
+  assert.match(stylesSource, /\.grid-preview\.is-visible\.is-sizing > \.grid-preview-size/);
   // A shortcut the pending size would move shows the amber moved dot.
   assert.match(
     stylesSource,

@@ -69,7 +69,7 @@ test("unsupported and non-URL drags do not add shortcuts", async ({ liaPage }) =
   await expect(liaPage.locator(".tile")).toHaveCount(0);
 });
 
-test("the drop preview box lines up with the hovered cell and follows the pointer", async ({ liaPage }) => {
+test("the drop preview slot sits where the new icon will and follows the pointer", async ({ liaPage }) => {
   const readPreview = () => liaPage.evaluate(() => {
     const style = getComputedStyle(grid, "::after");
     return {
@@ -79,7 +79,14 @@ test("the drop preview box lines up with the hovered cell and follows the pointe
       height: Number.parseFloat(style.height)
     };
   });
-  const metrics = await liaPage.evaluate(() => gridMetrics());
+  const metrics = await liaPage.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    return {
+      ...gridMetrics(),
+      icon: Number.parseFloat(root.getPropertyValue("--icon")),
+      paddingTop: Number.parseFloat(root.getPropertyValue("--tile-padding-top"))
+    };
+  });
   const stride = metrics.cell + metrics.gap;
   for (const [x, y] of [[3, 2], [5, 4]]) {
     const point = await pointFor(liaPage, x, y);
@@ -90,10 +97,10 @@ test("the drop preview box lines up with the hovered cell and follows the pointe
     }, { point });
     await expect(liaPage.locator("#grid")).toHaveClass(/has-drop-target/);
     expect(await readPreview()).toEqual({
-      left: x * stride,
-      top: y * stride,
-      width: metrics.cell,
-      height: metrics.cell
+      left: x * stride + (metrics.cell - metrics.icon) / 2,
+      top: y * stride + metrics.paddingTop,
+      width: metrics.icon,
+      height: metrics.icon
     });
   }
 });
@@ -106,9 +113,11 @@ test("the preview marks outside targets invalid and clears when the drag leaves"
     grid.dispatchEvent(new DragEvent("dragenter", { dataTransfer, clientX: point.x, clientY: point.y, bubbles: true }));
     grid.dispatchEvent(new DragEvent("dragover", { dataTransfer, clientX: point.x, clientY: point.y, bubbles: true, cancelable: true }));
   }, { point });
-  await expect(liaPage.locator("#grid")).toHaveClass(/is-drop-outside/);
+  await expect(liaPage.locator("#gridPreview")).toHaveClass(/is-visible/);
+  await expect(liaPage.locator("#gridPreview")).toHaveClass(/is-invalid/);
   await liaPage.evaluate(() => document.dispatchEvent(new DragEvent("dragleave", { clientX: -1, clientY: 100, bubbles: true, relatedTarget: null })));
   await expect(liaPage.locator("#grid")).not.toHaveClass(/is-drop-previewing/);
+  await expect(liaPage.locator("#gridPreview")).not.toHaveClass(/is-visible/);
   await expect(liaPage.locator(".tile")).toHaveCount(0);
 });
 

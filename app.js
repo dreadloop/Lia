@@ -356,6 +356,7 @@ const state = {
   searchDragging: null,
   notesDragging: null,
   dropPreviewKey: "",
+  dropPreviewTargets: [],
   shortcutMovePreview: { moves: new Map(), origin: { x: 0, y: 0 }, markedIds: null, holds: 0 },
   gridDimensionPreview: null,
   heldGridDimensionPreview: null,
@@ -665,6 +666,13 @@ const copyToMenu = document.querySelector("#copyToMenu");
 const selectionStatus = document.querySelector("#selectionStatus");
 const selectionMarquee = document.querySelector("#selectionMarquee");
 const groupDropPreview = document.querySelector("#groupDropPreview");
+const gridPreview = document.querySelector("#gridPreview");
+const gridPreviewTray = document.querySelector("#gridPreviewTray");
+const gridPreviewSlotLayer = document.querySelector("#gridPreviewSlots");
+const gridPreviewSize = document.querySelector("#gridPreviewSize");
+const gridPreviewColumns = document.querySelector("#gridPreviewColumns");
+const gridPreviewRows = document.querySelector("#gridPreviewRows");
+const gridPreviewWarning = document.querySelector("#gridPreviewWarning");
 const profileCopyNotification = document.querySelector("#profileCopyNotification");
 const profileCopyMessage = document.querySelector("#profileCopyMessage");
 const profileCopyStatus = document.querySelector("#profileCopyStatus");
@@ -868,6 +876,9 @@ async function init() {
   notesConfigButton.addEventListener("click", handleNotesConfigClick);
   document.addEventListener("keydown", handleGridDragEscape);
   addEventListener("blur", cancelGridDrags);
+  // A slider held while the window loses focus may be released outside it,
+  // where Lia never hears the release, so its preview ends like a drag.
+  addEventListener("blur", clearGridDimensionPreview);
   boardWrap.addEventListener("scroll", positionSearchProviderMenu, { passive: true });
   document.addEventListener("input", resetTextFieldFade, true);
   document.addEventListener("scroll", resetTextFieldFade, { capture: true, passive: true });
@@ -4013,9 +4024,9 @@ function renderNotesWidget({ syncDraft = false, preserveDraft = false } = {}) {
 // size dialog's preview can move both widgets, so rendering either widget
 // reapplies whichever preview is showing.
 function reapplyWidgetPreviews() {
-  const gridPreview = state.gridDimensionPreview || state.heldGridDimensionPreview;
-  if (gridPreview?.profileId === state.activeProfileId && gridPreview.candidate.valid) {
-    const { candidate } = gridPreview;
+  const dimensionPreview = state.gridDimensionPreview || state.heldGridDimensionPreview;
+  if (dimensionPreview?.profileId === state.activeProfileId && dimensionPreview.candidate.valid) {
+    const { candidate } = dimensionPreview;
     previewWidgetPlacements(
       { search: candidate.searchWidget, notes: candidate.notesWidget },
       gridDimensionPreviewOrigin(candidate)
@@ -4757,7 +4768,7 @@ function handleNotesPointerMove(event) {
   const valid = Boolean(drop) || (target.x === state.notesWidget.x && target.y === state.notesWidget.y);
   drag.dropTarget = valid ? target : null;
   renderEmptyProfileHint();
-  showDropPreview({ target: fits ? target : null, width, height, valid });
+  showDropPreview({ target: fits ? target : null, width, height, valid, slot: false, render: false });
   previewShortcutMoves(drop?.changedTiles || []);
 }
 
@@ -5581,7 +5592,9 @@ function updateSearchDropPreview(event, drag) {
     target: fits ? target : null,
     width: state.searchWidget.width,
     height: SEARCH_WIDGET_HEIGHT,
-    valid
+    valid,
+    slot: false,
+    render: false
   });
   previewShortcutMoves(drop?.changedTiles || []);
 }
@@ -9308,18 +9321,7 @@ function gridDimensionPreviewOrigin(candidate) {
 }
 
 function renderGridDimensionPreview(candidate) {
-  const { cell, gap } = gridMetrics();
-  const candidateWidth = candidate.bounds.columns * cell
-    + (candidate.bounds.columns - 1) * gap;
-  const candidateHeight = candidate.bounds.rows * cell
-    + (candidate.bounds.rows - 1) * gap;
   const origin = gridDimensionPreviewOrigin(candidate);
-  grid.style.setProperty("--dimension-preview-x", `${origin.x - gap / 2}px`);
-  grid.style.setProperty("--dimension-preview-y", `${origin.y - gap / 2}px`);
-  grid.style.setProperty("--dimension-preview-width", `${candidateWidth + gap}px`);
-  grid.style.setProperty("--dimension-preview-height", `${candidateHeight + gap}px`);
-  grid.classList.add("is-dimension-previewing");
-  grid.classList.toggle("is-dimension-preview-invalid", !candidate.valid);
   if (candidate.valid) {
     previewShortcutMoves(candidate.tiles, {
       origin: () => gridDimensionPreviewOrigin(candidate),
@@ -9328,6 +9330,8 @@ function renderGridDimensionPreview(candidate) {
     previewWidgetPlacements({ search: candidate.searchWidget, notes: candidate.notesWidget }, origin);
   } else {
     restoreGridDimensionPreviewItems();
+    // A held release's moves stay drawn, so clearing them may not render.
+    renderGridPreview();
   }
 
   const status = settingsElement("gridDimensionStatus");
@@ -9365,8 +9369,8 @@ function clearGridDimensionPreview() {
   if (!state.gridDimensionPreview) return;
   state.gridDimensionPreview = null;
   state.gridDimensionPreviewGeneration += 1;
-  grid.classList.remove("is-dimension-previewing", "is-dimension-preview-invalid");
   restoreGridDimensionPreviewItems();
+  renderGridPreview();
   // Leaving the slider without a change puts its value back too.
   syncGridDimensionInputs();
   const status = settingsElement("gridDimensionStatus");
@@ -9394,7 +9398,7 @@ function takeGridDimensionPreview(dimension, input) {
   // The board keeps showing the result until updateGridDimension settles.
   state.gridDimensionPreview = null;
   state.heldGridDimensionPreview = prepared.candidate.valid ? prepared : null;
-  grid.classList.remove("is-dimension-previewing", "is-dimension-preview-invalid");
+  renderGridPreview();
   const status = settingsElement("gridDimensionStatus");
   status.hidden = true;
   status.textContent = "";
@@ -12254,6 +12258,7 @@ function commitProfileView(profile, view, {
     releaseInactiveIconObjectUrls();
     syncSettingsToUI();
     updateBackgroundSettingsUI();
+    hideGridPreviewNow();
     updateGridLayout();
     renderBackground();
     renderTiles();
@@ -12883,23 +12888,46 @@ function updateTileDropPreview(tile, start, dx, dy) {
   });
 }
 
-function showDropPreview({ target, width = 1, height = 1, valid }) {
-  const { cell, gap } = gridMetrics();
-  const stride = cell + gap;
+// render false leaves the grid preview to a previewShortcutMoves call that
+// follows at once, so it draws once, with the new moves.
+// A shortcut's target is a slot where its icon will sit, and a widget's is
+// its card's footprint.
+function showDropPreview({ target, width = 1, height = 1, valid, slot = true, render = true }) {
   const previewKey = target
-    ? `${target.x}:${target.y}:${width}:${height}:${valid}`
+    ? `${target.x}:${target.y}:${width}:${height}:${valid}:${slot}`
     : "outside";
   if (previewKey === state.dropPreviewKey) return;
   state.dropPreviewKey = previewKey;
+  state.dropPreviewTargets = target ? [{ x: target.x, y: target.y, width, height }] : [];
   grid.classList.add("is-drop-previewing");
-  grid.classList.toggle("is-drop-outside", !target);
   grid.classList.toggle("has-drop-target", Boolean(target));
   grid.classList.toggle("has-invalid-drop-target", Boolean(target) && !valid);
-  if (!target) return;
-  grid.style.setProperty("--drop-preview-x", `${target.x * stride}px`);
-  grid.style.setProperty("--drop-preview-y", `${target.y * stride}px`);
-  grid.style.setProperty("--drop-preview-width", `${width * cell + (width - 1) * gap}px`);
-  grid.style.setProperty("--drop-preview-height", `${height * cell + (height - 1) * gap}px`);
+  // The shape stays while a target that goes away fades out.
+  if (target) grid.classList.toggle("has-slot-target", slot);
+  positionDropTargets();
+  if (render) renderGridPreview();
+}
+
+// Writes the pixel geometry of the drop targets from their cells, on each
+// new target and again when a window resize changes the cell size.
+function positionDropTargets() {
+  const { cell, gap } = gridMetrics();
+  const stride = cell + gap;
+  const targets = state.dropPreviewTargets;
+  if (grid.classList.contains("has-drop-target") && targets.length === 1) {
+    const [{ x, y, width, height }] = targets;
+    grid.style.setProperty("--drop-preview-x", `${x * stride}px`);
+    grid.style.setProperty("--drop-preview-y", `${y * stride}px`);
+    grid.style.setProperty("--drop-preview-width", `${width * cell + (width - 1) * gap}px`);
+    grid.style.setProperty("--drop-preview-height", `${height * cell + (height - 1) * gap}px`);
+  }
+  [...groupDropPreview.children].forEach((element, index) => {
+    const target = targets[index];
+    element.hidden = !target;
+    if (!target) return;
+    element.style.left = `${target.x * stride}px`;
+    element.style.top = `${target.y * stride}px`;
+  });
 }
 
 // A pending drop, widget resize or grid resize shows its result before it
@@ -12927,6 +12955,8 @@ function previewShortcutMoves(moves, { origin = { x: 0, y: 0 }, markedIds = null
   }
   state.shortcutMovePreview = { moves: next, origin, markedIds, holds: 0 };
   drawShortcutMovePreview();
+  // Slots follow where shortcuts are drawn, not where they are saved.
+  renderGridPreview();
 }
 
 function drawShortcutMovePreview() {
@@ -12963,11 +12993,261 @@ async function holdShortcutMovePreview(operation) {
   }
 }
 
+// ── Grid preview ──────────────────────────────────────────────────────────
+//
+// While a drag or a grid size slider is active, the grid shows an icon-shaped
+// slot in each cell that nothing will cover, and a size too small shows a red
+// tray behind the dimmed board. The rectangle and
+// the free cells come from state on every call, so the callers that change a
+// drop target, a previewed move or a candidate size each call
+// renderGridPreview, and the slots it already drew stay in place.
+
+const gridPreviewSlots = new Map();
+// The preview's fade-out in styles.css.
+const GRID_PREVIEW_FADE_MS = 160;
+let gridPreviewSettleTimer = 0;
+// The rectangle last written to the preview, so moving the hidden preview onto
+// the committed grid costs nothing when it is already there.
+let gridPreviewRect = "";
+
+function setGridPreviewRect(x, y, width, height) {
+  const rect = `${x} ${y} ${width} ${height}`;
+  if (rect === gridPreviewRect) return false;
+  gridPreviewRect = rect;
+  gridPreview.style.setProperty("--grid-preview-x", `${x}px`);
+  gridPreview.style.setProperty("--grid-preview-y", `${y}px`);
+  gridPreview.style.setProperty("--grid-preview-width", `${width}px`);
+  gridPreview.style.setProperty("--grid-preview-height", `${height}px`);
+  return true;
+}
+
+// Every "x:y" cell that a shortcut, a visible widget or a drop target covers.
+function gridPreviewCoveredCells(tiles, searchWidget, notesWidget, targets = []) {
+  const covered = new Set(tiles.map(({ x, y }) => `${x}:${y}`));
+  for (const key of searchCellKeys(searchWidget)) covered.add(key);
+  for (const key of notesCellKeys(notesWidget)) covered.add(key);
+  for (const { x, y, width = 1, height = 1 } of targets) {
+    for (let row = y; row < y + height; row += 1) {
+      for (let column = x; column < x + width; column += 1) covered.add(`${column}:${row}`);
+    }
+  }
+  return covered;
+}
+
+// The cells of a columns by rows grid that covered leaves free, in reading
+// order. A size too small to keep everything shows no slots.
+function gridPreviewFreeCells(columns, rows, covered) {
+  const free = [];
+  if (!covered) return free;
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < columns; x += 1) {
+      if (!covered.has(`${x}:${y}`)) free.push({ x, y });
+    }
+  }
+  return free;
+}
+
+// What the preview shows now, or null when nothing previews. A grid size
+// preview shows its candidate at the origin it will take. A drag shows the
+// committed grid, with each shortcut at its previewed cell, the dragged
+// shortcuts and widget left out so the cells they leave read as free, and
+// the drop targets covered.
+function gridPreviewLayout() {
+  const candidate = state.gridDimensionPreview?.candidate;
+  if (candidate) {
+    const origin = gridDimensionPreviewOrigin(candidate);
+    return {
+      sizing: true,
+      valid: candidate.valid,
+      origin,
+      columns: candidate.bounds.columns,
+      rows: candidate.bounds.rows,
+      covered: candidate.valid
+        ? gridPreviewCoveredCells(candidate.tiles, candidate.searchWidget, candidate.notesWidget)
+        : null
+    };
+  }
+  if (!state.dropPreviewKey) return null;
+  const dragged = new Set(state.dragging
+    ? (state.dragging.start.group || [state.dragging.tile]).map(({ id }) => id)
+    : []);
+  // A released slider's preview, still held while its save runs, places
+  // shortcuts on the candidate grid, so a drag started meanwhile goes by the
+  // committed cells instead.
+  const held = state.shortcutMovePreview;
+  const moves = held.holds && typeof held.origin === "function" ? new Map() : held.moves;
+  const tiles = state.tiles
+    .filter((tile) => !dragged.has(tile.id))
+    .map((tile) => moves.get(tile.id) || tile);
+  const { columns, rows } = gridBounds();
+  return {
+    sizing: false,
+    valid: state.dropPreviewKey !== "outside",
+    origin: { x: 0, y: 0 },
+    columns,
+    rows,
+    covered: gridPreviewCoveredCells(
+      tiles,
+      state.searchDragging ? null : state.searchWidget,
+      state.notesDragging ? null : state.notesWidget,
+      state.dropPreviewTargets
+    )
+  };
+}
+
+function renderGridPreview() {
+  const layout = gridPreviewLayout();
+  const showing = gridPreview.classList.contains("is-visible");
+  if (!layout) {
+    // Classes, geometry and slots stay while the preview fades out. Then the
+    // hidden preview moves onto the committed grid, because one left larger
+    // than the grid would still widen the board's scroll range.
+    if (showing) {
+      gridPreview.classList.remove("is-visible");
+      clearTimeout(gridPreviewSettleTimer);
+      // With reduced motion nothing fades, so nothing waits.
+      if (reducedMotionQuery?.matches) settleGridPreview();
+      else gridPreviewSettleTimer = setTimeout(settleGridPreview, GRID_PREVIEW_FADE_MS);
+    }
+    return;
+  }
+  clearTimeout(gridPreviewSettleTimer);
+  const { cell, gap } = gridMetrics();
+  const stride = cell + gap;
+  // A preview that appears eases from the committed grid with the shortcuts,
+  // which start there too. One that comes back while a cancelled scrub's
+  // preview is still fading takes its rectangle at once instead of easing from
+  // that stale one.
+  const placing = !showing && gridPreviewRect !== committedGridPreviewRect(stride, gap);
+  if (placing) gridPreview.classList.add("is-placing");
+  setGridPreviewRect(
+    layout.origin.x - gap / 2,
+    layout.origin.y - gap / 2,
+    layout.columns * stride,
+    layout.rows * stride
+  );
+  gridPreview.classList.toggle("is-invalid", !layout.valid);
+  gridPreview.classList.toggle("is-sizing", layout.sizing);
+  if (layout.sizing) {
+    gridPreviewColumns.textContent = String(layout.columns);
+    gridPreviewRows.textContent = String(layout.rows);
+    gridPreviewWarning.hidden = layout.valid;
+    placeGridPreviewSize(layout, stride, gap);
+  }
+  renderGridPreviewSlots(gridPreviewFreeCells(layout.columns, layout.rows, layout.covered));
+  if (placing) {
+    // Reading the property applies the rectangle before transitions return.
+    getComputedStyle(gridPreview).getPropertyValue("--grid-preview-x");
+    gridPreview.classList.remove("is-placing");
+  }
+  gridPreview.classList.add("is-visible");
+}
+
+// A hidden preview sits on the grid as committed. A grid size commit moves and
+// resizes the grid while the released preview fades: left at its offset from
+// the old grid, the fading preview would sit past a smaller grid and hold the
+// board's scroll range open, so it moves at once onto the committed grid,
+// which is where the preview showed it. A cancelled scrub moves it there once
+// its fade ends.
+function placeFadingGridPreview() {
+  if (gridPreview.classList.contains("is-visible")) return;
+  const { cell, gap } = gridMetrics();
+  const stride = cell + gap;
+  gridPreview.classList.add("is-placing");
+  const moved = setGridPreviewRect(
+    -gap / 2,
+    -gap / 2,
+    state.settings.columns * stride,
+    state.settings.rows * stride
+  );
+  if (moved) getComputedStyle(gridPreview).getPropertyValue("--grid-preview-x");
+  gridPreview.classList.remove("is-placing");
+}
+
+function committedGridPreviewRect(stride, gap) {
+  return `${-gap / 2} ${-gap / 2} ${state.settings.columns * stride} ${state.settings.rows * stride}`;
+}
+
+// The size label sits centered on the preview's top edge, moved sideways only
+// as far as it takes to stay in the board's visible area and clear of the
+// open Settings menu, where the slider being held is.
+function placeGridPreviewSize(layout, stride, gap) {
+  const gridBox = grid.getBoundingClientRect();
+  const boardBox = boardWrap.getBoundingClientRect();
+  const width = gridPreviewSize.offsetWidth;
+  const height = gridPreviewSize.offsetHeight;
+  const margin = 12;
+  const center = gridBox.left + layout.origin.x - gap / 2 + layout.columns * stride / 2;
+  const middle = gridBox.top + layout.origin.y - gap / 2;
+  let spans = [[
+    Math.max(boardBox.left, 0) + margin,
+    Math.min(boardBox.right, document.documentElement.clientWidth) - margin
+  ]];
+  const menuBox = settingsMenu.hidden ? null : settingsMenu.getBoundingClientRect();
+  if (menuBox && menuBox.top < middle + height / 2 && menuBox.bottom > middle - height / 2) {
+    spans = spans.flatMap(([start, end]) => [
+      [start, Math.min(end, menuBox.left - margin)],
+      [Math.max(start, menuBox.right + margin), end]
+    ]);
+  }
+  let best = null;
+  for (const [start, end] of spans) {
+    if (end - start < width) continue;
+    const placed = Math.min(Math.max(center, start + width / 2), end - width / 2);
+    if (!best || Math.abs(placed - center) < Math.abs(best - center)) best = placed;
+  }
+  const shift = best === null ? 0 : Math.round(best - center);
+  gridPreviewSize.style.setProperty("--grid-preview-size-shift", `${shift}px`);
+}
+
+// A preview from a view that is going away, as on a profile switch, goes
+// with it instead of fading over the view that replaces it.
+function hideGridPreviewNow() {
+  if (gridPreviewLayout()) return;
+  clearTimeout(gridPreviewSettleTimer);
+  gridPreview.classList.add("is-hiding");
+  gridPreview.classList.remove("is-visible", "is-invalid", "is-sizing");
+  settleGridPreview();
+  getComputedStyle(gridPreviewTray).opacity;
+  gridPreview.classList.remove("is-hiding");
+}
+
+// Once the fade ends, nothing of the preview may reach past the committed
+// grid: the preview moves onto it, and the slots go, because a cancelled
+// scrub's slots sit in cells the grid no longer has. The next preview draws
+// its own.
+function settleGridPreview() {
+  if (gridPreview.classList.contains("is-visible")) return;
+  renderGridPreviewSlots([]);
+  placeFadingGridPreview();
+}
+
+// Keeps the slot of each cell that stays free, so only newly freed cells
+// fade in, and removes the slots of cells that become covered.
+function renderGridPreviewSlots(cells) {
+  const keys = new Set(cells.map(({ x, y }) => `${x}:${y}`));
+  for (const [key, slot] of gridPreviewSlots) {
+    if (keys.has(key)) continue;
+    slot.remove();
+    gridPreviewSlots.delete(key);
+  }
+  for (const { x, y } of cells) {
+    const key = `${x}:${y}`;
+    if (gridPreviewSlots.has(key)) continue;
+    const slot = document.createElement("span");
+    slot.className = "grid-preview-slot";
+    slot.style.setProperty("--slot-x", String(x));
+    slot.style.setProperty("--slot-y", String(y));
+    gridPreviewSlotLayer.append(slot);
+    gridPreviewSlots.set(key, slot);
+  }
+}
+
 function clearDropPreview() {
   state.dropPreviewKey = "";
+  state.dropPreviewTargets = [];
   grid.classList.remove(
     "is-drop-previewing",
-    "is-drop-outside",
     "has-drop-target",
     "has-invalid-drop-target"
   );
@@ -12976,6 +13256,8 @@ function clearDropPreview() {
   groupDropPreview.replaceChildren();
   groupDropPreview.classList.remove("is-invalid");
   clearShortcutMovePreview();
+  // A held move preview keeps its shortcuts in place, but the drag is over.
+  renderGridPreview();
 }
 
 // ── Shortcut selection ────────────────────────────────────────────────────
@@ -13424,21 +13706,14 @@ function updateGroupDropPreview(drag, dx, dy) {
     state.tiles, drag.start.group.map(({ id }) => id), offset, drag.start.searchCells, gridBounds()
   );
   grid.classList.add("is-drop-previewing");
-  grid.classList.toggle("is-drop-outside", !drop);
   groupDropPreview.classList.toggle("is-invalid", !drop?.valid);
-  const { cell, gap } = gridMetrics();
   const { columns, rows } = gridBounds();
   const targets = (drop?.targets || []).filter(({ x, y }) => x >= 0 && y >= 0 && x < columns && y < rows);
+  state.dropPreviewTargets = targets;
   while (groupDropPreview.children.length < targets.length) {
     groupDropPreview.append(document.createElement("span"));
   }
-  [...groupDropPreview.children].forEach((element, index) => {
-    const target = targets[index];
-    element.hidden = !target;
-    if (!target) return;
-    element.style.left = `${target.x * (cell + gap)}px`;
-    element.style.top = `${target.y * (cell + gap)}px`;
-  });
+  positionDropTargets();
   // One selected shortcut dropped on another is a swap, which shows no
   // preview, like an unselected one.
   const previewed = drop?.valid && drag.start.group.length > 1;
@@ -15818,9 +16093,17 @@ function handleResize() {
   renderNotesWidget();
   scheduleActiveBackgroundDerivativeUpgrade();
   scheduleActiveIconAtlasBuild();
+  positionDropTargets();
+  // The shortcuts and slots take the new cell size at once, so the preview
+  // does too instead of easing to it.
+  gridPreview.classList.add("is-placing");
   if (state.gridDimensionPreview) {
     renderGridDimensionPreview(state.gridDimensionPreview.candidate);
+  } else {
+    renderGridPreview();
   }
+  getComputedStyle(gridPreview).getPropertyValue("--grid-preview-x");
+  gridPreview.classList.remove("is-placing");
 }
 
 function gridBounds() {
@@ -15858,13 +16141,13 @@ function updateGridLayout() {
   }
   if (_layoutGap !== gap) {
     document.documentElement.style.setProperty("--gap", `${gap}px`);
-    document.documentElement.style.setProperty("--grid-overlay-inset", `${gap / -2}px`);
     _layoutGap = gap;
   }
   if (_layoutIconSize !== iconSize) {
     document.documentElement.style.setProperty("--icon", `${iconSize}px`);
     _layoutIconSize = iconSize;
   }
+  placeFadingGridPreview();
 }
 
 /**

@@ -17,53 +17,131 @@ function ruleBody(selector) {
 test("drop preview defines theme-independent contrast tokens", () => {
   const root = ruleBody(":root {");
 
-  assert.match(root, /--drop-preview-veil:\s*rgba\(/);
-  assert.match(root, /--drop-preview-grid-light:\s*rgba\(/);
-  assert.match(root, /--drop-preview-grid-dark:\s*rgba\(/);
-  assert.match(root, /--drop-preview-edge-light:\s*rgba\(/);
-  assert.match(root, /--drop-preview-edge-dark:\s*rgba\(/);
-  assert.match(root, /--drop-preview-invalid-edge:\s*#b51b1d;/);
+  for (const token of [
+    "--grid-preview-slot-fill", "--grid-preview-slot-edge-light", "--grid-preview-slot-edge-dark",
+    "--grid-preview-tray-fill", "--grid-preview-tray-edge", "--grid-preview-tray-glow"
+  ]) {
+    assert.match(root, new RegExp(`${token}:\\s*rgba\\(`));
+  }
   assert.match(root, /--drop-target-edge:\s*color-mix\(in srgb, #2f6fed/);
+  assert.match(root, /--drop-target-invalid-edge:\s*color-mix\(in srgb, #e5484d/);
+  // The edge, the cut-off hatching and their tokens are gone.
+  for (const removed of [
+    "--grid-preview-edge-light", "--grid-preview-edge-dark", "--grid-preview-invalid-edge",
+    "--grid-preview-invalid-hatch", "--drop-preview-invalid-edge", "--grid-overlay-inset",
+    "grid-preview-frame", "grid-preview-cut"
+  ]) {
+    assert.doesNotMatch(stylesSource, new RegExp(removed));
+  }
 });
 
-test("a group drag's targets share the single target's colors", () => {
+test("a shortcut's drop target is a glowing slot where its icon will sit", () => {
+  const target = ruleBody(".grid::after {\n  --drop-preview-x");
+  const slot = ruleBody(".grid.has-slot-target::after {");
+  assert.match(target, /border: 1\.5px solid var\(--drop-target-edge\);/);
+  assert.match(target, /background: var\(--drop-target-fill\);/);
+  assert.match(target, /box-shadow: var\(--drop-target-shadow\);/);
+  assert.match(ruleBody(":root {"), /--drop-target-shadow:\s*0 0 0 3px [^;]*0 0 24px/);
+  assert.match(slot, /--icon-art-size:\s*var\(--icon\);/);
+  assert.match(slot, /width:\s*var\(--icon\);/);
+  assert.match(slot, /height:\s*var\(--icon\);/);
+  assert.match(slot, /top:\s*calc\(var\(--drop-preview-y\) \+ var\(--tile-padding-top\)\);/);
+  assert.match(slot, /left:\s*calc\(var\(--drop-preview-x\) \+ \(var\(--cell\) - var\(--icon\)\) \/ 2\);/);
+  assert.match(slot, /border-radius:\s*calc\(var\(--icon-art-size\) \* 16 \/ 90\);/);
+  assert.match(
+    ruleBody("body.hide-labels .grid.has-slot-target::after {"),
+    /top:\s*calc\(var\(--drop-preview-y\) \+ \(var\(--cell\) - var\(--icon\)\) \/ 2\);/
+  );
+});
+
+test("a group drag's targets are slots that share the single target's colors", () => {
   const group = ruleBody(".group-drop-preview > span {");
   const invalid = ruleBody(".group-drop-preview.is-invalid > span {");
-  assert.match(group, /border: 2px solid var\(--drop-target-edge\);/);
+  assert.match(group, /border: 1\.5px solid var\(--drop-target-edge\);/);
   assert.match(group, /background: var\(--drop-target-fill\);/);
-  assert.match(invalid, /border-color: var\(--drop-preview-invalid-edge\);/);
+  assert.match(group, /--icon-art-size:\s*var\(--icon\);/);
+  assert.match(group, /width:\s*var\(--icon\);/);
+  assert.match(group, /margin: var\(--tile-padding-top\) 0 0 calc\(\(var\(--cell\) - var\(--icon\)\) \/ 2\);/);
+  assert.match(group, /border-radius:\s*calc\(var\(--icon-art-size\) \* 16 \/ 90\);/);
+  assert.match(
+    ruleBody("body.hide-labels .group-drop-preview > span {"),
+    /margin-top:\s*calc\(\(var\(--cell\) - var\(--icon\)\) \/ 2\);/
+  );
+  assert.match(invalid, /border-color: var\(--drop-target-invalid-edge\);/);
   assert.match(invalid, /background: var\(--drop-target-invalid-fill\);/);
 });
 
-test("revealed grid quiets imagery and draws dual-tone lines and boundary", () => {
-  const grid = ruleBody(".grid::before {");
+test("the grid preview draws icon-shaped slots, with no edge, lines or fill", () => {
+  const slot = ruleBody(".grid-preview-slot {");
 
-  assert.match(grid, /background-color:\s*var\(--drop-preview-veil\);/);
-  assert.match(grid, /var\(--drop-preview-grid-light\)/);
-  assert.match(grid, /var\(--drop-preview-grid-dark\)/);
-  assert.match(grid, /inset 0 0 0 1px var\(--drop-preview-edge-light\)/);
-  assert.match(grid, /inset 0 0 0 2px var\(--drop-preview-edge-dark\)/);
+  assert.doesNotMatch(stylesSource, /\.grid::before/);
+  // A slot is the icon's size and shape at the icon's place in its cell.
+  assert.match(slot, /--icon-art-size:\s*var\(--icon\);/);
+  assert.match(slot, /width:\s*var\(--icon\);/);
+  assert.match(slot, /border-radius:\s*calc\(var\(--icon-art-size\) \* 16 \/ 90\);/);
+  assert.match(slot, /var\(--tile-padding-top\)/);
+  assert.match(ruleBody("body.hide-labels .grid-preview-slot {"), /\(var\(--cell\) - var\(--icon\)\) \/ 2/);
+  // The container adds no stacking context, so its layers sit among the
+  // board's: the tray and slots under shortcuts (1) and widgets (2), which
+  // slide over them, and the size label above everything on the board.
+  const container = ruleBody(".grid-preview {");
+  assert.doesNotMatch(container, /z-index|opacity/);
+  const zIndex = (selector) => Number(ruleBody(selector).match(/z-index:\s*(\d+);/)[1]);
+  const tile = zIndex("\n.tile {");
+  assert.ok(zIndex(".grid-preview-tray,\n.grid-preview-slots {") < tile);
+  assert.match(ruleBody("\n.grid-preview-size {"), /z-index:\s*5;/);
 });
 
-test("valid and invalid targets use their own border colors without contrast rings", () => {
+test("a size too small shows a soft red tray and dims the board", () => {
+  const tray = ruleBody(".grid-preview-tray {");
+  assert.match(tray, /border-radius:\s*var\(--radius-xl\);/);
+  assert.match(tray, /background:\s*var\(--grid-preview-tray-fill\);/);
+  assert.match(tray, /inset 0 0 0 1px var\(--grid-preview-tray-edge\)/);
+  assert.match(tray, /inset 0 0 40px var\(--grid-preview-tray-glow\)/);
+  // The tray shows only for a slider's size, never for a drag outside.
+  assert.match(stylesSource, /\.grid-preview\.is-visible\.is-invalid\.is-sizing > \.grid-preview-tray/);
+  assert.doesNotMatch(stylesSource, /\.grid-preview\.is-visible\.is-invalid > \.grid-preview-tray/);
+  const dimmed = ruleBody(
+    ".grid:has(> .grid-preview.is-visible.is-invalid.is-sizing) :is(.tile, .search-widget, .notes-widget) {"
+  );
+  assert.match(dimmed, /opacity:\s*var\(--grid-preview-dimmed-opacity\);/);
+  assert.match(ruleBody(":root {"), /--grid-preview-dimmed-opacity:\s*0\.4;/);
+});
+
+test("a held item dims while it is outside the grid", () => {
+  const outside = ruleBody(
+    ".grid:has(> .grid-preview.is-visible.is-invalid:not(.is-sizing)) :is(.tile, .search-widget, .notes-widget).dragging {"
+  );
+  assert.match(outside, /opacity:\s*var\(--drag-outside-opacity\);/);
+  assert.match(ruleBody(":root {"), /--drag-outside-opacity:\s*0\.5;/);
+});
+
+test("valid and invalid targets use their own border colors", () => {
   const target = ruleBody(".grid::after {\n  --drop-preview-x");
   const invalid = ruleBody(".grid.is-drop-previewing.has-invalid-drop-target::after {");
 
-  for (const body of [target, invalid]) {
-    assert.doesNotMatch(body, /var\(--drop-preview-edge-light\)/);
-    assert.doesNotMatch(body, /var\(--drop-preview-edge-dark\)/);
-  }
   assert.match(target, /var\(--drop-target-edge\)/);
   assert.doesNotMatch(target, /var\(--accent\)/);
   assert.doesNotMatch(target, /border-color\s+\d+ms/);
-  assert.match(invalid, /border-color:\s*var\(--drop-preview-invalid-edge\)/);
+  assert.match(invalid, /border-color:\s*var\(--drop-target-invalid-edge\)/);
+  assert.match(invalid, /box-shadow:\s*var\(--drop-target-invalid-shadow\)/);
 });
 
-test("outside-grid feedback uses the same boundary color as an invalid target", () => {
-  const outside = ruleBody(".grid.is-drop-outside::before {");
-
-  assert.match(outside, /inset 0 0 0 2px var\(--drop-preview-invalid-edge\)/);
-  assert.doesNotMatch(outside, /var\(--drop-preview-edge-light\)/);
+test("the tray, the slots and the size label ease together from one rectangle", () => {
+  for (const name of ["x", "y", "width", "height"]) {
+    assert.match(
+      stylesSource,
+      new RegExp(`@property --grid-preview-${name} \\{[^}]*inherits: true;`)
+    );
+  }
+  const container = ruleBody(".grid-preview {");
+  assert.match(container, /--grid-preview-width 140ms ease/);
+  assert.match(ruleBody(".grid-preview.is-placing {"), /transition:\s*none;/);
+  assert.match(ruleBody(".grid-preview > * {"), /transition:\s*opacity 160ms ease;/);
+  // The slots go once the fade-out ends, so app.js waits as long as it runs.
+  const appSource = fs.readFileSync(path.join(__dirname, "../app.js"), "utf8");
+  assert.match(appSource, /const GRID_PREVIEW_FADE_MS = 160;/);
+  assert.match(stylesSource, /@keyframes grid-preview-slot-in/);
 });
 
 test("notes drag at its origin remains valid even though prepareNotesDrop returns null", () => {
@@ -83,7 +161,7 @@ test("notes drag at its origin remains valid even though prepareNotesDrop return
     closeFlyoutsForDrag() {}
   });
   policy.handleNotesPointerMove({ pointerId: 1, clientX: 10, clientY: 0 });
-  assert.deepEqual(JSON.parse(JSON.stringify(previews)), [{ target: { x: 0, y: 0 }, width: 3, height: 3, valid: true }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(previews)), [{ target: { x: 0, y: 0 }, width: 3, height: 3, valid: true, slot: false, render: false }]);
   assert.deepEqual(JSON.parse(JSON.stringify(state.notesDragging.dropTarget)), { x: 0, y: 0 });
   policy.handleNotesPointerMove({ pointerId: 1, clientX: 20, clientY: 0 });
   assert.equal(previews.length, 1, "Moving within one target cell must reuse its preview");
@@ -113,7 +191,7 @@ test("search drag at its origin remains valid even though prepareSearchDrop retu
     renderEmptyProfileHint() {}
   });
   policy.updateSearchDropPreview({}, state.searchDragging);
-  assert.deepEqual(JSON.parse(JSON.stringify(previews)), [{ target: { x: 0, y: 0 }, width: 5, height: 1, valid: true }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(previews)), [{ target: { x: 0, y: 0 }, width: 5, height: 1, valid: true, slot: false, render: false }]);
   assert.deepEqual(state.searchDragging.dropTarget, { x: 0, y: 0 });
   policy.updateSearchDropPreview({}, state.searchDragging);
   assert.equal(previews.length, 1, "Moving within one target cell must reuse its preview");

@@ -209,6 +209,11 @@ test("dragging a selected shortcut moves the group, previews every target, and U
     beforeRelease: async () => {
       await expect(liaPage.locator("#groupDropPreview > span:not([hidden])")).toHaveCount(2);
       await expect(liaPage.locator("#groupDropPreview")).not.toHaveClass(/is-invalid/);
+      // Each member lands as a slot the size of its icon.
+      const icon = await liaPage.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--icon").trim());
+      expect(await liaPage.locator("#groupDropPreview > span").first()
+        .evaluate((span) => [getComputedStyle(span).width, getComputedStyle(span).height]))
+        .toEqual([icon, icon]);
       await expect(liaPage.locator(".tile.will-move")).toHaveCount(2);
       await expect(liaPage.locator(".tile.dragging")).toHaveCount(2);
     }

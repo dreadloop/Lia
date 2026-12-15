@@ -298,6 +298,14 @@
 
       <section class="board-wrap" aria-label="New tab content">
         <div class="grid" id="grid">
+          <div class="grid-preview" id="gridPreview" aria-hidden="true">
+            <div class="grid-preview-tray" id="gridPreviewTray"></div>
+            <div class="grid-preview-slots" id="gridPreviewSlots"></div>
+            <div class="grid-preview-size" id="gridPreviewSize"><span
+                id="gridPreviewColumns"></span><span class="grid-preview-size-times">×</span><span
+                id="gridPreviewRows"></span><span class="grid-preview-size-warning"
+                id="gridPreviewWarning" hidden>Too small</span></div>
+          </div>
           <article class="search-widget" id="searchWidget" hidden>
             <form class="search-widget-form" id="searchForm" aria-label="Search or chat">
               <label class="visually-hidden" for="searchInput">Enter a search query or chatbot prompt</label>

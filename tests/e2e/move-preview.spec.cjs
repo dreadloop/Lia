@@ -145,6 +145,9 @@ test("releasing a drop keeps displaced shortcuts where the preview showed them w
   }, TOP);
   await liaPage.mouse.up();
 
+  // The drag is over, so the grid preview fades now, not when the save ends.
+  await expect(liaPage.locator("#gridPreview")).not.toHaveClass(/is-visible/);
+
   // While the save waits, the shortcuts stay in the cells they showed.
   await liaPage.waitForTimeout(200);
   expect(await liaPage.evaluate(() => state.searchWidget.y)).toBe(3);
@@ -441,8 +444,9 @@ test("scrubbing the grid slider shows the resized board, and releasing lands eve
   await gridFixture(liaPage);
   await scrubColumns(liaPage, 7);
 
-  const grid = liaPage.locator("#grid");
-  await expect(grid).toHaveClass(/is-dimension-previewing/);
+  const preview = liaPage.locator("#gridPreview");
+  await expect(preview).toHaveClass(/is-visible/);
+  await expect(preview).toHaveClass(/is-sizing/);
   // Only the shortcut that changes cells shows the dot.
   expect(await previewedIds(liaPage)).toEqual(["grid-7"]);
   // The 7-column board re-centers half a cell to the right, so every shortcut
@@ -468,7 +472,7 @@ test("scrubbing the grid slider shows the resized board, and releasing lands eve
     }));
   });
   expect(committed).toEqual(previewed);
-  await expect(grid).not.toHaveClass(/is-dimension-previewing/);
+  await expect(preview).not.toHaveClass(/is-visible/);
   expect(await previewedIds(liaPage)).toEqual([]);
   await expect(liaPage.locator(".tile.is-moved")).toHaveCount(1);
 });
@@ -557,4 +561,272 @@ test("a grid slider preview that shrinks a scrolled board back into the window l
   expect(await liaPage.evaluate(() => boardWrap.scrollLeft)).toBeGreaterThan(0);
   const { previewed, committed } = await previewAndCommitBoxes(liaPage, 8);
   expect(committed).toEqual(previewed);
+});
+
+// The grid preview: an icon-shaped slot in each cell that nothing will cover,
+// and a red tray behind a dimmed board when a size is too small.
+
+const slotCells = (page) => page.locator(".grid-preview-slot").evaluateAll((slots) => slots
+  .map((slot) => `${slot.style.getPropertyValue("--slot-x")}:${slot.style.getPropertyValue("--slot-y")}`)
+  .sort());
+
+const boxOf = (locator) => locator.evaluate((element) => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return [left, top, width, height].map((value) => Math.round(value * 2) / 2);
+});
+
+test("a grid slider preview spans the new size with a slot in each free cell, where an icon would sit", async ({ liaPage }) => {
+  await gridFixture(liaPage);
+  await scrubColumns(liaPage, 7);
+  await settle(liaPage);
+
+  const preview = liaPage.locator("#gridPreview");
+  await expect(preview).toHaveClass(/is-visible/);
+  await expect(preview).not.toHaveClass(/is-invalid/);
+  await expect(liaPage.locator("#gridPreviewColumns")).toHaveText("7");
+  await expect(liaPage.locator("#gridPreviewRows")).toHaveText("4");
+  await expect(liaPage.locator("#gridPreviewWarning")).toBeHidden();
+  // 28 cells, 12 shortcuts.
+  expect((await slotCells(liaPage)).length).toBe(16);
+  expect(await slotCells(liaPage)).not.toContain("0:0");
+
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+  const area = await boxOf(liaPage.locator("#gridPreviewSlots"));
+  expect(area.slice(2)).toEqual([7 * stride, 4 * stride]);
+  // A valid size shows no tray and keeps the board at full strength.
+  expect(await liaPage.locator("#gridPreviewTray").evaluate((tray) => getComputedStyle(tray).opacity)).toBe("0");
+
+  // grid-0 previews in cell 0:0, so the slot in cell 4:1 sits four columns
+  // right of its icon and one row down, at the icon's size.
+  const icon = await boxOf(liaPage.locator('.tile[data-id="grid-0"] .icon-art'));
+  const slot = liaPage.locator('.grid-preview-slot[style*="--slot-x: 4;"][style*="--slot-y: 1;"]');
+  expect(await boxOf(slot)).toEqual([icon[0] + 4 * stride, icon[1] + stride, icon[2], icon[3]]);
+
+  // Hidden labels center the icon in its cell, and the slot follows.
+  await liaPage.evaluate(() => document.body.classList.add("hide-labels"));
+  const centered = await boxOf(liaPage.locator('.tile[data-id="grid-0"] .icon-art'));
+  expect(centered[1]).not.toBe(icon[1]);
+  expect((await boxOf(slot))[1]).toBe(centered[1] + stride);
+});
+
+test("a grid size too small for every shortcut shows a red tray behind a dimmed board, with no slots", async ({ liaPage }) => {
+  await gridFixture(liaPage);
+  const tileOpacity = () => liaPage.locator('.tile[data-id="grid-0"]')
+    .evaluate((tile) => getComputedStyle(tile).opacity);
+  const before = await boxOf(liaPage.locator('.tile[data-id="grid-0"]'));
+  await scrubColumns(liaPage, 2);
+  await settle(liaPage);
+
+  const preview = liaPage.locator("#gridPreview");
+  await expect(preview).toHaveClass(/is-invalid/);
+  await expect(liaPage.locator("#gridPreviewColumns")).toHaveText("2");
+  await expect(liaPage.locator("#gridPreviewWarning")).toBeVisible();
+  await expect(liaPage.locator(".grid-preview-slot")).toHaveCount(0);
+  // The tray shows the requested size, in red, with no hard line.
+  const tray = liaPage.locator("#gridPreviewTray");
+  await expect.poll(() => tray.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
+  expect(await tray.evaluate((element) => getComputedStyle(element).backgroundColor))
+    .toBe("rgba(255, 107, 107, 0.1)");
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+  expect((await boxOf(tray))[2]).toBe(2 * stride);
+  // The board holds still and dims.
+  await expect.poll(tileOpacity).toBe("0.4");
+  expect(await boxOf(liaPage.locator('.tile[data-id="grid-0"]'))).toEqual(before);
+
+  // A valid size clears the red state, lifts the dim and brings the slots back.
+  await scrubColumns(liaPage, 8);
+  await expect(preview).not.toHaveClass(/is-invalid/);
+  await expect(liaPage.locator(".grid-preview-slot")).toHaveCount(20);
+  await expect.poll(tileOpacity).toBe("1");
+});
+
+test("a drag shows slots in the cells nothing will cover, then fades the preview on release", async ({ liaPage }) => {
+  await dropFixture(liaPage);
+  await dragSearchToTopRow(liaPage);
+  await expect.poll(() => previewedIds(liaPage)).toEqual(TOP);
+
+  const preview = liaPage.locator("#gridPreview");
+  await expect(preview).toHaveClass(/is-visible/);
+  await expect(preview).not.toHaveClass(/is-sizing/);
+  // The target covers the top-left four cells and the displaced shortcuts the
+  // four Search leaves, so 24 of the 32 cells are free.
+  const free = await slotCells(liaPage);
+  expect(free.length).toBe(24);
+  for (const covered of ["0:0", "3:0", "0:3", "3:3"]) expect(free).not.toContain(covered);
+  // The size label shows only for the slider.
+  expect(await liaPage.locator("#gridPreviewSize").evaluate((size) => getComputedStyle(size).opacity)).toBe("0");
+  // The slots span the grid, half a gap outside it.
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+  const gap = await liaPage.evaluate(() => gridMetrics().gap);
+  const [gridLeft] = await boxOf(liaPage.locator("#grid"));
+  const area = await boxOf(liaPage.locator("#gridPreviewSlots"));
+  expect(area[0]).toBe(gridLeft - gap / 2);
+  expect(area[2]).toBe(8 * stride);
+
+  await liaPage.keyboard.press("Escape");
+  await liaPage.mouse.up();
+  await expect(preview).not.toHaveClass(/is-visible/);
+});
+
+test("a drag outside the grid marks the preview invalid", async ({ liaPage }) => {
+  await dropFixture(liaPage);
+  const start = await pressSearchHandle(liaPage);
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+  await liaPage.mouse.move(start.x, start.y + stride * 3, { steps: 8 });
+  await dropPreviewing(liaPage);
+  await expect(liaPage.locator("#gridPreview")).toHaveClass(/is-invalid/);
+  await liaPage.mouse.move(start.x, start.y - stride, { steps: 4 });
+  await expect(liaPage.locator("#gridPreview")).not.toHaveClass(/is-invalid/);
+  await liaPage.keyboard.press("Escape");
+  await liaPage.mouse.up();
+});
+
+test("a cancelled slider preview wider than the window leaves no scroll range behind", async ({ liaPage }) => {
+  await gridFixture(liaPage);
+  const scrollWidth = () => liaPage.evaluate(() => boardWrap.scrollWidth - boardWrap.clientWidth);
+  const before = await scrollWidth();
+  await scrubColumns(liaPage, 25);
+  await expect(liaPage.locator("#gridPreview")).toHaveClass(/is-visible/);
+  await expect.poll(scrollWidth).toBeGreaterThan(before);
+
+  await liaPage.locator("#columnsInput").evaluate((slider) => slider.dispatchEvent(new Event("blur")));
+  await expect(liaPage.locator("#gridPreview")).not.toHaveClass(/is-visible/);
+  // Once it has faded, the hidden preview sits on the committed grid again.
+  await expect.poll(scrollWidth).toBe(before);
+  const { gap, columns, stride } = await liaPage.evaluate(() => ({
+    gap: gridMetrics().gap, columns: state.settings.columns, stride: gridMetrics().cell + gridMetrics().gap
+  }));
+  for (const layer of ["#gridPreviewSlots", "#gridPreviewTray"]) {
+    const area = await liaPage.locator(layer).evaluate((element) => {
+      const style = getComputedStyle(element);
+      return [Number.parseFloat(style.left), Number.parseFloat(style.width)];
+    });
+    expect(area).toEqual([-gap / 2, columns * stride]);
+  }
+});
+
+test("dragging outside the grid dims the held widget and shows no tray", async ({ liaPage }) => {
+  await dropFixture(liaPage);
+  const start = await pressSearchHandle(liaPage);
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+  const search = liaPage.locator("#searchWidget");
+  await liaPage.mouse.move(start.x, start.y + stride * 3, { steps: 8 });
+  await dropPreviewing(liaPage);
+  await expect(liaPage.locator("#gridPreview")).toHaveClass(/is-invalid/);
+  await expect.poll(() => search.evaluate((element) => getComputedStyle(element).opacity)).toBe("0.5");
+  expect(await liaPage.locator("#gridPreviewTray").evaluate((tray) => getComputedStyle(tray).opacity)).toBe("0");
+  // Shortcuts stay at full strength; only the held item dims.
+  expect(await liaPage.locator(".tile").first().evaluate((tile) => getComputedStyle(tile).opacity)).toBe("1");
+  await liaPage.mouse.move(start.x, start.y - stride, { steps: 4 });
+  await expect.poll(() => search.evaluate((element) => getComputedStyle(element).opacity)).toBe("0.9");
+  await liaPage.keyboard.press("Escape");
+  await liaPage.mouse.up();
+});
+
+test("losing window focus while a grid slider is held ends its preview", async ({ liaPage }) => {
+  await gridFixture(liaPage);
+  await scrubColumns(liaPage, 10);
+  const preview = liaPage.locator("#gridPreview");
+  await expect(preview).toHaveClass(/is-visible/);
+
+  await liaPage.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(preview).not.toHaveClass(/is-visible/);
+  expect(await liaPage.evaluate(() => state.gridDimensionPreview)).toBeNull();
+  await expect(liaPage.locator("#columnsInput")).toHaveValue("8");
+});
+
+test("a profile switch during a drag takes the preview with it at once", async ({ liaPage }) => {
+  await liaPage.evaluate(async () => {
+    const source = state.activeProfileId;
+    await handleAddProfile();
+    window.destinationProfile = state.activeProfileId;
+    await switchProfile(source);
+  });
+  await dropFixture(liaPage);
+  await dragSearchToTopRow(liaPage);
+  expect((await slotCells(liaPage)).length).toBeGreaterThan(0);
+
+  const after = await liaPage.evaluate(async () => {
+    await switchProfile(window.destinationProfile);
+    return {
+      slots: document.querySelectorAll(".grid-preview-slot").length,
+      visible: gridPreview.classList.contains("is-visible"),
+      opacity: getComputedStyle(document.querySelector("#gridPreviewSlots")).opacity
+    };
+  });
+  expect(after).toEqual({ slots: 0, visible: false, opacity: "0" });
+  await liaPage.mouse.up();
+});
+
+test("the size label stays clear of the open Settings menu", async ({ liaPage }) => {
+  await liaPage.setViewportSize({ width: 1440, height: 1000 });
+  await gridFixture(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await expect(liaPage.locator("#settingsMenu")).toBeVisible();
+  await scrubColumns(liaPage, 18);
+  await settle(liaPage);
+
+  const size = await boxOf(liaPage.locator("#gridPreviewSize"));
+  const menu = await boxOf(liaPage.locator("#settingsMenu"));
+  const overlaps = size[0] < menu[0] + menu[2] && size[0] + size[2] > menu[0]
+    && size[1] < menu[1] + menu[3] && size[1] + size[3] > menu[1];
+  expect(overlaps).toBe(false);
+  expect(size[0]).toBeGreaterThanOrEqual(0);
+});
+
+test("the first step of a grid slider scrub eases the preview along with the shortcuts", async ({ liaPage }) => {
+  await gridFixture(liaPage);
+  await settle(liaPage);
+  const sample = await liaPage.evaluate(async () => {
+    const frame = document.querySelector("#gridPreviewSlots");
+    const icon = document.querySelector('.tile[data-id="grid-0"]');
+    const offset = () => frame.getBoundingClientRect().left - icon.getBoundingClientRect().left;
+    const settled = offset();
+    const slider = settingsElement("columnsInput");
+    const start = frame.getBoundingClientRect().width;
+    slider.value = "10";
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    // Sample the first frame where the ease has begun, instead of after a
+    // fixed delay that a busy machine may not have rendered yet.
+    const began = performance.now();
+    while (frame.getBoundingClientRect().width === start && performance.now() - began < 1000) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    return { settled, midway: offset(), width: frame.getBoundingClientRect().width };
+  });
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+  // Halfway through, the preview is between its sizes and keeps its place
+  // beside the shortcuts.
+  expect(sample.width).toBeGreaterThan(8 * stride);
+  expect(sample.width).toBeLessThan(10 * stride);
+  expect(Math.abs(sample.midway - sample.settled)).toBeLessThan(2);
+});
+
+test("with reduced motion a cancelled slider preview clears its slots at once", async ({ liaPage }) => {
+  await liaPage.emulateMedia({ reducedMotion: "reduce" });
+  await gridFixture(liaPage);
+  await scrubColumns(liaPage, 10);
+  await expect(liaPage.locator(".grid-preview-slot")).not.toHaveCount(0);
+  const slots = await liaPage.locator("#columnsInput").evaluate((slider) => {
+    slider.dispatchEvent(new Event("blur"));
+    return document.querySelectorAll(".grid-preview-slot").length;
+  });
+  expect(slots).toBe(0);
+});
+
+test("a window resize during a drag moves its drop target to the new cell size", async ({ liaPage }) => {
+  await dropFixture(liaPage);
+  await dragSearchToTopRow(liaPage);
+  await liaPage.setViewportSize({ width: 700, height: 720 });
+  const { x, expected } = await liaPage.evaluate(() => {
+    const [target] = state.dropPreviewTargets;
+    const { cell, gap } = gridMetrics();
+    return {
+      x: grid.style.getPropertyValue("--drop-preview-x"),
+      expected: `${target.x * (cell + gap)}px`
+    };
+  });
+  expect(x).toBe(expected);
+  await liaPage.keyboard.press("Escape");
+  await liaPage.mouse.up();
 });
