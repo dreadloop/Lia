@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Undo** after a Columns or Rows change now leaves Settings open, with the slider back at the size you undid to, instead of closing it. Dismissing the notification no longer closes Settings either.
 - With profiles on, the settings panel's first heading names the profile you're editing, such as **Personal | Settings**, and follows renames and switches. With profiles off it reads **Profile | Settings**, and the second heading reads **System | Settings**. Small icons tell the two apart, and a long profile name ends in "…".
 - Notes **Yellow** is now a pale butter yellow in light themes and a warmer sticky-note yellow in dark themes, instead of a mustard yellow in dark. Every Notes background now has the same outline as Auto, instead of a light or dark line that followed the note's text color. The Notes and Search settings titles read **Notes | Settings** and **Search | Settings**. Clicking into Notes or Search shows a softer outline, half as bright as before.
 - Dragging Search, Notes, or selected shortcuts over other shortcuts now slides them into the cells they will take, with the amber dot, instead of outlining them in place. Moving the Columns or Rows slider shows the board at the new size, with every shortcut, Search, and Notes where releasing will put them. The same goes for shortcuts a Search or Notes resize would move. A Columns or Rows slider that loses focus before its change is saved now shows the saved size again instead of the unsaved one.

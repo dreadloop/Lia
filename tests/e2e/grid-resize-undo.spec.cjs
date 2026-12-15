@@ -65,12 +65,14 @@ test("Undo after a shrink that moved a shortcut restores the grid size and posit
   await liaPage.locator("#shortcutUndoButton").click();
   await expect.poll(() => storedLayout(liaPage)).toEqual(before);
   await expect(toast).toBeHidden();
-  await expect(liaPage.locator("#settingsButton")).toBeFocused();
   expect(await liaPage.evaluate(() => state.settings.columns)).toBe(8);
   const { tiles } = await readActiveProfile(liaPage);
   expect(tiles.find((tile) => tile.id === "grid-0").title).toBe("Renamed");
 
-  await liaPage.locator("#settingsButton").click();
+  // Settings stays open with the slider back at the restored size.
+  await expect(liaPage.locator("#settingsMenu")).toBeVisible();
+  await expect(liaPage.locator("#settingsButton")).toHaveAttribute("aria-expanded", "true");
+  await expect(liaPage.locator("#columnsInput")).toBeFocused();
   await expect(liaPage.locator("#columnsInput")).toHaveValue("8");
   await expect(liaPage.locator("#columnsValue")).toHaveText("8");
 });
@@ -90,13 +92,33 @@ test("consecutive slider key presses merge into one Undo, including a step back 
   }
   await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Moved 3 shortcuts");
 
-  // Keyboard activation also closes the settings menu and returns focus to its button.
+  // Keyboard activation also keeps Settings open and returns focus to the slider.
   await liaPage.locator("#shortcutUndoButton").focus();
   await liaPage.keyboard.press("Enter");
   await expect.poll(() => storedLayout(liaPage)).toEqual(before);
+  await expect(liaPage.locator("#settingsMenu")).toBeVisible();
+  await expect(columnsInput).toBeFocused();
+  await expect(columnsInput).toHaveValue("8");
+  await expect(liaPage.locator("#columnsValue")).toHaveText("8");
+});
+
+test("dismissing the grid Undo keeps Settings open, and Undo after Settings closes focuses its button", async ({ liaPage }) => {
+  await gridFixture(liaPage);
+  await liaPage.locator("#settingsButton").click();
+  await setRows(liaPage, 3);
+  await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Moved Search");
+  await liaPage.locator("#shortcutUndoDismissButton").click();
+  await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden();
+  await expect(liaPage.locator("#settingsMenu")).toBeVisible();
+
+  await setColumns(liaPage, 7);
+  await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Moved 1 shortcut");
+  await liaPage.keyboard.press("Escape");
+  await expect(liaPage.locator("#settingsMenu")).toBeHidden();
+  await liaPage.locator("#shortcutUndoButton").click();
+  await expect.poll(async () => (await storedLayout(liaPage)).columns).toBe(8);
   await expect(liaPage.locator("#settingsMenu")).toBeHidden();
   await expect(liaPage.locator("#settingsButton")).toBeFocused();
-  await expect(columnsInput).toHaveValue("8");
 });
 
 async function setRows(page, value) {
@@ -116,6 +138,9 @@ test("Undo puts back a widget that a smaller grid moved or shrank", async ({ lia
   await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Moved Search");
   await liaPage.locator("#shortcutUndoButton").click();
   await expect.poll(() => storedLayout(liaPage)).toEqual(before);
+  await expect(liaPage.locator("#settingsMenu")).toBeVisible();
+  await expect(liaPage.locator("#rowsInput")).toBeFocused();
+  await expect(liaPage.locator("#rowsValue")).toHaveText("4");
 
   // A 4×4 Notes on an otherwise empty grid shrinks to three columns wide.
   await liaPage.evaluate(async () => {
@@ -128,7 +153,6 @@ test("Undo puts back a widget that a smaller grid moved or shrank", async ({ lia
     renderNotesWidget();
     renderTiles();
   });
-  await liaPage.locator("#settingsButton").click();
   await setColumns(liaPage, 3);
   await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Shrank Notes");
   await liaPage.locator("#shortcutUndoButton").click();

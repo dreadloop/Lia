@@ -12652,6 +12652,10 @@ function handleDocumentClick(event) {
   const isOutside = (...elements) => elements.every((element) => (
     !element.contains(event.target) && !(pressTarget instanceof Node && element.contains(pressTarget))
   ));
+  // A notification reports what the user just did, often in an open flyout:
+  // a Columns or Rows change offers its Undo while Settings is open. Using the
+  // notification continues that work, so it closes nothing.
+  if (!isOutside(shortcutUndoNotification, profileCopyNotification)) return;
   if (!searchProviderMenu.hidden && isOutside(searchProviderMenu, searchModeButton, chatModeButton)) {
     closeSearchProviderMenu();
   }
@@ -14530,11 +14534,14 @@ async function handleUndoWidgetLayout() {
     renderTiles();
     renderSearchWidget();
     renderNotesWidget();
-    // Focus returns to the button that opens the resized control. For the grid
-    // that is Settings: activating Undo, by pointer or keyboard, is a click
-    // outside the settings menu and closes it.
-    const opener = { grid: settingsButton, notes: notesConfigButton }[pending.kind] ?? searchConfigButton;
-    opener.focus({ preventScroll: true });
+    // Focus returns to the control that made the change: the slider while
+    // Settings is still open, otherwise the button that opens the resized
+    // control.
+    let target = { grid: settingsButton, notes: notesConfigButton }[pending.kind] ?? searchConfigButton;
+    if (pending.kind === "grid" && !settingsMenu.hidden) {
+      target = settingsElement(pending.before.columns !== pending.after.columns ? "columnsInput" : "rowsInput");
+    }
+    target.focus({ preventScroll: true });
   } catch (error) {
     if (error?.name === "StorageConflictError") return stale();
     if (pendingLayoutUndo === pending) {

@@ -404,8 +404,10 @@ from the layout that Undo would replace, merges into it: Undo returns to the
 size and positions before the first step, even when a later step grew the grid.
 A slider that had focus keeps it across each save through
 `withControlsDisabled`.
-Activating Undo closes the settings menu as an outside click, so focus returns
-to the Settings button.
+Using a notification is not a click outside an open flyout
+(`handleDocumentClick`), so a grid Undo leaves the settings menu open with the
+sliders at the restored size, and focus returns to the slider whose dimension
+changed. If the menu was closed first, focus returns to the Settings button.
 
 Search and Notes inset their visible horizontal edges by the same margin as
 shortcut icons. Their reserved cell rectangles and drag destinations stay
