@@ -367,7 +367,7 @@ succeeds, or copy the text before reloading.
 
 Use the Notes three-dot control to open its settings or drag the complete widget.
 Choose **Auto** to match the search bar in every theme and style. Choose
-**Yellow** for a pale butter yellow in every theme, or
+**Yellow** for a pale butter yellow, warmer in dark themes, or
 **Custom** to pick a fixed solid color. Yellow and Custom stay solid in both
 styles. Switching backgrounds keeps your custom color available.
 

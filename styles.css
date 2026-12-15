@@ -138,6 +138,8 @@
     --selected-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.25);
     --panel-soft: #2d2d2d;
     --control-track: rgba(0, 0, 0, 0.18);
+    --notes-yellow-background: #eccf70;
+    --notes-yellow-muted: #64572f;
     --line: rgba(255, 255, 255, 0.08);
     --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
     --glass-shadow-modal: rgba(0, 0, 0, 0.4);
@@ -181,6 +183,8 @@
   --selected-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.25);
   --panel-soft: #2d2d2d;
   --control-track: rgba(0, 0, 0, 0.18);
+  --notes-yellow-background: #eccf70;
+  --notes-yellow-muted: #64572f;
   --line: rgba(255, 255, 255, 0.08);
   --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
   --glass-shadow-modal: rgba(0, 0, 0, 0.4);
@@ -1826,7 +1830,7 @@ textarea::placeholder {
 }
 
 .search-widget-form:focus-within {
-  border-color: color-mix(in srgb, var(--ink) 24%, var(--glass-border));
+  border-color: color-mix(in srgb, var(--ink) 12%, var(--glass-border));
 }
 
 /* Shown only with a draft, like the clear button, so an empty bar keeps its
@@ -1977,7 +1981,7 @@ textarea::placeholder {
   opacity: 1;
 }
 .notes-widget:focus-within {
-  border-color: color-mix(in srgb, var(--ink) 24%, var(--glass-border));
+  border-color: color-mix(in srgb, var(--ink) 12%, var(--glass-border));
 }
 
 .notes-save-status {

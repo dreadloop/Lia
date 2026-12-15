@@ -304,9 +304,17 @@ test("a deletion notification can be dismissed with an exit animation", async ({
   await liaPage.locator("#deleteTileButton").click();
   await expect(liaPage.locator("#shortcutUndoNotification")).toBeVisible();
 
+  // The exit animation lasts 140ms, often less than one round trip to the
+  // page, so record the class when it changes instead of polling for it.
+  await liaPage.evaluate(() => {
+    window.undoLeftWithAnimation = false;
+    new MutationObserver(() => {
+      if (shortcutUndoNotification.classList.contains("is-leaving")) window.undoLeftWithAnimation = true;
+    }).observe(shortcutUndoNotification, { attributes: true, attributeFilter: ["class"] });
+  });
   await liaPage.locator("#shortcutUndoDismissButton").click();
-  await expect(liaPage.locator("#shortcutUndoNotification")).toHaveClass(/is-leaving/);
   await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden();
+  expect(await liaPage.evaluate(() => window.undoLeftWithAnimation)).toBe(true);
   await expect(liaPage.locator(".tile")).toHaveCount(4);
 });
 

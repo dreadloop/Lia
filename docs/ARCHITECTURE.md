@@ -625,9 +625,12 @@ replace an unsaved draft, whether or not the text area has focus. Explicit
 profile adoption synchronizes text; layout and color saves retain the latest
 committed text rather than an earlier snapshot. Notes background modes are Auto
 (the shared Search surface in every style and theme), Yellow (a pale butter
-yellow, the same in every theme), and Custom (a retained solid
-color). Yellow uses shared tokens for its background, text, and placeholder;
-Custom keeps its chosen color. Both stay solid across styles. Auto retains the
+yellow in light themes and a warmer sticky-note yellow in dark), and Custom (a retained solid
+color). Yellow uses theme tokens for its background and placeholder and one ink
+color in both themes;
+Custom keeps its chosen color. Both stay solid across styles. Every background
+uses the glass outline, and focus mixes 12% of the text color into it, the same
+line as Search. Auto retains the
 stored `default` value; former `glass` records normalize to it, including v2
 imports. Normal rendering and onboarding preview share the same appearance
 helper without touching the draft. Notes settings preview background choices and

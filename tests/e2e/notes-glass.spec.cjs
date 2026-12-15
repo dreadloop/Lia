@@ -118,6 +118,9 @@ for (const [name, mode] of [["Auto", "default"], ["Yellow", "yellow"]]) {
     await selectBackground(liaPage, "Custom");
     await liaPage.locator("#notesCustomColorInput").fill("#204060");
     await liaPage.locator("#saveNotesConfigButton").click();
+    // The dialog returns focus to Notes as it closes, which would close a
+    // settings flyout opened before then.
+    await expect(liaPage.locator("#notesConfigDialog")).toBeHidden();
     await selectStyle(liaPage, "Glass");
     const result = await liaPage.evaluate(async (mode) => {
       state.notesDraft = "An unsaved draft";
@@ -320,7 +323,7 @@ test("raised controls sit above their track in every theme and style", async ({ 
   }
 });
 
-test("Yellow stays the same in both themes and styles and survives reload and v2 transfer", async ({ liaPage }) => {
+test("Yellow is pale in light, a richer sticky-note yellow in dark, and survives reload and v2 transfer", async ({ liaPage }) => {
   await enableNotes(liaPage);
   await liaPage.locator("#notesInput").fill("Keep this yellow note");
   await selectBackground(liaPage, "Custom");
@@ -329,12 +332,13 @@ test("Yellow stays the same in both themes and styles and survives reload and v2
   await selectBackground(liaPage, "Yellow");
   await expect(liaPage.locator("#notesCustomColorField")).toBeHidden();
   await liaPage.locator("#saveNotesConfigButton").click();
+  const yellows = { light: "rgb(240, 219, 158)", dark: "rgb(236, 207, 112)" };
   for (const colorScheme of ["light", "dark"]) {
     await liaPage.emulateMedia({ colorScheme });
     for (const style of ["Glass", "Opaque"]) {
       await selectStyle(liaPage, style);
       await expect(liaPage.locator("#notesWidget")).toHaveAttribute("data-background", "yellow");
-      await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(240, 219, 158)");
+      await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", yellows[colorScheme]);
       await expect(liaPage.locator("#notesWidget")).toHaveCSS("backdrop-filter", "none");
       await expect(liaPage.locator("#notesWidget")).toHaveCSS("color", "rgb(59, 46, 24)");
       await expect(liaPage.locator("#notesInput")).toHaveValue("Keep this yellow note");
@@ -342,7 +346,7 @@ test("Yellow stays the same in both themes and styles and survives reload and v2
   }
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(240, 219, 158)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", yellows.dark);
   const transferred = await liaPage.evaluate(async () => {
     await flushNotesDraft();
     const profiles = structuredClone(await loadAllProfileRecords());
@@ -358,7 +362,7 @@ test("Yellow stays the same in both themes and styles and survives reload and v2
   await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(32, 64, 96)");
 });
 
-test("Yellow stays the same across theme changes and onboarding previews without replacing drafts", async ({ liaPage }) => {
+test("Yellow follows theme changes and onboarding previews without replacing drafts", async ({ liaPage }) => {
   await liaPage.emulateMedia({ colorScheme: "light" });
   await enableNotes(liaPage);
   await selectBackground(liaPage, "Yellow");
@@ -377,15 +381,15 @@ test("Yellow stays the same across theme changes and onboarding previews without
       return { dark, restored: getComputedStyle(notesWidgetElement).backgroundColor, draft: notesInput.value };
     } finally { onboardingDraft = null; }
   });
-  expect(preview).toEqual({ dark: "rgb(240, 219, 158)", restored: "rgb(240, 219, 158)",
+  expect(preview).toEqual({ dark: "rgb(236, 207, 112)", restored: "rgb(240, 219, 158)",
     draft: "Keep this unsaved yellow draft" });
   await liaPage.evaluate(() => setTheme("dark"));
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(240, 219, 158)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(236, 207, 112)");
   await liaPage.emulateMedia({ colorScheme: "dark" });
   await liaPage.evaluate(() => setTheme("light"));
   await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(240, 219, 158)");
   await liaPage.evaluate(() => setTheme("auto"));
-  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(240, 219, 158)");
+  await expect(liaPage.locator("#notesWidget")).toHaveCSS("background-color", "rgb(236, 207, 112)");
   await expect(liaPage.locator("#notesInput")).toHaveValue("Keep this unsaved yellow draft");
 });
 
@@ -415,6 +419,29 @@ test("every Notes background shares one outline in both themes", async ({ liaPag
     for (const rim of resting.slice(1)) expect(rim).toEqual(resting[0]);
     for (const rim of focused.slice(1)) expect(rim).toEqual(focused[0]);
     expect(focused[0].border).not.toEqual(resting[0].border);
+  }
+});
+
+test("clicking into Notes or Search shows a soft focus line in both themes", async ({ liaPage }) => {
+  await enableNotes(liaPage);
+  await selectStyle(liaPage, "Glass");
+  const readFocusLine = selector => liaPage.evaluate(target => {
+    const probe = document.createElement("div");
+    probe.style.borderColor = "color-mix(in srgb, var(--ink) 12%, var(--glass-border))";
+    document.body.append(probe);
+    const expected = getComputedStyle(probe).borderColor;
+    probe.remove();
+    return { line: getComputedStyle(document.querySelector(target)).borderColor, expected };
+  }, selector);
+  for (const colorScheme of ["light", "dark"]) {
+    await liaPage.emulateMedia({ colorScheme });
+    await liaPage.locator("#notesInput").click();
+    const notes = await readFocusLine("#notesWidget");
+    expect(notes.line).toBe(notes.expected);
+    await liaPage.locator("#searchInput").click();
+    const search = await readFocusLine(".search-widget-form");
+    expect(search.line).toBe(search.expected);
+    expect(search.line).toBe(notes.line);
   }
 });
 

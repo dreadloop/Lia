@@ -133,6 +133,9 @@ test("Open asks first above 10 shortcuts, and Cancel opens nothing", async ({ li
   await confirmDialog(liaPage).getByRole("button", { name: "Cancel" }).click();
   await expect(confirmDialog(liaPage)).toBeHidden();
   await expect(openButton(liaPage)).toBeFocused();
+  // The dialog returns focus before its close event ends the first Open, and
+  // Open ignores a second press until then.
+  await expect.poll(() => liaPage.evaluate(() => state.selectionOpening)).toBe(false);
 
   // Escape cancels too, and leaves the selection alone.
   await liaPage.keyboard.press("Enter");
@@ -142,6 +145,7 @@ test("Open asks first above 10 shortcuts, and Cancel opens nothing", async ({ li
   await expect(openButton(liaPage)).toBeFocused();
   expect(await liaPage.evaluate(() => state.selection.size)).toBe(11);
   expect(await windowTabs(liaPage)).toHaveLength(1);
+  await expect.poll(() => liaPage.evaluate(() => state.selectionOpening)).toBe(false);
 
   await liaPage.keyboard.press("Enter");
   await confirmDialog(liaPage).getByRole("button", { name: "Open", exact: true }).click();
