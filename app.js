@@ -520,6 +520,8 @@ const duplicateButton = document.querySelector("#duplicateTileButton");
 const copyTileButton = document.querySelector("#copyTileButton");
 const settingsButton = document.querySelector("#settingsButton");
 const settingsMenu = document.querySelector("#settingsMenu");
+const profileSettingsTitle = document.querySelector("#profileSettingsTitle");
+const profileSettingsName = document.querySelector("#profileSettingsName");
 const showLabelsToggle = document.querySelector("#showLabelsToggle");
 const labelColorModeSelect = document.querySelector("#labelColorModeSelect");
 const labelCustomColorInput = document.querySelector("#labelCustomColorInput");
@@ -11616,6 +11618,11 @@ function updateProfileSwitcher() {
   const activeProfile = state.profiles.find((profile) => profile.id === state.activeProfileId);
   profilesButton.setAttribute("aria-label", `Profiles${activeProfile ? `: ${activeProfile.name}` : ""}`);
   profilesButton.title = "Profiles";
+  // With profiles on, the settings panel names the profile its settings change.
+  const namedProfile = state.profilesEnabled && activeProfile ? activeProfile.name : "";
+  profileSettingsName.textContent = namedProfile || "Profile";
+  profileSettingsName.title = namedProfile;
+  profileSettingsTitle.setAttribute("aria-label", `${namedProfile || "Profile"} settings`);
   syncCopyToControls();
 }
 

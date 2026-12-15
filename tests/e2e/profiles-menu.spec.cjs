@@ -122,3 +122,49 @@ test("a profile row's duplicate and delete buttons each act once per click", asy
   expect(await liaPage.evaluate(() => state.profiles.length)).toBe(3);
   expect(await storedProfileOrder(liaPage)).toHaveLength(3);
 });
+
+test("the settings panel names the active profile and follows rename, switch, and profiles off", async ({ liaPage }) => {
+  const heading = liaPage.locator("#profileSettingsTitle");
+  const name = liaPage.locator("#profileSettingsName");
+  const openSettings = async () => {
+    if (await liaPage.locator("#settingsMenu").isHidden()) await liaPage.locator("#settingsButton").click();
+    await expect(liaPage.locator("#settingsMenu")).toBeVisible();
+  };
+  await openSettings();
+  await expect(liaPage.getByRole("heading", { name: "Profile settings", exact: true })).toBeVisible();
+  await expect(liaPage.getByRole("heading", { name: "System settings", exact: true })).toBeVisible();
+  await expect(name).toHaveText("Profile");
+
+  await liaPage.locator("#enableProfilesToggle").locator("..").click();
+  await expect.poll(() => liaPage.evaluate(() => state.profilesEnabled)).toBe(true);
+  const firstName = await liaPage.evaluate(() => state.activeProfile.name);
+  await expect(name).toHaveText(firstName);
+  await expect(heading).toHaveAttribute("aria-label", `${firstName} settings`);
+
+  await openProfilesMenuWith(liaPage, 2);
+  await liaPage.keyboard.press("Escape");
+  const longName = "W".repeat(32);
+  await liaPage.evaluate((value) => renameProfile(state.activeProfileId, value), longName);
+  await openSettings();
+  await expect(name).toHaveText(longName);
+  await expect(name).toHaveAttribute("title", longName);
+  // The name shortens with an ellipsis; the heading stays on one line inside the panel.
+  const fit = await heading.evaluate((node) => {
+    const nameNode = node.querySelector("#profileSettingsName");
+    const box = node.getBoundingClientRect();
+    const panel = node.closest(".settings-scope").getBoundingClientRect();
+    return { oneLine: box.height < parseFloat(getComputedStyle(node).fontSize) * 2,
+      inside: box.right <= panel.right + 0.5, settingsVisible: node.lastElementChild.getBoundingClientRect().right <= panel.right + 0.5,
+      truncated: nameNode.scrollWidth > nameNode.clientWidth };
+  });
+  expect(fit).toEqual({ oneLine: true, inside: true, settingsVisible: true, truncated: true });
+
+  await liaPage.evaluate(() => switchProfile(state.profiles[0].id));
+  await expect(name).toHaveText(firstName);
+
+  await openSettings();
+  await liaPage.locator("#enableProfilesToggle").locator("..").click();
+  await expect(name).toHaveText("Profile");
+  await expect(name).toHaveAttribute("title", "");
+  await expect(heading).toHaveAttribute("aria-label", "Profile settings");
+});

@@ -873,7 +873,9 @@ fields, dialogs, open flyouts, and drags.
 **Copy to** sits beside Duplicate in the shortcut editor and beside Delete in
 the selection bar. `syncCopyToControls` shows both only while profiles are on
 and at least two exist; it runs from `updateProfileSwitcher`, so every profile
-list or Profiles toggle change updates them. The editor's button copies the
+list or Profiles toggle change updates them. The same function sets the settings
+panel's first heading to the active profile's name while profiles are on, and
+to Profile otherwise, with an accessible name such as "Personal settings". The editor's button copies the
 saved shortcut, as Duplicate does, not unsaved edits.
 
 `#copyToMenu` follows the search-provider menu's pattern: `role="menu"`, arrow

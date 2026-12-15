@@ -20,7 +20,7 @@ starting Lia profile; it does not change your browser's search settings.
 Online features allow requested website titles, remote images, search, and
 chat. Choosing local-only use keeps those network features off without
 disabling local shortcuts, uploaded assets, profiles, or Notes. The choice can
-be changed later under **Settings → System settings**.
+be changed later under **Settings → System | Settings**.
 
 The final setup screen points out Lia's shortcut, widget, organization, and
 appearance controls. The first profile starts without shortcuts. Empty profiles
@@ -413,13 +413,15 @@ long as nothing else in the layout changed since.
 
 Open **Settings**:
 
-- Under **Profile settings**, choose the **Theme** (Auto follows the browser or
+- Under the first heading, which names the active profile when profiles are
+  on (for example **Personal | Settings**) and reads **Profile | Settings**
+  otherwise, choose the **Theme** (Auto follows the browser or
   operating system appearance) and **Style** in that order, then pick
   the background type, set icon size, toggle shortcut labels, set label size,
   and choose the label color; the same section also covers grid dimensions.
   Search visibility is controlled separately under **Widgets → Search**.
   Theme and appearance carry per profile.
-- Under **System settings**, enable profiles, control Option/Alt + 1–5
+- Under **System | Settings**, enable profiles, control Option/Alt + 1–5
   profile switching, toggle control-bar **auto-hide**, place the control bar
   along the top, right, bottom, or left edge, and open the import or export
   tools. These preferences apply across profiles; the control bar defaults to

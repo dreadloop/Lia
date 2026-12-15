@@ -434,6 +434,9 @@ Chromium version and list any checks you could not perform:
   selection, and switching back from an image. Confirm the loading canvas shows
   only the preset's base color until the complete view appears.
 - Enable profiles; add, rename, reorder, duplicate, rapidly switch, and delete.
+  The settings panel's first heading should name the active profile after each
+  rename and switch, shorten a long name with an ellipsis, and read Profile with
+  profiles off.
 - Edit the same profile in two tabs concurrently; a stale save must report a
   conflict and refresh without discarding the other tab's change. Retry the edit.
 - Type Notes and immediately export or duplicate the active profile; the result
