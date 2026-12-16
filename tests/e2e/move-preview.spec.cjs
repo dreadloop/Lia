@@ -830,3 +830,55 @@ test("a window resize during a drag moves its drop target to the new cell size",
   await liaPage.keyboard.press("Escape");
   await liaPage.mouse.up();
 });
+
+// Records each transition the drop target (the grid's ::after) starts from
+// now on. A CSS transition always fires transitionrun, however short it is.
+const recordTargetTransitions = (page) => page.evaluate(() => {
+  window.targetTransitions = [];
+  grid.addEventListener("transitionrun", (event) => {
+    if (event.target === grid && event.pseudoElement === "::after") {
+      window.targetTransitions.push(event.propertyName);
+    }
+  });
+});
+
+const targetState = (page) => page.evaluate(() => ({
+  transitions: window.targetTransitions,
+  opacity: getComputedStyle(grid, "::after").opacity
+}));
+
+// The held item drops below the target's layer on release, so a target that
+// faded out then would show over the shortcut or widget that just landed.
+test("ending a drag takes the drop target away at once instead of fading it over the released item", async ({ liaPage }) => {
+  await dropFixture(liaPage);
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+
+  // A shortcut released on an empty cell.
+  const tile = await liaPage.locator('.tile[data-id="top-0"] .icon-art').boundingBox();
+  await liaPage.mouse.move(tile.x + tile.width / 2, tile.y + tile.height / 2);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(tile.x + tile.width / 2, tile.y + tile.height / 2 + stride, { steps: 8 });
+  await expect(liaPage.locator("#grid")).toHaveClass(/has-slot-target/);
+  // Moving off the grid still fades the target, so the recorder works.
+  await recordTargetTransitions(liaPage);
+  await liaPage.mouse.move(tile.x + tile.width / 2, tile.y - stride * 3, { steps: 4 });
+  await expect.poll(async () => (await targetState(liaPage)).transitions).toContain("opacity");
+  await liaPage.mouse.move(tile.x + tile.width / 2, tile.y + tile.height / 2 + stride, { steps: 4 });
+  await expect(liaPage.locator("#grid")).toHaveClass(/has-drop-target/);
+  await recordTargetTransitions(liaPage);
+  await liaPage.mouse.up();
+  expect(await targetState(liaPage)).toEqual({ transitions: [], opacity: "0" });
+  await expect.poll(() => liaPage.evaluate(() => findTile("top-0").y)).toBe(1);
+
+  // Search released over its target, and a drag that Escape cancels.
+  for (const end of ["release", "escape"]) {
+    await dropFixture(liaPage);
+    await dragSearchToTopRow(liaPage);
+    await expect(liaPage.locator("#grid")).toHaveClass(/has-drop-target/);
+    await recordTargetTransitions(liaPage);
+    if (end === "escape") await liaPage.keyboard.press("Escape");
+    await liaPage.mouse.up();
+    expect(await targetState(liaPage)).toEqual({ transitions: [], opacity: "0" });
+    await settle(liaPage);
+  }
+});

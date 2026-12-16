@@ -781,9 +781,16 @@ for a shortcut or a link dropped in, false for Search and Notes. A slot target
 adds `has-slot-target` to `#grid`, which shapes `.grid::after` like the icon:
 `--icon` square, inset like the icon in its cell, with the icon's corner
 radius, including the hidden-labels position. The class changes only with a
-new target, so a target that goes away fades in its own shape. Widget targets
-keep their footprint's card shape. A group's `.group-drop-preview > span`
-members are slots too.
+new target, so a target that goes away fades in its own shape. The end of a
+shortcut, Search, or Notes drag is the exception: `clearDropPreview({ landed:
+true })` adds `is-drop-landing`, which turns off the target's transition for
+that one style change. The released item leaves its `.dragging` layer (z-index
+5 or 6) for its resting one (1 or 2), below the target's 4, so a target fading
+out would show over the item that just landed, or over one starting back from
+an invalid or cancelled drop. A link drag's target still fades, because the
+board holds nothing under it. Widget targets keep their footprint's card
+shape. A group's `.group-drop-preview > span` members are slots too, and go at
+once with their spans.
 
 `gridPreviewLayout` returns what to draw. During a slider scrub it uses the
 candidate's bounds, origin (from `gridDimensionPreviewOrigin`), shortcuts,

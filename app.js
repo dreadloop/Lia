@@ -4838,7 +4838,7 @@ function stopNotesDrag() {
   document.removeEventListener("pointercancel", handleNotesPointerCancel);
   stopDragAutoScroll();
   notesWidgetElement.classList.remove("dragging");
-  clearDropPreview();
+  clearDropPreview({ landed: true });
   state.notesDragging = null;
 }
 
@@ -5588,7 +5588,7 @@ function stopSearchDrag() {
   document.removeEventListener("pointercancel", handleSearchPointerCancel);
   stopDragAutoScroll();
   searchWidgetElement.classList.remove("dragging");
-  clearDropPreview();
+  clearDropPreview({ landed: true });
   state.searchDragging = null;
 }
 
@@ -13033,7 +13033,7 @@ function stopTileDrag() {
     element.classList.remove("dragging");
     element.style.willChange = "";
   }
-  clearDropPreview();
+  clearDropPreview({ landed: true });
   state.dragging = null;
 }
 
@@ -13466,14 +13466,24 @@ function renderGridPreviewSlots(cells) {
   }
 }
 
-function clearDropPreview() {
+// A target that goes away fades out, as when a link drag leaves the window.
+// When a drag of a shortcut or widget ends, the held item drops below the
+// target's layer at the moment it lands on it or starts back from it, so the
+// target goes at once instead of fading over that item (landed: true).
+function clearDropPreview({ landed = false } = {}) {
   state.dropPreviewKey = "";
   state.dropPreviewTargets = [];
+  if (landed) grid.classList.add("is-drop-landing");
   grid.classList.remove(
     "is-drop-previewing",
     "has-drop-target",
     "has-invalid-drop-target"
   );
+  if (landed) {
+    // Reading the style applies the hidden target before its fade returns.
+    getComputedStyle(grid, "::after").opacity;
+    grid.classList.remove("is-drop-landing");
+  }
   // Retain the last geometry while the pseudo-element fades out. Clearing
   // these variables here would briefly move the still-visible target to 0,0.
   groupDropPreview.replaceChildren();

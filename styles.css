@@ -1172,6 +1172,12 @@ body.hide-labels .grid.has-slot-target::after {
   transform: scale(1);
 }
 
+/* A drag that ends takes its target away at once: the released item drops
+   below this layer, and a fading target would show over it. */
+.grid.is-drop-landing::after {
+  transition: none;
+}
+
 .grid.is-drop-previewing.has-invalid-drop-target::after {
   border-color: var(--drop-target-invalid-edge);
   background: var(--drop-target-invalid-fill);
