@@ -4796,7 +4796,7 @@ function handleNotesPointerMove(event) {
   const valid = Boolean(drop) || (target.x === state.notesWidget.x && target.y === state.notesWidget.y);
   drag.dropTarget = valid ? target : null;
   renderEmptyProfileHint();
-  showDropPreview({ target: fits ? target : null, width, height, valid, slot: false, render: false });
+  showDropPreview({ target: fits ? target : null, width, height, valid, shape: "notes", render: false });
   previewShortcutMoves(drop?.changedTiles || []);
 }
 
@@ -5630,7 +5630,7 @@ function updateSearchDropPreview(event, drag) {
     width: state.searchWidget.width,
     height: SEARCH_WIDGET_HEIGHT,
     valid,
-    slot: false,
+    shape: "search",
     render: false
   });
   previewShortcutMoves(drop?.changedTiles || []);
@@ -7334,7 +7334,7 @@ function handlePointerDown(event) {
         const member = findTile(id);
         const element = tileElements.get(id);
         return member && element
-          ? { id, element, pixelX: member.x * stride, pixelY: member.y * stride }
+          ? { id, element, tileX: member.x, tileY: member.y, pixelX: member.x * stride, pixelY: member.y * stride }
           : null;
       }).filter(Boolean)
       : null
@@ -13120,11 +13120,12 @@ function updateTileDropPreview(tile, start, dx, dy) {
 
 // render false leaves the grid preview to a previewShortcutMoves call that
 // follows at once, so it draws once, with the new moves.
-// A shortcut's target is a slot where its icon will sit, and a widget's is
-// its card's footprint.
-function showDropPreview({ target, width = 1, height = 1, valid, slot = true, render = true }) {
+// The target takes the shape of what lands there: "slot" is a shortcut's
+// icon, "search" the Search bar and "notes" the Notes card, each where it
+// will sit in its cells.
+function showDropPreview({ target, width = 1, height = 1, valid, shape = "slot", render = true }) {
   const previewKey = target
-    ? `${target.x}:${target.y}:${width}:${height}:${valid}:${slot}`
+    ? `${target.x}:${target.y}:${width}:${height}:${valid}:${shape}`
     : "outside";
   if (previewKey === state.dropPreviewKey) return;
   state.dropPreviewKey = previewKey;
@@ -13133,7 +13134,9 @@ function showDropPreview({ target, width = 1, height = 1, valid, slot = true, re
   grid.classList.toggle("has-drop-target", Boolean(target));
   grid.classList.toggle("has-invalid-drop-target", Boolean(target) && !valid);
   // The shape stays while a target that goes away fades out.
-  if (target) grid.classList.toggle("has-slot-target", slot);
+  if (target) {
+    ["slot", "search", "notes"].forEach((name) => grid.classList.toggle(`has-${name}-target`, name === shape));
+  }
   positionDropTargets();
   if (render) renderGridPreview();
 }
@@ -16360,6 +16363,32 @@ function handleResize() {
   }
   getComputedStyle(gridPreview).getPropertyValue("--grid-preview-x");
   gridPreview.classList.remove("is-placing");
+  rebaseDragToLayout();
+}
+
+// A drag keeps its origin in pixels, and the rebuild above put the held item
+// back in its committed cell. Moving the origin to the new cell size and
+// replaying the pointer puts the held item back the same distance from its
+// cell and works the target out again, so release lands where the target shows.
+function rebaseDragToLayout() {
+  const { cell, gap } = gridMetrics();
+  const stride = cell + gap;
+  if (state.dragging) {
+    const { start } = state.dragging;
+    start.pixelX = start.tileX * stride;
+    start.pixelY = start.tileY * stride;
+    for (const member of start.group || []) {
+      member.pixelX = member.tileX * stride;
+      member.pixelY = member.tileY * stride;
+    }
+  }
+  for (const [drag, widget] of [[state.searchDragging, state.searchWidget], [state.notesDragging, state.notesWidget]]) {
+    if (!drag) continue;
+    drag.pixelX = widget.x * stride;
+    drag.pixelY = widget.y * stride;
+    drag.previewTargetKey = null;
+  }
+  replayDragPointer();
 }
 
 function gridBounds() {

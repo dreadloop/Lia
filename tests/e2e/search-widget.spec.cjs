@@ -368,7 +368,8 @@ test("search dragging previews its full footprint and slides displaced shortcuts
   const handleBox = await searchHandle.boundingBox();
   const gridBox = await grid.boundingBox();
   const searchWidth = await searchWidget.evaluate((element) => element.offsetWidth);
-  const searchHeight = await searchWidget.evaluate((element) => element.offsetHeight);
+  // The target is the bar itself, where it will land, not the whole cells.
+  const bar = await liaPage.locator("#searchForm").evaluate((element) => ({ width: element.offsetWidth, height: element.offsetHeight }));
   expect(widgetBox).not.toBeNull();
   expect(handleBox).not.toBeNull();
   expect(gridBox).not.toBeNull();
@@ -395,9 +396,10 @@ test("search dragging previews its full footprint and slides displaced shortcuts
     const preview = getComputedStyle(element, "::after");
     return { width: preview.width, height: preview.height };
   })).toEqual({
-    width: `${searchWidth}px`,
-    height: `${searchHeight}px`
+    width: `${bar.width}px`,
+    height: `${bar.height}px`
   });
+  await expect(grid).toHaveClass(/has-search-target/);
   await expect(liaPage.locator(".tile.will-move")).toHaveCount(5);
   await liaPage.mouse.up();
 

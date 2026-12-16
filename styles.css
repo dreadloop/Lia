@@ -68,9 +68,13 @@
   /* Align widget edges with the icons in their first and last columns. */
   --widget-inline-inset: calc((var(--cell) - var(--icon)) / 2);
   --label-size: 14px;
-  /* Where a shortcut's icon starts inside its cell. Notes lines up with the
-     icons, so .tile-link and .notes-widget must read the same value. */
+  /* Where a shortcut's icon starts inside its cell. Everything that lines up
+     with the icons reads it: Notes' edges, drop targets,
+     grid preview slots and the selection and edit marks. Hidden labels
+     center the icon, so body.hide-labels sets it to the even inset. */
   --tile-padding-top: 4px;
+  /* The Search bar's height, which its drop target matches. */
+  --search-bar-height: 54px;
   --tile-label-color: var(--ink);
   /* --accent-fill is the brand purple for solid shapes in both themes:
      filled buttons under white text, switch tracks, and slider thumbs.
@@ -1162,9 +1166,22 @@ dialog .segmented span {
   border-radius: calc(var(--icon-art-size) * 16 / 90);
 }
 
-body.hide-labels .grid.has-slot-target::after {
-  --icon-art-size: var(--icon);
-  top: calc(var(--drop-preview-y) + (var(--cell) - var(--icon)) / 2);
+/* Search lands as its bar, centered on its row's cells like the bar itself,
+   and Notes as its card, with edges on the icon edges in its corner cells. Both match the
+   widget's own inset, so the glow sits exactly where the widget will. */
+.grid.has-search-target::after {
+  top: calc(var(--drop-preview-y) + var(--cell) / 2 - var(--search-bar-height) / 2);
+  left: calc(var(--drop-preview-x) + var(--widget-inline-inset));
+  width: calc(var(--drop-preview-width) - 2 * var(--widget-inline-inset));
+  height: var(--search-bar-height);
+  border-radius: 999px;
+}
+
+.grid.has-notes-target::after {
+  top: calc(var(--drop-preview-y) + var(--tile-padding-top));
+  left: calc(var(--drop-preview-x) + var(--widget-inline-inset));
+  width: calc(var(--drop-preview-width) - 2 * var(--widget-inline-inset));
+  height: calc(var(--drop-preview-height) - var(--cell) + var(--icon));
 }
 
 .grid.is-drop-previewing.has-drop-target::after {
@@ -1273,10 +1290,6 @@ body.hide-labels .grid.has-slot-target::after {
   animation: grid-preview-slot-in 140ms ease both;
 }
 
-body.hide-labels .grid-preview-slot {
-  top: calc(var(--gap) / 2 + var(--slot-y) * (var(--cell) + var(--gap)) + (var(--cell) - var(--icon)) / 2);
-}
-
 @keyframes grid-preview-slot-in {
   from {
     opacity: 0;
@@ -1351,10 +1364,6 @@ body.hide-labels .grid-preview-slot {
   border-radius: calc(var(--icon-art-size) * 16 / 90);
   background: var(--drop-target-fill);
   box-shadow: var(--drop-target-shadow);
-}
-
-body.hide-labels .group-drop-preview > span {
-  margin-top: calc((var(--cell) - var(--icon)) / 2);
 }
 
 .group-drop-preview > span[hidden] {
@@ -1628,28 +1637,23 @@ body.hide-labels .tile:is(.is-moved, .will-move) .tile-link::after {
   --tile-label-shadow: 0 1px 1px rgba(255, 255, 255, 0.4), 0 0 8px rgba(255, 255, 255, 0.16);
 }
 
+body.hide-labels {
+  --tile-padding-top: calc((var(--cell) - var(--icon)) / 2);
+}
+
 body.hide-labels .tile-link {
   grid-template-rows: var(--icon);
-  align-content: center;
-  padding-top: 0;
 }
 
 body.hide-labels .tile-title {
   display: none;
 }
 
-/* Hidden labels center each icon in its cell, so Notes keeps the icon inset on
-   every side. */
-body.hide-labels .notes-widget {
-  --notes-inset-top: var(--widget-inline-inset);
-  --notes-inset-bottom: var(--widget-inline-inset);
-}
-
 .tile-edit {
   position: absolute;
   /* Sit mostly beside the favicon with a slight corner overlap so the
      control reads as attached to its tile. */
-  top: 4px;
+  top: var(--tile-padding-top);
   left: calc((var(--cell) + var(--icon)) / 2 - 5px);
   display: grid;
   place-items: center;
@@ -1727,7 +1731,7 @@ body.hide-labels .notes-widget {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   width: calc(100% - 2 * var(--widget-inline-inset));
-  min-height: 54px;
+  min-height: var(--search-bar-height);
   border: 1px solid var(--glass-border);
   border-radius: 999px;
   background: var(--glass-surface-strong);

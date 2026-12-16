@@ -498,8 +498,9 @@ Chromium version and list any checks you could not perform:
   behind it with no hard line, and the pill reads **Too small**. Drag a
   shortcut, a group, Search, and Notes: slots show for each, the dragged
   item's own cell shows a slot, a shortcut or group member lands on a glowing
-  slot where its icon will sit (also with labels hidden), Search and Notes on
-  a glowing card, and dragging outside the grid dims the held item. Widen past the window with Settings open:
+  slot where its icon will sit (also with labels hidden), Search on a glowing
+  bar and Notes on a glowing card exactly where each will land, with labels
+  showing and hidden, and dragging outside the grid dims the held item. Widen past the window with Settings open:
   the size pill stays in view, clear of the menu. Switch away from the window
   while holding a slider: the preview ends and the slider goes back.
   Releasing must not move anything; leaving the slider at its old value or

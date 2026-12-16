@@ -151,7 +151,7 @@ test("a drag during a slider save goes by committed cells, not the held candidat
   assert.deepEqual(freeKeys(policy, policy.gridPreviewLayout()), ["0:0", "3:0", "0:1", "1:1", "2:1"]);
 });
 
-test("a shortcut's target is a slot, a widget's a card, and a target that goes keeps its shape", () => {
+test("a target takes the shape of what lands there and keeps it while it fades", () => {
   const classes = new Set();
   const classList = {
     add: (...names) => names.forEach((name) => classes.add(name)),
@@ -168,7 +168,13 @@ test("a shortcut's target is a slot, a widget's a card, and a target that goes k
   assert.ok(classes.has("has-slot-target"));
   policy.showDropPreview({ target: null, valid: false });
   assert.ok(classes.has("has-slot-target"), "the fading target keeps its slot shape");
-  policy.showDropPreview({ target: { x: 0, y: 0 }, width: 3, height: 3, valid: true, slot: false });
+  policy.showDropPreview({ target: { x: 0, y: 0 }, width: 3, height: 3, valid: true, shape: "notes" });
   assert.ok(!classes.has("has-slot-target"));
+  assert.ok(classes.has("has-notes-target"));
   assert.ok(classes.has("has-drop-target"));
+  policy.showDropPreview({ target: { x: 0, y: 1 }, width: 5, height: 1, valid: true, shape: "search" });
+  assert.ok(classes.has("has-search-target"));
+  assert.ok(!classes.has("has-notes-target"));
+  policy.showDropPreview({ target: null, valid: false });
+  assert.ok(classes.has("has-search-target"), "the fading target keeps its bar shape");
 });

@@ -410,7 +410,16 @@ sliders at the restored size, and focus returns to the slider whose dimension
 changed. If the menu was closed first, focus returns to the Settings button.
 
 Search and Notes inset their visible horizontal edges by the same margin as
-shortcut icons. Their reserved cell rectangles and drag destinations stay
+shortcut icons. Vertically they follow the icons too: `--tile-padding-top` is
+where an icon starts in its cell, 4px with labels showing, and
+`body.hide-labels` sets it to `(--cell - --icon) / 2`, where a centered icon
+starts. Notes' top and bottom edges line up with the tops of the icons in its
+first row and the bottoms of those in its last. The Search bar
+(`--search-bar-height`) stays centered on its row's cells, so with labels
+showing it sits between the rows rather than on the icon line, because an icon
+and its label read as one block. The tile edit button, the selection check, grid preview slots
+and drop targets read the same variable, so none of them needs its own
+hidden-labels rule. Their reserved cell rectangles and drag destinations stay
 unchanged.
 
 Row and column slider input prepares a detached candidate with the same
@@ -691,6 +700,11 @@ and move previews follow a wheel or trackpad scroll too. The drag threshold
 still counts only pointer travel, so a scroll never turns a press into a drag.
 When a press becomes a drag, `rebaseDragScroll` resets the recorded scroll, so
 a scroll during the press does not make the item jump when the drag starts.
+A window resize does the same through `rebaseDragToLayout`, the last step of
+`handleResize`: the drag's origin is kept in pixels, so it moves the origin
+to the new cell size and replays the pointer. The held item then sits the
+same distance from its cell as before, and the target is worked out again at
+the new size, so a release lands where the target shows.
 
 Each move also calls `trackDragAutoScroll`. When the pointer is within
 `DRAG_AUTO_SCROLL_ZONE` (56px, or a quarter of a small board) of the board's
@@ -785,21 +799,25 @@ board's own layers. It draws no edge around the grid:
 
 Drop targets glow: a blue fill, a light hairline, and a soft outer glow from
 `--drop-target-edge`, `-fill`, and `-shadow`, or their `-invalid-` red
-versions on a blocked target. `showDropPreview` takes `slot`, true by default
-for a shortcut or a link dropped in, false for Search and Notes. A slot target
-adds `has-slot-target` to `#grid`, which shapes `.grid::after` like the icon:
-`--icon` square, inset like the icon in its cell, with the icon's corner
-radius, including the hidden-labels position. The class changes only with a
-new target, so a target that goes away fades in its own shape. The end of a
+versions on a blocked target. Each target takes the shape of what lands
+there. `showDropPreview` takes `shape`: `"slot"` by default for a shortcut or
+a link dropped in, `"search"` for Search and `"notes"` for Notes, and adds the
+matching `has-slot-target`, `has-search-target` or `has-notes-target` to
+`#grid`. A slot is `--icon` square, inset like the icon in its cell, with the
+icon's corner radius. Search's is a `--search-bar-height` pill, inset like the
+bar and centered on its row's cells. Notes' is the card, inset like
+Notes. Slots and Notes follow `--tile-padding-top`, and Search, like its
+bar, stays centered on its row's cells, so all three match with labels
+hidden too. The class changes only with a new target, so a target that goes
+away fades in its own shape. The end of a
 shortcut, Search, or Notes drag is the exception: `clearDropPreview({ landed:
 true })` adds `is-drop-landing`, which turns off the target's transition for
 that one style change. The released item leaves its `.dragging` layer (z-index
 5 or 6) for its resting one (1 or 2), below the target's 4, so a target fading
 out would show over the item that just landed, or over one starting back from
 an invalid or cancelled drop. A link drag's target still fades, because the
-board holds nothing under it. Widget targets keep their footprint's card
-shape. A group's `.group-drop-preview > span` members are slots too, and go at
-once with their spans.
+board holds nothing under it. A group's `.group-drop-preview > span` members
+are slots too, and go at once with their spans.
 
 `gridPreviewLayout` returns what to draw. During a slider scrub it uses the
 candidate's bounds, origin (from `gridDimensionPreviewOrigin`), shortcuts,

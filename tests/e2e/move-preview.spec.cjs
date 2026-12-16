@@ -831,6 +831,61 @@ test("a window resize during a drag moves its drop target to the new cell size",
   await liaPage.mouse.up();
 });
 
+// A resize mid-drag rebuilds the board at the new cell size. The held item
+// stays the same distance from its origin cell, and the target is worked out
+// again at the new size, so releasing lands exactly on the target shown.
+test("a window resize during a drag keeps the held item over its drop target, and the release lands there", async ({ liaPage }) => {
+  await liaPage.setViewportSize({ width: 1000, height: 800 });
+  await dropFixture(liaPage);
+  await liaPage.evaluate(async () => {
+    await persistWidgetLayout({ notesWidget: { ...state.notesWidget, enabled: true, x: 5, y: 0, width: 2, height: 2 } });
+    renderNotesWidget();
+  });
+  await settle(liaPage);
+  const cases = [
+    { handle: "#searchConfigButton", held: "#searchWidget", cells: { x: 1, y: -1 }, landed: () => [state.searchWidget.x, state.searchWidget.y] },
+    { handle: "#notesConfigButton", held: "#notesWidget", cells: { x: 0, y: 1 }, landed: () => [state.notesWidget.x, state.notesWidget.y] },
+    { handle: '.tile[data-id="top-3"] .icon-art', held: '.tile[data-id="top-3"]', cells: { x: 0, y: 1 }, landed: () => [findTile("top-3").x, findTile("top-3").y] }
+  ];
+  for (const { handle, held, cells, landed } of cases) {
+    await liaPage.setViewportSize({ width: 1000, height: 800 });
+    await settle(liaPage);
+    const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+    const box = await liaPage.locator(handle).boundingBox();
+    const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await liaPage.mouse.move(start.x, start.y);
+    await liaPage.mouse.down();
+    await liaPage.mouse.move(start.x + cells.x * stride, start.y + cells.y * stride, { steps: 8 });
+    await dropPreviewing(liaPage);
+
+    // Below 760px the grid switches to its compact cell size.
+    await liaPage.setViewportSize({ width: 700, height: 800 });
+    await expect.poll(() => liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap)).not.toBe(stride);
+    const shown = await liaPage.evaluate((held) => {
+      const { cell, gap } = gridMetrics();
+      const origin = grid.getBoundingClientRect();
+      const item = document.querySelector(held).getBoundingClientRect();
+      const [target] = state.dropPreviewTargets;
+      const stride = cell + gap;
+      // Centers, because a held item is lifted by a small scale around its
+      // center, which moves its corners but not its middle.
+      const centerOf = (start, size) => (start * stride) + ((size * stride) - gap) / 2;
+      return {
+        target: [target.x, target.y],
+        offset: [
+          ((item.left + item.right) / 2 - origin.left - centerOf(target.x, target.width ?? 1)) / stride,
+          ((item.top + item.bottom) / 2 - origin.top - centerOf(target.y, target.height ?? 1)) / stride
+        ]
+      };
+    }, held);
+    for (const offset of shown.offset) expect(Math.abs(offset), `${held} stays over its target`).toBeLessThanOrEqual(0.501);
+
+    await liaPage.mouse.up();
+    await expect.poll(() => liaPage.evaluate(landed), `${held} lands on the target shown`).toEqual(shown.target);
+    await settle(liaPage);
+  }
+});
+
 // Records each transition the drop target (the grid's ::after) starts from
 // now on. A CSS transition always fires transitionrun, however short it is.
 const recordTargetTransitions = (page) => page.evaluate(() => {

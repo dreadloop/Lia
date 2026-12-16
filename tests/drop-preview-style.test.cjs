@@ -48,10 +48,40 @@ test("a shortcut's drop target is a glowing slot where its icon will sit", () =>
   assert.match(slot, /top:\s*calc\(var\(--drop-preview-y\) \+ var\(--tile-padding-top\)\);/);
   assert.match(slot, /left:\s*calc\(var\(--drop-preview-x\) \+ \(var\(--cell\) - var\(--icon\)\) \/ 2\);/);
   assert.match(slot, /border-radius:\s*calc\(var\(--icon-art-size\) \* 16 \/ 90\);/);
+});
+
+test("hidden labels move the icon's top to the even inset, which everything aligned to icons reads", () => {
   assert.match(
-    ruleBody("body.hide-labels .grid.has-slot-target::after {"),
-    /top:\s*calc\(var\(--drop-preview-y\) \+ \(var\(--cell\) - var\(--icon\)\) \/ 2\);/
+    ruleBody("body.hide-labels {"),
+    /--tile-padding-top:\s*calc\(\(var\(--cell\) - var\(--icon\)\) \/ 2\);/
   );
+  // One value replaces the per-element hidden-labels overrides.
+  for (const removed of [
+    "body.hide-labels .grid.has-slot-target::after", "body.hide-labels .group-drop-preview > span",
+    "body.hide-labels .grid-preview-slot", "body.hide-labels .notes-widget"
+  ]) {
+    assert.ok(!stylesSource.includes(`${removed} {`), `${removed} should be gone`);
+  }
+  assert.doesNotMatch(ruleBody("body.hide-labels .tile-link {"), /padding-top|align-content/);
+  assert.match(ruleBody(".tile-edit {"), /top:\s*var\(--tile-padding-top\);/);
+});
+
+test("Search's and Notes' drop targets take the widget's own shape where it will land", () => {
+  const search = ruleBody(".grid.has-search-target::after {");
+  const notes = ruleBody(".grid.has-notes-target::after {");
+  const form = ruleBody(".search-widget-form {");
+  assert.match(ruleBody(":root {"), /--search-bar-height:\s*54px;/);
+  assert.match(form, /min-height:\s*var\(--search-bar-height\);/);
+  assert.doesNotMatch(form, /translate/);
+  assert.match(search, /top:\s*calc\(var\(--drop-preview-y\) \+ var\(--cell\) \/ 2 - var\(--search-bar-height\) \/ 2\);/);
+  assert.match(search, /height:\s*var\(--search-bar-height\);/);
+  assert.match(search, /border-radius:\s*999px;/);
+  assert.match(notes, /top:\s*calc\(var\(--drop-preview-y\) \+ var\(--tile-padding-top\)\);/);
+  assert.match(notes, /height:\s*calc\(var\(--drop-preview-height\) - var\(--cell\) \+ var\(--icon\)\);/);
+  for (const rule of [search, notes]) {
+    assert.match(rule, /left:\s*calc\(var\(--drop-preview-x\) \+ var\(--widget-inline-inset\)\);/);
+    assert.match(rule, /width:\s*calc\(var\(--drop-preview-width\) - 2 \* var\(--widget-inline-inset\)\);/);
+  }
 });
 
 test("a group drag's targets are slots that share the single target's colors", () => {
@@ -63,10 +93,6 @@ test("a group drag's targets are slots that share the single target's colors", (
   assert.match(group, /width:\s*var\(--icon\);/);
   assert.match(group, /margin: var\(--tile-padding-top\) 0 0 calc\(\(var\(--cell\) - var\(--icon\)\) \/ 2\);/);
   assert.match(group, /border-radius:\s*calc\(var\(--icon-art-size\) \* 16 \/ 90\);/);
-  assert.match(
-    ruleBody("body.hide-labels .group-drop-preview > span {"),
-    /margin-top:\s*calc\(\(var\(--cell\) - var\(--icon\)\) \/ 2\);/
-  );
   assert.match(invalid, /border-color: var\(--drop-target-invalid-edge\);/);
   assert.match(invalid, /background: var\(--drop-target-invalid-fill\);/);
 });
@@ -80,7 +106,6 @@ test("the grid preview draws icon-shaped slots, with no edge, lines or fill", ()
   assert.match(slot, /width:\s*var\(--icon\);/);
   assert.match(slot, /border-radius:\s*calc\(var\(--icon-art-size\) \* 16 \/ 90\);/);
   assert.match(slot, /var\(--tile-padding-top\)/);
-  assert.match(ruleBody("body.hide-labels .grid-preview-slot {"), /\(var\(--cell\) - var\(--icon\)\) \/ 2/);
   // The container adds no stacking context, so its layers sit among the
   // board's: the tray and slots under shortcuts (1) and widgets (2), which
   // slide over them, and the size label above everything on the board.
@@ -163,7 +188,7 @@ test("notes drag at its origin remains valid even though prepareNotesDrop return
     closeFlyoutsForDrag() {}
   });
   policy.handleNotesPointerMove({ pointerId: 1, clientX: 10, clientY: 0 });
-  assert.deepEqual(JSON.parse(JSON.stringify(previews)), [{ target: { x: 0, y: 0 }, width: 3, height: 3, valid: true, slot: false, render: false }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(previews)), [{ target: { x: 0, y: 0 }, width: 3, height: 3, valid: true, shape: "notes", render: false }]);
   assert.deepEqual(JSON.parse(JSON.stringify(state.notesDragging.dropTarget)), { x: 0, y: 0 });
   policy.handleNotesPointerMove({ pointerId: 1, clientX: 20, clientY: 0 });
   assert.equal(previews.length, 1, "Moving within one target cell must reuse its preview");
@@ -193,7 +218,7 @@ test("search drag at its origin remains valid even though prepareSearchDrop retu
     renderEmptyProfileHint() {}
   });
   policy.updateSearchDropPreview({}, state.searchDragging);
-  assert.deepEqual(JSON.parse(JSON.stringify(previews)), [{ target: { x: 0, y: 0 }, width: 5, height: 1, valid: true, slot: false, render: false }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(previews)), [{ target: { x: 0, y: 0 }, width: 5, height: 1, valid: true, shape: "search", render: false }]);
   assert.deepEqual(state.searchDragging.dropTarget, { x: 0, y: 0 });
   policy.updateSearchDropPreview({}, state.searchDragging);
   assert.equal(previews.length, 1, "Moving within one target cell must reuse its preview");
