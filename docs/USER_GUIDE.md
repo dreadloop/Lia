@@ -200,7 +200,10 @@ becomes a crosshair and every shortcut shows a circle.
 - Click shortcuts to add or remove them.
 - Drag a box to select the shortcuts it touches. The box replaces the current
   selection; hold **Shift** as well to add to it. A box can start on top of a
-  shortcut, and it never selects Search or Notes.
+  shortcut, and it never selects Search or Notes. When the grid is larger than
+  the window, hold the box near the window's edge to scroll the board and
+  reach shortcuts that were off-screen. Once a box has started, you can let go
+  of the keys; the box ends when you let go of the mouse.
 - On a focused shortcut, press **Cmd+Option+Enter** (**Ctrl+Alt+Enter**) to
   add or remove it.
 

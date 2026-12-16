@@ -713,7 +713,16 @@ the way, for a start closer than that), so picking up an item at the edge and
 moving it sideways does not scroll. Each drag's stop function calls
 `stopDragAutoScroll`. That covers release, Escape, a cancelled pointer, window
 blur, a hidden tab (which may never hear the release), a click from the
-keyboard during a drag (as when it opens Settings), and a profile view commit. The scroll is direct feedback to the pointer, like a wheel
+keyboard during a drag (as when it opens Settings), and a profile view commit.
+A selection box uses the same loop. Its start is a grid point, so it stays put
+while the board scrolls; `replayDragPointer` reruns the box's move handler, and
+`stopSelectionGesture` stops the loop. A release measures the box once more at
+the pointer's last position, so a wheel scroll whose scroll event has not run yet
+still counts. While a box is drawn, the tile, Search and Notes drags, the board
+pan, and the auto-hiding control bar's reveal all stand aside, as they do for a
+drag, and a keyboard click ends the box even before it moves. Letting go of the chord
+keys does not end a box: the chord only starts one, and the box, with its
+scroll, ends with the pointer. The scroll is direct feedback to the pointer, like a wheel
 scroll, so reduced motion keeps it; the tiles that slide aside still appear in
 place.
 

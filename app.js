@@ -886,9 +886,12 @@ async function init() {
   addEventListener("blur", cancelGridDrags);
   // A pointer that is dragging cannot click, so a click during a drag comes
   // from the keyboard, as when it opens Settings. The drag ends first, rather
-  // than carry on, and scroll, behind what opens.
+  // than carry on, and scroll, behind what opens. A selection box ends even
+  // before it moves, since its press already ended on pointerup before any
+  // click of its own, and its next move would close what opened.
   document.addEventListener("click", () => {
-    if (state.dragging?.start.moved || state.searchDragging?.moved || state.notesDragging?.moved) cancelGridDrags();
+    if (state.dragging?.start.moved || state.searchDragging?.moved || state.notesDragging?.moved
+        || state.selectionGesture) cancelGridDrags();
   }, true);
   // A slider held while the window loses focus may be released outside it,
   // where Lia never hears the release, so its preview ends like a drag.
@@ -1288,7 +1291,7 @@ function bindSecondaryListeners() {
   let panState = null;
   boardWrap.addEventListener("pointerdown", (e) => {
     if (e.target.closest(".tile, .search-widget, .notes-widget, .control-bar, #dismissEmptyProfileHintButton")) return;
-    if (e.button !== 0 || panState) return;
+    if (e.button !== 0 || panState || state.selectionGesture) return;
     panState = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -4743,7 +4746,7 @@ async function handleNotesConfigSave(event) {
 
 function handleNotesPointerDown(event) {
   if (event.button !== 0 || !state.notesWidget.enabled
-      || state.dragging || state.searchDragging || state.notesDragging) return;
+      || state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) return;
   const { cell, gap } = gridMetrics();
   state.notesDragging = {
     pointerId: event.pointerId,
@@ -5500,7 +5503,7 @@ async function handleSearchConfigSave(event) {
 
 function handleSearchPointerDown(event) {
   if (event.button !== 0 || !state.searchWidget.enabled
-      || state.dragging || state.searchDragging || state.notesDragging) return;
+      || state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) return;
   const { cell, gap } = gridMetrics();
   state.searchDragging = {
     pointerId: event.pointerId,
@@ -7304,7 +7307,9 @@ function handleGridContextMenu(event) {
 }
 
 function handlePointerDown(event) {
-  if (state.dragging || state.searchDragging || state.notesDragging) return;
+  // A second pointer, such as a pen or a touch beside a mouse, starts nothing
+  // while a drag or a selection box holds the board.
+  if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) return;
   const tileElement = event.target.closest(".tile");
   if (!tileElement || event.button !== 0) return;
 
@@ -9600,9 +9605,9 @@ function setupControlBarAutoHide() {
 
   document.addEventListener("pointermove", (event) => {
     if (!state.autoHideControlBar || document.hidden) return;
-    // Shortcut and widget drags often pass the edge; the bar would cover the
-    // cells being targeted. Hide it until the drag ends.
-    if (state.dragging || state.searchDragging || state.notesDragging) {
+    // Shortcut and widget drags and selection boxes often pass the edge; the
+    // bar would cover the cells being targeted. Hide it until they end.
+    if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) {
       scheduleControlBarHide({ force: true });
       return;
     }
@@ -9652,7 +9657,7 @@ function setupControlBarAutoHide() {
   });
 
   controlBar.addEventListener("pointerenter", () => {
-    if (state.dragging || state.searchDragging || state.notesDragging) return;
+    if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) return;
     isControlBarHovered = true;
     revealControlBar();
   });
@@ -10553,7 +10558,7 @@ async function applyImportedConfigUnlocked(config) {
   state.profileStoreGeneration = (state.profileStoreGeneration || 0) + 1;
   profileSwitchRequestId += 1;
   clearStagedIconView();
-  if (state.dragging || state.searchDragging || state.notesDragging) cancelGridDrags();
+  if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) cancelGridDrags();
   state.activeProfileId = config.activeProfileId;
   state.activeProfile = nextActiveProfile;
   state.profilesEnabled = config.profilesEnabled;
@@ -12781,11 +12786,13 @@ function rebaseDragScroll(origin) {
 // A scroll during a drag, from auto-scroll, a wheel or a trackpad, replays the
 // last pointer position, so the dragged item, its drop target, the slots and
 // the move previews follow the board without waiting for the pointer to move.
+// A selection box grows the same way.
 function replayDragPointer() {
   const [drag, move] = state.dragging ? [state.dragging, handlePointerMove]
     : state.searchDragging ? [state.searchDragging, handleSearchPointerMove]
       : state.notesDragging ? [state.notesDragging, handleNotesPointerMove]
-        : [];
+        : state.selectionGesture ? [state.selectionGesture, handleSelectionGestureMove]
+          : [];
   if (drag?.clientX === undefined) return;
   move({ pointerId: drag.pointerId, clientX: drag.clientX, clientY: drag.clientY, preventDefault() {} });
 }
@@ -13686,6 +13693,9 @@ function startSelectionGesture(event, tileId) {
     pointerId: event.pointerId,
     startX: event.clientX,
     startY: event.clientY,
+    // Auto-scroll reads where the gesture started from these, as for a drag.
+    pointerX: event.clientX,
+    pointerY: event.clientY,
     origin: gridPoint(event),
     tileId,
     additive: event.shiftKey,
@@ -13701,13 +13711,22 @@ function startSelectionGesture(event, tileId) {
 function handleSelectionGestureMove(event) {
   const gesture = state.selectionGesture;
   if (!gesture || event.pointerId !== gesture.pointerId) return;
+  gesture.clientX = event.clientX;
+  gesture.clientY = event.clientY;
   if (!gesture.moved) {
     if (pointerTravel(gesture.startX, gesture.startY, event) <= TILE_DRAG_THRESHOLD) return;
     gesture.moved = true;
     closeFlyoutsForDrag();
     selectionMarquee.hidden = false;
   }
-  const point = gridPoint(event);
+  // The box's start is a grid point, so it stays put while the board scrolls
+  // and the box grows to the pointer, here or on a replay after a scroll.
+  trackDragAutoScroll(gesture, event.clientX, event.clientY);
+  updateSelectionBox(gesture, event);
+}
+
+function updateSelectionBox(gesture, pointer) {
+  const point = gridPoint(pointer);
   const box = { x1: gesture.origin.x, y1: gesture.origin.y, x2: point.x, y2: point.y };
   selectionMarquee.style.left = `${Math.min(box.x1, box.x2)}px`;
   selectionMarquee.style.top = `${Math.min(box.y1, box.y2)}px`;
@@ -13720,6 +13739,9 @@ function handleSelectionGestureMove(event) {
 function handleSelectionGestureUp(event) {
   const gesture = state.selectionGesture;
   if (!gesture || event.pointerId !== gesture.pointerId) return;
+  // A wheel or auto-scroll step may have moved the board since the last
+  // replay, so the box is measured once more at the pointer's last position.
+  if (gesture.moved) updateSelectionBox(gesture, { clientX: gesture.clientX, clientY: gesture.clientY });
   stopSelectionGesture();
   if (gesture.moved) setSelection(gesture.preview || []);
   else if (gesture.tileId && findTile(gesture.tileId)) toggleTileSelection(gesture.tileId);
@@ -13739,6 +13761,7 @@ function stopSelectionGesture() {
   document.removeEventListener("pointercancel", cancelSelectionGesture);
   selectionMarquee.hidden = true;
   state.selectionGesture = null;
+  stopDragAutoScroll();
 }
 
 function handleSelectionKeyup(event) {

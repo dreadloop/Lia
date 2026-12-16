@@ -355,7 +355,9 @@ Chromium version and list any checks you could not perform:
   stops at the grid's edge, on moving away, on release, and on Escape. Pick up
   a shortcut next to an edge and move it along that edge: nothing scrolls
   until you move toward the edge. Switch to another tab mid-drag, release there, and
-  come back: the drag has ended and the board holds still.
+  come back: the drag has ended and the board holds still. Hold the selection
+  chord and drag a box to the bottom edge: the board scrolls and the box keeps
+  growing until you release.
 - Hold Cmd+Option (Ctrl+Alt) and select shortcuts by clicking, by a box, and by
   a Shift box. Release the keys and confirm only selected shortcuts keep a
   check. Drag the group onto other shortcuts, off the grid, and onto Search;

@@ -10,16 +10,16 @@ const VIEWPORT = { width: 1280, height: 720 };
 // A 25×25 grid, far larger than the window, panned to its top-left corner.
 // Shortcuts sit in the top-left area; Search and Notes are off unless a test
 // turns them on.
-async function largeBoard(page, { search = null, notes = null, columns = 25 } = {}) {
+async function largeBoard(page, { search = null, notes = null, columns = 25, extraTiles = [] } = {}) {
   await page.setViewportSize(VIEWPORT);
-  await page.evaluate(async ({ search, notes, columns }) => {
+  await page.evaluate(async ({ search, notes, columns, extraTiles }) => {
     for (const name of ["columns", "rows"]) {
       const input = settingsElement(`${name}Input`);
       input.value = name === "columns" ? String(columns) : "25";
       await updateGridDimension(name, input);
     }
     await persistWidgetLayout({
-      tiles: [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2]].map(([x, y]) => ({
+      tiles: [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], ...extraTiles].map(([x, y]) => ({
         id: `t-${x}-${y}`, title: `Site ${x}-${y}`, url: `https://site-${x}-${y}.example/`,
         iconMode: "monogram", image: "", x, y
       })),
@@ -32,7 +32,7 @@ async function largeBoard(page, { search = null, notes = null, columns = 25 } = 
     dismissShortcutUndoNotification({ immediate: true });
     boardWrap.scrollLeft = 0;
     boardWrap.scrollTop = 0;
-  }, { search, notes, columns });
+  }, { search, notes, columns, extraTiles });
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
@@ -344,4 +344,249 @@ test("a scroll while a shortcut is only pressed does not make it jump when the d
   expect(Math.abs(dragged.y - pressed.y - 12)).toBeLessThan(4);
   await liaPage.keyboard.press("Escape");
   await liaPage.mouse.up();
+});
+
+// The selection box: hold the chord and drag across empty cells.
+const CHORD = process.platform === "darwin" ? "Meta" : "Control";
+async function holdChord(page) {
+  await page.keyboard.down(CHORD);
+  await page.keyboard.down("Alt");
+}
+async function releaseChord(page) {
+  await page.keyboard.up("Alt");
+  await page.keyboard.up(CHORD);
+}
+const previewIds = (page) => page.evaluate(() => [...(state.selectionGesture?.preview || [])].sort());
+const selectedIds = (page) => page.evaluate(() => [...state.selection.keys()].sort());
+
+// A point in the empty cell left of and above the first shortcut.
+async function emptyCorner(page) {
+  const box = await page.locator('.tile[data-id="t-1-1"]').boundingBox();
+  return { x: box.x - 30, y: box.y - 30 };
+}
+
+test("a selection box held at the bottom edge scrolls the board and selects what comes into view", async ({ liaPage }) => {
+  await largeBoard(liaPage, { extraTiles: [[2, 12]] });
+  const start = await emptyCorner(liaPage);
+  const edges = await boardEdges(liaPage);
+  await holdChord(liaPage);
+  await liaPage.mouse.move(start.x, start.y);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(start.x + 360, edges.bottom - 4, { steps: 8 });
+  await expect.poll(() => previewIds(liaPage), { timeout: 12_000 }).toContain("t-2-12");
+  expect((await scroll(liaPage)).top).toBeGreaterThan(0);
+  await liaPage.mouse.up();
+  await releaseChord(liaPage);
+  expect(await selectedIds(liaPage)).toEqual(expect.arrayContaining(["t-1-1", "t-2-12"]));
+  expect(await liaPage.evaluate(() => dragAutoScroll)).toBeNull();
+});
+
+test("a wheel scroll while drawing a selection box grows the box with the board", async ({ liaPage }) => {
+  await largeBoard(liaPage, { extraTiles: [[2, 12]] });
+  const start = await emptyCorner(liaPage);
+  await holdChord(liaPage);
+  await liaPage.mouse.move(start.x, start.y);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(start.x + 360, 400, { steps: 6 });
+  expect(await previewIds(liaPage)).not.toContain("t-2-12");
+  await liaPage.evaluate(() => { boardWrap.scrollTop += 1000; });
+  // The pointer holds still, yet the box now reaches the shortcut.
+  await expect.poll(() => previewIds(liaPage)).toContain("t-2-12");
+  await liaPage.mouse.up();
+  await releaseChord(liaPage);
+  expect(await selectedIds(liaPage)).toContain("t-2-12");
+  expect(await liaPage.evaluate(() => dragAutoScroll)).toBeNull();
+});
+
+test("Escape while a selection box auto-scrolls stops the scroll", async ({ liaPage }) => {
+  await largeBoard(liaPage);
+  const start = await emptyCorner(liaPage);
+  const edges = await boardEdges(liaPage);
+  await holdChord(liaPage);
+  await liaPage.mouse.move(start.x, start.y);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(start.x + 200, edges.bottom - 4, { steps: 8 });
+  await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(100);
+  await liaPage.keyboard.press("Escape");
+  expect(await liaPage.evaluate(() => ({ gesture: state.selectionGesture, scroller: dragAutoScroll })))
+    .toEqual({ gesture: null, scroller: null });
+  const stopped = (await scroll(liaPage)).top;
+  await liaPage.waitForTimeout(300);
+  expect((await scroll(liaPage)).top).toBe(stopped);
+  await liaPage.mouse.up();
+  await releaseChord(liaPage);
+});
+
+test("a selection box started near an edge does not scroll until it heads for that edge", async ({ liaPage }) => {
+  await largeBoard(liaPage);
+  const edges = await boardEdges(liaPage);
+  // Pan so the empty cell above the first shortcut sits 20px below the top edge.
+  const corner = await emptyCorner(liaPage);
+  await liaPage.evaluate((by) => { boardWrap.scrollTop = by; }, Math.round(corner.y - (edges.top + 20)));
+  const panned = (await scroll(liaPage)).top;
+  expect(panned).toBeGreaterThan(0);
+  const start = await emptyCorner(liaPage);
+  expect(start.y - edges.top).toBeLessThan(40);
+  await holdChord(liaPage);
+  await liaPage.mouse.move(start.x, start.y);
+  await liaPage.mouse.down();
+
+  // Sideways, along the edge: the box grows but nothing scrolls.
+  await liaPage.mouse.move(start.x + 250, start.y, { steps: 6 });
+  await liaPage.waitForTimeout(300);
+  expect((await scroll(liaPage)).top).toBe(panned);
+
+  // Nearer the edge than where it started: the board scrolls up.
+  await liaPage.mouse.move(start.x + 250, edges.top + 2, { steps: 4 });
+  await expect.poll(async () => (await scroll(liaPage)).top).toBeLessThan(panned);
+  await liaPage.mouse.up();
+  await releaseChord(liaPage);
+});
+
+// Every way a selection box ends stops the scroll loop with it.
+for (const [ending, end] of [
+  ["the tab is hidden", (page) => page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    delete document.visibilityState;
+  })],
+  ["the window loses focus", (page) => page.evaluate(() => dispatchEvent(new Event("blur")))],
+  ["the pointer is cancelled", (page) => page.evaluate(() => document.dispatchEvent(new PointerEvent("pointercancel", {
+    pointerId: state.selectionGesture.pointerId, bubbles: true
+  })))],
+  ["Settings opens from the keyboard", async (page) => {
+    // Chromium sends no click for Enter while the chord is held.
+    await releaseChord(page);
+    await page.locator("#settingsButton").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#settingsMenu")).toBeVisible();
+  }]
+]) {
+  test(`a selection box's auto-scroll stops when ${ending}`, async ({ liaPage }) => {
+    await largeBoard(liaPage);
+    const start = await emptyCorner(liaPage);
+    const edges = await boardEdges(liaPage);
+    await holdChord(liaPage);
+    await liaPage.mouse.move(start.x, start.y);
+    await liaPage.mouse.down();
+    await liaPage.mouse.move(start.x + 200, edges.bottom - 4, { steps: 8 });
+    await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(100);
+    await end(liaPage);
+    expect(await liaPage.evaluate(() => ({
+      gesture: state.selectionGesture, scroller: dragAutoScroll, marquee: selectionMarquee.hidden
+    }))).toEqual({ gesture: null, scroller: null, marquee: true });
+    const stopped = (await scroll(liaPage)).top;
+    await liaPage.waitForTimeout(300);
+    expect((await scroll(liaPage)).top).toBe(stopped);
+    await liaPage.mouse.up();
+    await releaseChord(liaPage);
+  });
+}
+
+test("a chord press that has not moved yet ends when Settings opens from the keyboard", async ({ liaPage }) => {
+  await largeBoard(liaPage);
+  const start = await emptyCorner(liaPage);
+  await holdChord(liaPage);
+  await liaPage.mouse.move(start.x, start.y);
+  await liaPage.mouse.down();
+  await releaseChord(liaPage);
+  await liaPage.locator("#settingsButton").focus();
+  await liaPage.keyboard.press("Enter");
+  await expect(liaPage.locator("#settingsMenu")).toBeVisible();
+  expect(await liaPage.evaluate(() => state.selectionGesture)).toBeNull();
+  // Moving the still-held pointer neither draws a box nor closes Settings.
+  await liaPage.mouse.move(start.x + 200, start.y + 200, { steps: 6 });
+  await expect(liaPage.locator("#settingsMenu")).toBeVisible();
+  expect(await liaPage.evaluate(() => selectionMarquee.hidden)).toBe(true);
+  await liaPage.mouse.up();
+});
+
+test("letting go of a selection box right after a scroll selects what the scroll brought in", async ({ liaPage }) => {
+  await largeBoard(liaPage, { extraTiles: [[2, 12]] });
+  const start = await emptyCorner(liaPage);
+  await holdChord(liaPage);
+  await liaPage.mouse.move(start.x, start.y);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(start.x + 360, 400, { steps: 6 });
+  expect(await previewIds(liaPage)).not.toContain("t-2-12");
+  // The release lands before the scroll event that would replay the box.
+  await liaPage.evaluate(() => {
+    boardWrap.scrollTop += 1000;
+    document.dispatchEvent(new PointerEvent("pointerup", {
+      pointerId: state.selectionGesture.pointerId, pointerType: "mouse",
+      clientX: state.selectionGesture.clientX, clientY: state.selectionGesture.clientY, bubbles: true
+    }));
+  });
+  expect(await selectedIds(liaPage)).toContain("t-2-12");
+  await liaPage.mouse.up();
+  await releaseChord(liaPage);
+});
+
+test("a second pointer starts no drag or pan while a selection box is drawn", async ({ liaPage }) => {
+  await largeBoard(liaPage, { extraTiles: [[2, 12]] });
+  const start = await emptyCorner(liaPage);
+  await holdChord(liaPage);
+  await liaPage.mouse.move(start.x, start.y);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(start.x + 360, 400, { steps: 6 });
+  const tile = center(await liaPage.locator('.tile[data-id="t-2-1"]').boundingBox());
+  const before = await scroll(liaPage);
+  // A touch on a shortcut, then a pen on empty board space.
+  await liaPage.evaluate(({ tile, empty }) => {
+    const press = (target, pointerId, pointerType, isPrimary, x, y) => {
+      const init = { pointerId, pointerType, isPrimary, button: 0, buttons: 1, clientX: x, clientY: y, bubbles: true, cancelable: true };
+      target.dispatchEvent(new PointerEvent("pointerdown", init));
+      document.dispatchEvent(new PointerEvent("pointermove", { ...init, clientX: x + 60, clientY: y + 200 }));
+    };
+    press(document.elementFromPoint(tile.x, tile.y), 91, "touch", false, tile.x, tile.y);
+    press(document.elementFromPoint(empty.x, empty.y), 92, "pen", true, empty.x, empty.y);
+  }, { tile, empty: { x: 900, y: 300 } });
+  expect(await liaPage.evaluate(() => ({
+    dragging: Boolean(state.dragging), gesture: Boolean(state.selectionGesture)
+  }))).toEqual({ dragging: false, gesture: true });
+  expect(await scroll(liaPage)).toEqual(before);
+  // The box still follows a scroll, since no other gesture took the replay.
+  await liaPage.evaluate(() => { boardWrap.scrollTop += 1000; });
+  await expect.poll(() => previewIds(liaPage)).toContain("t-2-12");
+  await liaPage.mouse.up();
+  await releaseChord(liaPage);
+});
+
+test("a selection box held at the bottom edge keeps an auto-hiding control bar out of the way", async ({ liaPage }) => {
+  await largeBoard(liaPage);
+  await liaPage.evaluate(async () => {
+    await setControlBarPosition("bottom");
+    await setAutoHideControlBarEnabled(true);
+  });
+  const start = await emptyCorner(liaPage);
+  const edges = await boardEdges(liaPage);
+  await holdChord(liaPage);
+  await liaPage.mouse.move(start.x, start.y);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(640, edges.bottom - 2, { steps: 8 });
+  await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(100);
+  // A small move along the edge, right over where the bar would show.
+  await liaPage.mouse.move(641, edges.bottom - 1);
+  expect(await liaPage.evaluate(() => controlBar.classList.contains("is-revealed"))).toBe(false);
+  await liaPage.mouse.up();
+  await releaseChord(liaPage);
+});
+
+test("letting go of the chord keys before the mouse keeps the box and its scroll going", async ({ liaPage }) => {
+  await largeBoard(liaPage, { extraTiles: [[2, 12]] });
+  const start = await emptyCorner(liaPage);
+  const edges = await boardEdges(liaPage);
+  await holdChord(liaPage);
+  await liaPage.mouse.move(start.x, start.y);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(start.x + 360, edges.bottom - 4, { steps: 8 });
+  await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(100);
+  await releaseChord(liaPage);
+  const released = (await scroll(liaPage)).top;
+  // The keys only start a box; the mouse button ends it.
+  await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(released);
+  await expect.poll(() => previewIds(liaPage), { timeout: 12_000 }).toContain("t-2-12");
+  await liaPage.mouse.up();
+  expect(await selectedIds(liaPage)).toEqual(expect.arrayContaining(["t-1-1", "t-2-12"]));
+  expect(await liaPage.evaluate(() => dragAutoScroll)).toBeNull();
 });
