@@ -120,6 +120,14 @@ const LARGE_TRANSFER_INDICATOR_BYTES = 5_000_000;
 const DATA_TRANSFER_INDICATOR_DELAY_MS = 500;
 // Pointer travel (|dx| + |dy|, in pixels) before a press becomes a drag.
 const TILE_DRAG_THRESHOLD = 6;
+// A drag near the board's visible edge scrolls the board that way. The speed
+// grows with the square of the depth into the zone and reaches the cap at or
+// past the edge. Small boards shrink the zone to a quarter of their size.
+const DRAG_AUTO_SCROLL_ZONE = 56;
+const DRAG_AUTO_SCROLL_MAX_SPEED = 1200;
+// A drag that starts inside an edge's zone scrolls that way only after it
+// leaves the zone or moves this much nearer the edge than where it started.
+const DRAG_AUTO_SCROLL_ARM_DISTANCE = 16;
 const SHORTCUT_UNDO_TIMEOUT_MS = 5_000;
 const SHORTCUT_UNDO_EXIT_MS = 140;
 const PROFILE_COPY_TIMEOUT_MS = 3000;
@@ -876,14 +884,26 @@ async function init() {
   notesConfigButton.addEventListener("click", handleNotesConfigClick);
   document.addEventListener("keydown", handleGridDragEscape);
   addEventListener("blur", cancelGridDrags);
+  // A pointer that is dragging cannot click, so a click during a drag comes
+  // from the keyboard, as when it opens Settings. The drag ends first, rather
+  // than carry on, and scroll, behind what opens.
+  document.addEventListener("click", () => {
+    if (state.dragging?.start.moved || state.searchDragging?.moved || state.notesDragging?.moved) cancelGridDrags();
+  }, true);
   // A slider held while the window loses focus may be released outside it,
   // where Lia never hears the release, so its preview ends like a drag.
   addEventListener("blur", clearGridDimensionPreview);
   boardWrap.addEventListener("scroll", positionSearchProviderMenu, { passive: true });
+  boardWrap.addEventListener("scroll", replayDragPointer, { passive: true });
   document.addEventListener("input", resetTextFieldFade, true);
   document.addEventListener("scroll", resetTextFieldFade, { capture: true, passive: true });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") void flushNotesDraft().catch(reportStorageChangeError);
+    if (document.visibilityState === "hidden") {
+      // A hidden tab may never hear the release, so the drag ends here, as on
+      // window blur, rather than resume its scroll when the tab comes back.
+      cancelGridDrags();
+      void flushNotesDraft().catch(reportStorageChangeError);
+    }
     updateNewShortcutSeenTimers();
   });
 
@@ -4729,6 +4749,8 @@ function handleNotesPointerDown(event) {
     pointerId: event.pointerId,
     pointerX: event.clientX,
     pointerY: event.clientY,
+    scrollLeft: boardWrap.scrollLeft,
+    scrollTop: boardWrap.scrollTop,
     pixelX: state.notesWidget.x * (cell + gap),
     pixelY: state.notesWidget.y * (cell + gap),
     moved: false,
@@ -4742,14 +4764,17 @@ function handleNotesPointerDown(event) {
 function handleNotesPointerMove(event) {
   const drag = state.notesDragging;
   if (!drag || event.pointerId !== drag.pointerId) return;
-  const dx = event.clientX - drag.pointerX;
-  const dy = event.clientY - drag.pointerY;
-  if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 6) {
+  drag.clientX = event.clientX;
+  drag.clientY = event.clientY;
+  if (!drag.moved && Math.abs(event.clientX - drag.pointerX) + Math.abs(event.clientY - drag.pointerY) > 6) {
     drag.moved = true;
+    rebaseDragScroll(drag);
     notesWidgetElement.classList.add("dragging");
     closeFlyoutsForDrag();
   }
   if (!drag.moved) return;
+  trackDragAutoScroll(drag, event.clientX, event.clientY);
+  const { dx, dy } = boardDragOffset(drag, event);
   notesWidgetElement.style.setProperty("--notes-x", `${drag.pixelX + dx}px`);
   notesWidgetElement.style.setProperty("--notes-y", `${drag.pixelY + dy}px`);
   const { cell, gap } = gridMetrics();
@@ -4785,9 +4810,10 @@ async function finishNotesDrag(event, drag) {
   state.suppressNextNotesConfigClick = true;
   setTimeout(() => { state.suppressNextNotesConfigClick = false; }, 0);
   const { cell, gap } = gridMetrics();
+  const { dx, dy } = boardDragOffset(drag, event);
   const target = {
-    x: Math.round((drag.pixelX + event.clientX - drag.pointerX) / (cell + gap)),
-    y: Math.round((drag.pixelY + event.clientY - drag.pointerY) / (cell + gap))
+    x: Math.round((drag.pixelX + dx) / (cell + gap)),
+    y: Math.round((drag.pixelY + dy) / (cell + gap))
   };
   const drop = prepareNotesDrop(state.tiles, state.notesWidget, searchCellKeys(state.searchWidget), target, gridBounds());
   if (!drop) return renderNotesWidget();
@@ -4810,6 +4836,7 @@ function stopNotesDrag() {
   document.removeEventListener("pointermove", handleNotesPointerMove);
   document.removeEventListener("pointerup", handleNotesPointerUp);
   document.removeEventListener("pointercancel", handleNotesPointerCancel);
+  stopDragAutoScroll();
   notesWidgetElement.classList.remove("dragging");
   clearDropPreview();
   state.notesDragging = null;
@@ -5479,6 +5506,8 @@ function handleSearchPointerDown(event) {
     pointerId: event.pointerId,
     pointerX: event.clientX,
     pointerY: event.clientY,
+    scrollLeft: boardWrap.scrollLeft,
+    scrollTop: boardWrap.scrollTop,
     pixelX: state.searchWidget.x * (cell + gap),
     pixelY: state.searchWidget.y * (cell + gap),
     moved: false,
@@ -5492,15 +5521,18 @@ function handleSearchPointerDown(event) {
 function handleSearchPointerMove(event) {
   const drag = state.searchDragging;
   if (!drag || event.pointerId !== drag.pointerId) return;
-  const dx = event.clientX - drag.pointerX;
-  const dy = event.clientY - drag.pointerY;
-  if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 6) {
+  drag.clientX = event.clientX;
+  drag.clientY = event.clientY;
+  if (!drag.moved && Math.abs(event.clientX - drag.pointerX) + Math.abs(event.clientY - drag.pointerY) > 6) {
     drag.moved = true;
+    rebaseDragScroll(drag);
     searchWidgetElement.classList.add("dragging");
     closeFlyoutsForDrag();
   }
   if (!drag.moved) return;
   event.preventDefault();
+  trackDragAutoScroll(drag, event.clientX, event.clientY);
+  const { dx, dy } = boardDragOffset(drag, event);
   positionSearchWidgetPixels(searchWidgetElement, drag.pixelX + dx, drag.pixelY + dy);
   updateSearchDropPreview(event, drag);
 }
@@ -5554,6 +5586,7 @@ function stopSearchDrag() {
   document.removeEventListener("pointermove", handleSearchPointerMove);
   document.removeEventListener("pointerup", handleSearchPointerUp);
   document.removeEventListener("pointercancel", handleSearchPointerCancel);
+  stopDragAutoScroll();
   searchWidgetElement.classList.remove("dragging");
   clearDropPreview();
   state.searchDragging = null;
@@ -5562,9 +5595,10 @@ function stopSearchDrag() {
 function searchDragTarget(event, drag) {
   const { cell, gap } = gridMetrics();
   const stride = cell + gap;
+  const { dx, dy } = boardDragOffset(drag, event);
   return {
-    x: Math.round((drag.pixelX + event.clientX - drag.pointerX) / stride),
-    y: Math.round((drag.pixelY + event.clientY - drag.pointerY) / stride)
+    x: Math.round((drag.pixelX + dx) / stride),
+    y: Math.round((drag.pixelY + dy) / stride)
   };
 }
 
@@ -7281,6 +7315,8 @@ function handlePointerDown(event) {
   const start = {
     pointerX: event.clientX,
     pointerY: event.clientY,
+    scrollLeft: boardWrap.scrollLeft,
+    scrollTop: boardWrap.scrollTop,
     tileX: tile.x,
     tileY: tile.y,
     pixelX: tile.x * stride,
@@ -7309,11 +7345,13 @@ function handlePointerMove(event) {
   if (!state.dragging || event.pointerId !== state.dragging.pointerId) return;
 
   const { tileElement, start } = state.dragging;
-  const dx = event.clientX - start.pointerX;
-  const dy = event.clientY - start.pointerY;
+  state.dragging.clientX = event.clientX;
+  state.dragging.clientY = event.clientY;
 
-  if (!start.moved && Math.abs(dx) + Math.abs(dy) > TILE_DRAG_THRESHOLD) {
+  if (!start.moved && Math.abs(event.clientX - start.pointerX)
+      + Math.abs(event.clientY - start.pointerY) > TILE_DRAG_THRESHOLD) {
     start.moved = true;
+    rebaseDragScroll(start);
     clearNewShortcuts(start.group ? start.group.map(({ id }) => id) : [state.dragging.tile.id]);
     for (const { element } of start.group || [{ element: tileElement }]) {
       element.classList.add("dragging");
@@ -7323,6 +7361,8 @@ function handlePointerMove(event) {
   }
 
   if (!start.moved) return;
+  trackDragAutoScroll(start, event.clientX, event.clientY);
+  const { dx, dy } = boardDragOffset(start, event);
 
   if (start.group) {
     for (const member of start.group) {
@@ -12687,8 +12727,7 @@ async function handlePointerUp(event) {
 async function finishTileDrag(event, drag) {
   stopTileDrag();
   const { tile, start } = drag;
-  const dx = event.clientX - start.pointerX;
-  const dy = event.clientY - start.pointerY;
+  const { dx, dy } = boardDragOffset(start, event);
 
   if (drag.start.moved) {
     event.preventDefault();
@@ -12718,6 +12757,189 @@ function handlePointerCancel(event) {
   if (!drag.start.moved) return;
   if (drag.start.group) restoreGroupDragPositions(drag.start.group);
   else renderTile(drag.tile, { forcePosition: true });
+}
+
+// A drag's offset from where it started, in grid pixels. It adds how far the
+// board scrolled since then, so the dragged item stays under the pointer and
+// its target follows the board when it scrolls under a pointer that holds
+// still.
+function boardDragOffset(origin, { clientX, clientY }) {
+  return {
+    dx: clientX - origin.pointerX + boardWrap.scrollLeft - origin.scrollLeft,
+    dy: clientY - origin.pointerY + boardWrap.scrollTop - origin.scrollTop
+  };
+}
+
+// A press that has not become a drag yet moves nothing when the board
+// scrolls, so the drag counts scroll only from the moment it starts, and the
+// item moves with the pointer from where the scroll left it.
+function rebaseDragScroll(origin) {
+  origin.scrollLeft = boardWrap.scrollLeft;
+  origin.scrollTop = boardWrap.scrollTop;
+}
+
+// A scroll during a drag, from auto-scroll, a wheel or a trackpad, replays the
+// last pointer position, so the dragged item, its drop target, the slots and
+// the move previews follow the board without waiting for the pointer to move.
+function replayDragPointer() {
+  const [drag, move] = state.dragging ? [state.dragging, handlePointerMove]
+    : state.searchDragging ? [state.searchDragging, handleSearchPointerMove]
+      : state.notesDragging ? [state.notesDragging, handleNotesPointerMove]
+        : [];
+  if (drag?.clientX === undefined) return;
+  move({ pointerId: drag.pointerId, clientX: drag.clientX, clientY: drag.clientY, preventDefault() {} });
+}
+
+// The pointer's distance from each edge of the board's visible area.
+function dragEdgeDistances(edges, x, y) {
+  return { left: x - edges.left, right: edges.right - x, top: y - edges.top, bottom: edges.bottom - y };
+}
+
+// Pixels per second toward one edge: none outside the zone, rising with the
+// square of the depth, so the zone's outer part creeps, and the cap at or past
+// the edge, where a pointer that left the window ends up.
+function dragAutoScrollSpeed(distance, zone) {
+  if (!(distance < zone)) return 0;
+  const depth = Math.min(1, 1 - distance / zone);
+  return DRAG_AUTO_SCROLL_MAX_SPEED * depth * depth;
+}
+
+// An edge that held the drag's start in its zone stays off until the pointer
+// leaves that zone or moves nearer the edge, so picking up an item near the
+// edge and moving it sideways does not scroll the board. A start closer to the
+// edge than the arm distance needs only half the way there, so the edge can
+// still be reached inside a window that fills the screen.
+function armDragAutoScrollEdges(armed, distances, startDistances, zone) {
+  for (const edge of Object.keys(distances)) {
+    const nearer = Math.min(DRAG_AUTO_SCROLL_ARM_DISTANCE, startDistances[edge] / 2);
+    if (!armed[edge] && (distances[edge] >= zone || distances[edge] <= startDistances[edge] - nearer)) {
+      armed[edge] = true;
+    }
+  }
+}
+
+// Scroll velocity in pixels per second on each axis, toward the nearer edge
+// of each pair, and only where the board has room left to scroll that way.
+function dragAutoScrollVelocity(distances, zone, armed, room) {
+  const axis = (start, end) => {
+    const edge = distances[start] < distances[end] ? start : end;
+    if (!armed[edge] || !(room[edge] > 0)) return 0;
+    const speed = dragAutoScrollSpeed(distances[edge], zone);
+    return edge === start ? -speed : speed;
+  };
+  return { x: axis("left", "right"), y: axis("top", "bottom") };
+}
+
+function dragAutoScrollEdges(box) {
+  const left = box.left + boardWrap.clientLeft;
+  const top = box.top + boardWrap.clientTop;
+  return {
+    left: Math.max(0, left),
+    top: Math.max(0, top),
+    right: Math.min(innerWidth, left + boardWrap.clientWidth),
+    bottom: Math.min(innerHeight, top + boardWrap.clientHeight)
+  };
+}
+
+// How far the board can still scroll toward each edge. The far limit is the
+// grid's own edge plus the board's padding: a dragged item past the grid
+// widens the scroll range, and scrolling into that would carry the item on
+// with the pointer for as long as the drag lasts.
+// A wheel scroll into the range that a hanging item adds can leave the board
+// past that limit, so the far room never counts below zero: a scroll on the
+// other axis then leaves this one where it is.
+function dragAutoScrollRoom(box, padding) {
+  const gridBox = grid.getBoundingClientRect();
+  const contentWidth = Math.min(boardWrap.scrollWidth, gridBox.right - box.left - boardWrap.clientLeft
+    + boardWrap.scrollLeft + padding.right);
+  const contentHeight = Math.min(boardWrap.scrollHeight, gridBox.bottom - box.top - boardWrap.clientTop
+    + boardWrap.scrollTop + padding.bottom);
+  return {
+    left: boardWrap.scrollLeft,
+    top: boardWrap.scrollTop,
+    right: Math.max(0, Math.floor(contentWidth - boardWrap.clientWidth - boardWrap.scrollLeft)),
+    bottom: Math.max(0, Math.floor(contentHeight - boardWrap.clientHeight - boardWrap.scrollTop))
+  };
+}
+
+let dragAutoScroll = null;
+
+// Most moves happen away from the edges, so the grid is measured only when
+// the pointer is in an armed edge zone.
+function measureDragAutoScroll() {
+  const scroller = dragAutoScroll;
+  const box = boardWrap.getBoundingClientRect();
+  const distances = dragEdgeDistances(dragAutoScrollEdges(box), scroller.x, scroller.y);
+  armDragAutoScrollEdges(scroller.armed, distances, scroller.startDistances, scroller.zone);
+  const inZone = Object.keys(distances).some((edge) => scroller.armed[edge] && distances[edge] < scroller.zone);
+  if (!inZone) return { velocity: { x: 0, y: 0 }, room: null };
+  const room = dragAutoScrollRoom(box, scroller.padding);
+  return { velocity: dragAutoScrollVelocity(distances, scroller.zone, scroller.armed, room), room };
+}
+
+// Each move of an active drag reports the pointer. The scroll loop runs only
+// while the pointer is in an armed edge zone with room left to scroll.
+function trackDragAutoScroll(origin, clientX, clientY) {
+  if (!dragAutoScroll) {
+    const edges = dragAutoScrollEdges(boardWrap.getBoundingClientRect());
+    const style = getComputedStyle(boardWrap);
+    const zone = Math.min(DRAG_AUTO_SCROLL_ZONE,
+      (edges.right - edges.left) / 4, (edges.bottom - edges.top) / 4);
+    const startDistances = dragEdgeDistances(edges, origin.pointerX, origin.pointerY);
+    dragAutoScroll = {
+      zone,
+      startDistances,
+      padding: { right: Number.parseFloat(style.paddingRight), bottom: Number.parseFloat(style.paddingBottom) },
+      armed: Object.fromEntries(Object.entries(startDistances).map(([edge, distance]) => [edge, distance >= zone])),
+      frame: 0,
+      time: 0,
+      carryX: 0,
+      carryY: 0
+    };
+  }
+  dragAutoScroll.x = clientX;
+  dragAutoScroll.y = clientY;
+  if (dragAutoScroll.frame) return;
+  const { velocity } = measureDragAutoScroll();
+  if (!velocity.x && !velocity.y) return;
+  dragAutoScroll.time = performance.now();
+  dragAutoScroll.frame = requestAnimationFrame(stepDragAutoScroll);
+}
+
+function stepDragAutoScroll(now) {
+  const scroller = dragAutoScroll;
+  if (!scroller) return;
+  const { velocity, room } = measureDragAutoScroll();
+  // A long gap between frames, as when the page is busy, never turns into a jump.
+  const seconds = Math.min(Math.max(0, now - scroller.time), 50) / 1000;
+  scroller.time = now;
+  if (!velocity.x && !velocity.y) {
+    Object.assign(scroller, { frame: 0, carryX: 0, carryY: 0 });
+    return;
+  }
+  // Scroll positions are whole pixels, so the fractions carry to later frames.
+  scroller.carryX += velocity.x * seconds;
+  scroller.carryY += velocity.y * seconds;
+  const stepX = Math.max(-room.left, Math.min(room.right, Math.trunc(scroller.carryX)));
+  const stepY = Math.max(-room.top, Math.min(room.bottom, Math.trunc(scroller.carryY)));
+  scroller.carryX -= Math.trunc(scroller.carryX);
+  scroller.carryY -= Math.trunc(scroller.carryY);
+  if (stepX || stepY) {
+    boardWrap.scrollLeft += stepX;
+    boardWrap.scrollTop += stepY;
+    // The scroll event comes a frame later; replaying now keeps the dragged
+    // item from riding one frame with the board.
+    replayDragPointer();
+  }
+  scroller.frame = requestAnimationFrame(stepDragAutoScroll);
+}
+
+// Every way a drag ends (release, Escape, a cancelled pointer, window blur, a
+// hidden tab, a click from the keyboard, a profile view commit) goes through
+// the drag's stop function, which calls this.
+function stopDragAutoScroll() {
+  if (dragAutoScroll?.frame) cancelAnimationFrame(dragAutoScroll.frame);
+  dragAutoScroll = null;
 }
 
 function cancelGridDrags() {
@@ -12802,6 +13024,7 @@ function preventConfigDialogCloseWhileSaving(event) {
 function stopTileDrag() {
   const drag = state.dragging;
   if (!drag) return;
+  stopDragAutoScroll();
 
   document.removeEventListener("pointermove", handlePointerMove);
   document.removeEventListener("pointerup", handlePointerUp);

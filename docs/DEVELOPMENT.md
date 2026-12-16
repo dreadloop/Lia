@@ -348,6 +348,14 @@ Chromium version and list any checks you could not perform:
   Move and swap using both the icon and three-dot control. Confirm a click or
   keyboard activation still opens shortcut details, and Escape cancels a drag
   without opening details on release.
+- With a grid larger than the window, hold a shortcut, a selected group,
+  Search, and Notes near each window edge. Confirm the board scrolls that way,
+  faster nearer the edge, that the held item stays under the pointer while its
+  glowing target and any amber previews follow the board, and that scrolling
+  stops at the grid's edge, on moving away, on release, and on Escape. Pick up
+  a shortcut next to an edge and move it along that edge: nothing scrolls
+  until you move toward the edge. Switch to another tab mid-drag, release there, and
+  come back: the drag has ended and the board holds still.
 - Hold Cmd+Option (Ctrl+Alt) and select shortcuts by clicking, by a box, and by
   a Shift box. Release the keys and confirm only selected shortcuts keep a
   check. Drag the group onto other shortcuts, off the grid, and onto Search;

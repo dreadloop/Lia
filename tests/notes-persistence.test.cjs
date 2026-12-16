@@ -276,11 +276,11 @@ test('a rejected Notes drop restores presentation and retains its draft', async 
   const state = {
     tiles: [], searchWidget: { enabled: false }, notesDraft: 'unsaved',
     notesWidget: { enabled: true, text: 'saved', x: 0, y: 0 },
-    notesDragging: { pointerX: 0, pointerY: 0, pixelX: 0, pixelY: 0, moved: true }
+    notesDragging: { pointerX: 0, pointerY: 0, scrollLeft: 0, scrollTop: 0, pixelX: 0, pixelY: 0, moved: true }
   };
   let painted;
-  const { policy } = loadFunctions(['handleNotesPointerUp', 'finishNotesDrag'], {
-    state, holdShortcutMovePreview: (operation) => operation(), setTimeout() {}, stopNotesDrag() {}, gridMetrics: () => ({ cell: 100, gap: 8 }),
+  const { policy } = loadFunctions(['handleNotesPointerUp', 'finishNotesDrag', 'boardDragOffset'], {
+    state, boardWrap: { scrollLeft: 0, scrollTop: 0 }, holdShortcutMovePreview: (operation) => operation(), setTimeout() {}, stopNotesDrag() {}, gridMetrics: () => ({ cell: 100, gap: 8 }),
     gridBounds: () => ({ columns: 11, rows: 7 }), searchCellKeys: () => new Set(),
     prepareNotesDrop: notes.prepareNotesDrop,
     persistWidgetLayout: async () => { throw new Error('save failed'); },
@@ -402,10 +402,10 @@ test('a bounded Notes write completes without repeatedly saving a truncated draf
 
 test('a drag with no synthetic click does not swallow the next intentional Notes settings click', async () => {
   let reset, opened = 0;
-  const state = { notesDragging: { moved: true, pixelX: 0, pixelY: 0, pointerX: 0, pointerY: 0 },
+  const state = { notesDragging: { moved: true, pixelX: 0, pixelY: 0, pointerX: 0, pointerY: 0, scrollLeft: 0, scrollTop: 0 },
     tiles: [], notesWidget: { x: 0, y: 0 }, searchWidget: {} };
-  const { policy } = loadFunctions(['handleNotesPointerUp', 'finishNotesDrag', 'handleNotesConfigClick'], {
-    state, holdShortcutMovePreview: (operation) => operation(), stopNotesDrag() {}, setTimeout: callback => { reset = callback; },
+  const { policy } = loadFunctions(['handleNotesPointerUp', 'finishNotesDrag', 'handleNotesConfigClick', 'boardDragOffset'], {
+    state, boardWrap: { scrollLeft: 0, scrollTop: 0 }, holdShortcutMovePreview: (operation) => operation(), stopNotesDrag() {}, setTimeout: callback => { reset = callback; },
     gridMetrics: () => ({ cell: 10, gap: 0 }), gridBounds: () => ({}), searchCellKeys: () => new Set(),
     prepareNotesDrop: () => null, renderNotesWidget() {}, openNotesConfigDialog: () => opened++
   });

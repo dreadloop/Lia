@@ -226,6 +226,8 @@ test("a persistence failure after dragging restores the original rendered positi
         moved: true,
         pointerX: 0,
         pointerY: 0,
+        scrollLeft: 0,
+        scrollTop: 0,
         pixelX: 0,
         pixelY: 0,
         tileX: 0,
@@ -234,8 +236,9 @@ test("a persistence failure after dragging restores the original rendered positi
     },
     suppressNextClick: false
   };
-  const harness = loadFunctions(["handlePointerUp", "finishTileDrag"], {
+  const harness = loadFunctions(["handlePointerUp", "finishTileDrag", "boardDragOffset"], {
     state,
+    boardWrap: { scrollLeft: 0, scrollTop: 0 },
     holdShortcutMovePreview: (operation) => operation(),
     setTimeout: () => 1,
     stopTileDrag: () => {},
@@ -271,10 +274,10 @@ test("a persistence failure after dragging restores the original rendered positi
 });
 
 test("an outside-grid release suppresses its click but permits the next intentional click", async () => {
-  const state = { dragging: { pointerId: 1, tile: {}, start: { moved: true, pointerX: 0, pointerY: 0 } } };
+  const state = { dragging: { pointerId: 1, tile: {}, start: { moved: true, pointerX: 0, pointerY: 0, scrollLeft: 0, scrollTop: 0 } } };
   let expire;
-  const { policy } = loadFunctions(["handlePointerUp", "finishTileDrag", "handleGridClick"], {
-    state,
+  const { policy } = loadFunctions(["handlePointerUp", "finishTileDrag", "handleGridClick", "boardDragOffset"], {
+    state, boardWrap: { scrollLeft: 0, scrollTop: 0 },
     holdShortcutMovePreview: (operation) => operation(),
     stopTileDrag: () => { state.dragging = null; },
     setTimeout: (callback, delay) => { assert.equal(delay, 0); expire = callback; },
@@ -290,10 +293,10 @@ test("an outside-grid release suppresses its click but permits the next intentio
 });
 
 test("an outside-grid release without a generated click expires its suppression", async () => {
-  const state = { dragging: { tile: {}, start: { moved: true, pointerX: 0, pointerY: 0 } } };
+  const state = { dragging: { tile: {}, start: { moved: true, pointerX: 0, pointerY: 0, scrollLeft: 0, scrollTop: 0 } } };
   let expire;
-  const { policy } = loadFunctions(["handlePointerUp", "finishTileDrag", "handleGridClick"], {
-    state, holdShortcutMovePreview: (operation) => operation(), stopTileDrag: () => { state.dragging = null; },
+  const { policy } = loadFunctions(["handlePointerUp", "finishTileDrag", "handleGridClick", "boardDragOffset"], {
+    state, boardWrap: { scrollLeft: 0, scrollTop: 0 }, holdShortcutMovePreview: (operation) => operation(), stopTileDrag: () => { state.dragging = null; },
     setTimeout: callback => { expire = callback; }, prepareTileDrop: () => null
   });
   await policy.handlePointerUp({ clientX: -100, clientY: 0, preventDefault() {} });

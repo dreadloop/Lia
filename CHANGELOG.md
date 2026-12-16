@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When the grid is larger than the window, holding a dragged shortcut, group, Search, or Notes near the window's edge now scrolls the board that way, faster nearer the edge, so you can drop it in a part of the grid that was off-screen. The glowing target and the amber previews follow the board as it scrolls, and so does a scroll with the wheel or trackpad during a drag.
 - Holding the Columns or Rows slider, or dragging anything on the board, now shows a soft icon-shaped slot in each empty cell, instead of drawing lines across every cell and an outline around the grid. The slider also shows the new size, such as **7 × 5**, at the top of the new size. A size too small for your shortcuts dims the board, which holds still, and shows the requested size as a soft red tray behind it, with **Too small** next to the size. A dragged shortcut now lands on a glowing slot where its icon will sit, and Search and Notes on a glowing card, instead of an outlined cell. Dragging anything outside the grid dims it, instead of turning an outline red.
 - Switching to another window while holding the Columns or Rows slider now ends the preview and puts the slider back, instead of leaving the unsaved size on screen.
 - Resizing the window during a drag now keeps the drop target on the cell under the pointer.

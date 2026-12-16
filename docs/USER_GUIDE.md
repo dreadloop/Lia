@@ -152,6 +152,10 @@ text-drop behavior.
   shortcut will land glows blue. A blocked place glows red, and dragging
   beyond the grid dims what you hold.
   Starting a drag closes any open menu.
+- When the grid is larger than the window, hold a dragged shortcut, group,
+  Search, or Notes near the window's edge to scroll the board that way. The
+  nearer the edge, the faster it scrolls; move away from the edge to stop.
+  A drag that starts near an edge scrolls only once you move toward it.
 - Drag empty board space to pan when the configured grid is larger than the
   viewport.
 - Open the shortcut's three-dot control to edit, duplicate, or delete it.

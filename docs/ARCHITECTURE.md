@@ -679,6 +679,44 @@ target-change check and outside-grid boundary feedback for its footprint.
 The grid preview (`#gridPreview`, below) shows its slots and edge during every
 drag.
 
+#### Drag auto-scroll
+
+Shortcut, group, Search, and Notes drags record the board's scroll position
+when they start, and `boardDragOffset` adds any scroll since then to the
+pointer's travel. Every move, preview, and drop reads that offset, so a scroll
+during a drag carries the held item with the board under the pointer. Each
+`.board-wrap` scroll event calls `replayDragPointer`, which runs the active
+drag's move handler again at the last pointer position, so the target, slots,
+and move previews follow a wheel or trackpad scroll too. The drag threshold
+still counts only pointer travel, so a scroll never turns a press into a drag.
+When a press becomes a drag, `rebaseDragScroll` resets the recorded scroll, so
+a scroll during the press does not make the item jump when the drag starts.
+
+Each move also calls `trackDragAutoScroll`. When the pointer is within
+`DRAG_AUTO_SCROLL_ZONE` (56px, or a quarter of a small board) of the board's
+visible edge, a `requestAnimationFrame` loop scrolls that way at a speed that
+grows with the square of the depth, up to `DRAG_AUTO_SCROLL_MAX_SPEED` at or
+past the edge. It measures each frame's time, caps a frame at 50ms so a stalled
+page never jumps, and carries fractions of a pixel to later frames. After each
+step it replays the pointer at once, because the scroll event comes a frame
+later and the held item would otherwise lag the board by one frame. The loop
+stops when the pointer leaves the zone or the board has no room left that way.
+The far limit is the grid's own edge plus the board's padding, not
+`scrollWidth`: a held item past the grid widens the scroll range, and scrolling
+into it would carry the item on for as long as the drag lasts. The far room
+never counts below zero, so a trackpad scroll into the range a hanging item
+adds is left alone while the other axis scrolls. The loop measures the grid
+only while the pointer is in an armed zone, and reads the board's padding once
+per drag. An edge whose zone held the drag's start stays off until the pointer
+leaves that zone or moves `DRAG_AUTO_SCROLL_ARM_DISTANCE` nearer the edge (half
+the way, for a start closer than that), so picking up an item at the edge and
+moving it sideways does not scroll. Each drag's stop function calls
+`stopDragAutoScroll`. That covers release, Escape, a cancelled pointer, window
+blur, a hidden tab (which may never hear the release), a click from the
+keyboard during a drag (as when it opens Settings), and a profile view commit. The scroll is direct feedback to the pointer, like a wheel
+scroll, so reduced motion keeps it; the tiles that slide aside still appear in
+place.
+
 #### Move previews
 
 A pending Search, Notes, or group drop, a widget size draft, and a grid slider

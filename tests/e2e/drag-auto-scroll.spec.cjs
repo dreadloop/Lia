@@ -1,0 +1,347 @@
+const { test, expect } = require("./fixtures.cjs");
+const { readActiveProfile } = require("./page-helpers.cjs");
+
+// A board larger than the window scrolls when a drag reaches its visible edge,
+// and the dragged item, its drop target and the move previews follow the board
+// while the pointer holds still.
+
+const VIEWPORT = { width: 1280, height: 720 };
+
+// A 25×25 grid, far larger than the window, panned to its top-left corner.
+// Shortcuts sit in the top-left area; Search and Notes are off unless a test
+// turns them on.
+async function largeBoard(page, { search = null, notes = null, columns = 25 } = {}) {
+  await page.setViewportSize(VIEWPORT);
+  await page.evaluate(async ({ search, notes, columns }) => {
+    for (const name of ["columns", "rows"]) {
+      const input = settingsElement(`${name}Input`);
+      input.value = name === "columns" ? String(columns) : "25";
+      await updateGridDimension(name, input);
+    }
+    await persistWidgetLayout({
+      tiles: [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2]].map(([x, y]) => ({
+        id: `t-${x}-${y}`, title: `Site ${x}-${y}`, url: `https://site-${x}-${y}.example/`,
+        iconMode: "monogram", image: "", x, y
+      })),
+      searchWidget: { ...state.searchWidget, enabled: Boolean(search), ...(search || {}) },
+      notesWidget: { ...state.notesWidget, enabled: Boolean(notes), ...(notes || {}) }
+    });
+    renderSearchWidget();
+    renderNotesWidget();
+    renderTiles();
+    dismissShortcutUndoNotification({ immediate: true });
+    boardWrap.scrollLeft = 0;
+    boardWrap.scrollTop = 0;
+  }, { search, notes, columns });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+const scroll = (page) => page.evaluate(() => ({ left: boardWrap.scrollLeft, top: boardWrap.scrollTop }));
+const center = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+
+// The board's visible area, in client pixels.
+const boardEdges = (page) => page.evaluate(() => {
+  const box = boardWrap.getBoundingClientRect();
+  return {
+    left: box.left + boardWrap.clientLeft,
+    top: box.top + boardWrap.clientTop,
+    right: box.left + boardWrap.clientLeft + boardWrap.clientWidth,
+    bottom: box.top + boardWrap.clientTop + boardWrap.clientHeight
+  };
+});
+
+// The cell a shortcut held by its center at a client point drops into: the
+// cell nearest its top-left corner, as the app rounds it.
+const cellAt = (page, point) => page.evaluate(({ x, y }) => {
+  const box = grid.getBoundingClientRect();
+  const { cell, gap } = gridMetrics();
+  return {
+    x: Math.round((x - box.left - cell / 2) / (cell + gap)),
+    y: Math.round((y - box.top - cell / 2) / (cell + gap))
+  };
+}, point);
+
+async function pickUp(page, locator) {
+  const start = center(await locator.boundingBox());
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 12, start.y + 12, { steps: 3 });
+  return start;
+}
+
+test("a shortcut held at the bottom edge scrolls the board and stays under the pointer", async ({ liaPage }) => {
+  await largeBoard(liaPage);
+  const tile = liaPage.locator('.tile[data-id="t-2-2"]');
+  await pickUp(liaPage, tile);
+  const edges = await boardEdges(liaPage);
+  const hold = { x: 300, y: edges.bottom - 12 };
+  await liaPage.mouse.move(hold.x, hold.y, { steps: 6 });
+
+  await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(300);
+  // The pointer has not moved since, yet the shortcut is still under it and
+  // the glowing target sits in the cell under it.
+  const tileCenter = center(await tile.boundingBox());
+  // It was picked up at its center, so its center follows the pointer.
+  expect(Math.abs(tileCenter.x - hold.x)).toBeLessThan(8);
+  expect(Math.abs(tileCenter.y - hold.y)).toBeLessThan(8);
+  const targetY = await liaPage.evaluate(() => Number.parseFloat(grid.style.getPropertyValue("--drop-preview-y")));
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+  expect(targetY / stride).toBeGreaterThan(4);
+
+  // Moving back out of the zone stops the scroll.
+  await liaPage.mouse.move(hold.x, edges.bottom - 200, { steps: 4 });
+  const stopped = (await scroll(liaPage)).top;
+  await liaPage.waitForTimeout(300);
+  expect((await scroll(liaPage)).top).toBe(stopped);
+
+  const dropPoint = { x: hold.x, y: edges.bottom - 200 };
+  const expectedCell = await cellAt(liaPage, dropPoint);
+  await liaPage.mouse.up();
+  await expect.poll(async () => {
+    const profile = await readActiveProfile(liaPage);
+    const moved = profile.tiles.find(({ id }) => id === "t-2-2");
+    return { x: moved.x, y: moved.y };
+  }).toEqual(expectedCell);
+  expect(expectedCell.y).toBeGreaterThan(4);
+});
+
+test("a shortcut held at the right edge scrolls the board sideways", async ({ liaPage }) => {
+  await largeBoard(liaPage);
+  await pickUp(liaPage, liaPage.locator('.tile[data-id="t-1-1"]'));
+  const edges = await boardEdges(liaPage);
+  await liaPage.mouse.move(edges.right - 4, 300, { steps: 6 });
+  await expect.poll(async () => (await scroll(liaPage)).left).toBeGreaterThan(200);
+  expect((await scroll(liaPage)).top).toBe(0);
+  await liaPage.mouse.up();
+});
+
+test("a drag starting near an edge does not scroll until it heads for that edge", async ({ liaPage }) => {
+  await largeBoard(liaPage);
+  const tile = liaPage.locator('.tile[data-id="t-1-2"]');
+  // Pan so the shortcut's center sits 20px below the board's top edge.
+  const edges = await boardEdges(liaPage);
+  const box = await tile.boundingBox();
+  await liaPage.evaluate((by) => { boardWrap.scrollTop = by; }, Math.round(box.y + box.height / 2 - (edges.top + 20)));
+  const panned = (await scroll(liaPage)).top;
+  expect(panned).toBeGreaterThan(0);
+  const pressed = center(await tile.boundingBox());
+  await liaPage.mouse.move(pressed.x, pressed.y);
+  await liaPage.mouse.down();
+  expect(pressed.y - edges.top).toBeLessThan(40);
+
+  // Sideways, along the edge: nothing scrolls.
+  await liaPage.mouse.move(pressed.x + 200, pressed.y, { steps: 6 });
+  await liaPage.waitForTimeout(300);
+  expect((await scroll(liaPage)).top).toBe(panned);
+
+  // Nearer the edge than where it started: the board scrolls up.
+  await liaPage.mouse.move(pressed.x + 200, edges.top + 2, { steps: 4 });
+  await expect.poll(async () => (await scroll(liaPage)).top).toBeLessThan(panned);
+  await liaPage.mouse.up();
+});
+
+test("auto-scroll stops at the grid's edge even though the dragged shortcut hangs past it", async ({ liaPage }) => {
+  await largeBoard(liaPage);
+  await pickUp(liaPage, liaPage.locator('.tile[data-id="t-3-1"]'));
+  const edges = await boardEdges(liaPage);
+  await liaPage.mouse.move(edges.right + 40, edges.bottom + 40, { steps: 6 });
+  // Wait until the board settles, then check it holds still.
+  let held = await scroll(liaPage);
+  await expect.poll(async () => {
+    const now = await scroll(liaPage);
+    const settled = now.left === held.left && now.top === held.top && now.top > 0;
+    held = now;
+    return settled;
+  }, { timeout: 12_000, intervals: [400] }).toBe(true);
+  await liaPage.waitForTimeout(500);
+  expect(await scroll(liaPage)).toEqual(held);
+  // Past the edge the drop is outside the grid, so release puts it back.
+  await liaPage.mouse.up();
+  const profile = await readActiveProfile(liaPage);
+  expect(profile.tiles.find(({ id }) => id === "t-3-1")).toMatchObject({ x: 3, y: 1 });
+  // With nothing hanging past the grid, the browser's own furthest scroll is
+  // where the drag stopped, so the last row and column were reachable.
+  const furthest = await liaPage.evaluate(() => {
+    boardWrap.scrollLeft = 1e9;
+    boardWrap.scrollTop = 1e9;
+    return { left: boardWrap.scrollLeft, top: boardWrap.scrollTop };
+  });
+  expect(held).toEqual(furthest);
+});
+
+test("Escape during auto-scroll stops the scroll and puts the shortcut back", async ({ liaPage }) => {
+  await largeBoard(liaPage);
+  const tile = liaPage.locator('.tile[data-id="t-2-1"]');
+  await pickUp(liaPage, tile);
+  const edges = await boardEdges(liaPage);
+  await liaPage.mouse.move(400, edges.bottom - 4, { steps: 6 });
+  await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(100);
+  await liaPage.keyboard.press("Escape");
+  const stopped = (await scroll(liaPage)).top;
+  await liaPage.waitForTimeout(300);
+  expect((await scroll(liaPage)).top).toBe(stopped);
+  expect(await liaPage.evaluate(() => dragAutoScroll)).toBeNull();
+  await liaPage.mouse.up();
+  const profile = await readActiveProfile(liaPage);
+  expect(profile.tiles.find(({ id }) => id === "t-2-1")).toMatchObject({ x: 2, y: 1 });
+});
+
+test("a wheel scroll during a drag moves the target with the board", async ({ liaPage }) => {
+  await largeBoard(liaPage);
+  const tile = liaPage.locator('.tile[data-id="t-2-2"]');
+  await pickUp(liaPage, tile);
+  await liaPage.mouse.move(400, 300, { steps: 4 });
+  const before = await cellAt(liaPage, { x: 400, y: 300 });
+  await liaPage.evaluate(() => { boardWrap.scrollTop += 400; });
+  const after = await cellAt(liaPage, { x: 400, y: 300 });
+  expect(after.y).toBeGreaterThan(before.y);
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+  await expect.poll(() => liaPage.evaluate(() => Number.parseFloat(grid.style.getPropertyValue("--drop-preview-y"))))
+    .toBe(after.y * stride);
+  await liaPage.mouse.up();
+  await expect.poll(async () => {
+    const profile = await readActiveProfile(liaPage);
+    const moved = profile.tiles.find(({ id }) => id === "t-2-2");
+    return { x: moved.x, y: moved.y };
+  }).toEqual(after);
+});
+
+test("Search and Notes drags scroll the board and drop where the pointer is", async ({ liaPage }) => {
+  await largeBoard(liaPage, {
+    search: { x: 6, y: 1, width: 5 },
+    notes: { x: 1, y: 4, width: 3, height: 3 }
+  });
+  for (const [selector, record] of [["#searchConfigButton", "searchWidget"], ["#notesConfigButton", "notesWidget"]]) {
+    await liaPage.evaluate(() => { boardWrap.scrollTop = 0; });
+    const handle = liaPage.locator(selector);
+    const start = center(await handle.boundingBox());
+    const edges = await boardEdges(liaPage);
+    const before = (await readActiveProfile(liaPage))[record];
+    await liaPage.mouse.move(start.x, start.y);
+    await liaPage.mouse.down();
+    await liaPage.mouse.move(start.x, start.y + 20, { steps: 3 });
+    await liaPage.mouse.move(start.x, edges.bottom - 6, { steps: 6 });
+    await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(250);
+    await liaPage.mouse.move(start.x, edges.bottom - 250, { steps: 4 });
+    const scrolled = (await scroll(liaPage)).top;
+    const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+    // The widget moves by the pointer's travel plus the board's scroll.
+    const expectedY = before.y + Math.round((edges.bottom - 250 - start.y + scrolled) / stride);
+    await liaPage.mouse.up();
+    await expect.poll(async () => (await readActiveProfile(liaPage))[record].y).toBe(expectedY);
+    expect(expectedY).toBeGreaterThan(before.y + 2);
+  }
+});
+
+test("a selected group dragged to the edge scrolls and keeps its previewed targets in step", async ({ liaPage }) => {
+  await largeBoard(liaPage);
+  await liaPage.evaluate(() => setSelection(["t-1-1", "t-2-1"]));
+  const lead = liaPage.locator('.tile[data-id="t-1-1"]');
+  const start = await pickUp(liaPage, lead);
+  const edges = await boardEdges(liaPage);
+  await liaPage.mouse.move(start.x, edges.bottom - 6, { steps: 6 });
+  await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(250);
+  await liaPage.mouse.move(start.x, edges.bottom - 250, { steps: 4 });
+  const scrolled = (await scroll(liaPage)).top;
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+  const offsetY = Math.round((edges.bottom - 250 - start.y + scrolled) / stride);
+  const previewTops = await liaPage.locator(".group-drop-preview > span:not([hidden])").evaluateAll(
+    (spans) => spans.map((span) => Number.parseFloat(span.style.top))
+  );
+  expect(previewTops).toEqual([(1 + offsetY) * stride, (1 + offsetY) * stride]);
+  await liaPage.mouse.up();
+  await expect.poll(async () => (await readActiveProfile(liaPage)).tiles
+    .filter(({ id }) => id === "t-1-1" || id === "t-2-1").map(({ y }) => y))
+    .toEqual([1 + offsetY, 1 + offsetY]);
+});
+
+// Every way a drag ends stops the scroll loop with it.
+for (const [ending, end] of [
+  ["the tab is hidden", (page) => page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    delete document.visibilityState;
+  })],
+  ["the window loses focus", (page) => page.evaluate(() => dispatchEvent(new Event("blur")))],
+  ["the pointer is cancelled", (page) => page.evaluate(() => document.dispatchEvent(new PointerEvent("pointercancel", {
+    pointerId: state.dragging.pointerId, bubbles: true
+  })))],
+  ["Settings opens from the keyboard", async (page) => {
+    await page.locator("#settingsButton").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#settingsMenu")).toBeVisible();
+  }]
+]) {
+  test(`auto-scroll stops when ${ending} during a drag`, async ({ liaPage }) => {
+    await largeBoard(liaPage);
+    await pickUp(liaPage, liaPage.locator('.tile[data-id="t-2-1"]'));
+    const edges = await boardEdges(liaPage);
+    await liaPage.mouse.move(400, edges.bottom - 4, { steps: 6 });
+    await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(100);
+    await end(liaPage);
+    expect(await liaPage.evaluate(() => ({ drag: Boolean(state.dragging), scroller: dragAutoScroll })))
+      .toEqual({ drag: false, scroller: null });
+    const stopped = (await scroll(liaPage)).top;
+    await liaPage.waitForTimeout(300);
+    expect((await scroll(liaPage)).top).toBe(stopped);
+    await liaPage.mouse.up();
+    const profile = await readActiveProfile(liaPage);
+    expect(profile.tiles.find(({ id }) => id === "t-2-1")).toMatchObject({ x: 2, y: 1 });
+  });
+}
+
+test("on a grid that fits the window's width, a vertical auto-scroll leaves the sideways scroll alone", async ({ liaPage }) => {
+  await largeBoard(liaPage, { columns: 8 });
+  // The grid fits the width, so only a dragged shortcut hanging past it can
+  // make room to scroll sideways.
+  expect(await liaPage.evaluate(() => boardWrap.scrollWidth <= boardWrap.clientWidth)).toBe(true);
+  await pickUp(liaPage, liaPage.locator('.tile[data-id="t-2-1"]'));
+  const edges = await boardEdges(liaPage);
+  await liaPage.mouse.move(edges.right - 20, 300, { steps: 6 });
+  // A trackpad's sideways scroll into that room.
+  await liaPage.evaluate(() => { boardWrap.scrollLeft += 30; });
+  expect((await scroll(liaPage)).left).toBeGreaterThan(0);
+  const sideways = (await scroll(liaPage)).left;
+  await liaPage.mouse.move(edges.right - 20, edges.bottom - 4, { steps: 4 });
+  await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(200);
+  expect((await scroll(liaPage)).left).toBe(sideways);
+  await liaPage.mouse.up();
+});
+
+test("a drag that starts right at an edge scrolls once it reaches that edge", async ({ liaPage }) => {
+  await largeBoard(liaPage);
+  const tile = liaPage.locator('.tile[data-id="t-1-2"]');
+  // Pan so the shortcut's center sits 10px below the board's top edge.
+  const edges = await boardEdges(liaPage);
+  const box = await tile.boundingBox();
+  await liaPage.evaluate((by) => { boardWrap.scrollTop = by; }, Math.round(box.y + box.height / 2 - (edges.top + 10)));
+  const panned = (await scroll(liaPage)).top;
+  const pressed = center(await tile.boundingBox());
+  await liaPage.mouse.move(pressed.x, pressed.y);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(pressed.x + 200, pressed.y, { steps: 6 });
+  await liaPage.waitForTimeout(300);
+  expect((await scroll(liaPage)).top).toBe(panned);
+  // The edge is less than the usual 16px away, so reaching it is enough.
+  await liaPage.mouse.move(pressed.x + 200, edges.top + 1, { steps: 4 });
+  await expect.poll(async () => (await scroll(liaPage)).top).toBeLessThan(panned);
+  await liaPage.mouse.up();
+});
+
+test("a scroll while a shortcut is only pressed does not make it jump when the drag starts", async ({ liaPage }) => {
+  await largeBoard(liaPage);
+  const tile = liaPage.locator('.tile[data-id="t-2-2"]');
+  const start = center(await tile.boundingBox());
+  await liaPage.mouse.move(start.x, start.y);
+  await liaPage.mouse.down();
+  await liaPage.evaluate(() => { boardWrap.scrollTop += 300; });
+  await liaPage.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const pressed = center(await tile.boundingBox());
+  await liaPage.mouse.move(start.x + 12, start.y + 12, { steps: 3 });
+  const dragged = center(await tile.boundingBox());
+  // It moves with the pointer from where the scroll left it.
+  expect(Math.abs(dragged.x - pressed.x - 12)).toBeLessThan(4);
+  expect(Math.abs(dragged.y - pressed.y - 12)).toBeLessThan(4);
+  await liaPage.keyboard.press("Escape");
+  await liaPage.mouse.up();
+});
