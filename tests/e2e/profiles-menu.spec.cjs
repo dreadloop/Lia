@@ -134,6 +134,13 @@ test("the settings panel names the active profile and follows rename, switch, an
   await expect(liaPage.getByRole("heading", { name: "Profile settings", exact: true })).toBeVisible();
   await expect(liaPage.getByRole("heading", { name: "System settings", exact: true })).toBeVisible();
   await expect(name).toHaveText("Profile");
+  // System is one part of the panel the Settings button opens, so its heading
+  // must not reuse the button's icon.
+  const icons = await liaPage.evaluate(() => [
+    document.querySelector("#systemSettingsTitle svg").innerHTML,
+    document.querySelector("#settingsButton svg").innerHTML
+  ]);
+  expect(icons[0]).not.toBe(icons[1]);
 
   await liaPage.locator("#enableProfilesToggle").locator("..").click();
   await expect.poll(() => liaPage.evaluate(() => state.profilesEnabled)).toBe(true);
