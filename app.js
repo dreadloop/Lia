@@ -3133,6 +3133,10 @@ function renderTiles() {
   renderedTilesProfileId = state.activeProfileId;
   if (deletedIds.length) clearNewShortcuts(deletedIds);
 
+  // Order existing nodes before renderTile moves them: moving a node in the
+  // DOM cancels its CSS transition, so settle the moved nodes first. New nodes
+  // are inserted by the final pass.
+  flushMovedTileStyles(reconcileTileDomOrder());
   for (const tile of state.tiles) renderTile(tile);
   reconcileTileDomOrder();
   renderEmptyProfileHint();
@@ -3145,12 +3149,24 @@ function compareTileReadingOrder(left, right) {
 
 function reconcileTileDomOrder() {
   let nextElement = shortcutList.firstElementChild;
+  const moved = [];
   for (const tile of [...state.tiles].sort(compareTileReadingOrder)) {
     const element = tileElements.get(tile.id);
     if (!element) continue;
-    if (element !== nextElement) shortcutList.insertBefore(element, nextElement);
+    if (element !== nextElement) {
+      shortcutList.insertBefore(element, nextElement);
+      moved.push(element);
+    }
     nextElement = element.nextElementSibling;
   }
+  return moved;
+}
+
+// Moving a node in the DOM discards its computed style, so a position change
+// in the same task can skip the transform transition. Reading the moved
+// nodes' current transform commits the move before new positions are written.
+function flushMovedTileStyles(moved) {
+  for (const element of moved) getComputedStyle(element).transform;
 }
 
 function tileChild(element, selector) {
@@ -3218,6 +3234,9 @@ function renderTile(tile, { forcePosition = false } = {}) {
 }
 
 function renderChangedTiles(tiles) {
+  // Order existing nodes before renderTile changes their positions, because
+  // moving a node in the DOM cancels its running transform transition.
+  flushMovedTileStyles(reconcileTileDomOrder());
   for (const tile of tiles) {
     const committedTile = findTile(tile.id);
     if (!committedTile) continue;
@@ -3534,6 +3553,8 @@ function updateTilePosition(tile, element) {
 }
 
 function repositionTiles() {
+  // Resizing changes the cell size, not logical positions or reading order, so
+  // the reconcile below cannot move a node and cancel these position changes.
   for (const tile of state.tiles) {
     const element = tileElements.get(tile.id);
     if (element) {

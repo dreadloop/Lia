@@ -170,7 +170,8 @@ function tileLifecycleHarness() {
     "removeRenderedTile",
     "renderTiles",
     "compareTileReadingOrder",
-    "reconcileTileDomOrder"
+    "reconcileTileDomOrder",
+    "flushMovedTileStyles"
   ], {
     state,
     tileElements,
@@ -182,6 +183,7 @@ function tileLifecycleHarness() {
     clearNewShortcuts() {},
     renderedTilesProfileId: null,
     shortcutList: { firstElementChild: null, insertBefore() {} },
+    getComputedStyle: () => ({ transform: "" }),
     document: {
       createDocumentFragment: () => ({ append() {} })
     },

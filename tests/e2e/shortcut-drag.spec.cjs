@@ -67,6 +67,37 @@ test("dragging shortcuts into edge cells uses the full visible drop area and per
   expect(mdnReloaded.x).toBeCloseTo(chromiumStart.x, 0);
 });
 
+for (const { direction, from, to } of [
+  { direction: "forward", from: "Google", to: "YouTube" },
+  { direction: "reverse", from: "YouTube", to: "Google" }
+]) {
+  test(`a ${direction} swap slides the displaced shortcut into the cell it leaves`, async ({ liaPage }) => {
+    const ids = await liaPage.evaluate(() => Object.fromEntries(state.tiles.map((tile) => [tile.title, tile.id])));
+    const centerOf = async (id) => {
+      const box = await liaPage.locator(`.tile[data-id="${id}"]`).boundingBox();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const start = await centerOf(ids[from]);
+    const target = await centerOf(ids[to]);
+    await liaPage.mouse.move(start.x, start.y);
+    await liaPage.mouse.down();
+    await liaPage.mouse.move(target.x, target.y, { steps: 8 });
+    await expect(liaPage.locator(`.tile[data-id="${ids[from]}"]`)).toHaveClass(/dragging/);
+    // A swap previews nothing, so only the release starts the displaced slide.
+    await liaPage.evaluate(() => {
+      globalThis.releasedTransformTransitions = [];
+      shortcutList.addEventListener("transitionrun", (event) => {
+        if (event.target.matches(".tile") && event.propertyName === "transform") {
+          globalThis.releasedTransformTransitions.push(event.target.dataset.id);
+        }
+      });
+    });
+    await liaPage.mouse.up();
+    await expect.poll(() => liaPage.evaluate(() => globalThis.releasedTransformTransitions))
+      .toContain(ids[to]);
+  });
+}
+
 test("shortcut dragging shows the grid preview and reports valid, blocked, and outside targets", async ({ liaPage }) => {
   const grid = liaPage.locator("#grid");
   const mdnTile = liaPage.locator(".tile").filter({ hasText: "Wikipedia" });

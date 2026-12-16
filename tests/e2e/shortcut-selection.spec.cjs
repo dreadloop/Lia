@@ -229,11 +229,42 @@ test("dragging a selected shortcut moves the group, previews every target, and U
   const bar = await liaPage.locator("#selectionBar").boundingBox();
   expect(toast.y + toast.height).toBeLessThanOrEqual(bar.y);
 
+  await liaPage.evaluate(() => {
+    globalThis.undoTransformTransitions = [];
+    shortcutList.addEventListener("transitionrun", (event) => {
+      if (event.target.matches(".tile") && event.propertyName === "transform") {
+        globalThis.undoTransformTransitions.push(event.target.dataset.id);
+      }
+    });
+  });
   await liaPage.locator("#shortcutUndoButton").click();
   await expect.poll(() => storedPositions(liaPage)).toEqual(before);
   expect(await selectedIds(liaPage)).toEqual(["alpha", "beta"]);
-  const alphaBack = await center(liaPage, "alpha");
-  expect(alphaBack.x).toBeCloseTo(alpha.x, 0);
+  // Every shortcut slides back from the moved layout, not just the group.
+  await expect.poll(() => liaPage.evaluate(() => [...new Set(globalThis.undoTransformTransitions)].sort()))
+    .toEqual(["alpha", "beta", "delta", "gamma"]);
+  await expect.poll(async () => (await center(liaPage, "alpha")).x).toBeCloseTo(alpha.x, 0);
+});
+
+test("a selected shortcut dropped forward on another slides the displaced shortcut", async ({ liaPage }) => {
+  const origin = await seedGrid(liaPage, [["alpha", 0, 0], ["beta", 1, 0]]);
+  const size = await stride(liaPage);
+  await chordClick(liaPage, "alpha");
+  const alpha = await center(liaPage, "alpha");
+  await drag(liaPage, alpha, { x: alpha.x + size, y: alpha.y }, {
+    beforeRelease: async () => {
+      await liaPage.evaluate(() => {
+        globalThis.selectedSwapTransitions = [];
+        shortcutList.addEventListener("transitionrun", (event) => {
+          if (event.target.matches(".tile") && event.propertyName === "transform") {
+            globalThis.selectedSwapTransitions.push(event.target.dataset.id);
+          }
+        });
+      });
+    }
+  });
+  await expect.poll(() => liaPage.evaluate(() => globalThis.selectedSwapTransitions)).toContain("beta");
+  await expect.poll(() => storedPositions(liaPage)).toEqual(shifted(origin, { alpha: [1, 0], beta: [0, 0] }));
 });
 
 test("a group move into empty cells offers no Undo", async ({ liaPage }) => {

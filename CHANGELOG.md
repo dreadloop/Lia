@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Swapping shortcuts by dragging one onto another now slides the displaced shortcut into the cell it leaves in both directions, instead of snapping it when dragged forward in reading order. Undoing a group move now slides every shortcut back together instead of snapping some of them.
 - Dragging Search now shows a glowing bar exactly where it will land, and dragging Notes a glowing card the size and place of the note, instead of a box around the whole cells. With labels hidden, a selected shortcut's check and its edit button now sit on the icon's corner instead of above it.
 - When the grid is larger than the window, holding a selection box near the window's edge now scrolls the board that way, so the box can reach shortcuts that were off-screen. A scroll with the wheel or trackpad while drawing the box now grows it right away, instead of after the next pointer move. While you draw the box, a pen or a touch on the board no longer starts a drag or pans it, and an auto-hiding control bar stays out of the way at its edge.
 - Releasing a dragged shortcut, Search, or Notes no longer shows the blue drop target fading over it for a moment.

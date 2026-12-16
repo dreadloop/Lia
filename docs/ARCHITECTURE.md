@@ -670,6 +670,13 @@ caret at the start of the text.
 - shortcut nodes are kept in row-major `(y, x)` order so native keyboard
   navigation follows their visual reading order without changing stored order.
 
+`renderTiles` and `renderChangedTiles` reconcile that DOM order before writing
+new positions, and read each moved node's current transform once. Moving a node
+cancels its CSS transition, so settling the reorder first lets both shortcuts of
+a swap slide to their new cells in either direction (a forward swap used to
+snap the displaced shortcut). New shortcut nodes are inserted by the following
+reconciliation pass.
+
 Shortcut drags can start on the icon or its three-dot details button after a
 small movement threshold. A click or keyboard activation of the details button
 opens the editor; releasing a drag suppresses that click. A valid empty
