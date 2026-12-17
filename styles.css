@@ -1428,9 +1428,12 @@ dialog .segmented span {
     opacity 140ms ease;
 }
 
-/* A duplicate sliding out of its original passes over widgets (z-index 2)
-   but under drop previews and a dragged shortcut. */
-.tile.is-emerging {
+/* A shortcut sliding to a new cell, or a duplicate sliding out of its
+   original, passes over widgets (z-index 2), even one that is sliding itself,
+   but under drop previews and a dragged shortcut. Sliding widgets share this
+   layer, and the shortcut list comes after them in the grid, so a sliding
+   shortcut stays on top. It returns to the resting layer once it lands. */
+.tile:is(.is-sliding, .is-emerging) {
   z-index: 3;
 }
 
@@ -1717,6 +1720,12 @@ body.hide-labels .tile-title {
 
 .grid.is-repositioning .search-widget {
   transition: opacity 140ms ease;
+}
+
+/* A sliding widget passes over the other widget and resting shortcuts, but
+   under sliding shortcuts (see .tile.is-sliding). */
+.search-widget.is-sliding {
+  z-index: 3;
 }
 
 .search-widget.dragging {
@@ -2107,6 +2116,7 @@ textarea::placeholder {
 
 .notes-widget[hidden] { display: none; }
 .grid.is-repositioning .notes-widget { transition: opacity 140ms ease; }
+.notes-widget.is-sliding { z-index: 3; }
 .notes-widget.dragging {
   z-index: 6;
   opacity: 0.92;

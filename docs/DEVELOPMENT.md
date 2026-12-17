@@ -347,7 +347,9 @@ Chromium version and list any checks you could not perform:
 - Add, edit, duplicate, delete, undo a deletion, move, and swap shortcuts.
   Move and swap using both the icon and three-dot control. Confirm a click or
   keyboard activation still opens shortcut details, and Escape cancels a drag
-  without opening details on release.
+  without opening details on release. Swap two shortcuts on opposite sides of
+  Search and of Notes, and drop one on Notes so it slides home; each sliding
+  shortcut stays in view over the widget and lands under nothing.
 - With a grid larger than the window, hold a shortcut, a selected group,
   Search, and Notes near each window edge. Confirm the board scrolls that way,
   faster nearer the edge, that the held item stays under the pointer while its

@@ -677,6 +677,25 @@ a swap slide to their new cells in either direction (a forward swap used to
 snap the displaced shortcut). New shortcut nodes are inserted by the following
 reconciliation pass.
 
+Items on the board stack in these layers, top to bottom: menus, flyouts, and
+dialogs; a dragged widget (z-index 6) and a dragged shortcut (5); drop targets
+(4); shortcuts sliding between cells and widgets sliding (3); resting
+widgets (2); resting shortcuts (1); and the grid preview's slots and tray (0).
+While a shortcut, Search, or Notes runs a transform transition, it carries
+`is-sliding`, which lifts it to layer 3, so a shortcut never slides behind a
+widget and a widget never slides behind the other one. Sliding shortcuts and
+widgets share that layer, and `#shortcutList` follows both widgets in `#grid`,
+so a sliding shortcut stays above a sliding widget. `trackSlidingGridItem`
+sets the class from the `transitionrun`, `transitionend`, and
+`transitioncancel` events that bubble to `#grid`, so every path that moves an
+item lifts it: swaps and drops, a release that slides home, move previews and
+their cancels, Undo, grid and widget resizes, and changes from other tabs. A
+transition replaced mid-slide reports its cancel beside the new one's start in
+either order, so an end or cancel keeps the class while another transform
+transition still runs. A duplicate sliding out of its original uses
+`is-emerging` for the same layer, because it animates with the Web Animations
+API instead of a transition.
+
 Shortcut drags can start on the icon or its three-dot details button after a
 small movement threshold. A click or keyboard activation of the details button
 opens the editor; releasing a drag suppresses that click. A valid empty
@@ -820,7 +839,8 @@ away fades in its own shape. The end of a
 shortcut, Search, or Notes drag is the exception: `clearDropPreview({ landed:
 true })` adds `is-drop-landing`, which turns off the target's transition for
 that one style change. The released item leaves its `.dragging` layer (z-index
-5 or 6) for its resting one (1 or 2), below the target's 4, so a target fading
+5 or 6) for its sliding one (3) and then its resting one (1 or 2), below the
+target's 4, so a target fading
 out would show over the item that just landed, or over one starting back from
 an invalid or cancelled drop. A link drag's target still fades, because the
 board holds nothing under it. A group's `.group-drop-preview > span` members

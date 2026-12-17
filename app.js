@@ -844,6 +844,9 @@ async function init() {
   grid.addEventListener("click", handleGridClick);
   grid.addEventListener("auxclick", handleGridAuxClick);
   grid.addEventListener("contextmenu", handleGridContextMenu);
+  for (const type of ["transitionrun", "transitionend", "transitioncancel"]) {
+    grid.addEventListener(type, trackSlidingGridItem);
+  }
   searchForm.addEventListener("submit", handleSearchSubmit);
   searchInput.addEventListener("keydown", handleSearchSubmitKeydown);
   searchSubmitButton.addEventListener("click", handleSearchSubmitClick);
@@ -7278,6 +7281,22 @@ function scheduleFailedIconUrlsSave() {
 function positionTilePixels(element, x, y) {
   element.style.setProperty("--tile-x", `${x}px`);
   element.style.setProperty("--tile-y", `${y}px`);
+}
+
+// A shortcut or widget that slides between cells is lifted above resting
+// widgets while its transform transition runs (styles.css has the layers),
+// so it never passes behind one on the way. The class follows the browser's
+// transition events, so every path that moves an item, such as a drop, a
+// preview, a cancel, Undo, or another tab's change, lifts it without tracking
+// its own slides. A transition that is replaced mid-slide reports its cancel
+// next to the new one's start, in either order, so an end or cancel keeps the
+// class while another transform transition is still running.
+function trackSlidingGridItem(event) {
+  const element = event.target;
+  if (event.propertyName !== "transform" || !element.matches(".tile, .search-widget, .notes-widget")) return;
+  const sliding = event.type === "transitionrun"
+    || element.getAnimations().some((animation) => animation.transitionProperty === "transform");
+  element.classList.toggle("is-sliding", sliding);
 }
 
 
