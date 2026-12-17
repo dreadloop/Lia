@@ -461,3 +461,63 @@ test("the menu closes when a drag starts, and another tab's profile switch close
   await expect(liaPage.locator("#tileDialog")).toBeVisible();
   await expect(liaPage.locator("#saveTileButton")).toBeEnabled();
 });
+
+// The rendered color a few pixels inside a row's left edge, past the inset
+// focus ring and before the text.
+async function rowFill(page, row) {
+  const png = await row.screenshot({ animations: "disabled" });
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    return [...context.getImageData(6, Math.floor(image.height / 2), 1, 1).data].slice(0, 3);
+  }, png.toString("base64"));
+}
+
+function contrast(a, b) {
+  const luminance = (rgb) => rgb.map((value) => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, c, index) => sum + c * [0.2126, 0.7152, 0.0722][index], 0);
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+
+test("the row under the pointer and the focused row stand out in every theme and style", async ({ liaPage }) => {
+  await setupProfiles(liaPage);
+  await seedSource(liaPage, [["alpha", 0, 0]]);
+  for (const colorScheme of ["dark", "light"]) {
+    await liaPage.emulateMedia({ colorScheme });
+    for (const style of ["Glass", "Opaque"]) {
+      await liaPage.locator("#settingsButton").click();
+      await liaPage.getByRole("radio", { name: style, exact: true }).check();
+      await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.glassMode)).toBe(style.toLowerCase());
+      await liaPage.keyboard.press("Escape");
+      const label = `${colorScheme} ${style}`;
+
+      await openEditorFor(liaPage, "alpha");
+      await liaPage.locator("#copyTileButton").click();
+      const work = menu(liaPage).getByRole("menuitem", { name: "Work" });
+      const home = menu(liaPage).getByRole("menuitem", { name: "Home" });
+      await home.hover();
+      // In dark the editor's menu once drew its hover one shade off its own fill.
+      expect(contrast(await rowFill(liaPage, home), await rowFill(liaPage, work)), `hover, ${label}`)
+        .toBeGreaterThanOrEqual(1.15);
+
+      await liaPage.mouse.move(1, 1);
+      await liaPage.keyboard.press("Escape");
+      await liaPage.locator("#copyTileButton").focus();
+      await liaPage.keyboard.press("Enter");
+      await liaPage.keyboard.press("ArrowDown");
+      await expect(home).toBeFocused();
+      expect(contrast(await rowFill(liaPage, home), await rowFill(liaPage, work)), `focus, ${label}`)
+        .toBeGreaterThanOrEqual(1.15);
+      await liaPage.keyboard.press("Escape");
+      await liaPage.keyboard.press("Escape");
+      await expect(liaPage.locator("#tileDialog")).not.toHaveAttribute("open", "");
+    }
+  }
+});

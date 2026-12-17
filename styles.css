@@ -55,6 +55,11 @@
      controls, so dark replaces this track with a black veil. */
   --control-track: color-mix(in srgb, var(--ink) 8%, transparent);
   --control-hover: color-mix(in srgb, var(--ink) 7%, transparent);
+  /* A menu row's hover and keyboard focus fill. The row has no other edge, so
+     it takes a denser veil than a button's hover. The veil follows the ink, so
+     it shows on every menu surface: the editor's solid fill, where a fixed
+     color one step off it disappeared, and glass over any wallpaper. */
+  --menu-row-hover: color-mix(in srgb, var(--ink) 10%, transparent);
   /* Selected items rely on their lift and a shadow, without an outline. A tight
      shadow draws the bottom edge and a wide one adds lift; dark needs stronger
      values to register on charcoal. */
@@ -1838,9 +1843,15 @@ body.hide-labels .tile-title {
   font-size: 12px;
 }
 
+/* Keyboard focus adds the accent ring to the hover fill, inset so it clears
+   the menu's edge and tells the focused row from one under the pointer. */
 .search-provider-option:hover,
 .search-provider-option:focus-visible {
-  background: var(--panel-soft);
+  background: var(--menu-row-hover);
+}
+
+.search-provider-option:focus-visible {
+  outline-offset: -2px;
 }
 
 .search-provider-option-check {
@@ -1931,7 +1942,11 @@ dialog .copy-to-menu {
 
 .copy-to-option:hover,
 .copy-to-option:focus-visible {
-  background: var(--panel-soft);
+  background: var(--menu-row-hover);
+}
+
+.copy-to-option:focus-visible {
+  outline-offset: -2px;
 }
 
 .copy-to-option[aria-disabled="true"] {
@@ -4055,7 +4070,7 @@ body.has-shortcut-selection :is(.shortcut-undo-notification, .profile-copy-notif
 }
 
 .profile-row:hover {
-  background: var(--panel-soft);
+  background: var(--menu-row-hover);
 }
 
 .profile-row:focus-visible {
