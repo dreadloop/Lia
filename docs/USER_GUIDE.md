@@ -167,7 +167,9 @@ text-drop behavior.
   profile](#copy-shortcuts-to-another-profile)).
 - After deleting a shortcut, select **Undo** in the notification within five
   seconds to restore it, or dismiss the notification with its close button.
-  The notification pauses while hovered or keyboard-focused.
+  The notification pauses while hovered or keyboard-focused. You can also
+  press **Cmd+Z** (**Ctrl+Z** on Windows and Linux), even after the
+  notification has gone (see [Undo with the keyboard](#undo-with-the-keyboard)).
 
 Settings allow 1–25 columns and 1–25 rows. Lia refuses a smaller grid that
 cannot hold all current shortcuts and refuses new shortcuts when no cell is
@@ -187,6 +189,26 @@ notification offers **Undo** for five seconds. Undo restores the earlier grid
 size and puts everything back, as long as nothing else in the layout changed
 since. Several slider steps in a row, such as repeated arrow keys, undo
 together.
+
+### Undo with the keyboard
+
+Press **Cmd+Z** on a Mac, or **Ctrl+Z** on Windows and Linux, to do what the
+notification's **Undo** does: restore deleted shortcuts, or put back a layout
+that a drop, a resize, a group move, or a smaller grid changed. Hover over
+**Undo** to see the key.
+
+- The key keeps working after the notification has gone, for the most recent
+  change in this tab, as long as the board still looks the way that change left
+  it. Any later move, add, delete, or grid change ends it, even if you put
+  things back afterward, and so do switching profiles, importing a
+  configuration, closing the notification with its close button, and closing or
+  reloading the tab. A short notification then says what came back.
+- While you type in Notes, Search, or any other text box, the key undoes your
+  typing as usual, and the board stays as it is.
+- An open dialog, such as the shortcut editor, keeps the key to itself, and so
+  do the Copy to and search engine menus and a drag that is still in progress. Settings and other panels can stay
+  open: undoing a Columns or Rows change leaves Settings open.
+- There is no redo.
 
 Reordering shortcuts, widgets, and profiles currently requires a pointer.
 Keyboard access remains available for opening shortcuts and their settings,

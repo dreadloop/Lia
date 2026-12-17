@@ -663,3 +663,24 @@ test.describe("on Windows and Linux", () => {
     await expect(liaPage.locator(".tile")).toHaveCount(2);
   });
 });
+
+test("an open Copy to menu keeps the undo key", async ({ liaPage }) => {
+  await seedGrid(liaPage, [["alpha", 0, 0], ["beta", 1, 0], ["gamma", 2, 0]]);
+  await enableTwoProfiles(liaPage);
+  await liaPage.evaluate(() => openEditor(findTile("gamma")));
+  await liaPage.locator("#deleteTileButton").click();
+  await expect(liaPage.locator("#shortcutUndoNotification")).toBeVisible();
+  await chordClick(liaPage, "alpha");
+  await liaPage.locator("#copySelectionButton").click();
+  const menu = liaPage.locator("#copyToMenu");
+  await expect(menu).toBeVisible();
+  await menu.locator(".copy-to-option").first().focus();
+  await liaPage.keyboard.press("ControlOrMeta+z");
+  // After any save the press could have started.
+  await liaPage.evaluate(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await activeProfileSaveOperation;
+  });
+  await expect(liaPage.locator('.tile[data-id="gamma"]')).toHaveCount(0);
+  await expect(menu).toBeVisible();
+});

@@ -137,6 +137,10 @@ test("undo merges the deleted shortcut into the latest grid and persists before 
     shortcutUndoButton: { disabled: false, textContent: "Undo" },
     shortcutUndoMessage: { textContent: "" },
     shortcutUndoStatus: { textContent: "" },
+    shortcutUndoFocusMayMove: () => true,
+    shortcutUndoShowing: () => true,
+    reshowShortcutUndoNotification() {},
+    confirmFadedShortcutUndo() {},
     state,
     findTile: (id) => state.tiles.find((tile) => tile.id === id),
     occupiedGridPositions: () => new Set(state.tiles.map((tile) => `${tile.x}:${tile.y}`)),
@@ -206,6 +210,10 @@ test("undo moves a shortcut to an open cell when its original position was reuse
     shortcutUndoButton: { disabled: false, textContent: "Undo" },
     shortcutUndoMessage: { textContent: "" },
     shortcutUndoStatus: { textContent: "" },
+    shortcutUndoFocusMayMove: () => true,
+    shortcutUndoShowing: () => true,
+    reshowShortcutUndoNotification() {},
+    confirmFadedShortcutUndo() {},
     state,
     findTile: (id) => state.tiles.find((tile) => tile.id === id),
     occupiedGridPositions: () => new Set(state.tiles.map((tile) => `${tile.x}:${tile.y}`)),
@@ -261,6 +269,13 @@ test("a failed undo write does not restore the rendered shortcut and remains ret
     shortcutUndoButton,
     shortcutUndoMessage,
     shortcutUndoStatus,
+    shortcutUndoFocusMayMove: () => true,
+    shortcutUndoShowing: () => true,
+    reshowShortcutUndoNotification() {},
+    confirmFadedShortcutUndo() {},
+    labelShortcutUndoButton: (text) => {
+      shortcutUndoButton.textContent = text;
+    },
     state: {
       activeProfileId: "profile-1",
       tiles: []

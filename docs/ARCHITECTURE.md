@@ -950,6 +950,48 @@ original under its asset ID in the same storage batch (`restoredAssets`). It
 restores all of them or, when the grid has too little room, none. Switching
 profiles ends the pending Undo.
 
+#### The Undo key
+
+Cmd+Z on macOS and Ctrl+Z elsewhere (`isUndoShortcut`, without Shift, Alt, or
+AltGraph, not while composing, and by the Z key's position only on layouts
+without Latin letters) run `runShortcutUndo`, the same function as the Undo
+button, from `handleUndoShortcutKeydown` on the document. Text fields
+(`isTextEntryTarget`: text inputs, textareas, and contenteditable) keep native
+undo, but sliders, checkboxes, and buttons do not have one, so a focused
+Columns slider still undoes its grid change. An open dialog, the Copy to or
+search engine menu, a drag, a selection box, a held grid slider, and key
+repeat leave the key alone; a flyout such as Settings does not, matching a
+click on the notification. `runShortcutUndo` runs one Undo at a time
+(`shortcutUndoRunning`), and a press during the notification's exit animation
+finishes that animation first, so its timer cannot re-enable the button
+mid-save. The
+button's `title` and `aria-keyshortcuts` name the key. An Undo moves focus to
+what it restored only when focus was on the notification or nowhere
+(`shortcutUndoFocusMayMove`); otherwise the status region reports the result.
+
+The pending record outlives the notification. When its timer runs out,
+`fadeShortcutUndoNotification` hides it with `keepUndo`, so neither the record
+nor its uploaded icon snapshots are released. The key then applies only while
+`fadedShortcutUndoCurrent` holds: same profile, and the committed layout
+snapshot equals the record's `after` (a deletion stores the layout it left,
+like a layout Undo). `endStaleFadedShortcutUndo` runs after every save through
+`enqueueActiveProfileSave` and after every batch of changes from another tab,
+and drops a faded record whose test fails, with its asset cleanup. So any later
+layout change ends it, even one that is later reversed; edits outside the
+layout, such as a title, icon, or Notes text, do not. A new Undo offer, the
+close button (a choice not to undo), a configuration import, a profile switch,
+and a `pagehide` that unloads the page end it as before. A page kept in the
+back/forward cache keeps it, because the page comes back unchanged and the
+save's baseline check still catches another tab's write. The close button, a
+new offer, an import, and a profile switch also cancel an Undo still waiting to
+save: both handlers pass `retainIf` down to `persistProfileStorage`, which
+checks it under the storage lock just before writing. A write that has started
+finishes, and the view follows it. A faded Undo confirms through
+`showProfileCopyNotification`, because nothing on screen named it, and a
+failure that offers Try again brings the Undo notification back. A grid step
+merges into a pending grid Undo only while its notification shows. There is
+no redo: the record is gone once Undo runs.
+
 ### Shortcut selection
 
 The selection is `state.selection`, a map from shortcut ID to the cell the

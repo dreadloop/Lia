@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Cmd+Z** on a Mac and **Ctrl+Z** on Windows and Linux now do what the **Undo** notification does, outside Notes, Search, and other text boxes, which keep their own undo. The key keeps working after the notification has gone, for the latest change, until anything on the board moves, is added, or is deleted, and a short notice says what came back. Hovering over **Undo** shows the key.
 - In dark themes, the row under the pointer in the shortcut editor's **Copy to** menu is now plainly highlighted, instead of one shade off the menu. Rows in the Profiles and search engine menus use the same highlight, so it shows over any wallpaper, and a row reached with the keyboard keeps its focus ring inside the menu.
 - A shortcut that slides to a new cell, such as after a swap, a drop, a cancelled drag, a preview, or **Undo**, now passes over Search and Notes instead of disappearing behind them on the way, and goes back under them once it lands. Search or Notes sliding home also passes over the other widget.
 - Swapping shortcuts by dragging one onto another now slides the displaced shortcut into the cell it leaves in both directions, instead of snapping it when dragged forward in reading order. Undoing a group move now slides every shortcut back together instead of snapping some of them.

@@ -123,7 +123,7 @@ test("touching a shortcut clears both marks, also when the IDs come as an iterat
   assert.deepEqual([...context.movedShortcutMarks], ["b"]);
 });
 
-function createUndoOfferHarness() {
+function createUndoOfferHarness({ showing = true } = {}) {
   const harness = createMarkHarness();
   let sandbox = null;
   sandbox = loadFunctions(["offerLayoutUndo"], {
@@ -144,6 +144,8 @@ function createUndoOfferHarness() {
     shortcutUndoMessage: {},
     shortcutUndoStatus: {},
     shortcutUndoButton: {},
+    labelShortcutUndoButton() {},
+    shortcutUndoShowing: () => showing,
     shortcutUndoNotification: {}
   });
   return { ...harness, offer: sandbox.policy.offerLayoutUndo, sandbox };
@@ -186,6 +188,17 @@ test("merged grid resizes keep every mark they made for one Undo to take back", 
   offer("grid", first, second, "p");
   offer("grid", second, third, "p");
   assert.deepEqual([...sandbox.pendingLayoutUndo.markedIds], ["a", "b"]);
+});
+
+test("a grid step after the notification fades offers its own Undo instead of merging", () => {
+  const { offer, sandbox } = createUndoOfferHarness({ showing: false });
+  const first = snapshot([{ id: "a", x: 5, y: 0 }, { id: "b", x: 4, y: 0 }]);
+  const second = { ...snapshot([{ id: "a", x: 0, y: 1 }, { id: "b", x: 4, y: 0 }]), columns: 5 };
+  const third = { ...snapshot([{ id: "a", x: 0, y: 1 }, { id: "b", x: 1, y: 1 }]), columns: 4 };
+  offer("grid", first, second, "p");
+  offer("grid", second, third, "p");
+  assert.equal(sandbox.pendingLayoutUndo.before, second);
+  assert.deepEqual([...sandbox.pendingLayoutUndo.markedIds], ["b"]);
 });
 
 test("merged grid steps that put every shortcut back drop their marks", () => {

@@ -931,6 +931,7 @@ async function init() {
       syncExternalCacheMetadata(externalChanges);
       storageChangeProcessing = storageChangeProcessing
         .then(() => processExternalStorageChanges(externalChanges))
+        .finally(endStaleFadedShortcutUndo)
         .catch(reportStorageChangeError);
     });
     void refreshUnseenShortcuts();
@@ -1054,8 +1055,9 @@ function bindSecondaryListeners() {
   copyToMenu.addEventListener("click", handleCopyToMenuClick);
   copyToMenu.addEventListener("keydown", handleCopyToMenuKeydown);
   dialog.addEventListener("close", () => closeCopyToMenu());
-  shortcutUndoButton.addEventListener("click", () => (pendingLayoutUndo
-    ? handleUndoWidgetLayout() : handleUndoShortcutDeletion()));
+  shortcutUndoButton.addEventListener("click", runShortcutUndo);
+  document.addEventListener("keydown", handleUndoShortcutKeydown);
+  labelShortcutUndoButton("Undo");
   shortcutUndoDismissButton.addEventListener("click", () => dismissShortcutUndoNotification());
   deleteSelectionButton.addEventListener("click", () => {
     void deleteSelectedShortcuts().catch(reportStorageChangeError);
@@ -3055,7 +3057,10 @@ function rebaseTileChanges(baseTiles, proposedTiles, currentTiles) {
 function enqueueActiveProfileSave(save, onSuperseded = () => undefined) {
   const generation = state.profileStoreGeneration;
   const operation = Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation])
-    .then(() => state.profileStoreGeneration === generation ? save() : onSuperseded());
+    .then(() => state.profileStoreGeneration === generation ? save() : onSuperseded())
+    .finally(() => {
+      if (typeof endStaleFadedShortcutUndo === "function") endStaleFadedShortcutUndo();
+    });
   activeProfileSaveOperation = operation.catch((err) => { console.warn('Active profile save serialization failed:', err); });
   return operation;
 }
@@ -3919,11 +3924,11 @@ async function persistSearchLayout(prepare) {
 
 // A candidate with `columns` and `rows` also sets the grid size, which only
 // grid-resize Undo does. Live appearance previews in state.settings survive.
-async function persistWidgetLayout(prepare) {
+async function persistWidgetLayout(prepare, { retainIf = () => true } = {}) {
   const profileId = state.activeProfileId;
   return enqueueActiveProfileSave(async () => {
     const profile = state.activeProfile;
-    if (!profile || profile.id !== profileId) return false;
+    if (!profile || profile.id !== profileId || !retainIf()) return false;
     const candidate = typeof prepare === "function" ? prepare(profile) : prepare;
     if (!candidate) return false;
     const gridSize = candidate.columns
@@ -3933,7 +3938,14 @@ async function persistWidgetLayout(prepare) {
     const nextProfile = prepareWidgetLayoutRecord(base, candidate);
     const { settings, tiles, searchWidget, notesWidget } = nextProfile;
     assertActiveProfileWithinStorageLimit({ settings, tiles, searchWidget, notesWidget });
-    await saveProfileRecord(nextProfile);
+    // `retainIf` is checked again under the storage lock, just before the
+    // write. A write that has started finishes, and the view follows it.
+    try {
+      await saveProfileRecord(nextProfile, { retainIf });
+    } catch (error) {
+      if (error?.name === "AbortError") return false;
+      throw error;
+    }
     state.activeProfile = nextProfile;
     if (gridSize) state.settings = { ...state.settings, ...gridSize };
     state.tiles = tiles;
@@ -10598,6 +10610,9 @@ async function applyImportedConfigUnlocked(config) {
   state.profileStoreGeneration = (state.profileStoreGeneration || 0) + 1;
   profileSwitchRequestId += 1;
   clearStagedIconView();
+  // The import replaced the board the Undo was for, even when the active
+  // profile keeps its ID, so the Undo ends as it does on a profile switch.
+  dismissShortcutUndoNotification({ immediate: true });
   if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) cancelGridDrags();
   state.activeProfileId = config.activeProfileId;
   state.activeProfile = nextActiveProfile;
@@ -14676,11 +14691,14 @@ function showShortcutUndoNotification(entries, profileId, assetSnapshots = []) {
   pendingShortcutDeletion = {
     entries: entries.map(({ tile, index }) => ({ tile: { ...tile }, index })),
     profileId,
-    assetSnapshots
+    assetSnapshots,
+    // The board as the delete left it. After the notification fades, Undo
+    // works only while the board still matches.
+    after: profileId === state.activeProfileId ? widgetLayoutOf(state.activeProfile) : null
   };
   shortcutUndoMessage.textContent = `Deleted ${deletedShortcutsLabel(entries, true)}`;
   shortcutUndoStatus.textContent = `Deleted ${deletedShortcutsLabel(entries, false)}. Undo is available for five seconds.`;
-  shortcutUndoButton.textContent = "Undo";
+  labelShortcutUndoButton("Undo");
   shortcutUndoButton.disabled = false;
   shortcutUndoButton.hidden = false;
   showStackedNotification(shortcutUndoNotification);
@@ -14689,6 +14707,7 @@ function showShortcutUndoNotification(entries, profileId, assetSnapshots = []) {
 
 function startShortcutUndoTimer(duration = SHORTCUT_UNDO_TIMEOUT_MS) {
   clearTimeout(shortcutUndoTimerId);
+  shortcutUndoTimerId = 0;
   shortcutUndoRemainingMs = duration;
   shortcutUndoTimerStartedAt = 0;
   resumeShortcutUndoTimer();
@@ -14716,28 +14735,32 @@ function resumeShortcutUndoTimer() {
       || shortcutUndoNotification.classList.contains("is-leaving")
       || shortcutUndoTimerId) return;
   if (shortcutUndoRemainingMs <= 0) {
-    dismissShortcutUndoNotification();
+    fadeShortcutUndoNotification();
     return;
   }
   shortcutUndoTimerStartedAt = performance.now();
   shortcutUndoTimerId = setTimeout(
-    dismissShortcutUndoNotification,
+    fadeShortcutUndoNotification,
     shortcutUndoRemainingMs
   );
 }
 
-function dismissShortcutUndoNotification({ cleanup = true, immediate = false } = {}) {
+// `keepUndo` hides the notification but keeps what it would undo, for
+// Cmd/Ctrl+Z after it fades. Every other dismissal ends the Undo.
+function dismissShortcutUndoNotification({ cleanup = true, immediate = false, keepUndo = false } = {}) {
   clearTimeout(shortcutUndoTimerId);
   shortcutUndoTimerId = 0;
   shortcutUndoTimerStartedAt = 0;
   shortcutUndoRemainingMs = 0;
-  const pending = pendingShortcutDeletion;
-  pendingShortcutDeletion = null;
-  pendingLayoutUndo = null;
-  shortcutUndoStatus.textContent = "";
-  if (cleanup) {
-    for (const ref of undoAssetRefs(pending)) scheduleProfileAssetCleanup(ref);
+  if (!keepUndo) {
+    const pending = pendingShortcutDeletion;
+    pendingShortcutDeletion = null;
+    pendingLayoutUndo = null;
+    if (cleanup) {
+      for (const ref of undoAssetRefs(pending)) scheduleProfileAssetCleanup(ref);
+    }
   }
+  shortcutUndoStatus.textContent = "";
   if (shortcutUndoNotification.hidden || immediate) {
     finishShortcutUndoDismissal();
     return;
@@ -14750,6 +14773,14 @@ function dismissShortcutUndoNotification({ cleanup = true, immediate = false } =
   );
 }
 
+// The notification's time ran out. Its Undo stays for Cmd/Ctrl+Z until the
+// board changes, another action offers its own Undo, the profile switches, or
+// the page closes. The close button is a choice not to undo, so it ends the
+// Undo, and cancels one that is still saving.
+function fadeShortcutUndoNotification() {
+  dismissShortcutUndoNotification({ keepUndo: true });
+}
+
 function finishShortcutUndoDismissal() {
   clearTimeout(shortcutUndoExitTimerId);
   shortcutUndoExitTimerId = 0;
@@ -14759,7 +14790,7 @@ function finishShortcutUndoDismissal() {
   shortcutUndoMessage.textContent = "";
   shortcutUndoButton.hidden = false;
   shortcutUndoButton.disabled = false;
-  shortcutUndoButton.textContent = "Undo";
+  labelShortcutUndoButton("Undo");
 }
 
 function showShortcutUndoFailure(message) {
@@ -14880,9 +14911,140 @@ function placeRestoredShortcuts(entries) {
   return entries.map(({ tile, index }) => ({ tile: placed.get(tile.id), index }));
 }
 
+// One Undo saves at a time. The button's disabled state is not enough: a
+// notification that faded can still finish its exit and re-enable it.
+let shortcutUndoRunning = false;
+
+async function runShortcutUndo() {
+  if (shortcutUndoRunning) return;
+  shortcutUndoRunning = true;
+  // An Undo pressed during the exit animation finishes it now, so its timer
+  // cannot run mid-save.
+  if (shortcutUndoNotification.classList.contains("is-leaving")) finishShortcutUndoDismissal();
+  try {
+    await (pendingLayoutUndo ? handleUndoWidgetLayout() : handleUndoShortcutDeletion());
+  } finally {
+    shortcutUndoRunning = false;
+  }
+}
+
+// The button keeps its visible word; the tooltip and accessible shortcut name
+// the key that presses it.
+function labelShortcutUndoButton(text) {
+  const isMac = /mac/i.test(currentPlatform());
+  shortcutUndoButton.textContent = text;
+  shortcutUndoButton.title = `${text} (${isMac ? "\u2318Z" : "Ctrl+Z"})`;
+  shortcutUndoButton.setAttribute("aria-keyshortcuts", isMac ? "Meta+Z" : "Control+Z");
+}
+
+// An Undo moves focus to what it restored only when focus was on the
+// notification or nowhere. Cmd/Ctrl+Z from elsewhere leaves focus where it is,
+// and the status region reports the result instead.
+function shortcutUndoFocusMayMove() {
+  const focus = document.activeElement;
+  return !focus || focus === document.body || shortcutUndoNotification.contains(focus);
+}
+
+// Only fields that edit text have a native undo. A slider, checkbox, or select
+// does not, so Cmd/Ctrl+Z there still undoes the board, as it must for the
+// Columns and Rows sliders whose change the notification offers to undo.
+function isTextEntryTarget(target) {
+  if (!target || typeof target.closest !== "function") return false;
+  if (target.closest('textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]')) {
+    return true;
+  }
+  const input = target.closest("input");
+  if (!input) return false;
+  const nonText = ["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"];
+  return !nonText.includes(String(input.type || "text").toLowerCase());
+}
+
+// Cmd+Z on macOS, Ctrl+Z elsewhere, without Shift (redo) or Alt. The key that
+// types z counts wherever the layout puts it. A layout without Latin letters,
+// such as Cyrillic, types another letter there, so the Z key counts instead.
+function isUndoShortcut(event, platform = currentPlatform()) {
+  if (!event || event.defaultPrevented || event.isComposing || event.keyCode === 229) return false;
+  const isMac = /mac/i.test(platform);
+  const modifier = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  const key = String(event.key || "");
+  const isZ = key.toLowerCase() === "z" || (/^\p{L}$/u.test(key) && !/^[a-z]$/i.test(key) && event.code === "KeyZ");
+  return modifier && isZ
+    && !event.altKey
+    && !event.shiftKey
+    && !event.getModifierState?.("AltGraph")
+    && !isTextEntryTarget(event.target);
+}
+
+function shortcutUndoShowing() {
+  return !shortcutUndoNotification.hidden && !shortcutUndoNotification.classList.contains("is-leaving");
+}
+
+// An Undo whose notification has gone applies only while the board is exactly
+// as the action left it, so Cmd/Ctrl+Z never reverts something the user can no
+// longer see named.
+function fadedShortcutUndoCurrent() {
+  const pending = pendingLayoutUndo || pendingShortcutDeletion;
+  return Boolean(pending?.after && state.activeProfile)
+    && pending.profileId === state.activeProfileId
+    && sameWidgetLayout(widgetLayoutOf(state.activeProfile), pending.after);
+}
+
+// What Cmd/Ctrl+Z would undo right now: the notification's Undo while it
+// shows, or the faded one while the board is unchanged. Nothing while the
+// notification reports a failure or an Undo is saving.
+function shortcutUndoAvailable() {
+  if (!pendingLayoutUndo && !pendingShortcutDeletion) return false;
+  if (shortcutUndoRunning || shortcutUndoButton.disabled) return false;
+  return shortcutUndoShowing() ? !shortcutUndoButton.hidden : fadedShortcutUndoCurrent();
+}
+
+// Cmd/Ctrl+Z presses the notification's Undo. Like a click on the
+// notification, it works with a flyout such as Settings open and closes
+// nothing. A dialog or an open menu has the keys to itself, and a drag,
+// selection box, or held grid slider is a change still in progress. With
+// nothing to undo the key stays the browser's.
+function handleUndoShortcutKeydown(event) {
+  if (event.repeat || !isUndoShortcut(event)) return;
+  if (document.querySelector("dialog[open]")
+      || !copyToMenu.hidden || !searchProviderMenu.hidden
+      || state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture
+      || state.gridDimensionPreview || state.heldGridDimensionPreview) return;
+  if (!shortcutUndoAvailable()) {
+    endStaleFadedShortcutUndo();
+    return;
+  }
+  event.preventDefault();
+  void runShortcutUndo();
+}
+
+// A faded Undo the board has moved past can never apply again, even if the
+// board later returns to how the action left it. Every committed save and
+// every change from another tab checks, so a move and its reversal end it.
+function endStaleFadedShortcutUndo() {
+  if (!pendingLayoutUndo && !pendingShortcutDeletion) return;
+  if (shortcutUndoRunning || shortcutUndoShowing() || shortcutUndoButton.disabled) return;
+  if (fadedShortcutUndoCurrent()) return;
+  dismissShortcutUndoNotification({ immediate: true });
+}
+
+// A faded Undo reports its result in a new notification, because nothing on
+// screen named what it would undo.
+function confirmFadedShortcutUndo(message) {
+  showProfileCopyNotification(message);
+}
+
+// A failure that needs the user, such as Try again, brings a faded
+// notification back.
+function reshowShortcutUndoNotification() {
+  if (shortcutUndoShowing()) return;
+  finishShortcutUndoDismissal();
+  showStackedNotification(shortcutUndoNotification);
+}
+
 async function handleUndoShortcutDeletion() {
   const pending = pendingShortcutDeletion;
   if (!pending || shortcutUndoButton.disabled) return;
+  const faded = !shortcutUndoShowing();
   if (pending.profileId !== state.activeProfileId) {
     dismissShortcutUndoNotification({ immediate: true });
     return;
@@ -14918,17 +15080,24 @@ async function handleUndoShortcutDeletion() {
       if (pendingShortcutDeletion === pending) dismissShortcutUndoNotification();
       return;
     }
-    if (pendingShortcutDeletion === pending) dismissShortcutUndoNotification({ cleanup: false });
+    if (pendingShortcutDeletion === pending) {
+      dismissShortcutUndoNotification({ cleanup: false });
+      if (faded) confirmFadedShortcutUndo(`Restored ${deletedShortcutsLabel(restored, true)}`);
+      else shortcutUndoStatus.textContent = `Restored ${deletedShortcutsLabel(restored, false)}.`;
+    }
     updateGridLayout();
     renderTiles();
-    const first = [...restored].sort((left, right) => compareTileReadingOrder(left.tile, right.tile))[0];
-    tileElements.get(first.tile.id)?.querySelector(".tile-link")?.focus();
+    if (shortcutUndoFocusMayMove()) {
+      const first = [...restored].sort((left, right) => compareTileReadingOrder(left.tile, right.tile))[0];
+      tileElements.get(first.tile.id)?.querySelector(".tile-link")?.focus();
+    }
   } catch (error) {
     if (error?.name === "AbortError") return;
     if (pendingShortcutDeletion === pending) {
+      reshowShortcutUndoNotification();
       shortcutUndoMessage.textContent = `Could not restore ${deletedShortcutsLabel(missing, true)}`;
       shortcutUndoStatus.textContent = `Could not restore ${deletedShortcutsLabel(missing, false)}. Try again.`;
-      shortcutUndoButton.textContent = "Try again";
+      labelShortcutUndoButton("Try again");
       shortcutUndoButton.disabled = false;
       startShortcutUndoTimer();
     }
@@ -15011,8 +15180,9 @@ function offerLayoutUndo(kind, before, after, profileId, groupIds = []) {
   let message;
   if (kind === "grid") {
     const previous = pendingLayoutUndo;
+    // A faded grid Undo stays separate: the next step offers its own.
     const merged = previous?.kind === "grid" && previous.profileId === profileId
-      && sameWidgetLayout(previous.after, before);
+      && shortcutUndoShowing() && sameWidgetLayout(previous.after, before);
     if (merged) {
       before = previous.before;
       markedIds = [...previous.markedIds, ...markedIds];
@@ -15038,7 +15208,7 @@ function offerLayoutUndo(kind, before, after, profileId, groupIds = []) {
   pendingLayoutUndo = { kind, before, after, profileId, groupIds, markedIds };
   shortcutUndoMessage.textContent = message;
   shortcutUndoStatus.textContent = `${message}. Undo is available for five seconds.`;
-  shortcutUndoButton.textContent = "Undo";
+  labelShortcutUndoButton("Undo");
   shortcutUndoButton.disabled = false;
   shortcutUndoButton.hidden = false;
   showStackedNotification(shortcutUndoNotification);
@@ -15055,6 +15225,7 @@ function widgetName(kind) {
 async function handleUndoWidgetLayout() {
   const pending = pendingLayoutUndo;
   if (!pending || shortcutUndoButton.disabled) return;
+  const faded = !shortcutUndoShowing();
   if (pending.profileId !== state.activeProfileId) {
     dismissShortcutUndoNotification({ immediate: true });
     return;
@@ -15082,19 +15253,31 @@ async function handleUndoWidgetLayout() {
       return pending.kind === "grid"
         ? { ...restored, columns: pending.before.columns, rows: pending.before.rows }
         : restored;
+    }, {
+      // The close button, a new offer, an import, or a profile switch cancels
+      // an Undo still waiting to save.
+      retainIf: () => pendingLayoutUndo === pending && state.activeProfileId === pending.profileId
     });
     if (changed) return stale();
     if (!committed || state.activeProfileId !== pending.profileId) return;
     // Shortcuts the action moved are back where they were. Marks from earlier
     // moves stay.
     clearMovedShortcuts(pending.markedIds);
-    if (pendingLayoutUndo === pending) dismissShortcutUndoNotification();
+    if (pendingLayoutUndo === pending) {
+      dismissShortcutUndoNotification();
+      if (faded) {
+        confirmFadedShortcutUndo(pending.kind === "grid"
+          ? "Restored the grid size and layout" : "Restored the layout");
+      } else {
+        shortcutUndoStatus.textContent = pending.kind === "grid"
+          ? "Grid size and layout restored." : "Layout restored.";
+      }
+    }
     if (pending.kind === "shortcuts") {
       // Undoing a group move keeps the group selected where it returns to.
       recordSelectionPositions();
       renderTiles();
-      const focus = document.activeElement;
-      if (!focus || focus === document.body || shortcutUndoNotification.contains(focus)) {
+      if (shortcutUndoFocusMayMove()) {
         const [first] = pending.groupIds.map(findTile).filter(Boolean).sort(compareTileReadingOrder);
         if (first) tileElements.get(first.id)?.querySelector(".tile-link")?.focus({ preventScroll: true });
       }
@@ -15108,6 +15291,7 @@ async function handleUndoWidgetLayout() {
     renderTiles();
     renderSearchWidget();
     renderNotesWidget();
+    if (!shortcutUndoFocusMayMove()) return;
     // Focus returns to the control that made the change: the slider while
     // Settings is still open, otherwise the button that opens the resized
     // control.
@@ -15119,9 +15303,10 @@ async function handleUndoWidgetLayout() {
   } catch (error) {
     if (error?.name === "StorageConflictError") return stale();
     if (pendingLayoutUndo === pending) {
+      reshowShortcutUndoNotification();
       shortcutUndoMessage.textContent = "Could not undo";
       shortcutUndoStatus.textContent = "Could not undo. Try again.";
-      shortcutUndoButton.textContent = "Try again";
+      labelShortcutUndoButton("Try again");
       shortcutUndoButton.disabled = false;
       startShortcutUndoTimer();
     }
