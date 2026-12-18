@@ -119,12 +119,12 @@ Escape cancels it. Edges draw nothing; only the resize cursor shows on them,
 and not during another drag or a selection box. Resizing a widget and shrinking the grid
 are the deliberate exceptions to moving covered shortcuts only into vacated
 cells. Shortcuts a resized widget covers move to the nearest empty cells, the
-dialog's map shows where, and its status line says how many move. Growth first
+board behind the dialog shows where, and its status line says how many move. Growth first
 fills completely empty rows or columns beside the widget. A widget grows away
 from the other one when it can. Only when every position the resize allows
 overlaps the other widget does that widget slide, whole and in one straight
 line, just far enough to clear it; it is never resized, and no drag pushes it.
-The map and status line show the slide, and Save writes both widgets in one
+The board behind the dialog and the status line show the slide, and Save writes both widgets in one
 record only if the slide still matches the preview. A size that needs more
 empty cells than exist, or whose other widget has no such slide, is blocked,
 with the reason shown. Shrinking the grid shrinks an oversized widget to fit,

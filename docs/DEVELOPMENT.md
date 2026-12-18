@@ -531,17 +531,18 @@ Chromium version and list any checks you could not perform:
   changes and resizing, shows **Not saved**, and succeeds through **Retry**.
   Check that a failed widget move restores its committed position.
 - In Search and Notes settings, step the size up and down with the mouse and
-  the keyboard. The map and the widget behind the dialog preview each step. The
-  map outlines moved shortcuts, and behind the dialog they sit in their new
-  cells with the amber dot. Verify a size blocked by the grid edge,
+  the keyboard. The widgets behind the dialog preview each step, and moved
+  shortcuts sit in their new cells with the amber dot. Verify a size blocked by the grid edge,
   a full grid, or an other widget that can't slide disables its button and
   says why. Verify that growing into the other widget with no open side slides
-  it, shows the slide in the map and status line, and Cancel puts it back.
+  it, shows the slide behind the dialog and in the status line, and Cancel puts it back.
   Verify that a widget beside completely empty rows or columns grows into them
   before moving shortcuts. Verify that holding Enter on a stepper stops at its
   limit. Cancel restores the widget and its shortcuts; Save persists the size
-  and survives a reload. The map sits left of the steppers up to about 18
-  columns and moves above the status line on wider grids. Check the shortened Search placeholder at width 4 with
+  and survives a reload. The steppers sit in one row of capsules, and a
+  button at its limit dims its glyph but keeps a full focus ring. With no
+  message there is no blank band above the buttons, and a message grows the
+  dialog downward without moving the steppers. Check the shortened Search placeholder at width 4 with
   the smallest icon size.
 - In Notes settings, switch between Auto, Yellow, and Custom. Verify the
   appearance previews immediately, including custom color input. Verify the

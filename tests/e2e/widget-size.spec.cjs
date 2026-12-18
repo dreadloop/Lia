@@ -33,20 +33,9 @@ test("Notes previews a taller size, Cancel reverts it, and Save persists it", as
   const preview = await liaPage.evaluate(() => ({
     rows: notesWidget.style.getPropertyValue("--notes-rows"),
     moved: document.querySelectorAll(".tile.will-move").length,
-    // Each widget is one block over its cells, and every other cell still has
-    // its own square.
-    mapOwn: Array.from(document.querySelectorAll("#notesSizeMap .is-own"), (block) => block.style.gridArea),
-    mapPeer: Array.from(document.querySelectorAll("#notesSizeMap .is-peer"), (block) => block.style.gridArea),
-    mapCells: document.querySelectorAll("#notesSizeMap > span:not(.is-own, .is-peer)").length,
-    notes: { x: state.notesWidget.x, y: state.notesWidget.y },
-    grid: { ...state.searchWidget, columns: state.settings.columns, rows: state.settings.rows },
     committedHeight: state.notesWidget.height
   }));
   expect(preview.rows).toBe("5");
-  const { x, y, width, columns, rows } = preview.grid;
-  expect(preview.mapOwn).toEqual([`${preview.notes.y + 1} / ${preview.notes.x + 1} / ${preview.notes.y + 6} / ${preview.notes.x + 4}`]);
-  expect(preview.mapPeer).toEqual([`${y + 1} / ${x + 1} / ${y + 2} / ${x + width + 1}`]);
-  expect(preview.mapCells).toBe(columns * rows - width - 15);
   // Steps are announced once, through the hidden live region.
   await expect(liaPage.locator("#notesSizeAnnouncement")).toHaveText(
     preview.moved ? new RegExp(`^Height 5\\. Moves ${preview.moved} shortcuts?\\.$`) : /^Height 5\.$/
@@ -88,55 +77,86 @@ test("Notes previews a taller size, Cancel reverts it, and Save persists it", as
   expect(await liaPage.evaluate(() => notesWidget.style.getPropertyValue("--notes-rows"))).toBe("5");
 });
 
-test("the size map sits left of the steppers and moves above the status line only on a wide grid", async ({ liaPage }) => {
+test("the size steppers sit in one row, and a status message grows the dialog without moving them", async ({ liaPage }) => {
   await layout(liaPage, { notesWidget: { enabled: true, x: 0, y: 0 } });
   const boxes = () => liaPage.evaluate(() => {
     const box = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON();
     return {
-      stacked: document.querySelector("#notesSizeField .widget-size-body").classList.contains("is-stacked"),
-      map: box("#notesSizeMap"),
-      steppers: box("#notesSizeField .widget-size-steppers"),
+      dialog: box("#notesConfigDialog"),
+      width: box("#notesSizeField .widget-size-stepper:first-child"),
+      height: box("#notesSizeField .widget-size-stepper:last-child"),
+      field: box("#notesSizeField"),
       status: box("#notesSizeStatus"),
-      save: box("#saveNotesConfigButton")
+      actions: box("#notesConfigDialog .dialog-actions")
     };
   });
+  const steppersStay = async (rest) => {
+    const now = await boxes();
+    expect([now.dialog.top, now.width, now.height]).toEqual([rest.dialog.top, rest.width, rest.height]);
+    return now;
+  };
 
   await liaPage.locator("#notesConfigButton").click();
-  const side = await boxes();
-  expect(side.stacked).toBe(false);
-  expect(side.steppers.left).toBeGreaterThanOrEqual(side.map.right);
-  expect(side.status.left).toBe(side.steppers.left);
-  expect(side.status.top).toBeGreaterThanOrEqual(side.steppers.bottom);
-  // A step that shows a message keeps the dialog's buttons in place.
+  // Dragging an edge previews on the board, so the dialog has no grid map.
+  await expect(liaPage.locator("#notesSizeField .widget-size-map")).toHaveCount(0);
+  await expect(liaPage.locator("#notesSizeStatus")).toBeEmpty();
+  const rest = await boxes();
+  expect(rest.height.top).toBe(rest.width.top);
+  expect(rest.height.left).toBeGreaterThan(rest.width.right);
+  // An empty status line leaves no blank band above the buttons: the Size
+  // field ends at the steppers.
+  expect(rest.field.bottom).toBeCloseTo(rest.width.bottom, 0);
+  expect(rest.status.height).toBe(0);
+  // A step that shows a message, a blocked step that adds why, and the
+  // longest message, a size blocked two ways, keep the steppers in place.
   await stepButton(liaPage, "notes", "width", 1).click();
   await expect(liaPage.locator("#notesSizeStatus")).not.toBeEmpty();
-  expect((await boxes()).save).toEqual(side.save);
-  await liaPage.getByRole("button", { name: "Cancel" }).filter({ visible: true }).click();
-
-  await liaPage.evaluate(async () => {
-    state.settings.columns = 25;
-    await saveSettings();
-    renderTiles();
+  const message = await steppersStay(rest);
+  expect(message.status.top).toBeGreaterThanOrEqual(rest.width.bottom);
+  expect(message.actions.top).toBeGreaterThan(rest.actions.top);
+  await stepButton(liaPage, "notes", "height", -1).click();
+  await expect(stepButton(liaPage, "notes", "height", -1)).toHaveAttribute("aria-disabled", "true");
+  await steppersStay(rest);
+  await liaPage.evaluate(() => {
+    widgetSizeEditors.notes.status.textContent = widgetSizeBlockedMessage("notes", { width: "peer", height: "space" });
   });
-  await liaPage.locator("#notesConfigButton").click();
-  const wide = await boxes();
-  expect(wide.stacked).toBe(true);
-  expect(wide.map.top).toBeGreaterThanOrEqual(wide.steppers.bottom);
-  expect(wide.status.top).toBeGreaterThanOrEqual(wide.map.bottom);
-  await liaPage.getByRole("button", { name: "Cancel" }).filter({ visible: true }).click();
+  await steppersStay(rest);
+  // Back to no message, the dialog closes the gap again.
+  await stepButton(liaPage, "notes", "width", -1).click();
+  await expect(liaPage.locator("#notesSizeStatus")).toBeEmpty();
+  expect((await steppersStay(rest)).actions).toEqual(rest.actions);
 
-  // On a small grid the map's cells grow until it reaches the controls, so no
-  // gap opens between them beyond the column gap and cell rounding.
-  await liaPage.evaluate(async () => {
-    state.settings.columns = 6;
-    state.settings.rows = 4;
-    await saveSettings();
-    renderTiles();
-  });
+  // Reopened, the dialog is centered again rather than kept at the old top.
+  await liaPage.getByRole("button", { name: "Cancel" }).filter({ visible: true }).click();
+  await expect(liaPage.locator("#notesConfigDialog")).not.toHaveClass(/is-top-pinned/);
   await liaPage.locator("#notesConfigButton").click();
-  const small = await boxes();
-  expect(small.stacked).toBe(false);
-  expect(small.steppers.left - small.map.right).toBeLessThan(24 + 6);
+  const reopened = await boxes();
+  const viewport = liaPage.viewportSize().height;
+  expect(Math.abs(reopened.dialog.top - (viewport - reopened.dialog.bottom))).toBeLessThan(2);
+});
+
+test("the size steppers take keyboard focus in order and show a focus ring at their limit", async ({ liaPage }) => {
+  await layout(liaPage, { notesWidget: { enabled: true, x: 0, y: 0, width: 2, height: 2 } });
+  await liaPage.locator("#notesConfigButton").click();
+  const decreaseWidth = stepButton(liaPage, "notes", "width", -1);
+  await expect(decreaseWidth).toHaveAttribute("aria-disabled", "true");
+  await decreaseWidth.focus();
+  await liaPage.keyboard.press("Shift+Tab");
+  await liaPage.keyboard.press("Tab");
+  await expect(decreaseWidth).toBeFocused();
+  // The ring stays at full strength on a button at its limit.
+  expect(await decreaseWidth.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return [style.outlineStyle, style.outlineWidth, getComputedStyle(button.firstElementChild).opacity];
+  })).toEqual(["solid", "2px", "0.35"]);
+  // Enter on a blocked button keeps focus there instead of moving on.
+  await liaPage.keyboard.press("Enter");
+  await expect(decreaseWidth).toBeFocused();
+  await expect(liaPage.locator("#notesWidthValue")).toHaveText("2");
+  for (const [dimension, direction] of [["width", 1], ["height", -1], ["height", 1]]) {
+    await liaPage.keyboard.press("Tab");
+    await expect(stepButton(liaPage, "notes", dimension, direction)).toBeFocused();
+  }
 });
 
 test("Search width steps stop at their limits with focus kept, and Restore defaults returns to 5", async ({ liaPage }) => {
@@ -190,8 +210,7 @@ test("a widened Search moves the shortcuts it covers", async ({ liaPage }) => {
   await wider.click();
   await expect(liaPage.locator("#searchSizeStatus")).toHaveText("");
   await wider.click();
-  await expect(liaPage.locator("#searchSizeStatus")).toHaveText("Moves 1 shortcut to the outlined cell.");
-  await expect(liaPage.locator("#searchSizeMap .is-moved")).toHaveCount(1);
+  await expect(liaPage.locator("#searchSizeStatus")).toHaveText("Moves 1 shortcut.");
   await expect(liaPage.locator(".tile.will-move")).toHaveCount(1);
   await liaPage.locator("#saveSearchConfigButton").click();
   await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget.width).toBe(7);
@@ -243,13 +262,11 @@ test("a wider Search slides Notes out of the way, Cancel puts it back, and Save 
   await expect(liaPage.locator("#searchWidthValue")).toHaveText("5");
   await expect(liaPage.locator("#searchSizeStatus")).toHaveText(/^Moves Notes 1 cell right( and \d+ shortcuts?)?\.$/);
   await expect(liaPage.locator("#searchSizeAnnouncement")).toHaveText(/^Width 5\. Moves Notes 1 cell right( and \d+ shortcuts?)?\.$/);
-  // The map draws Notes at its new place, outlined as moving, and the widget
-  // behind the dialog previews there too.
+  // Notes previews one cell right behind the dialog and stays put in state.
   const y = await liaPage.evaluate(() => state.searchWidget.y);
-  await expect(liaPage.locator("#searchSizeMap .is-peer.is-pushed"))
-    .toHaveCSS("grid-area", `${y + 1} / 6 / ${y + 3} / 8`);
+  const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
   const [previewPixels, committedX] = await notesAt();
-  expect(previewPixels).not.toBe(startPixels);
+  expect(parseFloat(previewPixels) - parseFloat(startPixels)).toBeCloseTo(stride, 1);
   expect(committedX).toBe(4);
 
   await liaPage.getByRole("button", { name: "Cancel" }).filter({ visible: true }).click();

@@ -439,22 +439,22 @@ edges, so the board looks the same as before until you drag one.
 
 You can also open a widget's settings from its three-dot control and use **Size**. Notes has
 **Width** and **Height**, from 2×2 up to the size of the grid. Search has
-**Width**, from four cells up to the full row. The map below the buttons shows
-the whole grid: the widget you are resizing, the other widget, your shortcuts,
-and outlined cells where shortcuts would move. The widget behind the dialog
-shows the new size too. **Save** keeps it; **Cancel** puts everything back.
+**Width**, from four cells up to the full row. Each press shows the new size
+on the board behind the dialog, with any shortcuts that would move already in
+their new cells and marked with the amber dot. **Save** keeps it; **Cancel**
+puts everything back. The buttons work from the keyboard too.
 
 Notes grows right and down, and Search grows evenly on both sides. A widget
 first grows into completely empty rows or columns beside it, so it moves no
 shortcut it doesn't have to. If the grid
 edge or the other widget is in the way, the widget grows the other way. If it
 has nowhere else to grow, the other widget slides straight out of the way, in
-the direction the widget grows when there is room, and the map outlines where
-it goes. Shortcuts the widgets cover move to the
-nearest empty cells, also outlined, and the dialog says what will move. A
+the direction the widget grows when there is room, and the board shows it in
+its new place. Shortcuts the widgets cover move to the nearest empty cells, and
+the dialog says what will move. A
 button is unavailable when the next size would go past the grid edge, need
 more empty cells than the grid has, or need the other widget to slide off the
-grid; the line under the map says which.
+grid; the line under the buttons says which.
 
 If you make the grid smaller than a widget, the widget shrinks to fit and keeps
 that smaller size.

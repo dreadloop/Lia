@@ -2,10 +2,6 @@
   color-scheme: light dark;
   --bg: #dce2e9;
   --ink: #252b34;
-  /* Light surfaces need a darker shortcut tone in the size map. */
-  --map-tile-mix: 28%;
-  /* A darker amber keeps the map's move outlines at 3:1 on light dialogs. */
-  --map-move-amber: 55%;
   /* Secondary text keeps 4.5:1 on Opaque and over a mid-gray wallpaper behind
      Glass, which covers the control bar, flyouts, and Search. Light Glass
      dialogs sit under the dark modal backdrop, which lets the darkest
@@ -95,7 +91,7 @@
   --danger-fill: #c42b35;
   /* Shortcut marks, the same in both themes: blue for a shortcut the user
      added, amber for one Lia moved to make room. Amber already means "moves"
-     in the grid size preview and the widget size map. */
+     in the grid size preview. */
   --new-mark: #2f6fed;
   --moved-mark: #f0b400;
   /* Drag and grid size previews sit directly over arbitrary user backgrounds,
@@ -150,8 +146,6 @@
     color-scheme: dark;
     --bg: #101010;
     --ink: #ededed;
-    --map-tile-mix: 18%;
-    --map-move-amber: 82%;
     --muted: #b0b0b0;
     --panel: rgba(255, 255, 255, 0.06);
     --selected-fill: rgba(255, 255, 255, 0.12);
@@ -195,8 +189,6 @@
   color-scheme: dark;
   --bg: #101010;
   --ink: #ededed;
-  --map-tile-mix: 18%;
-  --map-move-amber: 82%;
   --muted: #b0b0b0;
   --panel: rgba(255, 255, 255, 0.06);
   --selected-fill: rgba(255, 255, 255, 0.12);
@@ -2814,155 +2806,104 @@ textarea::placeholder {
   font-weight: 500;
 }
 
-/* Size steppers and the grid map in the Notes and Search settings dialogs.
-   The map sits on the left with the steppers stacked to its right and the
-   status line under them, so the status uses the space beside the map instead
-   of adding a band above the dialog buttons. When the grid is too wide for
-   readable cells beside the steppers, renderWidgetSizeMap adds is-stacked:
-   steppers in a row, then the full-width map, then the status line. */
+/* Size steppers in the Notes and Search settings dialogs. Dragging a widget's
+   edge is the main way to resize it, so these stay quiet: each value sits in a
+   capsule on the same track as the dialog's segmented controls, with bare
+   glyph buttons that fill like a selected segment on hover. They remain the
+   keyboard's and screen readers' way to resize. */
 .widget-size-body {
   display: grid;
-  /* The controls column sits flush right, in line with Save. Its 150px
-     minimum matches WIDGET_SIZE_STATUS_MIN_WIDTH in app.js. */
-  grid-template-columns: auto minmax(150px, max-content);
-  justify-content: space-between;
-  grid-template-rows: auto 1fr;
-  grid-template-areas:
-    "map steppers"
-    "map status";
-  /* renderWidgetSizeMap reads this gap when it sizes the map's cells. */
-  column-gap: 24px;
-  row-gap: 12px;
-  align-items: start;
-}
-
-.widget-size-body.is-stacked {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: none;
-  grid-template-areas:
-    "steppers"
-    "map"
-    "status";
+  row-gap: 8px;
 }
 
 .widget-size-steppers {
-  grid-area: steppers;
   display: flex;
-  flex-direction: column;
-  /* Keeps each stepper at its own width, which renderWidgetSizeMap measures. */
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.is-stacked > .widget-size-steppers {
-  flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 24px;
+  gap: 8px 28px;
 }
 
 .widget-size-stepper {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 14px;
+  gap: 12px;
+  font-size: 13px;
 }
 
 .widget-size-stepper > span {
-  /* Lines up the Width and Height rows when the steppers wrap. */
-  min-width: 3.4em;
+  color: var(--muted);
+  font-weight: 500;
 }
 
-.widget-size-stepper .icon-button {
-  width: 30px;
-  height: 30px;
+.widget-size-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-md);
+  background: var(--control-track);
+  padding: 3px;
 }
 
-/* Dims the glyph and border only. Focus stays on a button at its limit, so its
-   focus ring must keep full contrast. */
-.widget-size-stepper .icon-button[aria-disabled="true"] {
+.widget-size-capsule .icon-button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: calc(var(--radius-md) - 3px);
+  background: transparent;
+  color: var(--muted);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.widget-size-capsule .icon-button:hover {
+  background: var(--selected-fill);
+  color: var(--ink);
+  box-shadow: var(--selected-shadow);
+}
+
+.widget-size-capsule .icon-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Dims the glyph only. Focus stays on a button at its limit, so its focus
+   ring keeps full contrast. */
+.widget-size-capsule .icon-button[aria-disabled="true"],
+.widget-size-capsule .icon-button[aria-disabled="true"]:hover {
   cursor: default;
-  border-color: color-mix(in srgb, var(--line) 40%, transparent);
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
 }
 
-.widget-size-stepper .icon-button[aria-disabled="true"] > svg {
-  opacity: 0.4;
+.widget-size-capsule .icon-button[aria-disabled="true"] > svg {
+  opacity: 0.35;
 }
 
-.widget-size-stepper .icon-button[aria-disabled="true"]:hover {
-  border-color: color-mix(in srgb, var(--line) 40%, transparent);
-  background: var(--panel);
-}
-
-.widget-size-stepper output {
-  min-width: 2ch;
+.widget-size-capsule output {
+  min-width: 2.6ch;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   text-align: center;
 }
 
-.widget-size-map {
-  display: grid;
-  grid-template-columns: repeat(var(--map-columns, 11), var(--map-cell, 16px));
-  grid-auto-rows: var(--map-cell, 16px);
-  gap: var(--map-gap, 2px);
-  grid-area: map;
-  justify-content: start;
-}
-
-.widget-size-map span {
-  /* Small cells on wide grids keep square corners instead of turning into dots. */
-  border-radius: min(calc(var(--radius-sm) - 2px), calc(var(--map-cell, 16px) / 4));
-  background: var(--control-track);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent);
-}
-
-.widget-size-map .is-own {
-  background: var(--accent-fill);
-  box-shadow: none;
-}
-
-.widget-size-map .is-peer {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 55%, transparent);
-}
-
-/* The other widget's new place when the resize slides it. It matches moved
-   shortcuts, because both mean "will move". */
-.widget-size-map .is-peer.is-pushed {
-  background: color-mix(in srgb, #f0b400 30%, transparent);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, #f0b400 var(--map-move-amber), var(--ink));
-}
-
-.widget-size-map .is-tile {
-  background: color-mix(in srgb, var(--ink) var(--map-tile-mix), transparent);
-  box-shadow: none;
-}
-
-/* Matches the amber dot on shortcuts that a resize moves. */
-.widget-size-map .is-moved {
-  background: color-mix(in srgb, #f0b400 30%, transparent);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, #f0b400 var(--map-move-amber), var(--ink));
-}
-
 .widget-size-status {
-  grid-area: status;
-  /* Two lines stay reserved, so the centered dialog doesn't shift and move
-     the stepper buttons between presses as the message appears or wraps.
-     Beside the map, the reserved lines usually fit within the map's height. */
-  min-height: 2lh;
   margin: 0;
-  /* The message wraps within the steppers' width instead of widening the
-     controls column. */
-  contain: inline-size;
-  /* Evens out line lengths in the narrow column beside the map. */
   text-wrap: balance;
 }
 
-/* At full width under the map, nearly every message fits on one line, and a
-   second reserved line would only widen the gap above the dialog buttons. */
-.is-stacked > .widget-size-status {
-  min-height: 1lh;
+/* An empty status line takes no space. pinWidgetSizeDialog keeps the dialog's
+   top in place, so a message grows the dialog downward and the steppers stay
+   under the pointer. */
+.widget-size-status:empty {
+  display: none;
+}
+
+.is-top-pinned {
+  margin-block: var(--pinned-top) auto;
+  max-height: calc(100vh - var(--pinned-top) - 14px);
 }
 
 .notes-custom-color {

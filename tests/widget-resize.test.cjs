@@ -223,11 +223,11 @@ test("the size status gives one reason for every disabled increase", () => {
   );
 });
 
-test("the size status says how many shortcuts move and where", () => {
+test("the size status says what the resize moves", () => {
   const { widgetSizeMovesMessage: moves } = sizeMessages();
   assert.equal(moves("notes", 0, null), "");
-  assert.equal(moves("notes", 1, null), "Moves 1 shortcut to the outlined cell.");
-  assert.equal(moves("notes", 3, null), "Moves 3 shortcuts to the outlined cells.");
+  assert.equal(moves("notes", 1, null), "Moves 1 shortcut.");
+  assert.equal(moves("notes", 3, null), "Moves 3 shortcuts.");
   assert.equal(moves("search", 0, { direction: "right", distance: 1 }), "Moves Notes 1 cell right.");
   assert.equal(
     moves("notes", 2, { direction: "down", distance: 2 }),

@@ -572,7 +572,7 @@ const notesCustomColorField = document.querySelector("#notesCustomColorField");
 const notesCustomColorInput = document.querySelector("#notesCustomColorInput");
 const saveNotesConfigButton = document.querySelector("#saveNotesConfigButton");
 // Widget sizes are edited in each widget's settings dialog. The draft size
-// previews on the widget and in the dialog's map, and only Save persists it.
+// previews on the board behind the dialog, and only Save persists it.
 const widgetSizeDrafts = { notes: null, search: null };
 const widgetSizeBases = { notes: null, search: null };
 const widgetSizeEditors = {
@@ -580,8 +580,6 @@ const widgetSizeEditors = {
     name: "Notes",
     peerName: "Search",
     field: document.querySelector("#notesSizeField"),
-    body: document.querySelector("#notesSizeField .widget-size-body"),
-    map: document.querySelector("#notesSizeMap"),
     status: document.querySelector("#notesSizeStatus"),
     announcement: document.querySelector("#notesSizeAnnouncement"),
     notice: "",
@@ -594,8 +592,6 @@ const widgetSizeEditors = {
     name: "Search",
     peerName: "Notes",
     field: document.querySelector("#searchSizeField"),
-    body: document.querySelector("#searchSizeField .widget-size-body"),
-    map: document.querySelector("#searchSizeMap"),
     status: document.querySelector("#searchSizeStatus"),
     announcement: document.querySelector("#searchSizeAnnouncement"),
     notice: "",
@@ -1261,6 +1257,7 @@ function bindSecondaryListeners() {
   }
   monitorBackgroundResolution();
   addEventListener("resize", drawGradientBackground);
+  addEventListener("resize", repinWidgetSizeDialogs);
   addEventListener("online", retryTemporaryIconFailures);
   document.addEventListener("visibilitychange", recoverGradientCanvas);
 
@@ -4487,6 +4484,31 @@ function openWidgetSizeEditor(kind) {
   widgetSizeEditors[kind].notice = "";
   widgetSizeEditors[kind].announcement.textContent = "";
   renderWidgetSizeEditor(kind);
+  pinWidgetSizeDialog(kind);
+}
+
+// The status line takes no space while it is empty, so the dialog has no blank
+// band above its buttons. A message then makes the dialog taller, and a
+// centered dialog would shift the steppers under the pointer between presses,
+// so the dialog keeps the top it opened at and grows downward instead.
+function pinWidgetSizeDialog(kind) {
+  const dialog = widgetSizeEditors[kind].field.closest("dialog");
+  dialog.classList.remove("is-top-pinned");
+  dialog.style.setProperty("--pinned-top", `${dialog.getBoundingClientRect().top}px`);
+  dialog.classList.add("is-top-pinned");
+}
+
+function unpinWidgetSizeDialog(kind) {
+  const dialog = widgetSizeEditors[kind].field.closest("dialog");
+  dialog.classList.remove("is-top-pinned");
+  dialog.style.removeProperty("--pinned-top");
+}
+
+// A window resize centers an open dialog again before pinning it.
+function repinWidgetSizeDialogs() {
+  for (const kind of Object.keys(widgetSizeEditors)) {
+    if (widgetSizeDrafts[kind]) pinWidgetSizeDialog(kind);
+  }
 }
 
 // A save ends the draft before rendering its own commit, so that commit is
@@ -4498,6 +4520,7 @@ function endWidgetSizeDraft(kind) {
 
 function closeWidgetSizeEditor(kind) {
   endWidgetSizeDraft(kind);
+  unpinWidgetSizeDialog(kind);
   clearShortcutMovePreview();
   // The preview may have slid the other widget too.
   renderNotesWidget();
@@ -4564,32 +4587,24 @@ function widgetSizePushPhrase(kind, push) {
   return `${widgetSizeEditors[kind].peerName} ${cells} ${push.direction}`;
 }
 
-// With a slide, the sentence names what moves and the map's matching amber
-// outlines show where; "to the outlined cells" would fit only the shortcuts.
+// Names what the draft moves. The board behind the dialog shows where: moved
+// shortcuts sit in their new cells with the amber dot, and a sliding widget at
+// its new place.
 function widgetSizeMovesMessage(kind, moved, push) {
   const pushed = widgetSizePushPhrase(kind, push);
-  const shortcuts = moved === 1 ? "1 shortcut" : `${moved} shortcuts`;
-  if (!pushed) {
-    if (!moved) return "";
-    return moved === 1 ? "Moves 1 shortcut to the outlined cell." : `Moves ${moved} shortcuts to the outlined cells.`;
-  }
-  return moved ? `Moves ${pushed} and ${shortcuts}.` : `Moves ${pushed}.`;
+  const shortcuts = moved ? (moved === 1 ? "1 shortcut" : `${moved} shortcuts`) : "";
+  const moves = [pushed, shortcuts].filter(Boolean);
+  return moves.length ? `Moves ${moves.join(" and ")}.` : "";
 }
 
 // Steps are announced through one hidden live region, so a screen reader hears
 // the new value and its consequence once, and opening the dialog stays quiet.
-// The map is hidden from assistive technology, so the announcement drops its
-// reference to the outlined cells.
 function announceWidgetSize(kind, dimension) {
   const editor = widgetSizeEditors[kind];
   const label = dimension === "width" ? "Width" : "Height";
-  const moved = editor.status.dataset.moved ? Number(editor.status.dataset.moved) : 0;
-  const pushed = editor.status.dataset.pushed || "";
-  const shortcuts = moved ? `${moved} ${moved === 1 ? "shortcut" : "shortcuts"}` : "";
-  const moves = [pushed, shortcuts].filter(Boolean);
   const parts = [
     `${label} ${widgetSizeDrafts[kind][dimension]}.`,
-    moves.length ? `Moves ${moves.join(" and ")}.` : "",
+    editor.status.dataset.moves || "",
     editor.notice || editor.status.dataset.blocked || ""
   ];
   editor.announcement.textContent = parts.filter(Boolean).join(" ");
@@ -4620,7 +4635,7 @@ function renderWidgetSizeEditor(kind) {
   // Another tab changed either widget or the grid while the dialog was open.
   // An untouched draft follows silently; an edited one resets and says what
   // changed, so Save never writes a size, or slides the other widget, based
-  // on a layout the map no longer shows.
+  // on a layout the dialog no longer shows.
   // Hiding counts as a change: a hidden widget reserves no cells, so a draft
   // prepared for it would move nothing.
   const ownChanged = !samePlacement(base, committed);
@@ -4659,95 +4674,14 @@ function renderWidgetSizeEditor(kind) {
   for (const [dimension, output] of Object.entries(editor.values)) {
     output.value = String(draft[dimension]);
   }
-  const moved = preview.changedTiles.length;
+  const movesMessage = widgetSizeMovesMessage(kind, preview.changedTiles.length, preview.push);
   const blockedMessage = widgetSizeBlockedMessage(kind, blockedByDimension);
-  editor.status.dataset.moved = String(moved);
-  editor.status.dataset.pushed = widgetSizePushPhrase(kind, preview.push);
+  editor.status.dataset.moves = movesMessage;
   editor.status.dataset.blocked = blockedMessage;
-  const status = [widgetSizeMovesMessage(kind, moved, preview.push), editor.notice || blockedMessage]
+  const status = [movesMessage, editor.notice || blockedMessage]
     .filter(Boolean).join(" ");
   if (editor.status.textContent !== status) editor.status.textContent = status;
-  renderWidgetSizeMap(kind, preview, layout, bounds);
   renderWidgetSizePreview(kind, preview);
-}
-
-// The narrowest status line beside the size map (the controls column's
-// minimum in styles.css), and the smallest map cell worth keeping beside the
-// steppers instead of stacking the map above them.
-const WIDGET_SIZE_STATUS_MIN_WIDTH = 150;
-const WIDGET_SIZE_SIDE_MIN_CELL = 10;
-
-function renderWidgetSizeMap(kind, preview, layout, bounds) {
-  const editor = widgetSizeEditors[kind];
-  const ownCells = kind === "notes" ? notesCellKeys(preview.widget) : searchCellKeys(preview.widget);
-  const peerCells = kind === "notes" ? searchCellKeys(preview.peer) : notesCellKeys(preview.peer);
-  const movedIds = new Set(preview.changedTiles.map((tile) => tile.id));
-  const tileCells = new Map(preview.tiles.map((tile) => [positionKey(tile.x, tile.y), tile]));
-  const gap = 2;
-  // Cells grow up to 36px, so on small grids the map fills the space beside
-  // the controls instead of leaving a gap between them.
-  const fit = (width) => Math.max(4, Math.min(36,
-    Math.floor((width - (bounds.columns - 1) * gap) / bounds.columns),
-    Math.floor((200 - (bounds.rows - 1) * gap) / bounds.rows)));
-  // Beside the map, the right column needs room for the widest stepper and a
-  // readable status line. The map moves above the status line, full width,
-  // only when that would give cells clearly larger than the side layout can.
-  const available = editor.body.clientWidth || 400;
-  const steppers = Array.from(editor.body.querySelectorAll(".widget-size-stepper"), (stepper) => stepper.offsetWidth);
-  const sideColumn = Math.max(WIDGET_SIZE_STATUS_MIN_WIDTH, ...steppers);
-  const sideCell = fit(available - sideColumn - (parseFloat(getComputedStyle(editor.body).columnGap) || 0));
-  const stackedCell = fit(available);
-  const stacked = sideCell < Math.min(WIDGET_SIZE_SIDE_MIN_CELL, stackedCell);
-  const cell = stacked ? stackedCell : sideCell;
-  editor.body.classList.toggle("is-stacked", stacked);
-  editor.map.style.setProperty("--map-columns", String(bounds.columns));
-  editor.map.style.setProperty("--map-cell", `${cell}px`);
-  editor.map.style.setProperty("--map-gap", `${gap}px`);
-  // Each widget is one explicitly placed block, so the auto-placed cells
-  // flow around it.
-  const blocks = [
-    ["is-own", widgetSizeMapArea(ownCells)],
-    [preview.push ? "is-peer is-pushed" : "is-peer", widgetSizeMapArea(peerCells)]
-  ]
-    .filter(([, area]) => area);
-  const cells = [];
-  for (let y = 0; y < bounds.rows; y += 1) {
-    for (let x = 0; x < bounds.columns; x += 1) {
-      const key = positionKey(x, y);
-      if (ownCells.has(key) || peerCells.has(key)) continue;
-      const tile = tileCells.get(key);
-      cells.push(tile ? (movedIds.has(tile.id) ? "is-moved" : "is-tile") : "");
-    }
-  }
-  const signature = `${bounds.columns}:${cell}:${blocks.flat().join(":")}:${cells.join(",")}`;
-  if (editor.map.dataset.signature === signature) return;
-  editor.map.dataset.signature = signature;
-  const elements = [
-    ...blocks.map(([className, area]) => {
-      const block = document.createElement("span");
-      block.className = className;
-      block.style.gridArea = area;
-      return block;
-    }),
-    ...cells.map((className) => {
-      const element = document.createElement("span");
-      if (className) element.className = className;
-      return element;
-    })
-  ];
-  editor.map.replaceChildren(...elements);
-}
-
-// The CSS grid-area of a rectangle of "x:y" cell keys, or "" when empty.
-function widgetSizeMapArea(cellKeys) {
-  let area = null;
-  for (const key of cellKeys) {
-    const [x, y] = key.split(":").map(Number);
-    area = area
-      ? { left: Math.min(area.left, x), top: Math.min(area.top, y), right: Math.max(area.right, x), bottom: Math.max(area.bottom, y) }
-      : { left: x, top: y, right: x, bottom: y };
-  }
-  return area ? `${area.top + 1} / ${area.left + 1} / ${area.bottom + 2} / ${area.right + 2}` : "";
 }
 
 // The widget itself previews the draft size behind the dialog, and covered
@@ -4790,7 +4724,7 @@ function preparedWidgetSize(kind, profile) {
   const { width: storedWidth, height: storedHeight } = kind === "notes"
     ? notesWidgetSize(stored)
     : { width: searchWidgetWidth(stored), height: SEARCH_WIDGET_HEIGHT };
-  // Both widgets must still be where the map showed them, since the resize
+  // Both widgets must still be where the dialog showed them, since the resize
   // may slide the other one.
   const storedRect = { enabled: Boolean(stored.enabled), x: stored.x, y: stored.y, width: storedWidth, height: storedHeight };
   if (!samePlacement(base, storedRect) || !samePlacement(base.peer, peerWidgetRect(kind, profile))) {

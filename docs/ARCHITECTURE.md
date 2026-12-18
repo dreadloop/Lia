@@ -488,14 +488,12 @@ widget elements take their size from `--search-span`, `--notes-columns`, and
 `--notes-rows`, which CSS multiplies by the live cell and gap.
 
 The Size field in each widget's settings dialog has Width (and for Notes,
-Height) steppers and a map of the whole grid. The map sits on the left, with
-the steppers stacked to its right and the status line under them, in line with
-the dialog's buttons. `renderWidgetSizeMap` sizes the map's cells to fill the
-space beside that column, up to 36px, so small grids leave no gap between the
-map and the controls. Only when those cells would be smaller than 10px, and a
-full-width map would give larger ones (very wide grids or a narrow window),
-does it add `is-stacked`: steppers in a row, then the map, then the status
-line. `prepareWidgetResize` in
+Height) steppers in one row, then the status line. Dragging a widget's edge is
+the main way to resize, so the steppers stay quiet: each value sits in a
+capsule on the segmented controls' track, with bare glyph buttons that fill
+like a selected segment on hover. Edge resize is pointer-only, so the steppers
+are the keyboard and screen reader path. The dialog has no grid map: the board
+behind it previews each step. `prepareWidgetResize` in
 `widget-layout-policy.js` computes every draft from the committed widget, so
 stepping back returns the widget and its shortcuts to where they were:
 
@@ -534,17 +532,17 @@ A blocked step marks its button `aria-disabled` rather than `disabled`, so
 focus stays on it: a held or repeated key stops at the limit instead of moving
 to the partner button and stepping back. The status line says why
 (the other widget can't move, too few empty cells, or the grid edge), how far
-the other widget slides, and how many shortcuts the draft moves. It reserves
-two lines beside the map and one when stacked, where nearly every message fits
-on one line, so the centered dialog doesn't shift the buttons between presses. Each increase button uses the status line as its description, and
+the other widget slides, and how many shortcuts the draft moves. An empty status
+line takes no space, so the dialog has no blank band above its buttons. When a
+message appears the dialog grows, so `pinWidgetSizeDialog` keeps the top it
+opened at (`is-top-pinned`) and the dialog grows downward without shifting the
+steppers under the pointer. Closing unpins it, and a window resize centers and
+pins it again. Each increase button uses the status line as its description, and
 pressing a blocked one announces the reason again. If only shortcuts or the
 grid changed under an edited draft, the reset notice says "The grid changed"
 without blaming another tab, because a context-menu add in this tab can do it.
 
-In the map, each widget is one block. A sliding peer and moved shortcuts share
-the same amber fill and outline at their new cells, with a darker amber
-outline in the light theme for contrast. The map is hidden from assistive technology, and the value
-outputs are not live regions. Each step instead updates one hidden status
+The value outputs are not live regions. Each step instead updates one hidden status
 region with the new value, the slide, the shortcut count, and any block reason,
 so opening the dialog announces nothing. Both widgets preview the draft behind
 the dialog, and rendering either widget reapplies the open preview. The
@@ -558,7 +556,7 @@ grid so that the draft no longer fits, an untouched draft rebases silently and
 an edited one resets with a notice naming what changed. Save recomputes the
 resize against the profile in the save queue. It rejects the save as a
 conflict unless both stored widgets still match what the draft started from
-and the new size still fits, so a slide is never based on a layout the map no
+and the new size still fits, so a slide is never based on a layout the dialog no
 longer shows. Both widgets and the shortcuts are written in one profile record
 through the shared layout writer.
 
