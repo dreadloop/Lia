@@ -67,6 +67,33 @@ async function pressAndMove(page, from, to) {
 }
 
 
+// Moves Search, keeping the rest of the fixture.
+async function placeSearch(page, place) {
+  await page.evaluate(async (place) => {
+    await persistWidgetLayout({ searchWidget: { ...state.searchWidget, ...place } });
+    suppressPositionTransitionsUntilPaint();
+    renderSearchWidget();
+    dismissShortcutUndoNotification({ immediate: true });
+  }, place);
+  await settle(page);
+}
+
+// Where Search is drawn, in cells.
+const searchCells = (page) => page.evaluate(() => {
+  const { cell, gap } = gridMetrics();
+  const stride = cell + gap;
+  const box = grid.getBoundingClientRect();
+  const widget = searchWidgetElement.getBoundingClientRect();
+  return {
+    column: Math.round((widget.left - box.left) / stride),
+    row: Math.round((widget.top - box.top) / stride),
+    span: Math.round((widget.width + gap) / stride)
+  };
+});
+const searchRow = async (page) => (await searchCells(page)).row;
+const searchColumn = async (page) => (await searchCells(page)).column;
+const searchSpan = async (page) => (await searchCells(page)).span;
+
 test.describe("widget edge resize", () => {
   test.beforeEach(async ({ liaPage }) => {
     await resizeFixture(liaPage);
@@ -179,21 +206,209 @@ test.describe("widget edge resize", () => {
       .toMatchObject({ x: 4, y: 0, width: 3, height: 3 });
   });
 
-  test("an edge stops at the other widget and turns red", async ({ liaPage }) => {
+  test("an edge pushes the other widget along, and Undo puts both back", async ({ liaPage }) => {
+    await placeSearch(liaPage, { x: 0, y: 2, width: 4 });
+    const from = await zoneCenter(notesZone(liaPage, "bottom"));
+    const target = await gridLine(liaPage, 1, 3);
+    await pressAndMove(liaPage, from, { x: from.x, y: target.y + 20 });
+
+    await expect(liaPage.locator("#widgetResizeSize")).toContainText(/2\s*×\s*3/);
+    await expect(liaPage.locator("#widgetResizeWarning")).toHaveText("Moves Search");
+    await expect(liaPage.locator("#widgetResizeSize")).not.toHaveClass(/is-invalid/);
+    await expect(liaPage.locator("#searchWidget")).toHaveClass(/is-pushed/);
+    // Search slides down a row and keeps its width.
+    await expect.poll(() => searchRow(liaPage)).toBe(3);
+    await expect.poll(() => searchSpan(liaPage)).toBe(4);
+
+    await liaPage.mouse.up();
+    await expect.poll(async () => (await readActiveProfile(liaPage)).notesWidget)
+      .toMatchObject({ x: 0, y: 0, width: 2, height: 3 });
+    expect((await readActiveProfile(liaPage)).searchWidget).toMatchObject({ x: 0, y: 3, width: 4 });
+    await expect(liaPage.locator("#searchWidget")).not.toHaveClass(/is-pushed/);
+    await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Moved Search");
+
+    await liaPage.locator("#shortcutUndoButton").click();
+    await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget)
+      .toMatchObject({ x: 0, y: 2, width: 4 });
+    expect((await readActiveProfile(liaPage)).notesWidget).toMatchObject({ width: 2, height: 2 });
+  });
+
+  test("a push with no room left moves the other widget beside the widget, and dragging back undoes it", async ({ liaPage }) => {
+    await placeSearch(liaPage, { x: 0, y: 2, width: 4 });
+    const from = await zoneCenter(notesZone(liaPage, "bottom"));
+    const lastRow = await gridLine(liaPage, 1, 4);
+    await pressAndMove(liaPage, from, { x: from.x, y: lastRow.y - 10 });
+    // Search can't slide off the grid, so it moves to the nearest place
+    // beside Notes.
+    await expect(liaPage.locator("#widgetResizeSize")).toContainText(/2\s*×\s*4/);
+    await expect(liaPage.locator("#widgetResizeWarning")).toHaveText("Moves Search");
+    await expect.poll(() => searchRow(liaPage)).toBe(2);
+    await expect.poll(() => searchColumn(liaPage)).toBe(2);
+
+    // Back a row, Search slides along under Notes again.
+    const third = await gridLine(liaPage, 1, 3);
+    await liaPage.mouse.move(from.x, third.y + 20, { steps: 6 });
+    await expect(liaPage.locator("#widgetResizeSize")).toContainText(/2\s*×\s*3/);
+    await expect.poll(() => searchColumn(liaPage)).toBe(0);
+    await expect.poll(() => searchRow(liaPage)).toBe(3);
+
+    // Back to Notes' own size, Search is home and nothing is saved.
+    const second = await gridLine(liaPage, 1, 2);
+    await liaPage.mouse.move(from.x, second.y, { steps: 6 });
+    await expect.poll(() => searchRow(liaPage)).toBe(2);
+    await expect(liaPage.locator("#searchWidget")).not.toHaveClass(/is-pushed/);
+    await liaPage.mouse.up();
+    await settle(liaPage);
+    const after = await readActiveProfile(liaPage);
+    expect(after.searchWidget).toMatchObject({ x: 0, y: 2, width: 4 });
+    expect(after.notesWidget).toMatchObject({ width: 2, height: 2 });
+  });
+
+  test("a move over a shortcut moves the shortcut too, and Cmd+Z puts all three back", async ({ liaPage }) => {
+    await placeSearch(liaPage, { x: 0, y: 2, width: 4 });
+    // Shortcuts beside the rows above and below make the middle place,
+    // over one shortcut, the cheapest.
+    await liaPage.evaluate(async () => {
+      const extra = [1, 2, 3].map((y) => ({
+        id: `side-${y}`, title: `Side ${y}`, url: `https://side-${y}.example/`, iconMode: "monogram", image: "", x: 5, y
+      }));
+      await persistWidgetLayout({ tiles: [...state.tiles, ...extra] });
+      renderTiles();
+    });
+    await settle(liaPage);
+    const before = await readActiveProfile(liaPage);
+    const from = await zoneCenter(notesZone(liaPage, "bottom"));
+    const lastRow = await gridLine(liaPage, 1, 4);
+    await pressAndMove(liaPage, from, { x: from.x, y: lastRow.y - 10 });
+    await expect(liaPage.locator("#widgetResizeWarning")).toHaveText("Moves Search and 1");
+    await expect.poll(() => searchCells(liaPage)).toEqual({ column: 2, row: 2, span: 4 });
+    await expect(liaPage.locator('.tile[data-id="side-2"]')).toHaveClass(/will-move/);
+
+    await liaPage.mouse.up();
+    await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Moved Search and 1 shortcut");
+    const after = await readActiveProfile(liaPage);
+    expect(after.searchWidget).toMatchObject({ x: 2, y: 2, width: 4 });
+    expect(after.notesWidget).toMatchObject({ width: 2, height: 4 });
+    expect(after.tiles.find((tile) => tile.id === "side-2")).not.toMatchObject({ x: 5, y: 2 });
+
+    await liaPage.keyboard.press("ControlOrMeta+z");
+    await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({ x: 0, y: 2, width: 4 });
+    const undone = await readActiveProfile(liaPage);
+    expect(undone.notesWidget).toEqual(before.notesWidget);
+    expect(undone.tiles).toEqual(before.tiles);
+  });
+
+  test("a corner drag pushes the other widget the shorter way", async ({ liaPage }) => {
+    await placeSearch(liaPage, { x: 2, y: 2, width: 4 });
+    const from = await zoneCenter(notesZone(liaPage, "bottom-right"));
+    const target = await gridLine(liaPage, 4, 3);
+    await pressAndMove(liaPage, from, target);
+    await expect(liaPage.locator("#widgetResizeSize")).toContainText(/4\s*×\s*3/);
+    await expect(liaPage.locator("#widgetResizeWarning")).toHaveText("Moves Search and 2");
+    // Down a row is shorter than right two columns.
+    await expect.poll(() => searchCells(liaPage)).toEqual({ column: 2, row: 3, span: 4 });
+    await liaPage.mouse.up();
+    await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({ x: 2, y: 3, width: 4 });
+  });
+
+  test("an edge stops at the other widget and turns red only when no place fits it", async ({ liaPage }) => {
+    // Search spans the whole bottom row, so no row beside a 4-row Notes fits it.
+    await placeSearch(liaPage, { x: 0, y: 3, width: 8 });
     const from = await zoneCenter(notesZone(liaPage, "bottom"));
     const target = await gridLine(liaPage, 1, 4);
     await pressAndMove(liaPage, from, { x: from.x, y: target.y });
 
     await expect(liaPage.locator("#notesWidget")).toHaveClass(/is-resize-stopped/);
-    await expect(liaPage.locator("#widgetResizeWarning")).toHaveText("Search is in the way");
+    await expect(liaPage.locator("#widgetResizeWarning")).toHaveText("No room for Search");
     await expect(liaPage.locator("#widgetResizeSize")).toHaveClass(/is-invalid/);
     await expect(liaPage.locator("#widgetResizeSize")).toContainText(/2\s*×\s*3/);
+    await expect(liaPage.locator("#searchWidget")).not.toHaveClass(/is-pushed/);
 
     await liaPage.mouse.up();
     await expect.poll(async () => (await readActiveProfile(liaPage)).notesWidget)
       .toMatchObject({ width: 2, height: 3 });
-    expect((await readActiveProfile(liaPage)).searchWidget).toMatchObject({ x: 0, y: 3, width: 4 });
+    expect((await readActiveProfile(liaPage)).searchWidget).toMatchObject({ x: 0, y: 3, width: 8 });
     await expect(liaPage.locator("#notesWidget")).not.toHaveClass(/is-resize-stopped/);
+  });
+
+  test("Escape puts a pushed widget back without saving", async ({ liaPage }) => {
+    await placeSearch(liaPage, { x: 0, y: 2, width: 4 });
+    const before = await readActiveProfile(liaPage);
+    const from = await zoneCenter(notesZone(liaPage, "bottom"));
+    const target = await gridLine(liaPage, 1, 3);
+    await pressAndMove(liaPage, from, { x: from.x, y: target.y + 20 });
+    await expect.poll(() => searchRow(liaPage)).toBe(3);
+    await liaPage.keyboard.press("Escape");
+    await liaPage.mouse.up();
+    await settle(liaPage);
+
+    const after = await readActiveProfile(liaPage);
+    expect(after.searchWidget).toEqual(before.searchWidget);
+    expect(after.notesWidget).toEqual(before.notesWidget);
+    expect(await searchRow(liaPage)).toBe(2);
+    await expect(liaPage.locator("#searchWidget")).not.toHaveClass(/is-pushed/);
+  });
+
+  test("a push is dropped when another tab moved the other widget during the drag", async ({ liaPage, context }) => {
+    await placeSearch(liaPage, { x: 0, y: 2, width: 4 });
+    const from = await zoneCenter(notesZone(liaPage, "bottom"));
+    const target = await gridLine(liaPage, 1, 3);
+    await pressAndMove(liaPage, from, { x: from.x, y: target.y + 20 });
+    await expect.poll(() => searchRow(liaPage)).toBe(3);
+
+    const other = await context.newPage();
+    await other.goto(liaPage.url());
+    await other.locator("#controlBar:not(.is-loading)").waitFor();
+    await other.evaluate(async () => {
+      await persistWidgetLayout({ searchWidget: { ...state.searchWidget, x: 3, y: 2 } });
+    });
+    await other.close();
+    await expect.poll(() => liaPage.evaluate(() => state.searchWidget.x)).toBe(3);
+
+    // The other tab's layout wins: nothing from the drag is saved.
+    await liaPage.mouse.up();
+    await settle(liaPage);
+    const after = await readActiveProfile(liaPage);
+    expect(after.searchWidget).toMatchObject({ x: 3, y: 2, width: 4 });
+    expect(after.notesWidget).toMatchObject({ width: 2, height: 2 });
+    expect(await searchColumn(liaPage)).toBe(3);
+  });
+
+  test("a release saves nothing when another tab's shortcut would change what the preview showed", async ({ liaPage, context }) => {
+    await placeSearch(liaPage, { x: 0, y: 2, width: 4 });
+    const from = await zoneCenter(notesZone(liaPage, "bottom"));
+    const lastRow = await gridLine(liaPage, 1, 4);
+    await pressAndMove(liaPage, from, { x: from.x, y: lastRow.y - 10 });
+    await expect.poll(() => searchCells(liaPage)).toEqual({ column: 2, row: 2, span: 4 });
+
+    // Stand in for the moment between another tab's save and this tab
+    // hearing of it: the drag keeps running though the shortcuts changed.
+    await liaPage.evaluate(() => {
+      window.keepDragsForTest = cancelGridDrags;
+      window.cancelGridDrags = () => {};
+    });
+    const other = await context.newPage();
+    await other.goto(liaPage.url());
+    await other.locator("#controlBar:not(.is-loading)").waitFor();
+    await other.evaluate(async () => {
+      await persistWidgetLayout({ tiles: [...state.tiles, {
+        id: "late", title: "Late", url: "https://late.example/", iconMode: "monogram", image: "", x: 5, y: 2
+      }] });
+    });
+    await other.close();
+    await expect.poll(() => liaPage.evaluate(() => state.tiles.some((tile) => tile.id === "late"))).toBe(true);
+
+    // With that shortcut, Search would land somewhere the preview never
+    // showed, so the release saves nothing.
+    await liaPage.mouse.up();
+    await settle(liaPage);
+    await liaPage.evaluate(() => { window.cancelGridDrags = window.keepDragsForTest; });
+    const after = await readActiveProfile(liaPage);
+    expect(after.searchWidget).toMatchObject({ x: 0, y: 2, width: 4 });
+    expect(after.notesWidget).toMatchObject({ width: 2, height: 2 });
+    expect(after.tiles.find((tile) => tile.id === "late")).toMatchObject({ x: 5, y: 2 });
+    expect(await searchCells(liaPage)).toEqual({ column: 0, row: 2, span: 4 });
+    await expect(liaPage.locator("#notesWidget")).not.toHaveClass(/is-resizing/);
   });
 
   test("Escape cancels a resize without saving", async ({ liaPage }) => {

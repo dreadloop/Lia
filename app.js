@@ -4932,11 +4932,15 @@ function stopNotesDrag() {
 // ── Widget edge resize ────────────────────────────────────────────────────
 //
 // Dragging an edge or a corner of Notes, or either end of Search, resizes the
-// widget a cell at a time. The opposite edges stay put, the dragged edge stops
-// at the grid edge, the minimum size and the other widget, which a resize
-// never pushes, and shortcuts the widget would cover move to the nearest empty
-// cells as the drag goes, as they do for the settings dialogs' size controls.
-// Release saves, with Undo when anything else moved. Escape, a blur and a
+// widget a cell at a time. The opposite edges stay put, and the dragged edge
+// stops at the grid edge and the minimum size. The other widget moves out of
+// the way but keeps its size: it slides along with the dragged edge, and once
+// that would take it off the grid it moves to the nearest place that fits,
+// favoring places that move fewer shortcuts. Dragging back undoes either.
+// Only when no place fits does the edge stop at it. Shortcuts either widget
+// would cover move to the nearest empty cells as the drag goes, as they do for
+// the settings dialogs' size controls. Release saves both widgets, with Undo
+// when anything else moved. Escape, a blur and a
 // profile view change cancel it. The size controls in the settings dialogs
 // stay the keyboard's way to resize.
 
@@ -4977,8 +4981,9 @@ function widgetResizePointerLines(clientX, clientY) {
 
 /**
  * Resizes the Notes or Search widget of `layout` by moving the edges in
- * `edges` (see prepareWidgetEdgeResize). Returns `{ widget, tiles,
- * changedTiles, stop }` with the widget in its stored shape, or
+ * `edges` (see prepareWidgetEdgeResize). Returns `{ widget, peer, peerWidget, push, tiles,
+ * changedTiles, stop }` with the widget in its stored shape and `peerWidget`
+ * the other widget's record when it moves, otherwise null, or
  * `{ blocked: "space" }`.
  */
 function prepareWidgetEdgeChange(kind, edges, layout, bounds = gridBounds()) {
@@ -4995,18 +5000,24 @@ function prepareWidgetEdgeChange(kind, edges, layout, bounds = gridBounds()) {
   );
   if (result.blocked) return result;
   const { x, y, width, height } = result.widget;
+  const peer = result.push ? result.peer : null;
   return {
     ...result,
     widget: notes
       ? { ...layout.notesWidget, x, y, width, height }
-      : { ...layout.searchWidget, x, y, width }
+      : { ...layout.searchWidget, x, y, width },
+    peerWidget: peer && (notes
+      ? { ...layout.searchWidget, x: peer.x, y: peer.y }
+      : { ...layout.notesWidget, x: peer.x, y: peer.y })
   };
 }
 
-// The resized widget as the running resize shows it, or null.
+// Search or Notes as the running resize shows it: the resized widget, or the
+// other one where the resize moved it. Null when the resize leaves it alone.
 function resizingWidgetPreview(kind) {
   const resize = state.widgetResizing;
-  return resize?.kind === kind && resize.preview ? resize.preview.widget : null;
+  if (!resize?.preview) return null;
+  return resize.kind === kind ? resize.preview.widget : resize.preview.peerWidget;
 }
 
 function handleWidgetResizePointerDown(event) {
@@ -5106,20 +5117,27 @@ function updateWidgetResize() {
   else renderGridPreview();
 }
 
-// Draws the running resize: the widget at its new size, the size label on
-// its top edge, and the red stop state. Rendering either widget calls this
-// again, so the preview survives a render during the drag.
+// Draws the running resize: the widget at its new size, the other widget
+// where it moved, the size label on the widget's top edge, and the red stop
+// state. Rendering either widget calls this again, so the preview survives a
+// render during the drag.
 function applyWidgetResizePreview() {
   const resize = state.widgetResizing;
   if (!resize?.moved) return;
   const element = widgetElement(resize.kind);
+  const peerKind = resize.kind === "notes" ? "search" : "notes";
   element.classList.toggle("is-resize-stopped", Boolean(resize.stop));
   const widget = resize.preview?.widget;
   if (widget) {
+    // The other widget goes back to its own place when a step no longer
+    // moves it, so it is placed on every step.
+    const peer = resize.preview.peerWidget
+      || (peerKind === "notes" ? state.notesWidget : state.searchWidget);
     previewWidgetPlacements(resize.kind === "notes"
-      ? { notes: widget, search: { enabled: false } }
-      : { search: widget, notes: { enabled: false } });
+      ? { notes: widget, search: peer }
+      : { search: widget, notes: peer });
   }
+  widgetElement(peerKind).classList.toggle("is-pushed", Boolean(resize.preview?.peerWidget));
   const rect = widget
     ? (resize.kind === "notes" ? notesWidgetRect(widget) : searchWidgetRect(widget))
     : resize.start;
@@ -5141,10 +5159,14 @@ function applyWidgetResizePreview() {
   widgetResizeColumns.textContent = single ? `Width ${rect.width}` : String(rect.width);
   widgetResizeRows.textContent = String(rect.height);
   const moves = widget ? resize.preview.changedTiles.length : 0;
+  const peerName = widgetName(peerKind);
   const warning = resize.stop === "peer"
-    ? `${widgetName(resize.kind === "notes" ? "search" : "notes")} is in the way`
+    ? `No room for ${peerName}`
     : resize.stop === "space" ? "Not enough empty cells" : "";
-  const note = warning || (moves ? `Moves ${moves}` : "");
+  const moved = widget && resize.preview.peerWidget
+    ? (moves ? `Moves ${peerName} and ${moves}` : `Moves ${peerName}`)
+    : (moves ? `Moves ${moves}` : "");
+  const note = warning || moved;
   widgetResizeWarning.textContent = note;
   widgetResizeWarning.hidden = !note;
   widgetResizeSize.classList.toggle("is-invalid", Boolean(warning));
@@ -5184,15 +5206,26 @@ async function finishWidgetResize(resize) {
         return null;
       }
       const result = prepareWidgetEdgeChange(kind, resize.edges, profile, sanitizeSettings(profile.settings));
-      if (result.blocked) return null;
+      // Another tab can change the shortcuts or the grid after the last
+      // preview step but before this tab hears of it. Save only what the
+      // preview showed, so nothing lands where the user didn't see it.
+      if (result.blocked || !sameWidgetResizeResult(result, preview)) return null;
       return kind === "notes"
-        ? { tiles: result.tiles, notesWidget: result.widget }
-        : { tiles: result.tiles, searchWidget: result.widget };
+        ? { tiles: result.tiles, notesWidget: result.widget, searchWidget: result.peerWidget || undefined }
+        : { tiles: result.tiles, searchWidget: result.widget, notesWidget: result.peerWidget || undefined };
     });
     if (committed) renderTiles();
   } finally {
     renderWidgetsAfterResize();
   }
+}
+
+function sameWidgetResizeResult(left, right) {
+  const placement = (record) => record && [record.x, record.y, record.width, record.height].join();
+  const moves = (result) => result.changedTiles.map((tile) => `${tile.id}:${tile.x},${tile.y}`).sort().join();
+  return placement(left.widget) === placement(right.widget)
+    && placement(left.peerWidget) === placement(right.peerWidget)
+    && moves(left) === moves(right);
 }
 
 function renderWidgetsAfterResize() {
@@ -5215,7 +5248,7 @@ function stopWidgetResize() {
   stopDragAutoScroll();
   if (resize?.zone.hasPointerCapture?.(resize.pointerId)) resize.zone.releasePointerCapture(resize.pointerId);
   for (const element of [notesWidgetElement, searchWidgetElement]) {
-    element.classList.remove("is-resizing", "is-resize-stopped");
+    element.classList.remove("is-resizing", "is-resize-stopped", "is-pushed");
   }
   delete document.documentElement.dataset.resizeCursor;
   document.documentElement.style.removeProperty("--resize-cursor");

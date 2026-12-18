@@ -603,31 +603,52 @@ nearest lines and, when they change, calls `prepareWidgetEdgeResize` in
 
 - Only the held edges move. Each is clamped to the grid and the minimum size
   (`widgetSizeLimits`); the opposite edges never move.
-- If the result overlaps the visible other widget, the held edge on each axis
-  where the other widget lies wholly beyond the original stops at its near
-  side, and the stopped rectangle with the largest area wins, so a corner drag
-  that meets the other widget keeps following the pointer on the free axis. The
-  result reports `stop: "peer"`. The other widget never moves.
-- Shortcuts the new rectangle covers move to the nearest empty cells by the
+- If the result overlaps the visible other widget, that widget moves, whole
+  and never resized (`push` in the result):
+  - First it slides along each held edge that crossed onto its side, just far
+    enough to sit against the new edge (`push: "along"`). A corner tries both
+    axes; the shorter slide that stays on the grid wins.
+  - When no slide stays on the grid, it goes to the place on the grid that
+    clears the result with the lowest straight-line distance from its own
+    place plus one for each shortcut it would cover, so a slightly farther
+    place beats moving a row of shortcuts but an empty corner across the board
+    does not. Ties go to the nearer place, then reading order
+    (`nearestPeerPlace`, `push: "relocate"`).
+  - When no place fits, the held edge on each axis where the other widget lies
+    wholly beyond the original stops at its near side, and the stopped
+    rectangle with the largest area wins, so a corner drag that meets it keeps
+    following the pointer on the free axis. The result reports `stop: "peer"`
+    and the other widget stays.
+  Each step starts from the committed layout, so the other widget's place
+  depends only on the current edges: dragging back slides it back, and once
+  the result no longer overlaps its own place, it is home.
+- Shortcuts either widget covers move to the nearest empty cells by the
   rule widget resizes share. A size that needs more empty cells than exist
   returns `blocked: "space"`, and the drag keeps the last size that fit.
 
-The preview uses the drag machinery: `previewWidgetPlacements` draws the
-widget, `previewShortcutMoves` slides covered shortcuts with the amber dot, and
-`dropPreviewKey` "resize" shows the empty-cell slots, which read the resized
-widget through `resizingWidgetPreview`. A pill (`#widgetResizeSize`, styled
+The preview uses the drag machinery: `previewWidgetPlacements` draws both
+widgets, the other one where the step put it or at its own place,
+`previewShortcutMoves` slides covered shortcuts with the amber dot, and
+`dropPreviewKey` "resize" shows the empty-cell slots, which read both widgets
+through `resizingWidgetPreview`. A moved widget carries `is-pushed`, which
+brightens its outline like the resizing widget's, and slides on its own
+transform transition, passing over shortcuts as `is-sliding`. A pill (`#widgetResizeSize`, styled
 like the grid size label) straddles the middle of the widget's top outline,
 the Notes card's top edge or the top of the Search bar: "4 × 3" for Notes,
-"Width 6" for Search, then how many shortcuts move, or in red why the edge
-stopped ("Search is in the way", "Not enough empty cells"). A stopped edge also
+"Width 6" for Search, then what moves ("Moves Search and 2", "Moves 3"), or
+in red why the edge stopped ("No room for Search", "Not enough empty cells"). A stopped edge also
 turns the outline red (`is-resize-stopped`). Auto-scroll,
 `replayDragPointer`, and `rebaseDragToLayout` treat the resize like a drag, so
 it follows a scrolling board and a window resize.
 
 Release saves through `persistUndoableWidgetLayout`, which offers Undo when
-shortcuts moved. The save recomputes the resize against the profile in the
-save queue and is dropped, restoring the widget, unless both widgets still
-match where the drag started. Escape, a window blur, a keyboard click, and a
+shortcuts or the other widget moved. The save recomputes the resize against
+the profile in the save queue and writes both widgets and the shortcuts in one
+record. It is dropped, restoring both widgets, unless both widgets still match
+where the drag started and the recomputed widget, other widget and shortcut
+moves match the last preview (`sameWidgetResizeResult`), so a shortcut or grid
+change from another tab that this tab has not heard of yet never lands a
+layout the user didn't see. Escape, a window blur, a keyboard click, and a
 profile view change cancel it through `cancelGridDrags`. While the resize runs,
 the root carries `data-resize-cursor` so the band's cursor holds wherever the
 pointer goes.

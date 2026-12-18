@@ -200,7 +200,7 @@ exercises. These suites are good starting points:
 | `notes-persistence.test.cjs` | Notes drafts, silent retry, and failed-save recovery |
 | `search-policy.test.cjs` | Search providers, sanitation, and rectangular occupancy and relocation |
 | `duplicate-placement.test.cjs` | Nearest free cell for a duplicated shortcut: tie-breaking, widget footprints, and a full grid |
-| `widget-resize.test.cjs` | Widget size bounds, growth direction, sliding the other widget, edge-drag resizes that stop at the other widget, and nearest-cell shortcut moves (shared with grid shrinks) |
+| `widget-resize.test.cjs` | Widget size bounds, growth direction, sliding the other widget, edge-drag resizes that push or move the other widget and stop only when nothing fits, and nearest-cell shortcut moves (shared with grid shrinks) |
 | `widget-layout-undo.test.cjs` | Layout snapshots for widget move, resize, and grid-shrink Undo: what counts as a change, side-effect counts, and restoring positions without other fields |
 | `import-export.test.cjs` | Export version 2, asset deduplication, and transfer limits |
 | `icon-pipeline.test.cjs` | Remote-icon limits and cache-maintenance protections |
@@ -618,7 +618,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Copy and paste | `shortcut-copy-policy.js`, `app.js` | selection keys, bulk add, active-profile saves, asset cleanup, `tests/e2e/shortcut-paste.spec.cjs` |
 | New shortcut marks | `new-shortcut-policy.js`, `app.js`, `styles.css`, `newtab.html` | every add path, Undo, imports, tile drag and selection, cross-tab sync, `tests/e2e/new-shortcut-mark.spec.cjs` |
 | Move previews | `app.js`, `styles.css` | Search, Notes, and group drags, widget size drafts, grid slider scrub and release, cancel and failed saves, `tests/e2e/move-preview.spec.cjs` |
-| Widget edge resize | `widget-layout-policy.js`, `app.js`, `styles.css`, `newtab.html` | the resize cursor, and no edge cursor during other drags and selection, Undo, Escape and blur cancels, auto-scroll, the settings Size controls, the settings buttons' click areas, `tests/e2e/widget-edge-resize.spec.cjs` |
+| Widget edge resize | `widget-layout-policy.js`, `app.js`, `styles.css`, `newtab.html` | the resize cursor, and no edge cursor during other drags and selection, pushing and moving the other widget (corner pushes, moves over shortcuts, dragging back), Undo and Cmd+Z, Escape and blur cancels, a release after another tab changed the layout, auto-scroll, the settings Size controls, the settings buttons' click areas, `tests/e2e/widget-edge-resize.spec.cjs` |
 | Moved shortcut marks | `widget-layout-policy.js`, `app.js`, `styles.css`, `newtab.html` | grid resize, widget resize and drop, Search and Notes toggles, group drop, Undo, `tests/moved-shortcut-marks.test.cjs`, `tests/e2e/moved-shortcut-mark.spec.cjs` |
 | Link drop | `link-drop-policy.js`, `app.js` | text-field and control-bar exclusions, drop preview, title lookup consent, `tests/e2e/link-drop.spec.cjs` |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |

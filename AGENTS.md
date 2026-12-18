@@ -96,7 +96,7 @@ resizable from 2×2 up to the grid's size. It defaults off, retains text, color
 configuration, size, and position while hidden, and never participates in online
 features. Search and Notes are hard peer boundaries: neither may overlap the
 other, and neither may relocate or push the other, except that a resize may
-slide the other widget as described under Widget sizes. A widget drop may move
+move the other widget, never resizing it, as described under Widget sizes. A widget drop may move
 only shortcuts covered by that widget into cells it vacated. All grid, profile,
 import, recovery, undo, and context-menu paths must reserve both visible
 footprints at their stored sizes.
@@ -113,9 +113,16 @@ draft.
 
 Search and Notes sizes change from their settings dialogs, which preview the
 draft and persist it only on Save, and by dragging a widget's edge, which
-persists on release. An edge drag moves only the edges it holds, stops at the
-grid edge, the minimum size, and the other widget, which it never pushes, and
-Escape cancels it. Edges draw nothing; only the resize cursor shows on them,
+persists on release. An edge drag moves only the edges it holds and stops at
+the grid edge and the minimum size. A resize may move the other widget but
+never resizes it. An edge drag that reaches the other widget pushes it along,
+against the held edge; once that would leave the grid, the other widget goes to
+the nearest place that clears the drag instead, where each shortcut it would
+cover counts as one more cell of distance. Its place depends only on the
+current edges, so dragging back undoes a push or a move. Only when no place
+fits it does the edge stop at it, in red. Release saves both widgets
+in one record only if both still sit where the drag started, and Escape cancels
+it. Edges draw nothing; only the resize cursor shows on them,
 and not during another drag or a selection box. Resizing a widget and shrinking the grid
 are the deliberate exceptions to moving covered shortcuts only into vacated
 cells. Shortcuts a resized widget covers move to the nearest empty cells, the
@@ -123,7 +130,7 @@ board behind the dialog shows where, and its status line says how many move. Gro
 fills completely empty rows or columns beside the widget. A widget grows away
 from the other one when it can. Only when every position the resize allows
 overlaps the other widget does that widget slide, whole and in one straight
-line, just far enough to clear it; it is never resized, and no drag pushes it.
+line, just far enough to clear it; it is never resized.
 The board behind the dialog and the status line show the slide, and Save writes both widgets in one
 record only if the slide still matches the preview. A size that needs more
 empty cells than exist, or whose other widget has no such slide, is blocked,
@@ -523,7 +530,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Link drop | Only HTTP(S) links add to empty cells; text fields keep native drops; preview clears on exit and drop |
 | Search widget | One-row occupancy at its stored width; drops move covered shortcuts into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
 | Notes widget | Occupancy at its stored size; defaults off; local text autosaves; theme/custom color, size, position, and text persist; never overlaps Search |
-| Widget sizes | Steppers block edge, full-grid, and immovable-widget sizes with a visible reason; a resize slides the other widget only when nothing else fits, and Cancel puts it back; covered shortcuts move to the nearest empty cells; Cancel restores widget and shortcuts; a smaller grid shrinks widgets to fit and moves displaced shortcuts to the nearest empty cells; missing sizes load as 5×1 and 3×3; Undo appears only when other things moved and reports a changed layout instead of overwriting it; a grid shrink that moved or shrank something offers Undo of the grid size too, and consecutive slider steps merge into one Undo |
+| Widget sizes | Steppers block edge, full-grid, and immovable-widget sizes with a visible reason; a resize slides the other widget only when nothing else fits, and Cancel puts it back; an edge drag pushes the other widget along, then moves it to the nearest place that fits with shortcuts counted as distance, dragging back undoes either, it stops red only when no place fits, and Escape puts it back; covered shortcuts move to the nearest empty cells; Cancel restores widget and shortcuts; a smaller grid shrinks widgets to fit and moves displaced shortcuts to the nearest empty cells; missing sizes load as 5×1 and 3×3; Undo appears only when other things moved and reports a changed layout instead of overwriting it; a grid shrink that moved or shrank something offers Undo of the grid size too, and consecutive slider steps merge into one Undo |
 | Icons | Concurrency, cancellation, timeout-through-body-read, validation, object URL cleanup; a tab that unloads mid-decode keeps cached icons and the atlas; atlas fallback, invalidation, profile-switch guards, and shared cache budget; lasting failures block for 24 hours, temporary ones back off five minutes in memory and clear on `online` |
 | Monograms | The explicit Monogram mode makes no icon request; the chosen color, custom character, and fill persist across icon-source changes, import, and duplication; an empty character stays automatic |
 | Backgrounds | Cached offline load, error status, limits, eviction, object URL cleanup; a tab that unloads mid-decode keeps the cached original and derivative; gradient presets follow the effective theme, keep their own pattern, and survive reload, profile switch, and failed saves; the WebGL drawing stays dithered, stacks overlapping clouds like the CSS fallback (first layer on top), falls back to CSS without WebGL, and recovers a lost context when the tab becomes visible; orphan deletion checks stored metadata |

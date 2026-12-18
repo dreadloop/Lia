@@ -2359,9 +2359,10 @@ textarea::placeholder {
 }
 
 /* While a resize runs, the outline brightens, and turns red while the other
-   widget or a lack of empty cells stops the drag. */
-.notes-widget.is-resizing,
-.search-widget.is-resizing .search-widget-form {
+   widget or a lack of empty cells stops the drag. The other widget's outline
+   brightens too while the resize moves it. */
+.notes-widget:is(.is-resizing, .is-pushed),
+.search-widget:is(.is-resizing, .is-pushed) .search-widget-form {
   border-color: color-mix(in srgb, var(--ink) 24%, var(--glass-border));
 }
 

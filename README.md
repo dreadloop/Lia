@@ -33,7 +33,7 @@ access.
   search engines, four built-in chatbots, one custom HTTPS search engine, and
   one custom HTTPS chatbot.
 - Provides an optional local Notes widget with automatic saving.
-- Lets you resize Search and Notes from their settings.
+- Lets you resize Search and Notes by dragging an edge or from their settings.
 - Uses one of seven theme-matched soft gradients or a solid color with optional
   patterns, or an image from a URL or your device.
 - Maintains up to five independent profiles that can be renamed, reordered,

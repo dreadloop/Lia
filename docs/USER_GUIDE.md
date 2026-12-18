@@ -432,9 +432,15 @@ The pointer turns into a resize arrow on the edge; drag, and the widget
 grows or shrinks a cell at a time while its other edges stay put. A label shows
 the size, such as **4 × 3** or **Width 6**, and how many shortcuts will move.
 Shortcuts in the way slide to the nearest empty cells with the amber dot.
-The edge stops at the grid edge, at the smallest size, and at the other widget,
-which turns the edge red and names the widget in the way. Let go to keep the
-size, or press **Esc** first to put everything back. Nothing is drawn on the
+The edge stops at the grid edge and at the smallest size. If it reaches the
+other widget, that widget moves out of the way without changing size: it slides
+along with the edge, and when it reaches the grid edge it moves to the nearest
+place with room, counting each shortcut it would move as one more cell of
+distance. Drag back and it follows you back. Its outline lights up while it's
+moved, and the label names it. Only when the other widget has no
+place to go does the edge stop at it, in red. Let go to keep the
+size, or press **Esc** first to put everything back, including the other
+widget. Nothing is drawn on the
 edges, so the board looks the same as before until you drag one.
 
 You can also open a widget's settings from its three-dot control and use **Size**. Notes has
