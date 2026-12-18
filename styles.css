@@ -1330,9 +1330,52 @@ dialog .segmented span {
 /* The requested size, centered on the preview's top edge while a slider is
    held. The settings status line already announces the change, so this
    label is hidden from assistive technology. */
+.widget-resize-size {
+  position: absolute;
+  top: var(--resize-size-y, 0);
+  left: var(--resize-size-x, 0);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 160ms ease,
+    left 120ms ease-out,
+    top 120ms ease-out;
+}
+
+.widget-resize-size.is-visible {
+  opacity: 1;
+  transition-duration: 120ms;
+}
+
+.widget-resize-size.is-placing {
+  transition: opacity 120ms ease;
+}
+
+/* Search has one row, so its label reads "Width 6". */
+.widget-resize-size.is-single :is(.grid-preview-size-times, #widgetResizeRows) {
+  display: none;
+}
+
+/* How many shortcuts the resize moves, in grey; a stop's reason in red. */
+.widget-resize-size:not(.is-invalid) .grid-preview-size-warning {
+  color: #c9c9cf;
+  font-weight: 500;
+}
+
+.widget-resize-size.is-invalid {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 107, 107, 0.55),
+    0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
 .grid-preview-size {
   top: var(--grid-preview-y);
   left: calc(var(--grid-preview-x) + var(--grid-preview-width) / 2 + var(--grid-preview-size-shift, 0px));
+}
+
+/* The grid size and a widget resize label their sizes the same way. */
+.grid-preview-size,
+.widget-resize-size {
   z-index: 5;
   display: flex;
   align-items: center;
@@ -1366,6 +1409,7 @@ dialog .segmented span {
   color: #ff8a8a;
 }
 
+.widget-resize-size .grid-preview-size-warning:empty,
 .grid-preview-size-warning[hidden] {
   display: none;
 }
@@ -2131,7 +2175,6 @@ textarea::placeholder {
   --notes-inset-bottom: calc(var(--cell) - var(--tile-padding-top) - var(--icon));
   width: calc(var(--notes-width) - 2 * var(--widget-inline-inset));
   height: calc(var(--notes-height) - var(--notes-inset-top) - var(--notes-inset-bottom));
-  overflow: hidden;
   /* Every note background shares the glass rim, so the outline stays the same
      whatever the note's color and text color. */
   border: 1px solid var(--glass-border);
@@ -2182,6 +2225,10 @@ textarea::placeholder {
   white-space: pre-wrap;
   overflow: auto;
   touch-action: pan-y;
+  /* The card does not clip its children, so its resize handles can sit
+     across its outline. The note text and its scrollbar stay inside the
+     card's rounded corners. */
+  clip-path: inset(0 round calc(var(--radius-lg) - 1px));
 }
 
 .notes-widget-input::placeholder { color: color-mix(in srgb, var(--notes-ink) 58%, transparent); }
@@ -2228,7 +2275,8 @@ textarea::placeholder {
   grid-row: 1;
   align-self: end;
   justify-self: start;
-  z-index: 1;
+  /* Above the resize bands, whose top-right corner reaches the button's rim. */
+  z-index: 3;
   display: grid;
   place-items: center;
   width: var(--notes-config-size);
@@ -2251,6 +2299,106 @@ textarea::placeholder {
 
 .notes-widget-config:active,
 .notes-widget.dragging .notes-widget-config { cursor: grabbing; }
+
+/* ── Widget edge resize ─────────────────────────────────────────────────
+   Each edge and corner of Notes, and each rounded end of Search, has a thin
+   band across its outline that resizes the widget when dragged. A band shows
+   nothing: it only changes the cursor, like a window edge, so normal use
+   looks the same as before. */
+.widget-resize {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.notes-widget > .widget-resize {
+  /* The card's border box, not its padding box. */
+  inset: -1px;
+}
+
+.widget-resize-zone {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.widget-resize-zone[data-edge="top"],
+.widget-resize-zone[data-edge="bottom"] { left: 14px; right: 14px; height: 12px; cursor: ns-resize; }
+.widget-resize-zone[data-edge="left"],
+.widget-resize-zone[data-edge="right"] { top: 14px; bottom: 14px; width: 12px; cursor: ew-resize; }
+.widget-resize-zone[data-edge="top"] { top: -6px; }
+.widget-resize-zone[data-edge="bottom"] { bottom: -6px; }
+.widget-resize-zone[data-edge="left"] { left: -6px; }
+.widget-resize-zone[data-edge="right"] { right: -6px; }
+.widget-resize-zone:is([data-edge="top-left"], [data-edge="top-right"],
+  [data-edge="bottom-left"], [data-edge="bottom-right"]) { width: 22px; height: 22px; }
+.widget-resize-zone[data-edge="top-left"] { top: -8px; left: -8px; cursor: nwse-resize; }
+.widget-resize-zone[data-edge="top-right"] { top: -8px; right: -8px; cursor: nesw-resize; }
+.widget-resize-zone[data-edge="bottom-left"] { bottom: -8px; left: -8px; cursor: nesw-resize; }
+.widget-resize-zone[data-edge="bottom-right"] { bottom: -8px; right: -8px; cursor: nwse-resize; }
+
+/* Search's ends are half circles. Each end's band is an arc on the same
+   circle as the end, so it follows the curve. Drawn for the left end and
+   mirrored for the right. */
+.widget-resize-cap {
+  position: absolute;
+  top: calc(50% - var(--search-bar-height) / 2);
+  width: var(--search-bar-height);
+  height: var(--search-bar-height);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.widget-resize-cap[data-edge="left"] { left: var(--widget-inline-inset); }
+.widget-resize-cap[data-edge="right"] {
+  left: calc(100% - var(--widget-inline-inset) - var(--search-bar-height));
+  transform: scaleX(-1);
+}
+
+.widget-resize-cap .widget-resize-zone {
+  position: static;
+  fill: none;
+  stroke: transparent;
+  stroke-width: 15px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+  cursor: ew-resize;
+}
+
+/* While a resize runs, the outline brightens, and turns red while the other
+   widget or a lack of empty cells stops the drag. */
+.notes-widget.is-resizing,
+.search-widget.is-resizing .search-widget-form {
+  border-color: color-mix(in srgb, var(--ink) 24%, var(--glass-border));
+}
+
+.notes-widget.is-resizing.is-resize-stopped,
+.search-widget.is-resizing.is-resize-stopped .search-widget-form {
+  border-color: rgba(255, 107, 107, 0.7);
+}
+
+/* A resize snaps the widget a cell at a time and eases between cells. */
+.notes-widget.is-resizing,
+.search-widget.is-resizing {
+  transition:
+    width 120ms ease-out,
+    height 120ms ease-out,
+    transform 120ms ease-out;
+}
+
+/* Edges take no pointer during another drag, a selection box or a widget
+   move, so the cursor never turns into a resize arrow then. */
+.grid:is(.is-drop-previewing, :has(> .selection-marquee:not([hidden]))) .widget-resize-zone,
+.search-widget.dragging .widget-resize-zone,
+.notes-widget.dragging .widget-resize-zone {
+  pointer-events: none;
+}
+
+/* The pointer keeps the band's cursor until release, wherever it goes. */
+:root[data-resize-cursor] * {
+  cursor: var(--resize-cursor) !important;
+}
 
 .tile-dialog,
 .bulk-dialog,

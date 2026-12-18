@@ -114,7 +114,7 @@ test("the grid preview draws icon-shaped slots, with no edge, lines or fill", ()
   const zIndex = (selector) => Number(ruleBody(selector).match(/z-index:\s*(\d+);/)[1]);
   const tile = zIndex("\n.tile {");
   assert.ok(zIndex(".grid-preview-tray,\n.grid-preview-slots {") < tile);
-  assert.match(ruleBody("\n.grid-preview-size {"), /z-index:\s*5;/);
+  assert.match(ruleBody("\n.grid-preview-size,\n.widget-resize-size {"), /z-index:\s*5;/);
 });
 
 test("a size too small shows a soft red tray and dims the board", () => {

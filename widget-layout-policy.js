@@ -510,6 +510,89 @@
     return { widget: placed, peer: push ? nextPeer : peer, push, ...relocated };
   }
 
+  /**
+   * Resizes a visible widget by dragging one edge or one corner, with the
+   * opposite edges pinned. `edges` gives the cell line each dragged edge
+   * should reach: `left` and `right` are column lines from 0 to the grid's
+   * column count, `top` and `bottom` row lines. Edges left out stay put.
+   * `minimum` is `{ width, height }`. Each dragged edge stops at the grid edge
+   * and at the widget's minimum size, and also at the other widget (`peer`,
+   * `{ enabled, x, y, width, height }` or null), which never moves: a drag
+   * goes where the pointer says, so it never pushes.
+   *
+   * Returns `{ widget, tiles, changedTiles, stop }`. `stop` is "peer" when the
+   * other widget cut the drag short and null otherwise. Shortcuts the widget
+   * covers move to the nearest empty cells, as for every resize. Returns
+   * `{ blocked: "space" }` when the grid has too few empty cells for them.
+   */
+  function prepareWidgetEdgeResize(tiles, widget, edges, peer, bounds, minimum) {
+    const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+    const right = widget.x + widget.width;
+    const bottom = widget.y + widget.height;
+    const next = {
+      left: edges.left === undefined ? widget.x : clamp(edges.left, 0, right - minimum.width),
+      right: edges.right === undefined ? right : clamp(edges.right, widget.x + minimum.width, bounds.columns),
+      top: edges.top === undefined ? widget.y : clamp(edges.top, 0, bottom - minimum.height),
+      bottom: edges.bottom === undefined ? bottom : clamp(edges.bottom, widget.y + minimum.height, bounds.rows)
+    };
+    // Each edge above is clamped against the other edge's old place. When a
+    // caller moves both edges of an axis, clamp the far one against the near
+    // one's new place too, so the widget never ends up below its minimum.
+    if (edges.left !== undefined && edges.right !== undefined) {
+      next.right = clamp(edges.right, next.left + minimum.width, bounds.columns);
+    }
+    if (edges.top !== undefined && edges.bottom !== undefined) {
+      next.bottom = clamp(edges.bottom, next.top + minimum.height, bounds.rows);
+    }
+    const toRectangle = ({ left, right: end, top, bottom: foot }) => ({
+      ...widget, x: left, y: top, width: end - left, height: foot - top
+    });
+    const visiblePeer = peer?.enabled ? peer : null;
+    const overlapsPeer = (rectangle) => Boolean(visiblePeer) && rectanglesOverlap(
+      { ...rectangle, enabled: true }, rectangle.width, rectangle.height,
+      visiblePeer, visiblePeer.width, visiblePeer.height
+    );
+    let placed = toRectangle(next);
+    let stop = null;
+    if (overlapsPeer(placed)) {
+      stop = "peer";
+      // The widget and the other one never overlap, so they are apart along
+      // at least one axis, and a dragged edge that crosses onto the other
+      // widget's side stops at its near edge. A corner can stop on either
+      // axis or both; the largest result that clears it wins, so the edge
+      // that has room keeps following the pointer.
+      const peerRight = visiblePeer.x + visiblePeer.width;
+      const peerBottom = visiblePeer.y + visiblePeer.height;
+      const xStop = edges.left !== undefined && peerRight <= widget.x ? { left: Math.max(next.left, peerRight) }
+        : edges.right !== undefined && visiblePeer.x >= right ? { right: Math.min(next.right, visiblePeer.x) }
+          : null;
+      const yStop = edges.top !== undefined && peerBottom <= widget.y ? { top: Math.max(next.top, peerBottom) }
+        : edges.bottom !== undefined && visiblePeer.y >= bottom ? { bottom: Math.min(next.bottom, visiblePeer.y) }
+          : null;
+      const candidates = [xStop, yStop, xStop && yStop ? { ...xStop, ...yStop } : null]
+        .filter(Boolean)
+        .map((change) => toRectangle({ ...next, ...change }))
+        .filter((rectangle) => !overlapsPeer(rectangle));
+      // Unreachable while the two widgets never overlap; kept so a damaged
+      // layout keeps the widget's own size instead of covering the other one.
+      placed = candidates.reduce((best, rectangle) => (
+        !best || rectangle.width * rectangle.height > best.width * best.height ? rectangle : best
+      ), null) || { ...widget };
+    }
+    const peerArea = visiblePeer ? visiblePeer.width * visiblePeer.height : 0;
+    if (tiles.length + placed.width * placed.height + peerArea > bounds.columns * bounds.rows) {
+      return { blocked: "space" };
+    }
+    const blocked = rectangleCellKeys({ ...placed, enabled: true }, placed.width, placed.height);
+    if (visiblePeer) {
+      for (const key of rectangleCellKeys(visiblePeer, visiblePeer.width, visiblePeer.height)) blocked.add(key);
+    }
+    const relocated = relocateTilesToNearest(tiles, blocked, bounds);
+    // Unreachable after the area check above.
+    if (!relocated) return { blocked: "space" };
+    return { widget: placed, stop, ...relocated };
+  }
+
   function profileLayoutHasSpace(tiles, rectangles, bounds) {
     const reserved = rectangles.reduce((total, rectangle) => (
       total + (rectangle.widget?.enabled ? rectangle.width * rectangle.height : 0)
@@ -618,6 +701,7 @@
     notesWidgetSize,
     placementBlocker,
     prepareNotesDrop,
+    prepareWidgetEdgeResize,
     prepareWidgetResize,
     profileLayoutHasSpace,
     rectangleCellKeys,

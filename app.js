@@ -228,6 +228,7 @@ const {
   notesWidgetSize,
   placementBlocker,
   prepareNotesDrop,
+  prepareWidgetEdgeResize,
   prepareWidgetResize,
   profileLayoutHasSpace: combinedProfileLayoutHasSpace,
   relocateTilesToNearest,
@@ -369,6 +370,7 @@ const state = {
   dragging: null,
   searchDragging: null,
   notesDragging: null,
+  widgetResizing: null,
   dropPreviewKey: "",
   dropPreviewTargets: [],
   shortcutMovePreview: { moves: new Map(), origin: { x: 0, y: 0 }, markedIds: null, holds: 0 },
@@ -559,6 +561,10 @@ const notesInput = document.querySelector("#notesInput");
 const notesSaveStatus = document.querySelector("#notesSaveStatus");
 const notesRetryButton = document.querySelector("#notesRetryButton");
 const notesConfigButton = document.querySelector("#notesConfigButton");
+const widgetResizeSize = document.querySelector("#widgetResizeSize");
+const widgetResizeColumns = document.querySelector("#widgetResizeColumns");
+const widgetResizeRows = document.querySelector("#widgetResizeRows");
+const widgetResizeWarning = document.querySelector("#widgetResizeWarning");
 const notesConfigDialog = document.querySelector("#notesConfigDialog");
 const notesConfigForm = document.querySelector("#notesConfigForm");
 const notesColorModeInputs = [...document.querySelectorAll('input[name="notesColorMode"]')];
@@ -898,6 +904,8 @@ async function init() {
   });
   notesInput.addEventListener("blur", () => { void flushNotesDraft().catch(reportStorageChangeError); });
   notesConfigButton.addEventListener("pointerdown", handleNotesPointerDown);
+  searchWidgetElement.addEventListener("pointerdown", handleWidgetResizePointerDown);
+  notesWidgetElement.addEventListener("pointerdown", handleWidgetResizePointerDown);
   notesConfigButton.addEventListener("click", handleNotesConfigClick);
   document.addEventListener("keydown", handleGridDragEscape);
   addEventListener("blur", cancelGridDrags);
@@ -908,7 +916,7 @@ async function init() {
   // click of its own, and its next move would close what opened.
   document.addEventListener("click", () => {
     if (state.dragging?.start.moved || state.searchDragging?.moved || state.notesDragging?.moved
-        || state.selectionGesture) cancelGridDrags();
+        || state.widgetResizing?.moved || state.selectionGesture) cancelGridDrags();
   }, true);
   // A slider held while the window loses focus may be released outside it,
   // where Lia never hears the release, so its preview ends like a drag.
@@ -4197,6 +4205,7 @@ function reapplyWidgetPreviews() {
     );
   }
   renderOpenWidgetSizeEditors();
+  applyWidgetResizePreview();
 }
 
 function renderOpenWidgetSizeEditors() {
@@ -4887,7 +4896,7 @@ async function handleNotesConfigSave(event) {
 
 function handleNotesPointerDown(event) {
   if (event.button !== 0 || !state.notesWidget.enabled
-      || state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) return;
+      || state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture) return;
   const { cell, gap } = gridMetrics();
   state.notesDragging = {
     pointerId: event.pointerId,
@@ -4984,6 +4993,301 @@ function stopNotesDrag() {
   notesWidgetElement.classList.remove("dragging");
   clearDropPreview({ landed: true });
   state.notesDragging = null;
+}
+
+// ── Widget edge resize ────────────────────────────────────────────────────
+//
+// Dragging an edge or a corner of Notes, or either end of Search, resizes the
+// widget a cell at a time. The opposite edges stay put, the dragged edge stops
+// at the grid edge, the minimum size and the other widget, which a resize
+// never pushes, and shortcuts the widget would cover move to the nearest empty
+// cells as the drag goes, as they do for the settings dialogs' size controls.
+// Release saves, with Undo when anything else moved. Escape, a blur and a
+// profile view change cancel it. The size controls in the settings dialogs
+// stay the keyboard's way to resize.
+
+// Which edges each band moves.
+const WIDGET_RESIZE_EDGES = {
+  left: { left: true },
+  right: { right: true },
+  top: { top: true },
+  bottom: { bottom: true },
+  "top-left": { top: true, left: true },
+  "top-right": { top: true, right: true },
+  "bottom-left": { bottom: true, left: true },
+  "bottom-right": { bottom: true, right: true }
+};
+const WIDGET_RESIZE_CURSORS = {
+  left: "ew-resize",
+  right: "ew-resize",
+  top: "ns-resize",
+  bottom: "ns-resize",
+  "top-left": "nwse-resize",
+  "bottom-right": "nwse-resize",
+  "top-right": "nesw-resize",
+  "bottom-left": "nesw-resize"
+};
+
+function widgetElement(kind) {
+  return kind === "notes" ? notesWidgetElement : searchWidgetElement;
+}
+
+// The pointer's place on the grid in cell lines: line n is the middle of the
+// gap before column or row n, so rounding gives the nearest line.
+function widgetResizePointerLines(clientX, clientY) {
+  const { cell, gap } = gridMetrics();
+  const stride = cell + gap;
+  const box = grid.getBoundingClientRect();
+  return { x: (clientX - box.left + gap / 2) / stride, y: (clientY - box.top + gap / 2) / stride };
+}
+
+/**
+ * Resizes the Notes or Search widget of `layout` by moving the edges in
+ * `edges` (see prepareWidgetEdgeResize). Returns `{ widget, tiles,
+ * changedTiles, stop }` with the widget in its stored shape, or
+ * `{ blocked: "space" }`.
+ */
+function prepareWidgetEdgeChange(kind, edges, layout, bounds = gridBounds()) {
+  const notes = kind === "notes";
+  const widget = notes ? notesWidgetRect(layout.notesWidget) : searchWidgetRect(layout.searchWidget);
+  const limits = widgetSizeLimits(kind, bounds);
+  const result = prepareWidgetEdgeResize(
+    layout.tiles,
+    widget,
+    edges,
+    peerWidgetRect(kind, layout),
+    bounds,
+    { width: limits.width.min, height: limits.height.min }
+  );
+  if (result.blocked) return result;
+  const { x, y, width, height } = result.widget;
+  return {
+    ...result,
+    widget: notes
+      ? { ...layout.notesWidget, x, y, width, height }
+      : { ...layout.searchWidget, x, y, width }
+  };
+}
+
+// The resized widget as the running resize shows it, or null.
+function resizingWidgetPreview(kind) {
+  const resize = state.widgetResizing;
+  return resize?.kind === kind && resize.preview ? resize.preview.widget : null;
+}
+
+function handleWidgetResizePointerDown(event) {
+  const zone = event.target.closest?.(".widget-resize-zone");
+  if (!zone || event.button !== 0 || !event.isPrimary) return;
+  const kind = event.currentTarget === notesWidgetElement ? "notes" : "search";
+  const layout = committedWidgetLayout();
+  if (!(kind === "notes" ? layout.notesWidget : layout.searchWidget).enabled
+      || state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing
+      || state.selectionGesture) return;
+  // No focus change, text selection, or press on what lies under the band.
+  event.preventDefault();
+  event.stopPropagation();
+  const edge = zone.dataset.edge;
+  const start = committedWidgetRect(kind);
+  const pointer = widgetResizePointerLines(event.clientX, event.clientY);
+  const dragged = WIDGET_RESIZE_EDGES[edge];
+  // How far the pointer sits from the edges it holds, so the edges keep that
+  // distance and a press slightly off the outline does not jump a cell.
+  const offset = {
+    x: dragged.left ? start.x - pointer.x : dragged.right ? start.x + start.width - pointer.x : 0,
+    y: dragged.top ? start.y - pointer.y : dragged.bottom ? start.y + start.height - pointer.y : 0
+  };
+  state.widgetResizing = {
+    kind,
+    edge,
+    zone,
+    start,
+    peer: peerWidgetRect(kind, layout),
+    offset,
+    pointerId: event.pointerId,
+    pointerX: event.clientX,
+    pointerY: event.clientY,
+    clientX: event.clientX,
+    clientY: event.clientY,
+    moved: false,
+    edges: null,
+    edgesKey: null,
+    preview: null,
+    stop: null
+  };
+  try {
+    zone.setPointerCapture(event.pointerId);
+  } catch {
+    // A pointer that already went away ends the resize on its own events.
+  }
+  document.addEventListener("pointermove", handleWidgetResizePointerMove);
+  document.addEventListener("pointerup", handleWidgetResizePointerUp);
+  document.addEventListener("pointercancel", handleWidgetResizePointerCancel);
+}
+
+function handleWidgetResizePointerMove(event) {
+  const resize = state.widgetResizing;
+  if (!resize || event.pointerId !== resize.pointerId) return;
+  resize.clientX = event.clientX;
+  resize.clientY = event.clientY;
+  if (!resize.moved) {
+    if (pointerTravel(resize.pointerX, resize.pointerY, event) < 3) return;
+    resize.moved = true;
+    closeFlyoutsForDrag();
+    const element = widgetElement(resize.kind);
+    element.classList.add("is-resizing");
+    document.documentElement.dataset.resizeCursor = resize.edge;
+    document.documentElement.style.setProperty("--resize-cursor", WIDGET_RESIZE_CURSORS[resize.edge]);
+    // The slots read from the drop preview's key, like a drag's.
+    state.dropPreviewKey = "resize";
+    state.dropPreviewTargets = [];
+  }
+  event.preventDefault();
+  trackDragAutoScroll(resize, event.clientX, event.clientY);
+  updateWidgetResize();
+}
+
+function updateWidgetResize() {
+  const resize = state.widgetResizing;
+  const pointer = widgetResizePointerLines(resize.clientX, resize.clientY);
+  const dragged = WIDGET_RESIZE_EDGES[resize.edge];
+  const edges = {};
+  if (dragged.left) edges.left = Math.round(pointer.x + resize.offset.x);
+  if (dragged.right) edges.right = Math.round(pointer.x + resize.offset.x);
+  if (dragged.top) edges.top = Math.round(pointer.y + resize.offset.y);
+  if (dragged.bottom) edges.bottom = Math.round(pointer.y + resize.offset.y);
+  const key = JSON.stringify(edges);
+  if (key === resize.edgesKey) return;
+  resize.edgesKey = key;
+  const result = prepareWidgetEdgeChange(resize.kind, edges, committedWidgetLayout());
+  if (result.blocked) {
+    // The widget stays at the last size that fit.
+    resize.stop = result.blocked;
+  } else {
+    resize.edges = edges;
+    resize.preview = result;
+    resize.stop = result.stop;
+  }
+  applyWidgetResizePreview();
+  if (!result.blocked) previewShortcutMoves(result.changedTiles);
+  else renderGridPreview();
+}
+
+// Draws the running resize: the widget at its new size, the size label on
+// its top edge, and the red stop state. Rendering either widget calls this
+// again, so the preview survives a render during the drag.
+function applyWidgetResizePreview() {
+  const resize = state.widgetResizing;
+  if (!resize?.moved) return;
+  const element = widgetElement(resize.kind);
+  element.classList.toggle("is-resize-stopped", Boolean(resize.stop));
+  const widget = resize.preview?.widget;
+  if (widget) {
+    previewWidgetPlacements(resize.kind === "notes"
+      ? { notes: widget, search: { enabled: false } }
+      : { search: widget, notes: { enabled: false } });
+  }
+  const rect = widget
+    ? (resize.kind === "notes" ? notesWidgetRect(widget) : searchWidgetRect(widget))
+    : resize.start;
+  const { cell, gap } = gridMetrics();
+  const stride = cell + gap;
+  // The label straddles the widget's top outline, centered on its width:
+  // the Notes card's top edge, or the top of the Search bar, which sits
+  // centered in its row. Both sides are inset alike, so the cell span's
+  // middle is the outline's middle too.
+  let outlineTop;
+  if (resize.kind === "notes") {
+    outlineTop = parseFloat(getComputedStyle(element).getPropertyValue("--notes-inset-top")) || 0;
+  } else {
+    const barHeight = parseFloat(getComputedStyle(element).getPropertyValue("--search-bar-height")) || 0;
+    outlineTop = (cell - barHeight) / 2;
+  }
+  const single = resize.kind === "search";
+  widgetResizeSize.classList.toggle("is-single", single);
+  widgetResizeColumns.textContent = single ? `Width ${rect.width}` : String(rect.width);
+  widgetResizeRows.textContent = String(rect.height);
+  const moves = widget ? resize.preview.changedTiles.length : 0;
+  const warning = resize.stop === "peer"
+    ? `${widgetName(resize.kind === "notes" ? "search" : "notes")} is in the way`
+    : resize.stop === "space" ? "Not enough empty cells" : "";
+  const note = warning || (moves ? `Moves ${moves}` : "");
+  widgetResizeWarning.textContent = note;
+  widgetResizeWarning.hidden = !note;
+  widgetResizeSize.classList.toggle("is-invalid", Boolean(warning));
+  const placing = !widgetResizeSize.classList.contains("is-visible");
+  if (placing) widgetResizeSize.classList.add("is-placing");
+  widgetResizeSize.style.setProperty("--resize-size-x", `${rect.x * stride + (rect.width * stride - gap) / 2}px`);
+  widgetResizeSize.style.setProperty("--resize-size-y", `${rect.y * stride + outlineTop}px`);
+  if (placing) {
+    getComputedStyle(widgetResizeSize).left;
+    widgetResizeSize.classList.remove("is-placing");
+  }
+  widgetResizeSize.classList.add("is-visible");
+}
+
+async function handleWidgetResizePointerUp(event) {
+  const resize = state.widgetResizing;
+  if (!resize || event.pointerId !== resize.pointerId) return;
+  await holdShortcutMovePreview(() => finishWidgetResize(resize));
+}
+
+async function finishWidgetResize(resize) {
+  stopWidgetResize();
+  const { kind, preview } = resize;
+  const rect = preview && (kind === "notes" ? notesWidgetRect(preview.widget) : searchWidgetRect(preview.widget));
+  if (!resize.moved || !rect || sameWidgetRect(rect, resize.start)) {
+    renderWidgetsAfterResize();
+    return;
+  }
+  try {
+    const committed = await persistUndoableWidgetLayout(kind, persistWidgetLayout, (profile) => {
+      // Both widgets must still be where the drag started, or the edges the
+      // pointer chose no longer mean the same size. Another tab's change then
+      // wins and the widget goes back.
+      const own = kind === "notes" ? notesWidgetRect(profile.notesWidget) : searchWidgetRect(profile.searchWidget);
+      const stored = { enabled: Boolean(own.enabled), x: own.x, y: own.y, width: own.width, height: own.height };
+      if (!samePlacement(resize.start, stored) || !samePlacement(resize.peer, peerWidgetRect(kind, profile))) {
+        return null;
+      }
+      const result = prepareWidgetEdgeChange(kind, resize.edges, profile, sanitizeSettings(profile.settings));
+      if (result.blocked) return null;
+      return kind === "notes"
+        ? { tiles: result.tiles, notesWidget: result.widget }
+        : { tiles: result.tiles, searchWidget: result.widget };
+    });
+    if (committed) renderTiles();
+  } finally {
+    renderWidgetsAfterResize();
+  }
+}
+
+function renderWidgetsAfterResize() {
+  renderNotesWidget();
+  renderSearchWidget();
+}
+
+function handleWidgetResizePointerCancel(event) {
+  const resize = state.widgetResizing;
+  if (!resize || (event && event.pointerId !== resize.pointerId)) return;
+  stopWidgetResize();
+  renderWidgetsAfterResize();
+}
+
+function stopWidgetResize() {
+  const resize = state.widgetResizing;
+  document.removeEventListener("pointermove", handleWidgetResizePointerMove);
+  document.removeEventListener("pointerup", handleWidgetResizePointerUp);
+  document.removeEventListener("pointercancel", handleWidgetResizePointerCancel);
+  stopDragAutoScroll();
+  if (resize?.zone.hasPointerCapture?.(resize.pointerId)) resize.zone.releasePointerCapture(resize.pointerId);
+  for (const element of [notesWidgetElement, searchWidgetElement]) {
+    element.classList.remove("is-resizing", "is-resize-stopped");
+  }
+  delete document.documentElement.dataset.resizeCursor;
+  document.documentElement.style.removeProperty("--resize-cursor");
+  widgetResizeSize.classList.remove("is-visible");
+  state.widgetResizing = null;
+  if (resize?.moved) clearDropPreview();
 }
 
 function hasSearchNewTabModifier(event, platform = globalThis.navigator?.userAgentData?.platform
@@ -5644,7 +5948,7 @@ async function handleSearchConfigSave(event) {
 
 function handleSearchPointerDown(event) {
   if (event.button !== 0 || !state.searchWidget.enabled
-      || state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) return;
+      || state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture) return;
   const { cell, gap } = gridMetrics();
   state.searchDragging = {
     pointerId: event.pointerId,
@@ -7466,7 +7770,7 @@ function handleGridContextMenu(event) {
 function handlePointerDown(event) {
   // A second pointer, such as a pen or a touch beside a mouse, starts nothing
   // while a drag or a selection box holds the board.
-  if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) return;
+  if (state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture) return;
   const tileElement = event.target.closest(".tile");
   if (!tileElement || event.button !== 0) return;
 
@@ -9764,7 +10068,7 @@ function setupControlBarAutoHide() {
     if (!state.autoHideControlBar || document.hidden) return;
     // Shortcut and widget drags and selection boxes often pass the edge; the
     // bar would cover the cells being targeted. Hide it until they end.
-    if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) {
+    if (state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture) {
       scheduleControlBarHide({ force: true });
       return;
     }
@@ -9814,7 +10118,7 @@ function setupControlBarAutoHide() {
   });
 
   controlBar.addEventListener("pointerenter", () => {
-    if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) return;
+    if (state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture) return;
     isControlBarHovered = true;
     revealControlBar();
   });
@@ -10718,7 +11022,7 @@ async function applyImportedConfigUnlocked(config) {
   // The import replaced the board the Undo was for, even when the active
   // profile keeps its ID, so the Undo ends as it does on a profile switch.
   dismissShortcutUndoNotification({ immediate: true });
-  if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) cancelGridDrags();
+  if (state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture) cancelGridDrags();
   state.activeProfileId = config.activeProfileId;
   state.activeProfile = nextActiveProfile;
   state.profilesEnabled = config.profilesEnabled;
@@ -12425,7 +12729,7 @@ function commitProfileView(profile, view, {
     }
     // A drag's coordinates and tile snapshot belong to the departing view.
     // Restore it before reconciliation, including refreshes of the same profile.
-    if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) cancelGridDrags();
+    if (state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture) cancelGridDrags();
     const isProfileSwitch = profile.id !== state.activeProfileId;
     if (isProfileSwitch) {
       suppressPositionTransitionsUntilPaint();
@@ -12685,7 +12989,7 @@ function profileIdForKeyboardShortcut(event, profiles) {
 
 function handleProfileKeyboardShortcut(event) {
   if (!state.profilesEnabled || !state.profileKeyboardShortcutsEnabled
-      || document.querySelector("dialog[open]") || state.dragging || state.searchDragging || state.notesDragging) return;
+      || document.querySelector("dialog[open]") || state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing) return;
   const profileId = profileIdForKeyboardShortcut(event, state.profiles);
   if (!profileId) return;
 
@@ -12723,6 +13027,7 @@ function handleSearchFocusShortcut(event) {
     || state.dragging
     || state.searchDragging
     || state.notesDragging
+    || state.widgetResizing
   ) {
     return;
   }
@@ -12951,7 +13256,8 @@ function replayDragPointer() {
   const [drag, move] = state.dragging ? [state.dragging, handlePointerMove]
     : state.searchDragging ? [state.searchDragging, handleSearchPointerMove]
       : state.notesDragging ? [state.notesDragging, handleNotesPointerMove]
-        : state.selectionGesture ? [state.selectionGesture, handleSelectionGestureMove]
+        : state.widgetResizing ? [state.widgetResizing, handleWidgetResizePointerMove]
+          : state.selectionGesture ? [state.selectionGesture, handleSelectionGestureMove]
           : [];
   if (drag?.clientX === undefined) return;
   move({ pointerId: drag.pointerId, clientX: drag.clientX, clientY: drag.clientY, preventDefault() {} });
@@ -13110,11 +13416,12 @@ function stopDragAutoScroll() {
 }
 
 function cancelGridDrags() {
-  const drag = state.dragging || state.searchDragging || state.notesDragging;
+  const drag = state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing;
   if (drag?.pointerId !== undefined) suppressCancelledDragClick(drag.pointerId);
   handlePointerCancel();
   handleSearchPointerCancel();
   handleNotesPointerCancel();
+  handleWidgetResizePointerCancel();
   cancelSelectionGesture();
 }
 
@@ -13163,7 +13470,7 @@ function handleGridDragEscape(event) {
     cancelSelectionGesture();
     return;
   }
-  if (!(state.dragging || state.searchDragging || state.notesDragging)) return;
+  if (!(state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing)) return;
   event.preventDefault();
   cancelGridDrags();
 }
@@ -13481,8 +13788,8 @@ function gridPreviewLayout() {
     rows,
     covered: gridPreviewCoveredCells(
       tiles,
-      state.searchDragging ? null : state.searchWidget,
-      state.notesDragging ? null : state.notesWidget,
+      state.searchDragging ? null : resizingWidgetPreview("search") || state.searchWidget,
+      state.notesDragging ? null : resizingWidgetPreview("notes") || state.notesWidget,
       state.dropPreviewTargets
     )
   };
@@ -13803,7 +14110,7 @@ function pointerTravel(fromX, fromY, event) {
 function handleSelectionPointerDown(event) {
   if (event.button !== 0 || !event.isPrimary) return;
   state.selectionPress = null;
-  if (state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture) return;
+  if (state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture) return;
   if (event.target.closest(".control-bar, #dismissEmptyProfileHintButton")) return;
   const tileElement = event.target.closest(".tile");
   const tileId = tileElement && findTile(tileElement.dataset.id) ? tileElement.dataset.id : null;
@@ -13959,6 +14266,7 @@ function selectionShortcutsBlocked(event) {
     || state.dragging
     || state.searchDragging
     || state.notesDragging
+    || state.widgetResizing
     || state.selectionGesture;
 }
 
@@ -15234,7 +15542,7 @@ function handleUndoShortcutKeydown(event) {
   if (event.repeat || !isUndoShortcut(event)) return;
   if (document.querySelector("dialog[open]")
       || !copyToMenu.hidden || !searchProviderMenu.hidden
-      || state.dragging || state.searchDragging || state.notesDragging || state.selectionGesture
+      || state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture
       || state.gridDimensionPreview || state.heldGridDimensionPreview) return;
   if (!shortcutUndoAvailable()) {
     endStaleFadedShortcutUndo();
@@ -16925,6 +17233,9 @@ function rebaseDragToLayout() {
     drag.pixelY = widget.y * stride;
     drag.previewTargetKey = null;
   }
+  // An edge resize works from the pointer's place on the grid, so it needs
+  // only to draw again at the new cell size.
+  if (state.widgetResizing) state.widgetResizing.edgesKey = null;
   replayDragPointer();
 }
 

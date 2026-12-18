@@ -346,6 +346,12 @@
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
               </button>
             </form>
+            <div class="widget-resize" aria-hidden="true">
+              <svg class="widget-resize-cap" data-edge="left" viewBox="-1 -1 2 2"><path class="widget-resize-zone" data-edge="left"
+                  d="M0 0.98A0.98 0.98 0 0 1 0 -0.98"/></svg>
+              <svg class="widget-resize-cap" data-edge="right" viewBox="-1 -1 2 2"><path class="widget-resize-zone" data-edge="right"
+                  d="M0 0.98A0.98 0.98 0 0 1 0 -0.98"/></svg>
+            </div>
           </article>
           <article class="notes-widget" id="notesWidget" hidden>
             <label class="visually-hidden" for="notesInput">Notes</label>
@@ -358,7 +364,21 @@
               <span role="status">Not saved</span>
               <button id="notesRetryButton" type="button" aria-label="Retry saving Notes">Retry</button>
             </div>
+            <div class="widget-resize" aria-hidden="true">
+              <span class="widget-resize-zone" data-edge="top"></span>
+              <span class="widget-resize-zone" data-edge="right"></span>
+              <span class="widget-resize-zone" data-edge="bottom"></span>
+              <span class="widget-resize-zone" data-edge="left"></span>
+              <span class="widget-resize-zone" data-edge="top-left"></span>
+              <span class="widget-resize-zone" data-edge="top-right"></span>
+              <span class="widget-resize-zone" data-edge="bottom-right"></span>
+              <span class="widget-resize-zone" data-edge="bottom-left"></span>
+            </div>
           </article>
+          <div class="widget-resize-size" id="widgetResizeSize" aria-hidden="true"><span
+              id="widgetResizeColumns"></span><span class="grid-preview-size-times">×</span><span
+              id="widgetResizeRows"></span><span class="grid-preview-size-warning"
+              id="widgetResizeWarning" hidden></span></div>
           <div class="shortcut-list" id="shortcutList" role="list" aria-label="Shortcuts"></div>
           <div class="group-drop-preview" id="groupDropPreview" aria-hidden="true"></div>
           <div class="selection-marquee" id="selectionMarquee" aria-hidden="true" hidden></div>

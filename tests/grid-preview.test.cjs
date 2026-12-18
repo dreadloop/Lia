@@ -4,7 +4,7 @@ const { searchCellKeys } = require("../search-policy.js");
 const { notesCellKeys } = require("../widget-layout-policy.js");
 const { loadFunctions } = require("./app-source-helper.cjs");
 
-const PREVIEW_FUNCTIONS = ["gridPreviewCoveredCells", "gridPreviewFreeCells", "gridPreviewLayout"];
+const PREVIEW_FUNCTIONS = ["gridPreviewCoveredCells", "gridPreviewFreeCells", "gridPreviewLayout", "resizingWidgetPreview"];
 
 function load(state, extra = {}) {
   return loadFunctions(PREVIEW_FUNCTIONS, {
@@ -29,6 +29,7 @@ function dragState(overrides = {}) {
     dragging: null,
     searchDragging: null,
     notesDragging: null,
+    widgetResizing: null,
     shortcutMovePreview: { moves: new Map() },
     ...overrides
   };

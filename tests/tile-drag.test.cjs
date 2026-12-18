@@ -306,19 +306,20 @@ test("an outside-grid release without a generated click expires its suppression"
 });
 
 test("Escape restores all active grid drags without persisting a drop", () => {
-  const state = { dragging: {}, searchDragging: {}, notesDragging: {} };
+  const state = { dragging: {}, searchDragging: {}, notesDragging: {}, widgetResizing: {} };
   const restored = [];
   const { policy } = loadFunctions(["handleGridDragEscape", "cancelGridDrags"], {
     state,
     handlePointerCancel: () => { restored.push("tile"); state.dragging = null; },
     handleSearchPointerCancel: () => { restored.push("search"); state.searchDragging = null; },
     handleNotesPointerCancel: () => { restored.push("notes"); state.notesDragging = null; },
+    handleWidgetResizePointerCancel: () => { restored.push("resize"); state.widgetResizing = null; },
     cancelSelectionGesture() {}
   });
   let prevented = false;
   policy.handleGridDragEscape({ key: "Escape", preventDefault: () => { prevented = true; } });
   assert.equal(prevented, true);
-  assert.deepEqual(restored, ["tile", "search", "notes"]);
+  assert.deepEqual(restored, ["tile", "search", "notes", "resize"]);
 });
 
 test("forced cancellation suppresses only the cancelled pointer's terminal click", () => {

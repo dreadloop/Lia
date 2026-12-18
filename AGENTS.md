@@ -111,15 +111,19 @@ draft.
 
 ### Widget sizes
 
-Search and Notes sizes change only from their settings dialogs, which preview
-the draft and persist it only on Save. Resizing a widget and shrinking the grid
+Search and Notes sizes change from their settings dialogs, which preview the
+draft and persist it only on Save, and by dragging a widget's edge, which
+persists on release. An edge drag moves only the edges it holds, stops at the
+grid edge, the minimum size, and the other widget, which it never pushes, and
+Escape cancels it. Edges draw nothing; only the resize cursor shows on them,
+and not during another drag or a selection box. Resizing a widget and shrinking the grid
 are the deliberate exceptions to moving covered shortcuts only into vacated
 cells. Shortcuts a resized widget covers move to the nearest empty cells, the
 dialog's map shows where, and its status line says how many move. Growth first
 fills completely empty rows or columns beside the widget. A widget grows away
 from the other one when it can. Only when every position the resize allows
 overlaps the other widget does that widget slide, whole and in one straight
-line, just far enough to clear it; it is never resized, and drags never push.
+line, just far enough to clear it; it is never resized, and no drag pushes it.
 The map and status line show the slide, and Save writes both widgets in one
 record only if the slide still matches the preview. A size that needs more
 empty cells than exist, or whose other widget has no such slide, is blocked,

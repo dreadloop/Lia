@@ -283,3 +283,100 @@ test("a displaced shortcut never drags another with the same ID along", () => {
   );
   assert.deepEqual(result.tiles.map(({ x, y }) => [x, y]), [[5, 1], [5, 0], [0, 0]]);
 });
+
+const NOTES_MINIMUM = { width: 2, height: 2 };
+const SEARCH_MINIMUM = { width: 4, height: 1 };
+
+test("an edge drag moves only the dragged edges and pins the others", () => {
+  const right = layout.prepareWidgetEdgeResize([], notes(2, 1), { right: 8 }, null, bounds, NOTES_MINIMUM);
+  assert.deepEqual(rect(right), { x: 2, y: 1, width: 6, height: 3 });
+  assert.equal(right.stop, null);
+  // The left and top edges move the widget's origin, and the corner moves both.
+  const topLeft = layout.prepareWidgetEdgeResize([], notes(2, 1), { left: 0, top: 0 }, null, bounds, NOTES_MINIMUM);
+  assert.deepEqual(rect(topLeft), { x: 0, y: 0, width: 5, height: 4 });
+  const shrunk = layout.prepareWidgetEdgeResize([], notes(2, 1), { left: 3, bottom: 3 }, null, bounds, NOTES_MINIMUM);
+  assert.deepEqual(rect(shrunk), { x: 3, y: 1, width: 2, height: 2 });
+  // Search grows from either end, unlike the dialog, which grows it evenly.
+  const leftEnd = layout.prepareWidgetEdgeResize([], searchRect(3, 2), { left: 1 }, null, bounds, SEARCH_MINIMUM);
+  assert.deepEqual(rect(leftEnd), { x: 1, y: 2, width: 7, height: 1 });
+});
+
+test("a dragged edge stops at the minimum size and at the grid edge", () => {
+  const tooSmall = layout.prepareWidgetEdgeResize([], notes(2, 1), { right: 2, top: 9 }, null, bounds, NOTES_MINIMUM);
+  assert.deepEqual(rect(tooSmall), { x: 2, y: 2, width: 2, height: 2 });
+  const pastEdges = layout.prepareWidgetEdgeResize([], notes(2, 1), { left: -4, bottom: 30 }, null, bounds, NOTES_MINIMUM);
+  assert.deepEqual(rect(pastEdges), { x: 0, y: 1, width: 5, height: 6 });
+  const search = layout.prepareWidgetEdgeResize([], searchRect(3, 2), { right: 5 }, null, bounds, SEARCH_MINIMUM);
+  assert.deepEqual(rect(search), { x: 3, y: 2, width: 4, height: 1 });
+  // The grid edge and the minimum are limits, not the other widget.
+  assert.equal(pastEdges.stop, null);
+});
+
+test("moving both edges of an axis at once still keeps the minimum size", () => {
+  const crossed = layout.prepareWidgetEdgeResize(
+    [], { enabled: true, x: 2, y: 1, width: 3, height: 3 }, { left: 5, right: 4, top: 4, bottom: 2 },
+    null, { columns: 8, rows: 6 }, NOTES_MINIMUM
+  );
+  assert.deepEqual(rect(crossed), { x: 3, y: 2, width: 2, height: 2 });
+  const atGridEdge = layout.prepareWidgetEdgeResize(
+    [], { enabled: true, x: 5, y: 1, width: 3, height: 3 }, { left: 9, right: 9 },
+    null, { columns: 8, rows: 6 }, NOTES_MINIMUM
+  );
+  assert.deepEqual(rect(atGridEdge), { x: 6, y: 1, width: 2, height: 3 });
+});
+
+test("a dragged edge stops at the other widget, which never moves", () => {
+  // Search sits to the right of Notes on Notes' second row.
+  const peer = searchRect(7, 2);
+  const result = layout.prepareWidgetEdgeResize([], notes(1, 1), { right: 10 }, peer, bounds, NOTES_MINIMUM);
+  assert.deepEqual(rect(result), { x: 1, y: 1, width: 6, height: 3 });
+  assert.equal(result.stop, "peer");
+  // Short of it, the drag is not cut.
+  assert.equal(layout.prepareWidgetEdgeResize([], notes(1, 1), { right: 7 }, peer, bounds, NOTES_MINIMUM).stop, null);
+  // Search stops at Notes the same way.
+  const search = layout.prepareWidgetEdgeResize([], searchRect(5, 2), { left: 0 }, notes(0, 1), bounds, SEARCH_MINIMUM);
+  assert.deepEqual(rect(search), { x: 3, y: 2, width: 7, height: 1 });
+  assert.equal(search.stop, "peer");
+});
+
+test("a corner that meets the other widget keeps following the pointer on the free axis", () => {
+  // Search is below Notes and to its right: growing the corner down and right
+  // would cover it, so the larger of the two stops wins.
+  const peer = searchRect(5, 5);
+  const result = layout.prepareWidgetEdgeResize([], notes(1, 1), { right: 9, bottom: 7 }, peer, bounds, NOTES_MINIMUM);
+  assert.deepEqual(rect(result), { x: 1, y: 1, width: 8, height: 4 });
+  assert.equal(result.stop, "peer");
+  // Directly below Notes, only the bottom edge stops.
+  const below = layout.prepareWidgetEdgeResize([], notes(1, 1), { right: 6, bottom: 7 }, searchRect(1, 5), bounds, NOTES_MINIMUM);
+  assert.deepEqual(rect(below), { x: 1, y: 1, width: 5, height: 4 });
+});
+
+test("an edge drag moves covered shortcuts to the nearest empty cells", () => {
+  const tiles = [
+    { id: "covered", x: 5, y: 2 },
+    { id: "beside", x: 6, y: 2 },
+    { id: "far", x: 10, y: 6 }
+  ];
+  const result = layout.prepareWidgetEdgeResize(tiles, notes(2, 1), { right: 6 }, null, bounds, NOTES_MINIMUM);
+  assert.deepEqual(result.changedTiles.map(({ id, x, y }) => [id, x, y]), [["covered", 6, 1]]);
+  assert.ok(result.tiles.every((tile) => !cells(result.widget).has(`${tile.x}:${tile.y}`)));
+  // Shrinking back moves nothing: each drag step starts from the saved layout.
+  assert.deepEqual(
+    layout.prepareWidgetEdgeResize(tiles, notes(2, 1), { right: 5 }, null, bounds, NOTES_MINIMUM).changedTiles,
+    []
+  );
+});
+
+test("an edge drag that needs more empty cells than the grid has is blocked", () => {
+  const small = { columns: 4, rows: 3 };
+  const tiles = [];
+  for (let y = 0; y < 3; y += 1) {
+    for (let x = 0; x < 4; x += 1) {
+      if (x >= 2 || y >= 2) tiles.push({ id: `${x}-${y}`, x, y });
+    }
+  }
+  assert.deepEqual(
+    layout.prepareWidgetEdgeResize(tiles, notes(0, 0, 2, 2), { right: 3 }, null, small, NOTES_MINIMUM),
+    { blocked: "space" }
+  );
+});

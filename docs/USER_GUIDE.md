@@ -427,7 +427,17 @@ never part of online features.
 
 ## Resize Search and Notes
 
-Open a widget's settings from its three-dot control and use **Size**. Notes has
+Drag an edge or a corner of Notes, or either round end of Search, to resize it.
+The pointer turns into a resize arrow on the edge; drag, and the widget
+grows or shrinks a cell at a time while its other edges stay put. A label shows
+the size, such as **4 × 3** or **Width 6**, and how many shortcuts will move.
+Shortcuts in the way slide to the nearest empty cells with the amber dot.
+The edge stops at the grid edge, at the smallest size, and at the other widget,
+which turns the edge red and names the widget in the way. Let go to keep the
+size, or press **Esc** first to put everything back. Nothing is drawn on the
+edges, so the board looks the same as before until you drag one.
+
+You can also open a widget's settings from its three-dot control and use **Size**. Notes has
 **Width** and **Height**, from 2×2 up to the size of the grid. Search has
 **Width**, from four cells up to the full row. The map below the buttons shows
 the whole grid: the widget you are resizing, the other widget, your shortcuts,

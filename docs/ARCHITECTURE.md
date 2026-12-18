@@ -582,6 +582,58 @@ titles, Notes text, or provider settings, and any other later move, add, grid
 change, or another tab's edit makes Undo report that the layout changed
 instead of overwriting it.
 
+#### Edge resize
+
+Dragging an edge or corner of Notes, or either end of Search, resizes the
+widget directly. Each widget holds a `.widget-resize` layer of invisible hit
+bands (`.widget-resize-zone`) whose only sign is the resize cursor, as on a
+window edge; nothing is drawn on hover. Notes has a 12px band straddling each
+side and a square at each corner. Search has one SVG per round end whose band
+is a transparent 15px stroke on an arc concentric with the end, so the band
+follows the curve. Bands take no pointer while the grid shows a drop preview
+or a selection box, or the widget is being moved, so the cursor stays put
+then. Notes does not clip its overflow, so its bands can reach past the
+outline; the textarea clips itself to the card's radius instead. The settings
+buttons sit above the bands, so a corner band never takes a click on them.
+
+`handleWidgetResizePointerDown` captures the pointer on the band and records the
+pointer's offset from the edges it holds, in grid lines (line n is the middle
+of the gap before column or row n), so a press slightly off the outline does
+not jump a cell. Past a 3px threshold each move rounds the pointer to the
+nearest lines and, when they change, calls `prepareWidgetEdgeResize` in
+`widget-layout-policy.js` against the committed layout:
+
+- Only the held edges move. Each is clamped to the grid and the minimum size
+  (`widgetSizeLimits`); the opposite edges never move.
+- If the result overlaps the visible other widget, the held edge on each axis
+  where the other widget lies wholly beyond the original stops at its near
+  side, and the stopped rectangle with the largest area wins, so a corner drag
+  that meets the other widget keeps following the pointer on the free axis. The
+  result reports `stop: "peer"`. The other widget never moves.
+- Shortcuts the new rectangle covers move to the nearest empty cells by the
+  rule widget resizes share. A size that needs more empty cells than exist
+  returns `blocked: "space"`, and the drag keeps the last size that fit.
+
+The preview uses the drag machinery: `previewWidgetPlacements` draws the
+widget, `previewShortcutMoves` slides covered shortcuts with the amber dot, and
+`dropPreviewKey` "resize" shows the empty-cell slots, which read the resized
+widget through `resizingWidgetPreview`. A pill (`#widgetResizeSize`, styled
+like the grid size label) straddles the middle of the widget's top outline,
+the Notes card's top edge or the top of the Search bar: "4 × 3" for Notes,
+"Width 6" for Search, then how many shortcuts move, or in red why the edge
+stopped ("Search is in the way", "Not enough empty cells"). A stopped edge also
+turns the outline red (`is-resize-stopped`). Auto-scroll,
+`replayDragPointer`, and `rebaseDragToLayout` treat the resize like a drag, so
+it follows a scrolling board and a window resize.
+
+Release saves through `persistUndoableWidgetLayout`, which offers Undo when
+shortcuts moved. The save recomputes the resize against the profile in the
+save queue and is dropped, restoring the widget, unless both widgets still
+match where the drag started. Escape, a window blur, a keyboard click, and a
+profile view change cancel it through `cancelGridDrags`. While the resize runs,
+the root carries `data-resize-cursor` so the band's cursor holds wherever the
+pointer goes.
+
 When "Search with …" does not fit a narrow bar, the placeholder shows only the
 provider name. If the name still does not fit, `updateSearchPlaceholder` marks
 the input with `data-placeholder-clipped`, and CSS gives the placeholder the
