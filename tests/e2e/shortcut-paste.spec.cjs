@@ -589,3 +589,256 @@ test("a failed uploaded-icon check reports the storage error and pastes nothing"
   await expect.poll(() => alerts).toEqual([expect.stringContaining("Lia could not access browser storage.")]);
   expect((await readActiveProfile(liaPage)).tiles).toEqual([]);
 });
+
+function routeTitledPages(page, host = /\.example\//) {
+  const requested = [];
+  return page.route(host, (route) => {
+    const { hostname } = new URL(route.request().url());
+    requested.push(hostname);
+    return route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: `<!doctype html><title>Page of ${hostname}</title>`
+    });
+  }).then(() => requested);
+}
+
+test("pasted links take their page titles, a few lookups at a time", async ({ liaPage }) => {
+  await grantClipboard(liaPage);
+  let inFlight = 0;
+  let maxInFlight = 0;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  await liaPage.route(/\.example\//, async (route) => {
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await gate;
+    const { hostname } = new URL(route.request().url());
+    await route.fulfill({ status: 200, contentType: "text/html", body: `<title>Page of ${hostname}</title>` });
+    inFlight -= 1;
+  });
+  const hosts = ["a", "b", "c", "d", "e", "f"].map((name) => `${name}.example`);
+  await writeClipboard(liaPage, hosts.join("\n"));
+  await focusPage(liaPage);
+  await pasteKeys(liaPage);
+  await expect(toast(liaPage)).toHaveText("Pasted 6 shortcuts.");
+  await expect.poll(() => inFlight).toBe(4);
+  expect(await titles(liaPage)).toEqual(hosts);
+
+  release();
+  await expect.poll(() => titles(liaPage)).toEqual(hosts.map((host) => `Page of ${host}`));
+  expect(maxInFlight).toBe(4);
+  expect((await readActiveProfile(liaPage)).tiles.map((tile) => tile.title))
+    .toEqual(hosts.map((host) => `Page of ${host}`));
+});
+
+test("a pasted link renamed while its title save waits keeps the rename; the others still update", async ({ liaPage }) => {
+  await grantClipboard(liaPage);
+  // Both titles arrive in the same moment, so they share one save.
+  await liaPage.evaluate(() => {
+    window.releaseTitles = null;
+    const arrived = new Promise((resolve) => { window.releaseTitles = resolve; });
+    lookUpShortcutTitle = async (url) => { await arrived; return `Page of ${new URL(url).hostname}`; };
+  });
+  await writeClipboard(liaPage, "one.example\ntwo.example");
+  await focusPage(liaPage);
+  await pasteKeys(liaPage);
+  await expect(toast(liaPage)).toHaveText("Pasted 2 shortcuts.");
+
+  // Hold the save queue and queue a rename ahead of the title save, so the
+  // rename commits after the title save was prepared but before it runs.
+  await liaPage.evaluate(async () => {
+    const held = new Promise((resolve) => { window.releaseQueue = resolve; });
+    void enqueueActiveProfileSave(() => held);
+    const [one] = state.tiles;
+    window.renamed = saveTiles(state.tiles.map((tile) => (tile.id === one.id ? { ...tile, title: "My name" } : tile)));
+    window.releaseTitles();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    window.releaseQueue();
+    await window.renamed;
+  });
+  await expect.poll(() => titles(liaPage)).toEqual(["My name", "Page of two.example"]);
+  expect((await readActiveProfile(liaPage)).tiles.map((tile) => tile.title)).toEqual(["My name", "Page of two.example"]);
+});
+
+test("a pasted copy of Lia shortcuts keeps its titles and looks nothing up", async ({ liaPage }) => {
+  await grantClipboard(liaPage);
+  const requested = await routeTitledPages(liaPage);
+  const { work } = await setupProfiles(liaPage);
+  await seed(liaPage, [["alpha", 0, 0]]);
+  await chordClick(liaPage, "alpha");
+  await copyKeys(liaPage);
+  await liaPage.evaluate((id) => switchProfile(id), work);
+  await focusPage(liaPage);
+  await pasteKeys(liaPage);
+  await expect(toast(liaPage)).toHaveText("Pasted 1 shortcut.");
+  await liaPage.waitForTimeout(300);
+  expect(await titles(liaPage)).toEqual(["Title alpha"]);
+  expect(requested).toEqual([]);
+});
+
+test("with Online features off pasted links keep their hostnames and look nothing up", async ({ liaPage }) => {
+  await grantClipboard(liaPage);
+  const requested = await routeTitledPages(liaPage);
+  await liaPage.evaluate(() => setConnectedFeaturesConsent(CONNECTED_FEATURES_DECLINED));
+  await writeClipboard(liaPage, "news.example");
+  await focusPage(liaPage);
+  await pasteKeys(liaPage);
+  await expect(toast(liaPage)).toHaveText("Pasted 1 shortcut.");
+  await liaPage.waitForTimeout(300);
+  expect(await titles(liaPage)).toEqual(["news.example"]);
+  expect(requested).toEqual([]);
+});
+
+test("a failed title save is reported once and saves no later titles", async ({ liaPage }) => {
+  await grantClipboard(liaPage);
+  const alerts = [];
+  liaPage.on("dialog", (dialog) => { alerts.push(dialog.message()); return dialog.dismiss(); });
+  await liaPage.evaluate(() => {
+    // The first four titles arrive together; the rest arrive after that
+    // save has failed.
+    const arrived = new Promise((resolve) => { window.releaseTitles = resolve; });
+    let calls = 0;
+    lookUpShortcutTitle = async (url) => {
+      const late = calls++ >= 4;
+      await arrived;
+      if (late) await new Promise((resolve) => setTimeout(resolve, 200));
+      return `Page of ${new URL(url).hostname}`;
+    };
+  });
+  const hosts = ["a", "b", "c", "d", "e", "f", "g", "h"].map((name) => `${name}.example`);
+  await writeClipboard(liaPage, hosts.join("\n"));
+  await focusPage(liaPage);
+  await pasteKeys(liaPage);
+  await expect(toast(liaPage)).toHaveText("Pasted 8 shortcuts.");
+  await liaPage.evaluate(() => {
+    window.failedWrites = 0;
+    saveProfileRecord = async () => {
+      window.failedWrites += 1;
+      throw Object.assign(new Error("Write failed"), { name: "StorageError" });
+    };
+    window.releaseTitles();
+  });
+  await expect.poll(() => alerts.length).toBe(1);
+  await liaPage.waitForTimeout(500);
+  expect(alerts).toEqual([expect.stringContaining("Lia could not access browser storage.")]);
+  expect(await liaPage.evaluate(() => window.failedWrites)).toBe(1);
+  expect(await titles(liaPage)).toEqual(hosts);
+});
+
+test("overlapping pastes share the limit of four title lookups", async ({ liaPage }) => {
+  await grantClipboard(liaPage);
+  let inFlight = 0;
+  let maxInFlight = 0;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  await liaPage.route(/\.example\//, async (route) => {
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await gate;
+    const { hostname } = new URL(route.request().url());
+    await route.fulfill({ status: 200, contentType: "text/html", body: `<title>Page of ${hostname}</title>` });
+    inFlight -= 1;
+  });
+  const first = ["a", "b", "c"].map((name) => `${name}.example`);
+  const second = ["d", "e", "f"].map((name) => `${name}.example`);
+  for (const [batch, message] of [[first, "Pasted 3 shortcuts."], [second, "Pasted 3 shortcuts."]]) {
+    await writeClipboard(liaPage, batch.join("\n"));
+    await focusPage(liaPage);
+    await pasteKeys(liaPage);
+    await expect(toast(liaPage)).toHaveText(message);
+  }
+  await expect.poll(() => inFlight).toBe(4);
+  await liaPage.waitForTimeout(200);
+  expect(inFlight).toBe(4);
+
+  release();
+  await expect.poll(() => titles(liaPage)).toEqual([...first, ...second].map((host) => `Page of ${host}`));
+  expect(maxInFlight).toBe(4);
+});
+
+test("titles that arrive close together share a save", async ({ liaPage }) => {
+  await grantClipboard(liaPage);
+  await liaPage.evaluate(() => {
+    let calls = 0;
+    // Twenty titles, one every 20 ms.
+    lookUpShortcutTitle = async (url) => {
+      await new Promise((resolve) => setTimeout(resolve, 20 * ++calls));
+      return `Page of ${new URL(url).hostname}`;
+    };
+  });
+  const hosts = Array.from({ length: 20 }, (_, index) => `site${index}.example`);
+  await writeClipboard(liaPage, hosts.join("\n"));
+  await focusPage(liaPage);
+  await pasteKeys(liaPage);
+  await expect(toast(liaPage)).toHaveText("Pasted 20 shortcuts.");
+  await liaPage.evaluate(() => {
+    window.titleSaves = 0;
+    const save = saveProfileRecord;
+    saveProfileRecord = (...args) => {
+      window.titleSaves += 1;
+      return save(...args);
+    };
+  });
+  await expect.poll(() => titles(liaPage), { timeout: 5000 }).toEqual(hosts.map((host) => `Page of ${host}`));
+  // Without the shared window this took one save per title.
+  expect(await liaPage.evaluate(() => window.titleSaves)).toBeLessThanOrEqual(2);
+});
+
+test("another tab's change while titles save keeps that change, retries, and shows no alert", async ({ liaPage, context, extensionId }) => {
+  await grantClipboard(liaPage);
+  const alerts = [];
+  liaPage.on("dialog", (dialog) => { alerts.push(dialog.message()); return dialog.dismiss(); });
+  await liaPage.evaluate(() => {
+    const arrived = new Promise((resolve) => { window.releaseTitles = resolve; });
+    lookUpShortcutTitle = async (url) => { await arrived; return `Page of ${new URL(url).hostname}`; };
+  });
+  await writeClipboard(liaPage, "one.example\ntwo.example");
+  await focusPage(liaPage);
+  await pasteKeys(liaPage);
+  await expect(toast(liaPage)).toHaveText("Pasted 2 shortcuts.");
+
+  const other = await context.newPage();
+  await other.goto(`chrome-extension://${extensionId}/newtab.html`);
+  await other.locator("#controlBar:not(.is-loading)").waitFor();
+
+  // Hold this tab's save queue until its title save is queued, then let the
+  // other tab rename "one" before that save runs.
+  await liaPage.evaluate(async () => {
+    const held = new Promise((resolve) => { window.releaseQueue = resolve; });
+    void enqueueActiveProfileSave(() => held);
+    window.releaseTitles();
+    await new Promise((resolve) => setTimeout(resolve, TITLE_FIRST_SAVE_DELAY_MS + 100));
+  });
+  await other.evaluate(async () => {
+    await saveTiles(state.tiles.map((tile) => (tile.url === "https://one.example/" ? { ...tile, title: "Renamed elsewhere" } : tile)));
+  });
+  await liaPage.evaluate(() => window.releaseQueue());
+
+  await expect.poll(() => titles(liaPage)).toEqual(["Renamed elsewhere", "Page of two.example"]);
+  expect((await readActiveProfile(liaPage)).tiles.map((tile) => tile.title)).toEqual(["Renamed elsewhere", "Page of two.example"]);
+  expect(alerts).toEqual([]);
+});
+
+test("saving a pasted shortcut's other fields in the editor keeps a page title that arrived meanwhile", async ({ liaPage }) => {
+  await grantClipboard(liaPage);
+  await liaPage.evaluate(() => {
+    const arrived = new Promise((resolve) => { window.releaseTitles = resolve; });
+    lookUpShortcutTitle = async (url) => { await arrived; return `Page of ${new URL(url).hostname}`; };
+  });
+  await writeClipboard(liaPage, "one.example");
+  await focusPage(liaPage);
+  await pasteKeys(liaPage);
+  await expect(toast(liaPage)).toHaveText("Pasted 1 shortcut.");
+  await liaPage.evaluate(() => openEditor(state.tiles[0]));
+  const dialog = liaPage.locator("#tileDialog");
+  await expect(dialog.locator("#tileTitle")).toHaveValue("one.example");
+  await liaPage.evaluate(() => window.releaseTitles());
+  await expect.poll(() => titles(liaPage)).toEqual(["Page of one.example"]);
+
+  await dialog.locator("label:has(#sourceMonogram)").click();
+  await dialog.locator("#saveTileButton").click();
+  await expect(dialog).toBeHidden();
+  const [tile] = (await readActiveProfile(liaPage)).tiles;
+  expect([tile.title, tile.iconMode]).toEqual(["Page of one.example", "monogram"]);
+});

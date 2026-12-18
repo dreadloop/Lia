@@ -115,9 +115,9 @@ A count under the box says how many lines were invalid, did not fit, or were
 already added. Fix the invalid lines or increase the grid size, then submit
 again. A paste of only duplicates keeps the dialog open to show that count.
 **Cancel** returns to the first add dialog.
-Adding multiple shortcuts uses
-hostname-derived titles and default favicons; edit individual shortcuts
-afterward when needed.
+The new shortcuts appear right away, named by their hostnames, with default
+favicons. With Online features on, Lia then replaces each name with the page's
+title, a few pages at a time, unless you rename the shortcut first.
 
 ### Add the current page
 
@@ -297,7 +297,8 @@ window, first.
   uploaded icon, Lia soon removes that icon, and a later paste uses the site's
   favicon instead.
 - Links copied from anywhere else, one per line, become shortcuts the way
-  **Add multiple shortcuts** adds them. A line can be a full `http://` or
+  **Add multiple shortcuts** adds them, and take their page titles the same
+  way. A line can be a full `http://` or
   `https://` URL or a bare address such as `example.com`. If any line is not a
   link, nothing is pasted.
 - Pasted shortcuts go into the first empty cells, left to right and top to

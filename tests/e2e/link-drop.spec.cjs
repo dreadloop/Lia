@@ -304,9 +304,9 @@ test("turning Online features off aborts an in-flight dropped link title lookup"
   await expect(liaPage.locator(".tile-title")).toHaveText("abort-title.example");
   await started;
   expect(await liaPage.evaluate(() => {
-    const [controller] = state.droppedTitleControllers;
+    const [controller] = state.shortcutTitleControllers;
     window.droppedTitleSignal = controller.signal;
-    return { tracked: state.droppedTitleControllers.size, aborted: controller.signal.aborted };
+    return { tracked: state.shortcutTitleControllers.size, aborted: controller.signal.aborted };
   })).toEqual({ tracked: 1, aborted: false });
 
   // The Settings switch calls this with the declined choice. The poll window
@@ -314,7 +314,7 @@ test("turning Online features off aborts an in-flight dropped link title lookup"
   await liaPage.evaluate(() => setConnectedFeaturesConsent(CONNECTED_FEATURES_DECLINED));
   await expect.poll(() => liaPage.evaluate(() => ({
     aborted: window.droppedTitleSignal.aborted,
-    tracked: state.droppedTitleControllers.size
+    tracked: state.shortcutTitleControllers.size
   })), { timeout: 1500 }).toEqual({ aborted: true, tracked: 0 });
   release();
   await liaPage.waitForTimeout(300);

@@ -111,6 +111,12 @@ const ICON_FETCH_TIMEOUT_MS = 10_000;
 const EDITOR_ICON_PREVIEW_DEBOUNCE_MS = 200;
 const BACKGROUND_FETCH_TIMEOUT_MS = ICON_FETCH_TIMEOUT_MS;
 const TITLE_FETCH_TIMEOUT_MS = 5_000;
+// A large paste or Add multiple shortcuts looks up page titles a few at a
+// time, so it never opens hundreds of requests at once.
+const TITLE_LOOKUP_CONCURRENCY = 4;
+// See refineShortcutTitles.
+const TITLE_FIRST_SAVE_DELAY_MS = 250;
+const TITLE_SAVE_INTERVAL_MS = 1_000;
 const MAX_IMPORT_FILE_BYTES = 150_000_000;
 const MAX_EXPORT_FILE_BYTES = MAX_IMPORT_FILE_BYTES;
 const MAX_PROFILES_STORAGE_BYTES = 40_000_000;
@@ -469,7 +475,7 @@ const state = {
   backgroundResolutionQuery: null,
   displayedBackgroundDerivative: null,
   backgroundFetchController: null,
-  droppedTitleControllers: new Set(),
+  shortcutTitleControllers: new Set(),
   backgroundResponseCache: null,
   backgroundResponseCachePromise: null,
   backgroundObjectUrl: "",
@@ -715,6 +721,9 @@ let editorLocalIconRequestId = 0;
 let editorLocalIconLoading = false;
 // The editor's fields as the shortcut opened, to tell when the form has edits.
 let editorSavedState = "";
+// The title the editor opened with. Saved unchanged, it yields to a title
+// that landed meanwhile, such as a page title or another tab's rename.
+let editorOpenedTitle = "";
 // Dimensions of the current local background, read once per asset. A failed
 // read is recorded without dimensions so the field stops waiting.
 let backgroundLocalImage = { assetRef: "", width: 0, height: 0 };
@@ -1431,45 +1440,127 @@ async function persistDroppedShortcut(droppedUrl, title, position) {
   if (committed) {
     markNewShortcuts([committed.id]);
     renderChangedTiles([committed]);
-    void refineDroppedShortcutTitle(committed.id, committed.url, committed.title)
-      .catch(reportStorageChangeError);
+    void refineShortcutTitles([committed]).catch(reportStorageChangeError);
   }
   return committed || null;
 }
 
 /**
- * A drop appears immediately with its link text or hostname. With Online
+ * A shortcut added by a link drop, a paste of links, or Add multiple
+ * shortcuts appears immediately with its link text or hostname. With Online
  * features on, it then takes the page title, the same title the editor's
- * autofill would suggest, unless the shortcut was renamed, changed, or removed
- * in the meantime.
+ * autofill would suggest, unless the shortcut was renamed, changed, or
+ * removed in the meantime.
+ *
+ * Every save rewrites the whole profile record and makes other Lia tabs
+ * refresh it, so titles are collected for a while and saved together: the
+ * first save waits TITLE_FIRST_SAVE_DELAY_MS, later ones of the same add
+ * TITLE_SAVE_INTERVAL_MS, which keeps a 625-link paste to dozens of saves.
  */
-async function refineDroppedShortcutTitle(id, url, provisionalTitle) {
-  if (!connectedFeaturesEnabled()) return;
-  const controller = new AbortController();
-  // Tracked so disabling online features aborts the read, not only the result.
-  state.droppedTitleControllers.add(controller);
-  const timeoutId = setTimeout(() => controller.abort(), TITLE_FETCH_TIMEOUT_MS);
-  let title = "";
-  try {
-    title = await fetchPageTitle(url, controller.signal);
-  } catch (error) {
-    if (error.name !== "AbortError") console.warn("Dropped link title lookup failed", error);
-    return;
-  } finally {
-    clearTimeout(timeoutId);
-    state.droppedTitleControllers.delete(controller);
-  }
-  const unchanged = () => {
+async function refineShortcutTitles(tiles) {
+  if (!connectedFeaturesEnabled() || !tiles.length) return;
+  const entries = tiles.map(({ id, url, title }) => ({ id, url, provisionalTitle: title }));
+  const unchanged = ({ id, url, provisionalTitle }) => {
     const tile = findTile(id);
     return Boolean(tile) && tile.url === url && tile.title === provisionalTitle;
   };
-  if (!title || title === provisionalTitle || !connectedFeaturesEnabled() || !unchanged()) return;
-  const saved = await saveTiles(
-    state.tiles.map((tile) => (tile.id === id ? { ...tile, title } : tile)),
-    { retainIf: unchanged }
-  );
-  const updated = saved === false ? null : findTile(id);
-  if (updated) renderChangedTiles([updated]);
+  const found = [];
+  const saveFound = async () => {
+    let batch = found.splice(0);
+    let conflictRetries = 0;
+    while (true) {
+      batch = batch.filter(unchanged);
+      if (!batch.length || !connectedFeaturesEnabled()) return;
+      const titles = new Map(batch.map((entry) => [entry.id, entry.title]));
+      const stillApplies = () => connectedFeaturesEnabled() && batch.every(unchanged);
+      let saved;
+      try {
+        saved = await saveTiles(
+          state.tiles.map((tile) => (titles.has(tile.id) ? { ...tile, title: titles.get(tile.id) } : tile)),
+          { retainIf: stillApplies }
+        );
+      } catch (error) {
+        if (error?.name !== "StorageConflictError") throw error;
+        // Another tab changed this profile. Retry once after the refresh the
+        // conflict queued. Nobody asked for these titles, so a second
+        // conflict drops them without the alert that asks to try again.
+        if (conflictRetries++ < 1) {
+          await storageChangeProcessing;
+          continue;
+        }
+        console.warn("Shortcut titles were not saved because Lia changed in another tab", error);
+        return;
+      }
+      if (saved !== false) {
+        renderChangedTiles(batch.map((entry) => findTile(entry.id)).filter(Boolean));
+        return;
+      }
+      // A shortcut renamed or removed while the save waited keeps that
+      // change; the rest of the batch saves again without it. Any other
+      // refusal, such as a profile switch, ends the batch.
+      if (stillApplies()) return;
+    }
+  };
+  // The first failed save stops further lookups and is reported once, after
+  // the lookups in flight end, never as an unhandled rejection meanwhile.
+  let failure = null;
+  let saving = Promise.resolve();
+  let saveScheduled = false;
+  let saves = 0;
+  const scheduleSave = () => {
+    if (saveScheduled) return;
+    saveScheduled = true;
+    const delay = saves++ ? TITLE_SAVE_INTERVAL_MS : TITLE_FIRST_SAVE_DELAY_MS;
+    saving = saving
+      .then(() => new Promise((resolve) => setTimeout(resolve, delay)))
+      .then(() => {
+        saveScheduled = false;
+        return failure ? undefined : saveFound();
+      })
+      .catch((error) => { failure ??= error; });
+  };
+  let next = 0;
+  const lookUpNext = async () => {
+    while (next < entries.length && !failure && connectedFeaturesEnabled()) {
+      const entry = entries[next++];
+      if (!unchanged(entry)) continue;
+      const title = await lookUpShortcutTitle(entry.url, () => unchanged(entry));
+      if (!title || title === entry.provisionalTitle) continue;
+      found.push({ ...entry, title });
+      scheduleSave();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(TITLE_LOOKUP_CONCURRENCY, entries.length) }, lookUpNext));
+  await saving;
+  if (failure) throw failure;
+}
+
+// Shared by every add in this page, so overlapping adds stay within the limit.
+const titleLookupSlots = { active: 0, waiting: [] };
+
+// Resolves to "" when the lookup fails, times out, is cancelled, or is no
+// longer needed once a slot frees up.
+async function lookUpShortcutTitle(url, stillNeeded = () => true) {
+  if (titleLookupSlots.active < TITLE_LOOKUP_CONCURRENCY) titleLookupSlots.active += 1;
+  else await new Promise((resolve) => titleLookupSlots.waiting.push(resolve));
+  const controller = new AbortController();
+  // Tracked so disabling online features aborts the read, not only the result.
+  state.shortcutTitleControllers.add(controller);
+  const timeoutId = setTimeout(() => controller.abort(), TITLE_FETCH_TIMEOUT_MS);
+  try {
+    if (!stillNeeded()) return "";
+    return await fetchPageTitle(url, controller.signal);
+  } catch (error) {
+    if (error.name !== "AbortError") console.warn("Shortcut title lookup failed", error);
+    return "";
+  } finally {
+    clearTimeout(timeoutId);
+    state.shortcutTitleControllers.delete(controller);
+    // The slot passes straight to the next waiting lookup.
+    const nextLookup = titleLookupSlots.waiting.shift();
+    if (nextLookup) nextLookup();
+    else titleLookupSlots.active -= 1;
+  }
 }
 
 async function loadStartupPrerequisites() {
@@ -5279,7 +5370,7 @@ function showConnectedFeaturesDialog() {
 
 function stopConnectedFeatureWork() {
   cancelTitleFetch();
-  for (const controller of state.droppedTitleControllers) controller.abort();
+  for (const controller of state.shortcutTitleControllers) controller.abort();
   editorIconPreviewRequestId += 1;
   clearTimeout(editorIconPreviewDebounceTimer);
   editorIconPreviewDebounceTimer = 0;
@@ -14148,6 +14239,7 @@ function openEditor(tile = null, { focusTitle = true } = {}) {
   }
   updateImageSourceUI();
   editorSavedState = editorFormState();
+  editorOpenedTitle = truncateCodePoints(fields.title.value.trim(), MAX_SHORTCUT_TITLE_LENGTH);
   syncEditorEdited();
 
   updateFaviconPreview();
@@ -14658,7 +14750,9 @@ async function handleSave(event) {
       && Number.isInteger(cell.x) && Number.isInteger(cell.y) ? cell : null;
     const savedTile = await persistEditorTile({
       id: existing?.id || crypto.randomUUID(), ...resolved.tile
-    }, existing?.id || null, isCurrent, preferred);
+    }, existing?.id || null, isCurrent, preferred, {
+      keepNewerTitle: Boolean(existing) && draft.title === editorOpenedTitle
+    });
     if (!savedTile) return;
     committed = true;
     if (isProfileAssetRef(previousImage) && previousImage !== resolved.tile.image) {
@@ -14687,7 +14781,7 @@ function sanitizeTileLastImageUrl(rawTile) {
   return url && url === rawTile.lastImageUrl ? { lastImageUrl: url } : {};
 }
 
-async function persistEditorTile(tile, existingId, retainIf, preferred = null) {
+async function persistEditorTile(tile, existingId, retainIf, preferred = null, { keepNewerTitle = false } = {}) {
   const profileId = state.activeProfileId;
   return enqueueActiveProfileSave(async () => {
     if (state.activeProfileId !== profileId || !retainIf()) return null;
@@ -14707,6 +14801,7 @@ async function persistEditorTile(tile, existingId, retainIf, preferred = null) {
     }
     if (!position) { showGridFullMessage(); return null; }
     const savedTile = { ...existing, ...tile, ...position };
+    if (keepNewerTitle && existing) savedTile.title = existing.title;
     if (!savedTile.lastImageUrl) delete savedTile.lastImageUrl;
     const tiles = existing
       ? state.tiles.map(candidate => candidate.id === existingId ? savedTile : candidate)
@@ -15908,6 +16003,8 @@ async function pasteShortcuts(text) {
       return;
     }
     let candidates = await readShortcutClipboard(text);
+    // Lia's own copy keeps its titles; plain links start with their hostname.
+    const pastedLinks = !candidates;
     if (!candidates) {
       const links = linksFromText(text, {
         canonicalUrl: canonicalShortcutUrl,
@@ -15944,6 +16041,7 @@ async function pasteShortcuts(text) {
       renderChangedTiles(result.copies);
       // Copies fill free cells in reading order; show where they start.
       revealTileElement(tileElements.get(result.copies[0].id));
+      if (pastedLinks) void refineShortcutTitles(result.copies).catch(reportStorageChangeError);
     }
     showProfileCopyNotification(pasteResultMessage({
       pasted: result.copies.length,
@@ -16175,9 +16273,11 @@ async function handleBulkAdd(event) {
       const nextTiles = [...state.tiles, ...additions];
       assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
       if (await saveTiles(nextTiles) === false) return;
-      markNewShortcuts(additions.map((tile) => tile.id).filter((id) => findTile(id)));
+      const committed = additions.map((tile) => findTile(tile.id)).filter(Boolean);
+      markNewShortcuts(committed.map((tile) => tile.id));
       updateGridLayout();
       renderChangedTiles(additions);
+      void refineShortcutTitles(committed).catch(reportStorageChangeError);
       // Additions fill free cells in reading order; show where they start.
       revealTileElement(tileElements.get(additions[0].id));
     }

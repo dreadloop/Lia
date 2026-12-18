@@ -957,11 +957,33 @@ are never link drops, so they cannot close their own flyout or add a shortcut.
 The preview uses the shared grid classes; a valid target is persisted through
 the active-profile save queue and rendered as one changed tile after the write
 succeeds. With Online features on, a dropped shortcut then takes its page title
-through the same `fetchPageTitle` lookup the editor uses. Turning Online
-features off aborts that lookup through a tracked controller set, so the read
-stops instead of only being ignored. The upgrade is saved only if the shortcut
-still has its provisional title and URL when the save runs, so a rename, edit,
-or deletion in the meantime wins.
+through `refineShortcutTitles`, which pasted links and Add multiple shortcuts
+also use. Each lookup goes through the same `fetchPageTitle` the editor uses.
+At most `TITLE_LOOKUP_CONCURRENCY` (4) lookups run at a time in a page, across
+all adds, so a paste of hundreds of links never opens hundreds of requests at
+once.
+
+Every save rewrites the whole profile record and makes other Lia tabs refresh
+it, so titles are collected and saved together: the first save of an add
+waits `TITLE_FIRST_SAVE_DELAY_MS` (250 ms) after its first title, and later
+ones at least `TITLE_SAVE_INTERVAL_MS` (1 s). Turning Online features off
+aborts the lookups through a tracked controller set, so the reads stop instead
+of only being ignored, and starts no more of them.
+
+A title is saved only if its shortcut still has its provisional title and URL
+when the save runs, so a rename, edit, or deletion in the meantime wins. When
+such a change in this tab commits while a shared save waits, that save is
+refused and the rest of its titles save again without the changed shortcut.
+When another tab's change makes the save conflict, it waits for the refresh
+the conflict queued and tries once more; a second conflict drops those titles
+with a console warning instead of the alert that asks the user to try again,
+because the user asked for no save. Any other failed save stops the add's
+remaining lookups and is reported once.
+
+The shortcut editor remembers the title it opened with. A Save that leaves
+the title unchanged keeps the shortcut's current title, so a page title or
+another tab's rename that landed while the editor was open is not replaced by
+the older one.
 
 ### Shortcut deletion and Undo
 
@@ -1207,7 +1229,9 @@ and `linksFromText` rejects any line longer than `MAX_URL_LENGTH`, so
 an accidental huge paste costs a few milliseconds. Bare hosts are checked with
 plain string splits rather than a nested regex, which overflowed the regex
 engine's stack on a line of millions of labels. Link candidates come from `createTileFromUrl`, as bulk add's do, so
-title and favicon work follows the online-features choice.
+they start with hostname titles and default favicons. After the paste commits,
+they take their page titles through `refineShortcutTitles`, as bulk add's do;
+Lia's own copy keeps its titles and looks nothing up.
 
 `pasteIntoActiveProfile` runs in the active-profile save queue and plans with
 `planShortcutCopy` against the committed record and both visible widget

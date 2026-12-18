@@ -209,3 +209,17 @@ test('a complete bulk add closes the Add dialog too', async ({ liaPage }) => {
   await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
   await expect(liaPage.locator('#urlPromptDialog')).toBeHidden();
 });
+
+test('bulk-added shortcuts take their page titles', async ({ liaPage }) => {
+  await liaPage.route(/\.test\//, (route) => {
+    const { hostname } = new URL(route.request().url());
+    return route.fulfill({ status: 200, contentType: 'text/html', body: `<title>Page of ${hostname}</title>` });
+  });
+  await openBulkAdd(liaPage);
+  await liaPage.locator('#bulkUrlsInput').fill('https://one.test/\nhttps://two.test/');
+  await liaPage.locator('#bulkAddSubmitButton').click();
+  await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
+  await expect(liaPage.locator('.tile-title')).toHaveText(['Page of one.test', 'Page of two.test']);
+  await liaPage.reload();
+  await expect(liaPage.locator('.tile-title')).toHaveText(['Page of one.test', 'Page of two.test']);
+});

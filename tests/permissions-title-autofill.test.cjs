@@ -21,7 +21,7 @@ test("title lookups use only the bounded requested-page fetch", () => {
   assert.match(fetchSource, /readTitleFromResponse\(response, MAX_TITLE_RESPONSE_BYTES\)/);
 
   // Editor autofill and link drops share that fetch and its timeout.
-  for (const caller of ["startTitleAutofill", "refineDroppedShortcutTitle"]) {
+  for (const caller of ["startTitleAutofill", "lookUpShortcutTitle"]) {
     const source = extractFunction(caller);
     assert.match(source, /fetchPageTitle\(url, controller\.signal\)/, caller);
     assert.match(source, /TITLE_FETCH_TIMEOUT_MS/, caller);

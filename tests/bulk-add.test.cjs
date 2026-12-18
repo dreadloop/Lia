@@ -41,6 +41,8 @@ function bulkAddHarness({ text, existingUrls = [], free = 10 }) {
     renderChangedTiles() {},
     tileElements: new Map(),
     revealTileElement() {},
+    refineShortcutTitles: async () => {},
+    reportStorageChangeError() {},
     bulkAddStatus: loadFunctions(['bulkAddStatus'], {}).policy.bulkAddStatus,
     closeBulkAddDialog: () => { closed = true; }
   });
