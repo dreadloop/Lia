@@ -33,6 +33,12 @@ async function largeBoard(page, { search = null, notes = null, columns = 25, ext
     boardWrap.scrollLeft = 0;
     boardWrap.scrollTop = 0;
   }, { search, notes, columns, extraTiles });
+  // Search and Notes slide from their old cells to the new ones. A test that
+  // measures a handle mid-slide presses beside it and starts no drag, so wait
+  // for every finite animation to end.
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+    .map((animation) => animation.finished.catch(() => {}))));
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
