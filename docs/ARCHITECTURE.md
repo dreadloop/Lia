@@ -394,6 +394,33 @@ changes, and is skipped with reduced motion, which the global stylesheet rule
 does not cover for Web Animations. A full grid shows the "Grid is full"
 message and saves nothing.
 
+While the editor form differs from the shortcut it opened with, Duplicate reads
+Save new and Copy to reads Save to. `editorFormState()` serializes the fields
+as Save would store them, so a link that canonicalizes to the saved one is no
+edit, and `openEditor` keeps that snapshot, and `syncEditorEdited()` sets
+`#tileForm[data-edited]` on every input, change, and composition end, and when an
+icon is uploaded or cleared, so undoing an edit restores the old labels. Each
+button stacks both labels in one inline-grid cell and crossfades between them
+in 150 ms with `opacity` and `visibility`, so it keeps the longer label's width and the action row never
+shifts while typing; the hidden label is left out of the accessible name.
+Save new and Save to validate the form like Save and read it through
+`readEditorDraft()` and `editorDraftTile()`, which Save shares, so a new upload
+is stored once as an asset. Save new keeps the typed name without " copy";
+Save to passes the edits to `copyShortcuts()`, whose result says the shortcut
+here is unchanged; when the destination stores nothing, it says why in an
+alert and the editor stays open with the edits. Neither writes to the original,
+and Save new still adds its shortcut if another tab deletes the original while
+an upload is stored. All three wait, disabled, while a chosen icon is read.
+
+`renderTiles()` ends with `syncEditorWithBoard()`. When another tab deletes the
+shortcut open in the editor, it clears `#tileId`, keeps the old ID in
+`#tileForm[data-restoring-id]`, and turns Save into Add with Delete, Duplicate
+and Copy to hidden; `#tileDeletedNotice` takes their place in the footer, so
+nothing above it moves. Add then stores a new shortcut,
+which `persistEditorTile` places in the old cell when it is still free. If the
+shortcut comes back, as after Undo in that tab, the editor edits it again. A stored upload is handed to
+`scheduleProfileAssetCleanup`, which keeps it while any profile references it.
+
 A shrink that moved shortcuts or a visible widget, or shrank one, offers the
 layout Undo with kind `"grid"`, which restores the grid size as well (see
 [Widget sizes](#widget-sizes)). Its message lists moves before shrinks, in the
@@ -1096,7 +1123,9 @@ and at least two exist; it runs from `updateProfileSwitcher`, so every profile
 list or Profiles toggle change updates them. The same function sets the settings
 panel's first heading to the active profile's name while profiles are on, and
 to Profile otherwise, with an accessible name such as "Personal settings". The editor's button copies the
-saved shortcut, as Duplicate does, not unsaved edits.
+saved shortcut while the form has no edits; with edits it reads Save to and
+copies the edited shortcut instead, leaving the saved one unchanged (see
+Duplicate above).
 
 `#copyToMenu` follows the search-provider menu's pattern: `role="menu"`, arrow
 keys, Home and End, Escape returns focus to the trigger without closing the

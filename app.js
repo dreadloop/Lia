@@ -526,6 +526,7 @@ const saveButton = document.querySelector("#saveTileButton");
 const tileDialogTitle = document.querySelector("#dialogTitle");
 const deleteButton = document.querySelector("#deleteTileButton");
 const duplicateButton = document.querySelector("#duplicateTileButton");
+const tileDeletedNotice = document.querySelector("#tileDeletedNotice");
 const copyTileButton = document.querySelector("#copyTileButton");
 const settingsButton = document.querySelector("#settingsButton");
 const settingsMenu = document.querySelector("#settingsMenu");
@@ -710,6 +711,10 @@ const tileImageField = document.querySelector("#tileImageField");
 // or a validated, normalized blob that Save stores.
 let editorLocalIcon = null;
 let editorLocalIconRequestId = 0;
+// True while a chosen icon is still being read.
+let editorLocalIconLoading = false;
+// The editor's fields as the shortcut opened, to tell when the form has edits.
+let editorSavedState = "";
 // Dimensions of the current local background, read once per asset. A failed
 // read is recorded without dimensions so the field stops waiting.
 let backgroundLocalImage = { assetRef: "", width: 0, height: 0 };
@@ -1045,7 +1050,13 @@ function bindSecondaryListeners() {
   deleteButton.addEventListener("click", () => {
     void handleDelete().catch(reportStorageChangeError);
   });
-  duplicateButton.addEventListener("click", handleDuplicate);
+  duplicateButton.addEventListener("click", () => {
+    void handleDuplicate().catch(reportStorageChangeError);
+  });
+  // A composed monogram character settles on compositionend, not input.
+  for (const type of ["input", "change", "compositionend"]) {
+    form.addEventListener(type, syncEditorEdited);
+  }
   copyTileButton.addEventListener("click", () => {
     void toggleCopyToMenu(copyTileButton).catch(reportStorageChangeError);
   });
@@ -1110,12 +1121,14 @@ function bindSecondaryListeners() {
       fields.image.value = url;
       syncImageFieldClear(tileImageField);
       updateFaviconPreview();
+      syncEditorEdited();
     },
     onClear: () => {
       clearEditorLocalIcon();
       fields.image.value = "";
       syncImageFieldClear(tileImageField);
       updateFaviconPreview();
+      syncEditorEdited();
     }
   });
   const monogramPicker = createColorPickerToggle(monogramColorInput, dialogIconActionButton);
@@ -3149,6 +3162,7 @@ function renderTiles() {
   reconcileTileDomOrder();
   renderEmptyProfileHint();
   syncSelectionWithTiles();
+  syncEditorWithBoard();
 }
 
 function compareTileReadingOrder(left, right) {
@@ -14093,6 +14107,8 @@ function openEditor(tile = null, { focusTitle = true } = {}) {
   monogramTextInput.value = editorMonogramText;
   monogramTextEdit = null;
   monogramFillToggle.checked = editorMonogramFill;
+  // An icon still being read for an earlier session belongs to that session.
+  editorLocalIconLoading = false;
   setTileEditorSaving(false);
   cancelTitleFetch();
   const nextPosition = findOpenPosition();
@@ -14101,6 +14117,8 @@ function openEditor(tile = null, { focusTitle = true } = {}) {
     return;
   }
   fields.id.value = tile?.id || "";
+  delete form.dataset.restoringId;
+  tileDeletedNotice.hidden = true;
   fields.title.value = tile?.title || "";
   fields.url.value = tile?.url || "";
   const hasUploadedImage = tile?.image?.startsWith("data:") || isProfileAssetRef(tile?.image);
@@ -14129,7 +14147,9 @@ function openEditor(tile = null, { focusTitle = true } = {}) {
     document.getElementById("sourceNone").checked = true;
   }
   updateImageSourceUI();
-  
+  editorSavedState = editorFormState();
+  syncEditorEdited();
+
   updateFaviconPreview();
 
   openDialog();
@@ -14476,62 +14496,174 @@ async function updateFaviconPreview() {
   }
 }
 
+// The fields Save would store, as one value, so the editor can tell when the
+// form differs from the shortcut it opened with. Input that Save stores the
+// same way, such as a link that canonicalizes to the saved one or Image with
+// an empty field on a monogram, is no edit. Follows readEditorDraft and
+// editorDraftTile without their checks.
+function editorFormState() {
+  const source = document.querySelector('input[name="imageSource"]:checked')?.value;
+  const imageText = fields.image.value.trim();
+  const localIcon = source === "image" ? editorLocalIcon : null;
+  const image = source === "image" ? (localIcon?.image || imageText) : "";
+  const usesMonogram = source === "monogram" || (source === "image" && !image);
+  return JSON.stringify([
+    truncateCodePoints(fields.title.value.trim(), MAX_SHORTCUT_TITLE_LENGTH),
+    canonicalShortcutUrl(fields.url.value.trim()),
+    usesMonogram ? "monogram" : image ? "image" : "favicon",
+    usesMonogram ? "" : image,
+    Boolean(localIcon?.blob),
+    editorMonogramColor,
+    editorMonogramText,
+    editorMonogramFill,
+    source === "image" ? "" : rememberedIconUrl(imageText)
+  ]);
+}
+
+function editorHasEdits() {
+  return Boolean(fields.id.value) && editorFormState() !== editorSavedState;
+}
+
+// With unsaved edits, Duplicate reads Save new and Copy to reads Save to,
+// because both then store the form instead of the saved shortcut.
+function syncEditorEdited() {
+  form.dataset.edited = String(editorHasEdits());
+}
+
+// Another tab can delete the shortcut open in the editor. The editor then
+// turns into an Add that puts it back, with any edits, in its old cell when
+// that is still free. If the shortcut comes back, as after Undo there, the
+// editor edits it again.
+function syncEditorWithBoard() {
+  if (!dialog.open) return;
+  const restoringId = form.dataset.restoringId;
+  if (restoringId) {
+    if (findTile(restoringId)) setEditorRestoring(false);
+    return;
+  }
+  if (fields.id.value && !findTile(fields.id.value)) setEditorRestoring(true);
+}
+
+function setEditorRestoring(restoring) {
+  const hadFocus = restoring
+    && [deleteButton, duplicateButton, copyTileButton].includes(document.activeElement);
+  if (restoring) {
+    form.dataset.restoringId = fields.id.value;
+    fields.id.value = "";
+    if (copyToMenu.dataset.source === "editor") closeCopyToMenu();
+  } else {
+    fields.id.value = form.dataset.restoringId;
+    delete form.dataset.restoringId;
+  }
+  tileDeletedNotice.hidden = !restoring;
+  saveButton.textContent = restoring ? "Add" : "Save";
+  deleteButton.hidden = restoring;
+  duplicateButton.hidden = restoring;
+  syncCopyToControls();
+  syncEditorEdited();
+  if (hadFocus) saveButton.focus({ preventScroll: true });
+}
+
+// Returns a check that is true while this editor session stays open on the
+// same profile. The close event that ends a session arrives a task after
+// Escape closes the dialog, so a closed dialog also ends it.
+function currentEditorSession() {
+  const profileId = state.activeProfileId;
+  const sessionId = editorSessionId;
+  return () => dialog.open && state.activeProfileId === profileId && editorSessionId === sessionId;
+}
+
+// Reads the form the way Save stores it. Returns null, after saying what to
+// fix where there is something to say, when the form cannot be stored.
+function readEditorDraft() {
+  // The limit applies to the stored form, which can be longer than the input.
+  const url = canonicalShortcutUrl(fields.url.value.trim());
+  if (!isSupportedShortcutUrl(url)) {
+    alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_URL_LENGTH.toLocaleString("en-US")} characters.`);
+    return null;
+  }
+  const title = truncateCodePoints(fields.title.value.trim(), MAX_SHORTCUT_TITLE_LENGTH);
+  if (!title) return null;
+  const source = document.querySelector('input[name="imageSource"]:checked').value;
+  const localIcon = source === "image" ? editorLocalIcon : null;
+  const image = source === "image" && !localIcon ? fields.image.value.trim() : "";
+  if (image && (image.length > MAX_URL_LENGTH || !isHttpUrl(image))) {
+    alert(`Enter an HTTP(S) icon URL no longer than ${MAX_URL_LENGTH.toLocaleString("en-US")} characters.`);
+    return null;
+  }
+  return {
+    title, url, source, localIcon, image,
+    monogramColor: editorMonogramColor,
+    monogramText: editorMonogramText,
+    monogramFill: editorMonogramFill,
+    lastImageUrl: source === "image" ? "" : rememberedIconUrl(fields.image.value)
+  };
+}
+
+// Turns a draft into the shortcut fields Save stores, storing a newly chosen
+// icon first. `tile` is null when that failed or the editor moved on. A stored
+// icon is returned as `uploadedImage` either way, so a caller that commits
+// nothing can schedule its cleanup.
+async function editorDraftTile(draft, isCurrent) {
+  let image = draft.image;
+  let uploadedImage = "";
+  if (draft.localIcon?.blob) {
+    try {
+      uploadedImage = await storeProfileAssetBlob(draft.localIcon.blob);
+    } catch (error) {
+      if (isCurrent()) alert(error instanceof Error ? error.message : "Lia could not save the selected icon.");
+      return { tile: null, uploadedImage };
+    }
+    if (!isCurrent()) return { tile: null, uploadedImage };
+    image = uploadedImage;
+  } else if (draft.localIcon) {
+    image = draft.localIcon.image;
+  }
+  // A cleared Image field leaves the shortcut on its monogram fallback.
+  const usesMonogram = draft.source === "monogram" || (draft.source === "image" && !image);
+  if (!image && !usesMonogram) image = faviconForUrl(new URL(draft.url));
+  return {
+    uploadedImage,
+    tile: {
+      title: draft.title, url: draft.url, image,
+      iconMode: usesMonogram ? "monogram" : "",
+      monogramColor: draft.monogramColor,
+      monogramText: draft.monogramText,
+      monogramFill: draft.monogramFill,
+      lastImageUrl: draft.lastImageUrl
+    }
+  };
+}
+
 async function handleSave(event) {
   event.preventDefault();
   if (form.dataset.saving === "true") return;
-  const profileId = state.activeProfileId;
   const sessionId = editorSessionId;
-  // The close event that ends the session arrives a task after Escape closes
-  // the dialog, so a closed dialog also ends this save.
-  const isCurrent = () => dialog.open && state.activeProfileId === profileId && editorSessionId === sessionId;
+  const isCurrent = currentEditorSession();
   const existing = findTile(fields.id.value);
   const previousImage = existing?.image || "";
-  // The limit applies to the stored form, which can be longer than the input.
-  const tileUrl = canonicalShortcutUrl(fields.url.value.trim());
-  if (!isSupportedShortcutUrl(tileUrl)) {
-    alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_URL_LENGTH.toLocaleString("en-US")} characters.`);
-    return;
-  }
-  const title = truncateCodePoints(fields.title.value.trim(), MAX_SHORTCUT_TITLE_LENGTH);
-  if (!title) return;
-  const selectedSource = document.querySelector('input[name="imageSource"]:checked').value;
-  const localIcon = selectedSource === "image" ? editorLocalIcon : null;
-  let image = selectedSource === "image" && !localIcon ? fields.image.value.trim() : "";
-  if (image && (image.length > MAX_URL_LENGTH || !isHttpUrl(image))) {
-    alert(`Enter an HTTP(S) icon URL no longer than ${MAX_URL_LENGTH.toLocaleString("en-US")} characters.`);
-    return;
-  }
+  const draft = readEditorDraft();
+  if (!draft) return;
 
   let uploadedImage = "";
   let committed = false;
   setTileEditorSaving(true);
   try {
-    if (localIcon?.blob) {
-      try {
-        uploadedImage = await storeProfileAssetBlob(localIcon.blob);
-      } catch (error) {
-        if (isCurrent()) alert(error instanceof Error ? error.message : "Lia could not save the selected icon.");
-        return;
-      }
-      if (!isCurrent()) return;
-      image = uploadedImage;
-    } else if (localIcon) {
-      image = localIcon.image;
-    }
-    // A cleared Image field leaves the shortcut on its monogram fallback.
-    const usesMonogram = selectedSource === "monogram" || (selectedSource === "image" && !image);
-    if (!image && !usesMonogram) image = faviconForUrl(new URL(tileUrl));
+    const resolved = await editorDraftTile(draft, isCurrent);
+    uploadedImage = resolved.uploadedImage;
+    if (!resolved.tile) return;
+    // A shortcut another tab deleted goes back to its old cell if it is free.
+    const cell = { x: Number(form.dataset.x), y: Number(form.dataset.y) };
+    const preferred = !existing && form.dataset.restoringId
+      && Number.isInteger(cell.x) && Number.isInteger(cell.y) ? cell : null;
     const savedTile = await persistEditorTile({
-      id: existing?.id || crypto.randomUUID(), title, url: tileUrl, image,
-      iconMode: usesMonogram ? "monogram" : "",
-      monogramColor: editorMonogramColor,
-      monogramText: editorMonogramText,
-      monogramFill: editorMonogramFill,
-      lastImageUrl: selectedSource === "image" ? "" : rememberedIconUrl(fields.image.value)
-    }, existing?.id || null, isCurrent);
+      id: existing?.id || crypto.randomUUID(), ...resolved.tile
+    }, existing?.id || null, isCurrent, preferred);
     if (!savedTile) return;
     committed = true;
-    if (isProfileAssetRef(previousImage) && previousImage !== image) scheduleProfileAssetCleanup(previousImage);
+    if (isProfileAssetRef(previousImage) && previousImage !== resolved.tile.image) {
+      scheduleProfileAssetCleanup(previousImage);
+    }
     if (isCurrent()) {
       updateGridLayout();
       closeEditor();
@@ -14555,7 +14687,7 @@ function sanitizeTileLastImageUrl(rawTile) {
   return url && url === rawTile.lastImageUrl ? { lastImageUrl: url } : {};
 }
 
-async function persistEditorTile(tile, existingId, retainIf) {
+async function persistEditorTile(tile, existingId, retainIf, preferred = null) {
   const profileId = state.activeProfileId;
   return enqueueActiveProfileSave(async () => {
     if (state.activeProfileId !== profileId || !retainIf()) return null;
@@ -14567,7 +14699,7 @@ async function persistEditorTile(tile, existingId, retainIf) {
       ...state.tiles.filter(candidate => candidate.id !== existingId)
         .map(candidate => positionKey(candidate.x, candidate.y))
     ]);
-    let position = existing && { x: existing.x, y: existing.y };
+    let position = existing ? { x: existing.x, y: existing.y } : preferred;
     if (!position || occupied.has(positionKey(position.x, position.y))
         || position.x < 0 || position.x >= state.settings.columns
         || position.y < 0 || position.y >= state.settings.rows) {
@@ -15317,28 +15449,57 @@ async function handleUndoWidgetLayout() {
   }
 }
 
+// Copies the saved shortcut. With unsaved edits the button reads Save new,
+// and the new shortcut takes the form as Save would store it, under the name
+// typed, while the original keeps its saved fields.
 async function handleDuplicate() {
-  if (form.dataset.saving === "true") return;
-  const original = findTile(fields.id.value);
-  if (!original) return;
-
-  const nextPosition = nearestFreeCell(original, occupiedGridPositions(), gridBounds());
-  if (!nextPosition) {
+  if (form.dataset.saving === "true" || editorLocalIconLoading) return;
+  const id = fields.id.value;
+  const opened = findTile(id);
+  if (!opened) return;
+  const edited = editorHasEdits();
+  if (edited && !form.reportValidity()) return;
+  const draft = edited ? readEditorDraft() : null;
+  if (edited && !draft) return;
+  if (!nearestFreeCell(findTile(id), occupiedGridPositions(), gridBounds())) {
     showGridFullMessage();
     return;
   }
-  const duplicate = {
-    ...original,
-    id: crypto.randomUUID(),
-    title: copyTitle(original.title),
-    x: nextPosition.x,
-    y: nextPosition.y
-  };
 
-  const nextTiles = [...state.tiles, duplicate];
-  assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
+  const sessionId = editorSessionId;
+  const isCurrent = currentEditorSession();
+  let uploadedImage = "";
   setTileEditorSaving(true);
   try {
+    let edits = {};
+    if (draft) {
+      const resolved = await editorDraftTile(draft, isCurrent);
+      uploadedImage = resolved.uploadedImage;
+      if (!resolved.tile) return;
+      edits = resolved.tile;
+    }
+    // Storing an icon can take a moment, so the grid is read again after it.
+    // Save new stores the form, so it still places the new shortcut if
+    // another tab deleted the original meanwhile.
+    const original = findTile(id) || (draft ? opened : null);
+    if (!original || !isCurrent()) return;
+    const nextPosition = nearestFreeCell(original, occupiedGridPositions(), gridBounds());
+    if (!nextPosition) {
+      showGridFullMessage();
+      return;
+    }
+    const duplicate = {
+      ...original,
+      title: copyTitle(original.title),
+      ...edits,
+      id: crypto.randomUUID(),
+      x: nextPosition.x,
+      y: nextPosition.y
+    };
+    if (!duplicate.lastImageUrl) delete duplicate.lastImageUrl;
+
+    const nextTiles = [...state.tiles, duplicate];
+    assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
     await saveTiles(nextTiles);
     if (findTile(duplicate.id)) markNewShortcuts([duplicate.id]);
     updateGridLayout();
@@ -15350,7 +15511,9 @@ async function handleDuplicate() {
     revealTileElement(copyElement);
     animateDuplicateEmerging(copyElement, tileElements.get(original.id));
   } finally {
-    setTileEditorSaving(false);
+    // Cleanup keeps the icon if the new shortcut was saved with it.
+    if (uploadedImage) scheduleProfileAssetCleanup(uploadedImage);
+    if (editorSessionId === sessionId) setTileEditorSaving(false);
   }
 }
 
@@ -15405,6 +15568,8 @@ async function toggleCopyToMenu(trigger) {
   if (copyToMenu.parentElement !== container) container.append(copyToMenu);
   copyToMenuTrigger = trigger;
   copyToMenu.dataset.source = trigger === copyTileButton ? "editor" : "selection";
+  copyToMenu.setAttribute("aria-label",
+    trigger === copyTileButton && editorHasEdits() ? "Save to profile" : "Copy to profile");
   copyToMenu.hidden = false;
   trigger.setAttribute("aria-expanded", "true");
   positionCopyToMenu();
@@ -15494,39 +15659,65 @@ function handleCopyToMenuClick(event) {
   void copy.catch(reportStorageChangeError);
 }
 
-// Copies the saved shortcut, like Duplicate, and closes the editor once the
-// result is known so the notification is not hidden behind the dialog.
+// Copies the saved shortcut, like Duplicate, or with unsaved edits, when the
+// button reads Save to, the form as Save would store it. The shortcut here
+// keeps its saved fields either way. Closes the editor once the result is
+// known so the notification is not hidden behind the dialog, unless Save to
+// stored nothing: the editor then stays open with its edits.
 async function copyFromEditor(ids, destinationId) {
-  if (form.dataset.saving === "true") return;
+  if (form.dataset.saving === "true" || editorLocalIconLoading) return;
+  const edited = editorHasEdits();
+  if (edited && !form.reportValidity()) return;
+  const draft = edited ? readEditorDraft() : null;
+  if (edited && !draft) return;
   const session = editorSessionId;
+  const isCurrent = currentEditorSession();
   setTileEditorSaving(true);
-  let reported = false;
+  let result = { reported: false, copied: 0 };
+  let uploadedImage = "";
   try {
-    reported = await copyShortcuts(ids, destinationId);
+    let edits = null;
+    if (draft) {
+      const resolved = await editorDraftTile(draft, isCurrent);
+      uploadedImage = resolved.uploadedImage;
+      if (!resolved.tile) return;
+      edits = resolved.tile;
+    }
+    result = await copyShortcuts(ids, destinationId, edits);
   } finally {
+    // Cleanup keeps the icon if the copy was saved with it.
+    if (uploadedImage) scheduleProfileAssetCleanup(uploadedImage);
     if (session === editorSessionId) {
-      if (reported) closeEditor();
+      if (result.reported && (!draft || result.copied)) closeEditor();
       else setTileEditorSaving(false);
     }
   }
 }
 
-// Reports the result in the notification and returns whether it did.
-async function copyShortcuts(ids, destinationId) {
-  const result = await copyShortcutsToProfile(ids, destinationId);
-  if (result.status === "stale") return false;
+// Reports the result and returns whether it did and how many shortcuts it
+// copied. `edits` replace the copied shortcut's saved fields, for Save to.
+// When Save to stores nothing the editor stays open, so the reason shows in
+// an alert, as Save's do, instead of a notification behind the dialog.
+async function copyShortcuts(ids, destinationId, edits = null) {
+  const result = await copyShortcutsToProfile(ids, destinationId, edits);
+  if (result.status === "stale") return { reported: false, copied: 0 };
   renderProfilesMenu();
+  const copied = result.status === "copied" ? result.plan.placements.length : 0;
+  let message;
   if (result.status === "unreadable") {
-    showProfileCopyNotification(`Lia could not read ${result.name}. Nothing was copied.`);
+    message = `Lia could not read ${result.name}. Nothing was copied.`;
   } else if (result.status === "no-room") {
-    showProfileCopyNotification(noRoomMessage(result.plan, result.name));
+    message = noRoomMessage(result.plan, result.name);
   } else {
-    showProfileCopyNotification(copyResultMessage({
-      copied: result.plan.placements.length,
-      duplicates: result.plan.duplicates
-    }, result.name));
+    message = copyResultMessage({
+      copied,
+      duplicates: result.plan.duplicates,
+      edited: Boolean(edits)
+    }, result.name);
   }
-  return true;
+  if (edits && !copied) alert(message);
+  else showProfileCopyNotification(message);
+  return { reported: true, copied };
 }
 
 // Adds copies of the active profile's shortcuts `ids` to another profile's
@@ -15534,15 +15725,15 @@ async function copyShortcuts(ids, destinationId) {
 // open. The source profile and the view stay as they are. The write checks
 // the stored index, the destination record, and the source record whose
 // uploaded icons the copies share, so another tab's change is never replaced.
-function copyShortcutsToProfile(ids, destinationId) {
+function copyShortcutsToProfile(ids, destinationId, edits = null) {
   const sourceProfileId = state.activeProfileId;
   return enqueueActiveProfileSave(
-    () => copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationId),
+    () => copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationId, edits),
     () => ({ status: "stale" })
   );
 }
 
-async function copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationId) {
+async function copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationId, edits = null) {
   let conflictRetries = 0;
   while (true) {
     const source = state.activeProfile;
@@ -15550,7 +15741,8 @@ async function copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationI
       return { status: "stale" };
     }
     const wanted = new Set(ids);
-    const shortcuts = source.tiles.filter((tile) => wanted.has(tile.id));
+    const shortcuts = source.tiles.filter((tile) => wanted.has(tile.id))
+      .map((tile) => (edits ? withEditorEdits(tile, edits) : tile));
     if (!shortcuts.length) return { status: "stale" };
 
     const sourceKey = profileRecordKey(sourceProfileId);
@@ -15612,6 +15804,12 @@ async function copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationI
     markNewShortcuts(copies.map((copy) => copy.id));
     return { status: "copied", name: summary.name, plan };
   }
+}
+
+function withEditorEdits(tile, edits) {
+  const edited = { ...tile, ...edits };
+  if (!edited.lastImageUrl) delete edited.lastImageUrl;
+  return edited;
 }
 
 // Settles when the latest Cmd/Ctrl+C has stored Lia's full copy, so a paste
@@ -15856,11 +16054,18 @@ function animateDuplicateEmerging(copyElement, originalElement) {
 
 function setTileEditorSaving(saving) {
   form.dataset.saving = String(saving);
-  saveButton.disabled = saving;
   deleteButton.disabled = saving;
-  duplicateButton.disabled = saving;
-  copyTileButton.disabled = saving;
-  if (saving && copyToMenu.dataset.source === "editor") closeCopyToMenu();
+  syncEditorStoreButtons();
+}
+
+// Save, Duplicate and Copy to wait while the editor saves and while a chosen
+// icon is still being read, since each would store the form without it.
+function syncEditorStoreButtons() {
+  const busy = form.dataset.saving === "true" || editorLocalIconLoading;
+  saveButton.disabled = busy;
+  duplicateButton.disabled = busy;
+  copyTileButton.disabled = busy;
+  if (busy && copyToMenu.dataset.source === "editor") closeCopyToMenu();
 }
 
 // Set while bulk add is open from the Add dialog, which it replaces on screen.
@@ -16457,9 +16662,10 @@ async function handleEditorLocalIcon(file) {
   const requestId = ++editorLocalIconRequestId;
   const isCurrent = () => requestId === editorLocalIconRequestId && dialog.open;
   setImageFieldMessage(tileImageField, "");
-  // Save waits for the image it would store; a disabled default button also
-  // blocks Enter submission.
-  saveButton.disabled = true;
+  // Save, Save new and Save to wait for the image they would store; a
+  // disabled default button also blocks Enter submission.
+  editorLocalIconLoading = true;
+  syncEditorStoreButtons();
   let blob = null;
   let image = "";
   try {
@@ -16473,12 +16679,16 @@ async function handleEditorLocalIcon(file) {
       : "Lia could not read this icon image. Use a static PNG, JPEG, WebP, or ICO.");
     return;
   } finally {
-    if (requestId === editorLocalIconRequestId) saveButton.disabled = form.dataset.saving === "true";
+    if (requestId === editorLocalIconRequestId) {
+      editorLocalIconLoading = false;
+      syncEditorStoreButtons();
+    }
   }
   if (!isCurrent()) return;
   editorLocalIcon = { blob, image };
   void showEditorLocalIcon(editorLocalIcon);
   updateFaviconPreview();
+  syncEditorEdited();
 }
 
 // Shows the icon Lia will store, so a new and a saved icon read the same.
@@ -16504,9 +16714,11 @@ async function showEditorLocalIcon(icon) {
 
 function clearEditorLocalIcon() {
   editorLocalIconRequestId += 1;
-  saveButton.disabled = form.dataset.saving === "true";
+  editorLocalIconLoading = false;
+  syncEditorStoreButtons();
   editorLocalIcon = null;
   setImageFieldLocal(tileImageField, null);
+  syncEditorEdited();
 }
 
 async function normalizeUploadedIcon(file) {

@@ -165,6 +165,16 @@ text-drop behavior.
 - With profiles on and more than one profile, **Copy to** copies the saved
   shortcut into another profile (see [Copy shortcuts to another
   profile](#copy-shortcuts-to-another-profile)).
+- Once you change anything in the editor, **Duplicate** reads **Save new** and
+  **Copy to** reads **Save to**. **Save new** adds a new shortcut with your
+  edits, under the name you typed, and **Save to** copies the edited shortcut
+  to another profile. The shortcut you opened keeps what it had saved; select
+  **Save** to change it too. If the other profile already has the link or has
+  no room, the editor stays open with your edits.
+- If you delete a shortcut in another tab while it's open in Shortcut details,
+  the editor says so, and **Add** puts it back, with your edits, in its old
+  place when that's still free. Undo your edits and the buttons read **Duplicate**
+  and **Copy to** again.
 - After deleting a shortcut, select **Undo** in the notification within five
   seconds to restore it, or dismiss the notification with its close button.
   The notification pauses while hovered or keyboard-focused. You can also

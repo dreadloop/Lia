@@ -61,9 +61,14 @@
   }
 
   // The notification after a copy. "Already in" reads the same for one or many.
-  function copyResultMessage({ copied, duplicates }, profileName) {
+  // An edited shortcut from the editor's Save to went only to the destination,
+  // or, when the destination already had its link, nowhere; the editor then
+  // stays open and shows this in an alert.
+  function copyResultMessage({ copied, duplicates, edited = false }, profileName) {
     const already = duplicates > 0 ? `${duplicates} already in ${profileName}` : "";
+    if (!copied && edited) return `${profileName} already has this link. Nothing was saved there.`;
     if (!copied) return `${already}.`;
+    if (edited) return `Saved to ${profileName}. Your shortcut here is unchanged.`;
     const message = `Copied ${shortcutCount(copied)} to ${profileName}`;
     return already ? `${message}. ${already}.` : `${message}.`;
   }

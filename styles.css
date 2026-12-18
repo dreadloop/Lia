@@ -950,6 +950,32 @@ dialog .segmented span {
   display: none;
 }
 
+/* A button whose label changes with the editor's unsaved edits stacks both
+   labels in one cell and shows one, so it keeps the longer label's width and
+   nothing beside it moves. A hidden label is also left out of the name. The
+   two crossfade in 150ms: visibility switches at the start of a fade in and
+   at the end of a fade out, so a label can be read for as long as it shows. */
+.edit-labels {
+  display: inline-grid;
+}
+
+.edit-labels > span {
+  grid-area: 1 / 1;
+  text-align: center;
+  transition: opacity 150ms ease, visibility 150ms;
+}
+
+.edit-labels > span:last-child,
+#tileForm[data-edited="true"] .edit-labels > span:first-child {
+  opacity: 0;
+  visibility: hidden;
+}
+
+#tileForm[data-edited="true"] .edit-labels > span:last-child {
+  opacity: 1;
+  visibility: visible;
+}
+
 /* Text buttons are disabled only while their own action is in flight. */
 .text-button:disabled {
   cursor: wait;
@@ -2597,6 +2623,19 @@ textarea::placeholder {
 .notes-config-dialog form {
   display: grid;
   gap: 14px;
+}
+
+/* Shown in the footer, where Delete, Duplicate and Copy to were, when another
+   tab deletes the shortcut open in the editor. */
+.editor-notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.editor-notice[hidden] {
+  display: none;
 }
 
 .confirm-dialog p {

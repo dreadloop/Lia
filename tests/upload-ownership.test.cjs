@@ -164,7 +164,7 @@ function editorHarness({ upload, save, localIcon = { blob: {}, image: 'data:imag
   const fields = Object.fromEntries(['id', 'title', 'url', 'image'].map(name => [name, { value: '' }]));
   fields.title.value = 'Synthetic upload'; fields.url.value = 'https://example.test';
   const cleaned = [], writes = [], paints = [], alerts = [];
-  const context = loadFunctions(['handleSave', 'persistEditorTile'], {
+  const context = loadFunctions(['handleSave', 'persistEditorTile', 'currentEditorSession', 'readEditorDraft', 'editorDraftTile', 'rememberedIconUrl'], {
     state, form, fields, dialog: { open: true }, editorSessionId: 1, editorMonogramColor: '', editorMonogramText: '', editorMonogramFill: true, editorLocalIcon: localIcon, URL, Error,
     crypto: { randomUUID: () => 'new-tile' },
     document: { querySelector: () => ({ value: 'image' }) },
@@ -256,9 +256,13 @@ test('uploaded icon read failures reach the editor field without selecting the i
   const failure = new Error('Synthetic I/O failure');
   const messages = [];
   const saveButton = { disabled: false };
-  const sandbox = loadFunctions(['handleEditorLocalIcon'], {
-    editorLocalIcon: null, editorLocalIconRequestId: 0, dialog: { open: true }, tileImageField: {},
-    saveButton, form: { dataset: { saving: 'false' } },
+  const duplicateButton = { disabled: false };
+  const copyTileButton = { disabled: false };
+  const sandbox = loadFunctions(['handleEditorLocalIcon', 'syncEditorStoreButtons'], {
+    editorLocalIcon: null, editorLocalIconRequestId: 0, editorLocalIconLoading: false, dialog: { open: true }, tileImageField: {},
+    saveButton, duplicateButton, copyTileButton, copyToMenu: { dataset: {} },
+    closeCopyToMenu() { assert.fail('The Copy to menu was not open'); },
+    form: { dataset: { saving: 'false' } },
     setImageFieldMessage: (_field, text) => messages.push(text),
     setImageFieldLocal() { assert.fail('A failed read must not show a selected icon'); },
     updateFaviconPreview() { assert.fail('A failed read must not update the preview'); },
@@ -266,8 +270,12 @@ test('uploaded icon read failures reach the editor field without selecting the i
   });
   const pending = sandbox.policy.handleEditorLocalIcon({}, 'icon.png');
   assert.equal(saveButton.disabled, true, 'Save waits for the image it would store');
+  assert.equal(duplicateButton.disabled, true, 'Save new waits for the image it would store');
+  assert.equal(copyTileButton.disabled, true, 'Save to waits for the image it would store');
   await pending;
   assert.equal(saveButton.disabled, false);
+  assert.equal(duplicateButton.disabled, false);
+  assert.equal(copyTileButton.disabled, false);
   assert.equal(sandbox.editorLocalIcon, null);
   assert.deepEqual(messages, ['', 'Lia could not read this icon image. Use a static PNG, JPEG, WebP, or ICO.']);
 });
@@ -277,7 +285,7 @@ test('uploaded icon write failures are surfaced by the editor instead of falling
   const alerts = [];
   const saves = [];
   const form = { dataset: {} };
-  const { policy } = loadFunctions(['handleSave'], {
+  const { policy } = loadFunctions(['handleSave', 'currentEditorSession', 'readEditorDraft', 'editorDraftTile', 'rememberedIconUrl'], {
     state: { activeProfileId: 'a' }, form, dialog: { open: true }, Error, editorSessionId: 1, editorMonogramColor: '', editorMonogramText: '', editorMonogramFill: true,
     fields: { id: { value: '' }, title: { value: 'Title' }, url: { value: 'https://example.test' }, image: { value: '' } },
     editorLocalIcon: { blob: {}, image: 'data:image/png;base64,AA==', name: 'icon.png' },

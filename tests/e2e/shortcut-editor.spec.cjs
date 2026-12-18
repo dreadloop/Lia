@@ -415,3 +415,62 @@ for (const cancel of [false, true]) {
     if (!cancel) expect(profile.tiles.find(tile => tile.title === 'Uploaded race').image).toMatch(/^lia-asset:/);
   });
 }
+
+test("an editor whose shortcut another tab deletes becomes an Add that brings it back with the edits", async ({ context, extensionId, liaPage }) => {
+  await liaPage.evaluate(async () => {
+    await saveTiles([
+      { id: "alpha", title: "alpha", url: "https://alpha.example/", iconMode: "monogram", x: 3, y: 3 },
+      { id: "beta", title: "beta", url: "https://beta.example/", iconMode: "monogram", x: 4, y: 3 }
+    ]);
+    renderTiles();
+  });
+  const second = await context.newPage();
+  await second.goto(`chrome-extension://${extensionId}/newtab.html`);
+  await second.locator("#controlBar:not(.is-loading)").waitFor();
+  await expect.poll(() => second.evaluate(() => state.tiles.map((tile) => tile.id).sort())).toEqual(["alpha", "beta"]);
+  const alpha = await second.evaluate(() => state.tiles.find((tile) => tile.id === "alpha"));
+  const removeAlpha = () => second.evaluate(async () => {
+    await saveTiles(state.tiles.filter((tile) => tile.id !== "alpha"));
+    renderTiles();
+  });
+
+  await liaPage.locator('.tile[data-id="alpha"]').hover();
+  await liaPage.locator('.tile[data-id="alpha"] .tile-edit').click();
+  const dialog = liaPage.locator("#tileDialog");
+  await expect(dialog).toHaveAttribute("open", "");
+  await liaPage.locator("#tileTitle").fill("Alpha notes");
+  const notice = dialog.getByRole("status").filter({ hasText: "deleted in another tab" });
+  const deleteButton = dialog.getByRole("button", { name: "Delete", exact: true });
+  await expect(notice).toBeHidden();
+
+  await removeAlpha();
+  await expect(notice).toHaveText("Deleted in another tab. Add brings it back.");
+  await expect(dialog.locator("#saveTileButton")).toHaveText("Add");
+  await expect(deleteButton).toBeHidden();
+  await expect(dialog.locator("#duplicateTileButton")).toBeHidden();
+  // The notice takes the footer's left side, so nothing above it moves.
+  const actions = await dialog.locator(".dialog-actions").boundingBox();
+  const noticeBox = await notice.boundingBox();
+  expect(noticeBox.y).toBeGreaterThanOrEqual(actions.y);
+  await expect(liaPage.locator("#tileTitle")).toHaveValue("Alpha notes");
+
+  // If the other tab brings it back, the editor edits it again.
+  await second.evaluate(async (alpha) => {
+    await saveTiles([...state.tiles, alpha]);
+    renderTiles();
+  }, alpha);
+  await expect(notice).toBeHidden();
+  await expect(dialog.locator("#saveTileButton")).toHaveText("Save");
+  await expect(deleteButton).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Save new", exact: true })).toBeVisible();
+
+  await removeAlpha();
+  await expect(dialog.locator("#saveTileButton")).toHaveText("Add");
+  await dialog.locator("#saveTileButton").click();
+  await expect(dialog).not.toHaveAttribute("open", "");
+  const tiles = (await readActiveProfile(liaPage)).tiles;
+  expect(tiles.some((tile) => tile.id === "alpha")).toBe(false);
+  expect(tiles.find((tile) => tile.title === "Alpha notes"))
+    .toMatchObject({ url: "https://alpha.example/", x: 3, y: 3 });
+  await second.close();
+});

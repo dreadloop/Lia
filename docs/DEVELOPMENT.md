@@ -270,6 +270,17 @@ profile switches.
 in the free cell nearest the original rather than the first free cell, that
 the copy slides out of the original above other shortcuts but not with reduced
 motion, and that a full grid shows the grid-full message and saves nothing.
+With unsaved edits it checks that Duplicate reads Save new without moving the
+action row, that the new shortcut takes the edits and a newly uploaded icon,
+that the original keeps its saved fields, and that an invalid URL keeps the
+editor open. It also checks that clearing or pasting the icon URL updates the
+labels, that input Save would store unchanged is no edit, and that Save new
+survives the original's deletion during an upload.
+`tests/e2e/shortcut-copy.spec.cjs` checks the same for Save to, and that a
+Save to that stores nothing keeps the editor open with its edits.
+`tests/e2e/shortcut-editor.spec.cjs` checks, with a second tab, that an editor
+whose shortcut is deleted there becomes an Add that brings it back with the edits,
+and edits it again if the shortcut comes back.
 
 `tests/e2e/new-shortcut-reveal.spec.cjs` checks that on a grid larger than
 the window, the Add dialog and bulk add scroll the board to show the shortcut

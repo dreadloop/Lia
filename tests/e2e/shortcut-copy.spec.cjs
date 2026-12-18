@@ -134,6 +134,112 @@ test("Copy to in the editor copies one shortcut into another profile's first fre
   expect(await liaPage.evaluate(() => state.profiles)).toEqual(index);
 });
 
+// The left- and right-hand actions' boxes, to show a label swap moves nothing.
+function actionBoxes(page) {
+  return page.locator("#tileDialog .dialog-actions .text-button:not([hidden])").evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return { id: button.id || button.textContent.trim(), x, y, width, height };
+    }));
+}
+
+test("with unsaved edits, Copy to reads Save to and copies the edited shortcut, leaving this one as saved", async ({ liaPage }) => {
+  const { work } = await setupProfiles(liaPage);
+  await seedSource(liaPage, [["alpha", 0, 0]]);
+  const sourceBefore = await readActiveProfile(liaPage);
+  const [expectedCell] = await nextFreeCells(liaPage, work, 1);
+
+  await openEditorFor(liaPage, "alpha");
+  const dialog = liaPage.locator("#tileDialog");
+  const copyButton = dialog.getByRole("button", { name: "Copy to", exact: true });
+  await expect(copyButton).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Duplicate", exact: true })).toBeVisible();
+  const before = await actionBoxes(liaPage);
+
+  await liaPage.locator("#tileTitle").fill("Alpha notes");
+  const saveTo = dialog.getByRole("button", { name: "Save to", exact: true });
+  await expect(saveTo).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Save new", exact: true })).toBeVisible();
+  // The new labels take the old ones' places: nothing in the row moves.
+  expect(await actionBoxes(liaPage)).toEqual(before);
+
+  // Undoing the edit brings the old labels back.
+  await liaPage.locator("#tileTitle").fill("alpha");
+  await expect(copyButton).toBeVisible();
+  await expect(saveTo).toHaveCount(0);
+
+  await liaPage.locator("#tileTitle").fill("Alpha notes");
+  await liaPage.locator("#tileUrl").fill("alpha.example/notes");
+  await saveTo.click();
+  const saveMenu = liaPage.getByRole("menu", { name: "Save to profile" });
+  await expect(saveMenu.getByRole("menuitem")).toHaveText(["Work", "Home"]);
+  await saveMenu.getByRole("menuitem", { name: "Work" }).click();
+
+  await expect(dialog).not.toHaveAttribute("open", "");
+  await expect(toast(liaPage)).toHaveText("Saved to Work. Your shortcut here is unchanged.");
+  expect(await readActiveProfile(liaPage)).toEqual(sourceBefore);
+  const [copy] = (await storedProfile(liaPage, work)).tiles;
+  expect(copy).toMatchObject({ title: "Alpha notes", url: "https://alpha.example/notes", ...expectedCell });
+  expect(copy.id).not.toBe("alpha");
+});
+
+test("Save to that stores nothing keeps the editor open with its edits", async ({ liaPage }) => {
+  const { work, home } = await setupProfiles(liaPage);
+  await seedSource(liaPage, [["alpha", 0, 0]]);
+  await setProfileTiles(liaPage, work, [{
+    id: "kept", title: "kept", url: "https://alpha.example/", iconMode: "monogram", x: 0, y: 0
+  }]);
+  const workBefore = await storedProfile(liaPage, work);
+  const sourceBefore = await readActiveProfile(liaPage);
+
+  await openEditorFor(liaPage, "alpha");
+  const dialog = liaPage.locator("#tileDialog");
+  await liaPage.locator("#tileTitle").fill("Alpha notes");
+  const alerts = [];
+  liaPage.on("dialog", async (alert) => {
+    alerts.push(alert.message());
+    await alert.accept();
+  });
+
+  // Work already has the link.
+  await dialog.getByRole("button", { name: "Save to", exact: true }).click();
+  await liaPage.getByRole("menu", { name: "Save to profile" }).getByRole("menuitem", { name: "Work" }).click();
+  await expect.poll(() => alerts).toEqual(["Work already has this link. Nothing was saved there."]);
+  await expect(dialog).toHaveAttribute("open", "");
+  await expect(liaPage.locator("#tileTitle")).toHaveValue("Alpha notes");
+  await expect(dialog.getByRole("button", { name: "Save to", exact: true })).toBeEnabled();
+
+  // Home has no room.
+  await liaPage.evaluate(async (home) => {
+    const profile = await loadProfileRecord(home);
+    const settings = sanitizeSettings(profile.settings);
+    const blocked = new Set([
+      ...searchCellKeys(sanitizeSearchWidget(profile.searchWidget, settings)),
+      ...notesCellKeys(sanitizeNotesWidget(profile.notesWidget, settings))
+    ]);
+    const tiles = [];
+    for (let y = 0; y < settings.rows; y += 1) {
+      for (let x = 0; x < settings.columns; x += 1) {
+        if (!blocked.has(positionKey(x, y))) {
+          tiles.push({ id: `h${x}-${y}`, title: "h", url: `https://h${x}-${y}.example/`, iconMode: "monogram", x, y });
+        }
+      }
+    }
+    await saveProfileRecords([{ ...profile, tiles }], { baselineProfiles: [profile] });
+  }, home);
+  const homeBefore = await storedProfile(liaPage, home);
+  await dialog.getByRole("button", { name: "Save to", exact: true }).click();
+  await liaPage.getByRole("menu", { name: "Save to profile" }).getByRole("menuitem", { name: "Home" }).click();
+  await expect.poll(() => alerts.length).toBe(2);
+  expect(alerts[1]).toBe("Home has no room for this shortcut.");
+  await expect(dialog).toHaveAttribute("open", "");
+  await expect(liaPage.locator("#tileTitle")).toHaveValue("Alpha notes");
+
+  expect(await storedProfile(liaPage, work)).toEqual(workBefore);
+  expect(await storedProfile(liaPage, home)).toEqual(homeBefore);
+  expect(await readActiveProfile(liaPage)).toEqual(sourceBefore);
+});
+
 test("Copy to in the selection bar copies a group in reading order, skips duplicates, and keeps the selection", async ({ liaPage }) => {
   const { work } = await setupProfiles(liaPage);
   await seedSource(liaPage, [["alpha", 2, 1], ["beta", 0, 0], ["gamma", 1, 2], ["delta", 3, 0]]);

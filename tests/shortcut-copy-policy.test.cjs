@@ -109,6 +109,14 @@ test("result messages name the count and the destination", () => {
   assert.equal(copyResultMessage({ copied: 0, duplicates: 2 }, "Work"), "2 already in Work.");
 });
 
+test("an edited shortcut saved to a profile says the one here is unchanged", () => {
+  assert.equal(copyResultMessage({ copied: 1, duplicates: 0, edited: true }, "Work"),
+    "Saved to Work. Your shortcut here is unchanged.");
+  assert.equal(copyResultMessage({ copied: 0, duplicates: 1, edited: true }, "Work"),
+    "Work already has this link. Nothing was saved there.");
+  assert.equal(copyResultMessage({ copied: 0, duplicates: 1 }, "Work"), "1 already in Work.");
+});
+
 function links(text) {
   return linksFromText(text, {
     canonicalUrl: canonicalShortcutUrl,

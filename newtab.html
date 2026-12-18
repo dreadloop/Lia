@@ -560,10 +560,14 @@
 
         <menu class="dialog-actions">
           <div class="action-pair">
+            <!-- Takes the place of the buttons beside it, which hide while it shows. -->
+            <p class="editor-notice" id="tileDeletedNotice" role="status" hidden>Deleted in another tab. Add brings it back.</p>
             <button class="text-button ghost danger" id="deleteTileButton" type="button">Delete</button>
-            <button class="text-button ghost" id="duplicateTileButton" type="button">Duplicate</button>
+            <!-- Each shows its second label while the form has unsaved edits. Both
+                 labels keep their place, so the button is as wide as the longer one. -->
+            <button class="text-button ghost" id="duplicateTileButton" type="button"><span class="edit-labels"><span>Duplicate</span><span>Save new</span></span></button>
             <button class="text-button ghost" id="copyTileButton" type="button"
-                    aria-haspopup="menu" aria-expanded="false" aria-controls="copyToMenu" hidden>Copy to</button>
+                    aria-haspopup="menu" aria-expanded="false" aria-controls="copyToMenu" hidden><span class="edit-labels"><span>Copy to</span><span>Save to</span></span></button>
           </div>
           <div class="action-pair">
             <button class="text-button" data-close-dialog type="button">Cancel</button>
