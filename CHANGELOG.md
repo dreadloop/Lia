@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Search settings no longer show a sign-in line, such as "Sign in to Grok to use it.", under **Chatbot service** when Claude or Grok is selected, and the custom chatbot hint no longer says the site may require sign-in.
 - Switching profiles no longer briefly shows the Search bar's search and chat switch in the previous profile's mode before it changes.
 - Lia now keeps one extension ID wherever its folder is, so moving the folder or loading Lia from another folder keeps your data. Updating from an earlier version starts Lia empty once: export your configuration from the old version first, then import it.
 - Press **?** on the page (outside text fields, dialogs, and menus), or select **Settings → Keyboard shortcuts**, to see every key and mouse gesture Lia offers, including ones with no button, such as selecting several shortcuts, pasting links, and resizing Search and Notes. Keys show for your platform, and rows for Search, Search and Notes, or profile switching hide while those are off. The last setup screen now teaches a few of these alongside its tips and lists more under **More hidden actions**, and the empty-profile tip has a **?** button that opens the list. The profile-switching setting shows its keys for your platform, such as ⌥1 to ⌥5 on a Mac.

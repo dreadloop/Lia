@@ -58,10 +58,6 @@ test("chatbots retain the requested order and build encoded URLs", () => {
     CHATBOTS.map((provider) => provider.id),
     ["chatgpt", "claude", "grok", "perplexity"]
   );
-  assert.deepEqual(
-    CHATBOTS.filter((provider) => provider.requiresLogin).map((provider) => provider.id),
-    ["claude", "grok"]
-  );
   assert.equal(
     chatUrl("claude", "Review Lia & suggest changes"),
     "https://claude.ai/new?q=Review%20Lia%20%26%20suggest%20changes"

@@ -68,26 +68,22 @@
     Object.freeze({
       id: "chatgpt",
       name: "ChatGPT",
-      chatUrl: "https://chatgpt.com/?q={query}",
-      requiresLogin: false
+      chatUrl: "https://chatgpt.com/?q={query}"
     }),
     Object.freeze({
       id: "claude",
       name: "Claude",
-      chatUrl: "https://claude.ai/new?q={query}",
-      requiresLogin: true
+      chatUrl: "https://claude.ai/new?q={query}"
     }),
     Object.freeze({
       id: "grok",
       name: "Grok",
-      chatUrl: "https://grok.com/?q={query}",
-      requiresLogin: true
+      chatUrl: "https://grok.com/?q={query}"
     }),
     Object.freeze({
       id: "perplexity",
       name: "Perplexity",
-      chatUrl: "https://www.perplexity.ai/search?q={query}",
-      requiresLogin: false
+      chatUrl: "https://www.perplexity.ai/search?q={query}"
     })
   ]);
   const SEARCH_ENGINE_BY_ID = new Map(SEARCH_ENGINES.map((engine) => [engine.id, engine]));
@@ -421,8 +417,7 @@
       return {
         id: CUSTOM_PROVIDER_ID,
         name: custom.name,
-        chatUrl: custom.url,
-        requiresLogin: false
+        chatUrl: custom.url
       };
     }
     return chatbot(widget?.chatbot);

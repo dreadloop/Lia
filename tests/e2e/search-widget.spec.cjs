@@ -27,13 +27,8 @@ test("search submission replaces the Lia tab without opening another tab", async
 test("search and chat settings survive removal and restoration", async ({ liaPage }) => {
   await liaPage.locator("#searchConfigButton").click();
   await expect(liaPage.locator("#searchConfigDialog")).toHaveAttribute("open", "");
-  await expect(liaPage.locator("#chatbotLoginNote")).toBeHidden();
   await liaPage.locator("#searchEngineSelect").selectOption("brave");
   await liaPage.locator("#chatbotSelect").selectOption("claude");
-  await expect(liaPage.locator("#chatbotLoginNote")).toHaveText(
-    "Sign in to Claude to use it."
-  );
-  await expect(liaPage.locator("#chatbotLoginNote")).toBeVisible();
   await expect(liaPage.locator("#searchOpenCurrent")).toHaveCount(0);
   await expect(liaPage.locator("#searchOpenNew")).toHaveCount(0);
   await liaPage.locator("#saveSearchConfigButton").click();
@@ -88,7 +83,6 @@ test("search and chat settings survive removal and restoration", async ({ liaPag
   await liaPage.locator("#searchConfigButton").click();
   await expect(liaPage.locator("#searchEngineSelect")).toHaveValue("brave");
   await expect(liaPage.locator("#chatbotSelect")).toHaveValue("claude");
-  await expect(liaPage.locator("#chatbotLoginNote")).toBeVisible();
 });
 
 test("active mode icons open a persistent, keyboard-accessible provider switcher", async ({
@@ -197,9 +191,7 @@ test("chat provider changes only after the settings are confirmed", async ({
 }) => {
   await liaPage.locator("#searchConfigButton").click();
   await liaPage.locator("#chatbotSelect").selectOption("grok");
-  await expect(liaPage.locator("#chatbotLoginNote")).toHaveText(
-    "Sign in to Grok to use it."
-  );
+  await expect(liaPage.locator("#chatbotSelect")).toHaveValue("grok");
   await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget.chatbot).toBe(
     "chatgpt"
   );
@@ -282,11 +274,9 @@ test("reset restores both provider defaults and keeps chat mode", async ({ liaPa
   await liaPage.locator("#searchConfigButton").click();
   await liaPage.locator("#searchEngineSelect").selectOption("brave");
   await liaPage.locator("#chatbotSelect").selectOption("claude");
-  await expect(liaPage.locator("#chatbotLoginNote")).toBeVisible();
   await liaPage.locator("#resetSearchConfigButton").click();
   await expect(liaPage.locator("#searchEngineSelect")).toHaveValue("duckduckgo");
   await expect(liaPage.locator("#chatbotSelect")).toHaveValue("chatgpt");
-  await expect(liaPage.locator("#chatbotLoginNote")).toBeHidden();
   await liaPage.locator("#saveSearchConfigButton").click();
 
   // The mode belongs to the switch on the widget, which the dialog doesn't show.

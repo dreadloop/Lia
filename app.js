@@ -198,7 +198,6 @@ const {
   MIN_SEARCH_WIDGET_WIDTH,
   SEARCH_ENGINES,
   SEARCH_WIDGET_HEIGHT,
-  chatbot,
   chatbotProvider,
   createDefaultSearchWidget,
   defaultSearchPosition,
@@ -617,7 +616,6 @@ const customSearchUrlInput = document.querySelector("#customSearchUrl");
 const customChatbotFields = document.querySelector("#customChatbotFields");
 const customChatbotNameInput = document.querySelector("#customChatbotName");
 const customChatbotUrlInput = document.querySelector("#customChatbotUrl");
-const chatbotLoginNote = document.querySelector("#chatbotLoginNote");
 const resetSearchConfigButton = document.querySelector("#resetSearchConfigButton");
 const saveSearchConfigButton = document.querySelector("#saveSearchConfigButton");
 const bulkAddButton = document.querySelector("#bulkAddButton");
@@ -1232,10 +1230,7 @@ function bindSecondaryListeners() {
     returnFromBulkAddDialog();
   });
   searchEngineSelect.addEventListener("change", updateCustomProviderFields);
-  chatbotSelect.addEventListener("change", () => {
-    updateCustomProviderFields();
-    updateChatbotLoginNote();
-  });
+  chatbotSelect.addEventListener("change", updateCustomProviderFields);
   customSearchNameInput.addEventListener("input", handleCustomProviderNameInput);
   customChatbotNameInput.addEventListener("input", handleCustomProviderNameInput);
   customSearchUrlInput.addEventListener("input", handleCustomProviderUrlInput);
@@ -3852,19 +3847,6 @@ function validateCustomProviderInput(kind) {
   return true;
 }
 
-function updateChatbotLoginNote() {
-  if (chatbotSelect.value === CUSTOM_PROVIDER_ID) {
-    chatbotLoginNote.hidden = true;
-    chatbotLoginNote.textContent = "";
-    return;
-  }
-  const provider = chatbot(chatbotSelect.value);
-  chatbotLoginNote.hidden = !provider.requiresLogin;
-  chatbotLoginNote.textContent = provider.requiresLogin
-    ? `Sign in to ${provider.name} to use it.`
-    : "";
-}
-
 function renderSearchWidget() {
   renderEmptyProfileHint();
   const widget = state.searchWidget;
@@ -5847,7 +5829,6 @@ function openSearchConfigDialog(event) {
     state.searchWidget.customChatbotUrl
   );
   updateCustomProviderFields();
-  updateChatbotLoginNote();
   searchConfigDialog.showModal();
   openWidgetSizeEditor("search");
 }
@@ -5872,7 +5853,6 @@ function resetSearchConfigForm() {
   searchEngineSelect.value = DEFAULT_SEARCH_ENGINE;
   chatbotSelect.value = DEFAULT_CHATBOT;
   updateCustomProviderFields();
-  updateChatbotLoginNote();
   restoreDefaultSearchWidth();
 }
 
