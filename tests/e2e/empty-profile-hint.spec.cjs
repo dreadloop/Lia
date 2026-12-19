@@ -17,7 +17,7 @@ test("fresh profiles are empty and the hint joins the first complete render", as
   await expect(liaPage.locator(".tile")).toHaveCount(0);
   await expect(hint(liaPage)).toBeVisible();
   await expect(liaPage.locator(".empty-profile-hint-text")).toHaveText(
-    "Add shortcuts with the Add shortcut button or by right-clicking any webpage."
+    "Add shortcuts with the Add shortcut button or by right-clicking any webpage. Press ? for keyboard shortcuts."
   );
   await expect(liaPage.locator("#emptyProfileHintChip svg")).toHaveCount(1);
   await liaPage.addInitScript(() => {

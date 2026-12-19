@@ -22,6 +22,7 @@ const RUNTIME_FILES = Object.freeze([
   'icon48.png',
   'icon128.png',
   'image-policy.js',
+  'keyboard-help-policy.js',
   'label-color-policy.js',
   'link-drop-policy.js',
   'LICENSE',

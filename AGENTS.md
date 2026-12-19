@@ -76,7 +76,7 @@ both must be bounded HTTPS URLs containing exactly one `%s` query placeholder
 and no embedded credentials. Provider support does not use APIs, API keys,
 automatic template checks, or background availability checks.
 
-Only the three-dot settings control starts a pointer drag. Switching between
+Only the three-dot settings button starts a pointer drag. Switching between
 search and chat persists the mode before commit and never clears the draft,
 submits it, or starts a drag. A valid search drop moves only the shortcuts it
 covers, into cells the widget vacated; never silently shuffle unrelated
@@ -155,10 +155,11 @@ While something is selected, a plain click on a shortcut or empty board space
 ends the selection and otherwise behaves as it always does, so a shortcut still
 opens. With nothing selected and no chord held,
 every click, modifier click, drag, pan, link drop, and keyboard shortcut must
-behave exactly as before, with two approved exceptions: Cmd/Ctrl+V on the page
-pastes links (see Copy and paste), and Cmd/Ctrl+Z outside text fields presses
+behave exactly as before, with three approved exceptions: Cmd/Ctrl+V on the page
+pastes links (see Copy and paste), Cmd/Ctrl+Z outside text fields presses
 the Undo notification's Undo, also after the notification has faded while the
-board is unchanged (see Shortcut deletion and Undo in docs/ARCHITECTURE.md).
+board is unchanged (see Shortcut deletion and Undo in docs/ARCHITECTURE.md),
+and `?` opens the Keyboard shortcuts sheet (see below).
 
 Open in the selection bar opens every selected HTTP(S) shortcut in a
 background tab, at the address a click would use, in reading order, directly
@@ -270,6 +271,23 @@ target, or a failed save slides it back. Nothing is saved or marked until the
 commit.
 
 (Mechanism: [ARCHITECTURE.md, Move previews](docs/ARCHITECTURE.md#move-previews).)
+
+### Keyboard shortcuts sheet
+
+The Keyboard shortcuts sheet (`?`, or Settings → Keyboard shortcuts) must list
+every page-level key and every pointer gesture that has no visible control, and
+nothing that no longer works. A change that adds, removes, or rebinds such a
+key or gesture, or changes what it does or when it is available, updates
+`keyboard-help-policy.js` and the Keyboard shortcuts section of
+`docs/USER_GUIDE.md` in the same change. `tests/keyboard-help.test.cjs` fails
+when those two disagree, but it cannot see the handlers, so check the rows
+against `app.js` yourself. Keys inside a single field or dialog (Enter to save,
+Escape to close) stay out of the sheet. Rows for optional features hide while
+the feature is off, and `?` stays blocked wherever the selection keys are. The
+setup step's tips and More hidden actions list come from the same module, so
+they change with it; keep their copy in `SETUP_TIPS`, not in `newtab.html`.
+
+(Mechanism: [ARCHITECTURE.md, Keyboard shortcuts sheet](docs/ARCHITECTURE.md#keyboard-shortcuts-sheet).)
 
 ### Single-tab persistence
 
@@ -438,6 +456,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `tile-selection-policy.js` | Selection chord, box hit-testing, group drop with displacement, and Open order |
 | `shortcut-copy-policy.js` | Copy to and paste placement: first free cells, duplicate skips, and the room check; the pasted-links check |
 | `new-shortcut-policy.js` | The unseen-shortcut list: sanitation, the 625-ID cap, and ordered merging of marks and clears |
+| `keyboard-help-policy.js` | The Keyboard shortcuts sheet's rows and per-platform key names |
 | `state-transaction.js` | Persist-then-commit transaction helper |
 | `tests/*.test.cjs` | Node tests for extracted policies and source-level regressions |
 | `tests/e2e/*.spec.cjs` | Playwright tests against a disposable installed extension |
@@ -469,7 +488,8 @@ with the globals consumed by `app.js`.
    record the Chromium version, and list any manual checks you could not
    perform.
 7. Update user, architecture, data, or agent documentation when its
-   claims changed.
+   claims changed. A new, removed, or changed key or hidden gesture also
+   updates the Keyboard shortcuts sheet (see the invariant above).
 8. For a user-visible behavior change, add one line under `## Unreleased` in
    `CHANGELOG.md`.
 9. If a change alters anything shown in a README image (`docs/images/`),
@@ -527,6 +547,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | New shortcut marks | Every user add path marks what it adds, after it commits; imports, profile duplicates, Undo, and moves mark nothing; a second at least half on screen in a visible tab clears storage but keeps the dot until reload, also across profile switches; drag, editor, chord-select, open, and the right-click or menu-key context menu clear it at once, without animation; a clear during the mark's own write still removes the stored ID; a failed mark write retries once; a long label truncates after the dot; with labels hidden the dot sits below the icon; screen readers hear "New"; other tabs show new dots, including marks made while they started, and keep ones they drew, also across a profile switch; the 625-ID cap drops the oldest; failed mark writes stay silent |
 | Move previews | Search, Notes, and group drops, widget size drafts, and grid slider scrubs show moved shortcuts in their new cells with the amber dot and the slider shows Search and Notes too; a swap shows none; release never slides them home and back; Escape, a move off the target, Cancel, a slider or window blur, and a failed save put them back; with reduced motion they appear in place; the grid preview's slots show on the slider and every drag, the dragged item's cell shows a slot, a shortcut's target is an icon-shaped glowing slot and a widget's a glowing card, too small dims the board behind a red tray, the held item dims outside, and the size pill shows only on the slider |
 | Moved shortcut marks | Grid shrink, widget resize and drop, Search or Notes turned on (also in the setup step), and group drop mark the shortcuts they moved in amber; the dragged group, a swap (also of one selected shortcut), imports, profile switches, and Undo mark nothing; marks are page-only and gone after reload; a second move adds marks; Undo removes only its own action's marks; the same acts that clear a new dot clear it; new outranks moved; screen readers hear "Moved" |
+| Keyboard shortcuts sheet | `?` opens it, and Settings → Keyboard shortcuts and the empty-profile tip's **?** too; `?` does nothing in a text field, a dialog, an open menu, a drag, or a selection box; macOS shows ⌘⌥⇧ symbols with spoken names, other platforms Ctrl and Alt; Search rows hide while Search is hidden, the Search and Notes gestures while both are hidden (the setup step's resize tip always shows), and the profile row while profiles or Option/Alt switching is off; Escape, ×, and the backdrop close it, and a keyboard open from Settings returns focus to the Settings button; every row matches the guide and still works |
 | Link drop | Only HTTP(S) links add to empty cells; text fields keep native drops; preview clears on exit and drop |
 | Search widget | One-row occupancy at its stored width; drops move covered shortcuts into vacated cells; hidden and custom config persists; custom templates stay inert and sanitized |
 | Notes widget | Occupancy at its stored size; defaults off; local text autosaves; theme/custom color, size, position, and text persist; never overlaps Search |
@@ -542,7 +563,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Imports/exports | v2 shape, shared-asset deduplication, limits, destructive confirmation |
 | Profiles | Maximum five; cannot delete the last; inactive records stay lazily loaded; unreadable records are reported by export and switching, not dropped |
 | Profiles menu | Dragging a row's handle keeps the menu open and persists the new order; rename ignores IME-composing and repeated keys, Escape cancels only the rename, and focus returns to the row's rename button; Option/Alt + number shortcuts are ignored (and not default-prevented) while profiles are off |
-| Onboarding | Offered only without a prior profile index or while in progress; imports never carry onboarding state, the online-features decision, or tip dismissal |
+| Onboarding | Offered only without a prior profile index or while in progress; imports never carry onboarding state, the online-features decision, or tip dismissal; the ready step's tips show this platform's keys, More hidden actions starts closed, follows the saved Search choice, and opens from the keyboard, and See all keyboard shortcuts returns focus to itself |
 | Control-bar menus | Tab enters an open flyout from its button and leaves to the next bar control; closing a keyboard-opened dialog returns focus to its opener or that flyout's button; pointer opens don't pin the auto-hidden bar; open menus survive window switches; a refocused button does not reveal an auto-hidden bar; drags close menus |
 | Context menu | Only HTTP(S); a request queued while no Lia page was open joins the first render without waiting on the network or the worker; the worker's favicon prefetch respects online features and lasting failures, writes only the staging cache, and the page validates staged bytes before caching them; request is queued for the profile active at click time; the item is greyed out while that profile's grid is full; an open tab shows the full-grid notice once, when visible; the flag never surfaces through `reportStorageError` |
 | Online features | Every title, favicon, image, search, and chat path checks consent; turning them off aborts queued and active work; Monogram and local-only modes make no requests |

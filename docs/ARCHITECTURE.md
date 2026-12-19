@@ -46,6 +46,7 @@ downloads the favicon for such a command ahead of time.
 | `tile-selection-policy.js` | Pure selection-chord test, box hit-testing, group drop with displacement, and Open order and result messages |
 | `shortcut-copy-policy.js` | Pure Copy to and paste placement plan (first free cells, duplicate skips, room check), the pasted-links check, and their result messages |
 | `new-shortcut-policy.js` | Pure unseen-shortcut list sanitation, the 625-ID cap, and ordered merging of marks and clears |
+| `keyboard-help-policy.js` | The Keyboard shortcuts sheet's rows, per-platform key names, and which rows hide while a feature is off |
 | `state-transaction.js` | Pure persist-before-commit helper |
 
 The policy files use a small UMD-style wrapper: Node tests consume
@@ -105,8 +106,10 @@ it. Tile and widget rendering re-evaluate it in the same task, including the
 atomic initial render and profile-switch commit. It reserves no cells and never
 moves widgets or shortcuts. Dragging widgets use their snapped drop target for
 the same overlap check, so the tip follows the preview and keeps the committed
-position while the drop is invalid. Only its visual plus chip and dismiss button
-receive pointer events; the chip has no action or keyboard focus. Hovering it
+position while the drop is invalid. Only its visual plus chip, its **?** button, and the dismiss button
+receive pointer events, and board panning and selection presses skip its
+buttons; the plus chip has no action or keyboard focus, and **?** opens the
+Keyboard shortcuts sheet. Hovering it
 highlights Add shortcut and holds an auto-hidden control bar open without
 changing the bar's hover state.
 
@@ -1473,6 +1476,44 @@ flyout closes. The online-features dialog opened by a search submit, startup, or
 another tab's storage change, the onboarding dialog, and the data-transfer status
 dialog record no opener and keep the pointer behavior; native dialog focus
 restoration covers the search field.
+
+### Keyboard shortcuts sheet
+
+`keyboard-help-policy.js` holds every row of the Keyboard shortcuts sheet:
+page-level keys and pointer gestures that have no visible control. A row names
+keys as tokens (`Mod`, `Alt`, `Shift`, `Enter`, `Escape`, `Backspace`,
+`Delete`, or a literal character). `keyParts` turns them into run-together
+symbols on macOS (⌘⌥⇧) and `Ctrl+Alt` style names elsewhere, and gives each
+key cap a spoken name, because screen readers read the macOS symbols poorly.
+`guideKeys` spells the same row the way the user guide's tables do, and
+`tests/keyboard-help.test.cjs` compares every section and row with the guide's
+Keyboard shortcuts section, so the sheet and the guide cannot drift apart. The
+test cannot see the handlers in `app.js`; whoever changes a key keeps the row
+true.
+
+`renderKeyboardHelp` rebuilds the sheet on each open, so it hides Search rows
+while Search is hidden, the Search and Notes gestures while both are hidden,
+and the profile row while profiles or **Switch profiles
+with ⌥1 to ⌥5** is off. That Settings label takes its key caps from the same
+row through `renderProfileKeyboardShortcutsKeys`, so it shows ⌥1 to ⌥5 on macOS
+and Alt+1 to Alt+5 elsewhere. `handleKeyboardHelpShortcut` opens it on `?` under
+the selection keys' `selectionShortcutsBlocked` rules (not in a text field, a
+dialog, an open menu, a drag, or a selection box) and ignores Cmd and Ctrl
+unless AltGr typed the `?`. The sheet stores nothing and makes no request.
+Settings → **Keyboard shortcuts** opens it with the usual opener record, so a
+keyboard open returns focus to the Settings button.
+
+The setup step's ready screen uses the same module. `SETUP_TIPS` adds a line
+under three hints, each naming the sheet rows it teaches. The tips always show,
+even for widgets the user turned off, since they may turn them on later. A tip
+takes its key cap from a row (`setupTipParts`) so the tip cannot show a key the sheet does not.
+**More hidden actions** is a disclosure button (`aria-expanded`) that starts
+closed whenever the ready step appears. Its list is the rows marked
+`highlight`, filtered by the choices the setup step just saved, and a test
+keeps them apart from the rows the tips already teach. **See all keyboard
+shortcuts** opens the sheet over the onboarding dialog; native dialog focus
+restoration returns to the button, because `hideControlBarAfterModal` skips its
+own restoration while another dialog is open.
 
 ## Profile switching
 

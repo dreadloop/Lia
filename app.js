@@ -296,6 +296,15 @@ const {
   sanitizeUnseenShortcutIds
 } = globalThis.LiaNewShortcutPolicy;
 const {
+  SETUP_TIPS,
+  findRow: findKeyboardHelpRow,
+  highlightRows: keyboardHelpHighlightRows,
+  keyParts: keyboardHelpKeyParts,
+  platformKind,
+  setupTipParts,
+  visibleSections: visibleKeyboardHelpSections
+} = globalThis.LiaKeyboardHelpPolicy;
+const {
   DEFAULT_THEME,
   sanitizeTheme,
   resolveEffectiveTheme
@@ -695,6 +704,16 @@ const profileCopyMessage = document.querySelector("#profileCopyMessage");
 const profileCopyStatus = document.querySelector("#profileCopyStatus");
 const profileCopyDismissButton = document.querySelector("#profileCopyDismissButton");
 const importExportButton = document.querySelector("#importExportButton");
+const keyboardHelpButton = document.querySelector("#keyboardHelpButton");
+const keyboardHelpDialog = document.querySelector("#keyboardHelpDialog");
+const keyboardHelpSections = document.querySelector("#keyboardHelpSections");
+const closeKeyboardHelpButton = document.querySelector("#closeKeyboardHelpButton");
+const emptyProfileHintHelpButton = document.querySelector("#emptyProfileHintHelpButton");
+const onboardingHiddenActionsToggle = document.querySelector("#onboardingHiddenActionsToggle");
+const onboardingHiddenActionsState = document.querySelector("#onboardingHiddenActionsState");
+const onboardingHiddenActionsPanel = document.querySelector("#onboardingHiddenActionsPanel");
+const onboardingHiddenActionsList = document.querySelector("#onboardingHiddenActionsList");
+const onboardingAllShortcutsButton = document.querySelector("#onboardingAllShortcutsButton");
 const dataDialog = document.querySelector("#dataDialog");
 const importDialog = document.querySelector("#importDialog");
 const importDialogTitle = document.querySelector("#importDialogTitle");
@@ -845,6 +864,7 @@ async function init() {
   // Critical: interaction listeners that must respond in the first frame.
   document.addEventListener("keydown", handleProfileKeyboardShortcut);
   document.addEventListener("keydown", handleSearchFocusShortcut);
+  document.addEventListener("keydown", handleKeyboardHelpShortcut);
   dismissEmptyProfileHintButton.addEventListener("click", dismissEmptyProfileHint);
   emptyProfileHintChip.addEventListener("pointerenter", () => setEmptyProfileHintHovered(true));
   emptyProfileHintChip.addEventListener("pointerleave", () => setEmptyProfileHintHovered(false));
@@ -1031,6 +1051,15 @@ function bindSecondaryListeners() {
   });
   bulkAddButton.addEventListener("click", openBulkAddDialog);
   importExportButton.addEventListener("click", openDataDialog);
+  keyboardHelpButton.addEventListener("click", openKeyboardHelp);
+  renderProfileKeyboardShortcutsKeys();
+  closeKeyboardHelpButton.addEventListener("click", () => keyboardHelpDialog.close());
+  bindDialogBackdropDismiss(keyboardHelpDialog, () => keyboardHelpDialog.close());
+  emptyProfileHintHelpButton.addEventListener("click", openKeyboardHelp);
+  onboardingHiddenActionsToggle.addEventListener("click", () => {
+    setOnboardingHiddenActionsOpen(onboardingHiddenActionsPanel.hidden);
+  });
+  onboardingAllShortcutsButton.addEventListener("click", openKeyboardHelp);
   exportConfigButton.addEventListener("click", exportConfig);
   exportProfileButton.addEventListener("click", exportProfile);
   importConfigButton.addEventListener("click", () => openImportDialog("config"));
@@ -1322,7 +1351,7 @@ function bindSecondaryListeners() {
 
   let panState = null;
   boardWrap.addEventListener("pointerdown", (e) => {
-    if (e.target.closest(".tile, .search-widget, .notes-widget, .control-bar, #dismissEmptyProfileHintButton")) return;
+    if (e.target.closest(".tile, .search-widget, .notes-widget, .control-bar, .empty-profile-hint button")) return;
     if (e.button !== 0 || panState || state.selectionGesture) return;
     panState = {
       pointerId: e.pointerId,
@@ -5348,6 +5377,7 @@ function showOnboardingStep(step) {
   if (step === "connected") {
     document.querySelector("#onboardingConnectedProgress").hidden = !onboardingUsedSetup;
   }
+  if (step === "ready") renderOnboardingHelp();
   const dialogWasOpen = onboardingDialog.open;
   if (!dialogWasOpen) onboardingDialog.showModal();
   requestAnimationFrame(() => {
@@ -10374,6 +10404,144 @@ function restoreFocusAfterModal({ opener, flyoutButton, fallback }) {
   applyControlBarAutoHide();
 }
 
+// ── Keyboard shortcuts ───────────────────────────────────────────────────
+
+function keyboardHelpFeatures() {
+  return {
+    search: state.searchWidget.enabled,
+    widgets: state.searchWidget.enabled || state.notesWidget.enabled,
+    profileSwitching: state.profilesEnabled && state.profileKeyboardShortcutsEnabled
+  };
+}
+
+// Appends text and key caps. A macOS symbol cap carries its spoken name for
+// screen readers, which read the symbols poorly.
+function appendKeyboardHelpParts(container, parts) {
+  parts.forEach((part) => {
+    if (typeof part === "string") {
+      // A hyphenated word such as "middle-click" stays on one line. CSS keeps
+      // it together so copied text keeps its plain hyphen.
+      part.split(/(\S+-\S+)/).forEach((text, index) => {
+        if (!text) return;
+        if (index % 2 === 0) {
+          container.append(text);
+          return;
+        }
+        const word = document.createElement("span");
+        word.className = "keep-together";
+        word.textContent = text;
+        container.append(word);
+      });
+      return;
+    }
+    if (part.icon === "three-dot") {
+      const word = document.createElement("span");
+      word.className = "keep-together";
+      word.append(`${part.word} `, threeDotChip());
+      container.append(word);
+      return;
+    }
+    const cap = document.createElement("kbd");
+    if (part.visual === part.spoken) {
+      cap.textContent = part.visual;
+    } else {
+      const visual = document.createElement("span");
+      visual.setAttribute("aria-hidden", "true");
+      visual.textContent = part.visual;
+      const spoken = document.createElement("span");
+      spoken.className = "visually-hidden";
+      spoken.textContent = part.spoken;
+      cap.append(visual, spoken);
+    }
+    container.append(cap);
+  });
+}
+
+// The three-dot button's icon, shown inline after the words "three-dot
+// button". Hidden from screen readers, which already hear the words.
+function threeDotChip() {
+  const template = document.querySelector("#threeDotChipTemplate");
+  return template.content.firstElementChild.cloneNode(true);
+}
+
+function keyboardHelpRowElement(row, platform) {
+  const item = document.createElement("div");
+  item.className = "keyboard-help-row";
+  const action = document.createElement("dt");
+  action.textContent = row.action;
+  const keys = document.createElement("dd");
+  // Separate the caps and words with spaces, as "⌘⌥ + click" and "Alt+1 to Alt+5".
+  appendKeyboardHelpParts(keys, keyboardHelpKeyParts(row, platform)
+    .flatMap((part, index) => (index ? [" ", part] : [part])));
+  item.append(action, keys);
+  return item;
+}
+
+// The Settings label shows the same keys as the sheet's row, for this platform.
+function renderProfileKeyboardShortcutsKeys() {
+  const keys = document.querySelector("#profileKeyboardShortcutsKeys");
+  if (!keys) return;
+  keys.replaceChildren();
+  appendKeyboardHelpParts(keys, keyboardHelpKeyParts(findKeyboardHelpRow("Switch profiles"), platformKind(currentPlatform()))
+    .flatMap((part, index) => (index ? [" ", part] : [part])));
+}
+
+// Rebuilt on every open so it hides rows for features that are off now.
+function renderKeyboardHelp() {
+  const platform = platformKind(currentPlatform());
+  keyboardHelpSections.replaceChildren(...visibleKeyboardHelpSections(keyboardHelpFeatures()).map((section) => {
+    const element = document.createElement("section");
+    element.className = "keyboard-help-section";
+    const heading = document.createElement("h3");
+    heading.textContent = section.title;
+    const list = document.createElement("dl");
+    list.append(...section.rows.map((row) => keyboardHelpRowElement(row, platform)));
+    element.append(heading, list);
+    return element;
+  }));
+}
+
+// The ready step's tips and More hidden actions list follow the platform and
+// the choices just saved, so turning Search off leaves out its rows.
+function renderOnboardingHelp() {
+  const platform = platformKind(currentPlatform());
+  const features = keyboardHelpFeatures();
+  for (const tip of SETUP_TIPS) {
+    const element = onboardingReadyStep.querySelector(`[data-setup-tip="${tip.hint}"]`);
+    if (!element) continue;
+    element.replaceChildren();
+    appendKeyboardHelpParts(element, setupTipParts(tip, platform));
+  }
+  onboardingHiddenActionsList.replaceChildren(...keyboardHelpHighlightRows(features)
+    .map((row) => keyboardHelpRowElement(row, platform)));
+  setOnboardingHiddenActionsOpen(false);
+}
+
+function setOnboardingHiddenActionsOpen(open) {
+  onboardingHiddenActionsPanel.hidden = !open;
+  onboardingHiddenActionsToggle.setAttribute("aria-expanded", String(open));
+  onboardingHiddenActionsState.textContent = open ? "Hide" : "Show";
+}
+
+function openKeyboardHelp(event) {
+  const opener = event?.type === "keydown" ? document.activeElement : event?.currentTarget || keyboardHelpButton;
+  rememberDialogOpener(keyboardHelpDialog, event, opener);
+  closeSettingsMenu();
+  closeWidgetsMenu();
+  closeProfilesMenu();
+  renderKeyboardHelp();
+  keyboardHelpDialog.showModal();
+}
+
+// "?" opens the sheet wherever the selection keys work: not while typing,
+// dragging, or with a dialog or menu open.
+function handleKeyboardHelpShortcut(event) {
+  if (event.key !== "?" || event.repeat || selectionShortcutsBlocked(event)) return;
+  if ((event.ctrlKey || event.metaKey) && !event.getModifierState?.("AltGraph")) return;
+  event.preventDefault();
+  openKeyboardHelp(event);
+}
+
 // ── Import / export ──────────────────────────────────────────────────────
 
 function openDataDialog(event) {
@@ -14078,7 +14246,7 @@ function handleSelectionPointerDown(event) {
   if (event.button !== 0 || !event.isPrimary) return;
   state.selectionPress = null;
   if (state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture) return;
-  if (event.target.closest(".control-bar, #dismissEmptyProfileHintButton")) return;
+  if (event.target.closest(".control-bar, .empty-profile-hint button")) return;
   const tileElement = event.target.closest(".tile");
   const tileId = tileElement && findTile(tileElement.dataset.id) ? tileElement.dataset.id : null;
   if (selectionChordFrom(event)) {

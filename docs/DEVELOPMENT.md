@@ -356,7 +356,7 @@ Chromium version and list any checks you could not perform:
   `https://bücher.de/`. Save an address with a username and password and
   confirm no title suggestion or icon request carries them.
 - Add, edit, duplicate, delete, undo a deletion, move, and swap shortcuts.
-  Move and swap using both the icon and three-dot control. Confirm a click or
+  Move and swap using both the icon and three-dot button. Confirm a click or
   keyboard activation still opens shortcut details, and Escape cancels a drag
   without opening details on release. Swap two shortcuts on opposite sides of
   Search and of Notes, and drop one on Notes so it slides home; each sliding
@@ -620,6 +620,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Move previews | `app.js`, `styles.css` | Search, Notes, and group drags, widget size drafts, grid slider scrub and release, cancel and failed saves, `tests/e2e/move-preview.spec.cjs` |
 | Widget edge resize | `widget-layout-policy.js`, `app.js`, `styles.css`, `newtab.html` | the resize cursor, and no edge cursor during other drags and selection, pushing and moving the other widget (corner pushes, moves over shortcuts, dragging back), Undo and Cmd+Z, Escape and blur cancels, a release after another tab changed the layout, auto-scroll, the settings Size controls, the settings buttons' click areas, `tests/e2e/widget-edge-resize.spec.cjs` |
 | Moved shortcut marks | `widget-layout-policy.js`, `app.js`, `styles.css`, `newtab.html` | grid resize, widget resize and drop, Search and Notes toggles, group drop, Undo, `tests/moved-shortcut-marks.test.cjs`, `tests/e2e/moved-shortcut-mark.spec.cjs` |
+| Keys and hidden gestures | `app.js`, `keyboard-help-policy.js` | the Keyboard shortcuts section of `docs/USER_GUIDE.md`, `tests/keyboard-help.test.cjs`, `tests/e2e/keyboard-help.spec.cjs` |
 | Link drop | `link-drop-policy.js`, `app.js` | text-field and control-bar exclusions, drop preview, title lookup consent, `tests/e2e/link-drop.spec.cjs` |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
 | Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync |

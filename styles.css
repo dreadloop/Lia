@@ -718,6 +718,31 @@ dialog .segmented span {
   min-height: 32px;
 }
 
+/* A row that opens something, such as Keyboard shortcuts. It looks like the
+   rows beside it, and its hover fill reaches slightly past their edges. */
+.settings-row-button {
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-row-button:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.settings-row-trail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
 .settings-row--stacked > div {
   display: grid;
   gap: 2px;
@@ -1078,6 +1103,16 @@ dialog .segmented span {
   text-shadow: inherit;
   opacity: .6;
   cursor: pointer;
+}
+
+.empty-profile-hint-help {
+  padding: 0;
+  font: 600 12px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+}
+
+.empty-profile-hint-help:hover {
+  background: color-mix(in srgb, var(--ink) 6%, var(--panel-solid));
 }
 
 .empty-profile-hint-dismiss:hover {
@@ -2401,6 +2436,7 @@ textarea::placeholder {
 .search-config-dialog,
 .notes-config-dialog,
 .onboarding-dialog,
+.keyboard-help-dialog,
 .connected-features-dialog {
   position: fixed;
   inset: 0;
@@ -2589,6 +2625,11 @@ textarea::placeholder {
   line-height: 1.35;
 }
 
+/* Keeps a hint from ending in one short word at large text sizes. */
+.onboarding-hints small {
+  text-wrap: pretty;
+}
+
 .onboarding-connection-list,
 .onboarding-assurance {
   margin: 0;
@@ -2659,6 +2700,91 @@ textarea::placeholder {
   height: 16px;
 }
 
+/* The fifth hint is a disclosure: its whole header is the button, and the
+   panel opens inside the same card. */
+.onboarding-hints > .onboarding-hidden-actions {
+  display: block;
+  padding: 0;
+}
+
+.onboarding-hidden-actions-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.onboarding-hidden-actions-toggle:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.onboarding-hidden-actions-toggle .onboarding-control-symbol {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.onboarding-hidden-actions-text {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+}
+
+.onboarding-hidden-actions-state {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.onboarding-hidden-actions-toggle[aria-expanded="true"] .onboarding-hidden-actions-state svg {
+  transform: rotate(180deg);
+}
+
+.onboarding-hidden-actions-panel {
+  margin: 0 11px 0 52px;
+  padding-bottom: 8px;
+}
+
+.onboarding-hidden-actions-list {
+  margin: 0;
+}
+
+.onboarding-hidden-actions-list .keyboard-help-row {
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.onboarding-all-shortcuts {
+  display: block;
+  width: 100%;
+  margin-top: 2px;
+  padding: 7px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent);
+  font: 500 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.onboarding-all-shortcuts:hover {
+  text-decoration: underline;
+}
+
 .connected-features-dialog {
   width: min(34rem, calc(100vw - 2rem));
 }
@@ -2711,6 +2837,98 @@ textarea::placeholder {
   overflow-y: auto;
 }
 
+/* Two columns of sections side by side, one on narrow windows. */
+.keyboard-help-dialog {
+  width: min(640px, calc(100vw - 28px));
+  max-height: calc(100vh - 28px);
+  overflow-y: auto;
+}
+
+.keyboard-help-dialog .dialog-head {
+  margin-bottom: 6px;
+}
+
+.keyboard-help-sections {
+  columns: 2 240px;
+  column-gap: 28px;
+}
+
+.keyboard-help-section {
+  break-inside: avoid;
+  padding-top: 10px;
+}
+
+.keyboard-help-section h3 {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.keyboard-help-section dl {
+  margin: 0;
+}
+
+.keyboard-help-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 13px;
+}
+
+.keyboard-help-row + .keyboard-help-row {
+  border-top: 1px solid var(--line);
+}
+
+.keyboard-help-row dt {
+  color: var(--ink);
+}
+
+.keyboard-help-row dd {
+  margin: 0;
+  color: var(--muted);
+  text-align: right;
+}
+
+/* Words that must not wrap apart, such as "middle-click" or "button ⋮". */
+.keep-together {
+  white-space: nowrap;
+}
+
+/* The three-dot button's icon where copy names the button. */
+.three-dot-chip {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel-solid);
+  color: var(--ink);
+}
+
+.keyboard-help-row kbd,
+.onboarding-step kbd,
+.settings-row kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  box-sizing: border-box;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-solid);
+  color: var(--ink);
+  font: 500 12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  text-align: center;
+  white-space: nowrap;
+}
+
 /* Compact width for the single-field URL prompt */
 .url-prompt-dialog {
   width: min(360px, calc(100vw - 28px));
@@ -2750,6 +2968,7 @@ textarea::placeholder {
 .search-config-dialog::backdrop,
 .notes-config-dialog::backdrop,
 .onboarding-dialog::backdrop,
+.keyboard-help-dialog::backdrop,
 .connected-features-dialog::backdrop {
   background: var(--modal-backdrop);
   -webkit-backdrop-filter: blur(5px);

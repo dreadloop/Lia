@@ -23,8 +23,12 @@ disabling local shortcuts, uploaded assets, profiles, or Notes. The choice can
 be changed later under **Settings → System | Settings**.
 
 The final setup screen points out Lia's shortcut, widget, organization, and
-appearance controls. The first profile starts without shortcuts. Empty profiles
-show a tip about adding shortcuts with **+** or the website context menu. Select
+appearance controls, along with the keys and drags that have no button, such as
+pasting links and selecting several shortcuts. Select **More hidden actions**
+there to see a few more, and **See all keyboard shortcuts** for the complete
+list (see [Keyboard shortcuts](#keyboard-shortcuts)). The first profile starts
+without shortcuts. Empty profiles show a tip about adding shortcuts with **+**
+or the website context menu; its **?** button opens the keyboard shortcuts. Select
 **Dismiss tip** to hide it for every profile on this installation. The tip stays
 hidden after reload and is not included in configuration backups. Search or Notes
 may cover the tip's fixed row, which hides the tip until that space is clear.
@@ -145,7 +149,7 @@ text-drop behavior.
 
 ## Organize the grid
 
-- Drag a shortcut by its icon or three-dot control to an empty cell to move it.
+- Drag a shortcut by its icon or three-dot button ⋮ to an empty cell to move it.
 - Drag it onto another shortcut to swap their positions.
 - Press **Escape** to cancel a shortcut or widget drag.
 - While dragging, Lia shows a slot in each empty cell, and the place the
@@ -158,7 +162,7 @@ text-drop behavior.
   A drag that starts near an edge scrolls only once you move toward it.
 - Drag empty board space to pan when the configured grid is larger than the
   viewport.
-- Open the shortcut's three-dot control to edit, duplicate, or delete it.
+- Open the shortcut's three-dot button ⋮ to edit, duplicate, or delete it.
   **Duplicate** puts the copy in the empty cell nearest the original,
   preferring the cell to its right. The copy slides out of the original into
   place, unless your system is set to reduce motion.
@@ -360,8 +364,8 @@ does not submit or discard the current draft. The choice is retained after
 reload. A configured custom provider also appears in the corresponding quick
 menu, while creating or editing one remains in Search settings.
 
-Select the search bar's three-dot control to open its settings. The same
-control is its drag handle:
+Select the search bar's three-dot button ⋮ to open its settings. The same
+button is its drag handle:
 
 - click or keyboard-activate it to choose the search engine and chatbot service,
   or to change its width;
@@ -409,7 +413,7 @@ temporary save failure once automatically. If saving still fails, the draft stay
 with **Not saved** and a **Retry** button. Keep the tab open until the save
 succeeds, or copy the text before reloading.
 
-Use the Notes three-dot control to open its settings or drag the complete widget.
+Use the Notes three-dot button ⋮ to open its settings or drag the complete widget.
 Choose **Auto** to match the search bar in every theme and style. Choose
 **Yellow** for a pale butter yellow, warmer in dark themes, or
 **Custom** to pick a fixed solid color. Yellow and Custom stay solid in both
@@ -443,7 +447,7 @@ size, or press **Esc** first to put everything back, including the other
 widget. Nothing is drawn on the
 edges, so the board looks the same as before until you drag one.
 
-You can also open a widget's settings from its three-dot control and use **Size**. Notes has
+You can also open a widget's settings from its three-dot button ⋮ and use **Size**. Notes has
 **Width** and **Height**, from 2×2 up to the size of the grid. Search has
 **Width**, from four cells up to the full row. Each press shows the new size
 on the board behind the dialog, with any shortcuts that would move already in
@@ -481,12 +485,12 @@ Open **Settings**:
   and choose the label color; the same section also covers grid dimensions.
   Search visibility is controlled separately under **Widgets → Search**.
   Theme and appearance carry per profile.
-- Under **System | Settings**, enable profiles, control Option/Alt + 1–5
-  profile switching, toggle control-bar **auto-hide**, place the control bar
-  along the top, right, bottom, or left edge, and open the import or export
-  tools. These preferences apply across profiles; the control bar defaults to
-  the right edge, keyboard profile switching defaults on, and auto-hide defaults
-  off.
+- Under **System | Settings**, enable profiles, control Option/Alt + 1–5 profile
+  switching, toggle control-bar **auto-hide**, place the control bar along the
+  top, right, bottom, or left edge, open the import or export tools, and open
+  **Keyboard shortcuts**. These preferences apply across profiles; the control
+  bar defaults to the right edge, keyboard profile switching defaults on, and
+  auto-hide defaults off.
 
 Control-bar menus fit beside the bar in narrow or zoomed windows. Settings
 options stack when the menu narrows, and long menus scroll. Select the menu's
@@ -561,8 +565,8 @@ Lia supports one to five profiles and will not delete the last profile.
 Switches wait for the destination's stored images to be ready, then replace the
 complete view at once.
 
-**Switch profiles with ⌥/Alt + 1–5** is enabled by default under **System
-Settings**. Hold Option on macOS or Alt on other platforms and press a number
+**Switch profiles with ⌥1 to ⌥5** (**Alt+1 to Alt+5** on Windows and Linux) is
+enabled by default under **System Settings**. Hold Option on macOS or Alt on other platforms and press a number
 from 1 through 5 to select the profile at that position in the profile menu.
 The shortcut does not run while typing or while a dialog is open. Operating
 system or browser shortcuts take precedence if a key combination is reserved.
@@ -598,6 +602,60 @@ existing configuration. Select the file again after synchronization to retry.
 Keep exports private: they contain your shortcut URLs, profile names,
 preferences, and uploaded images. A full configuration import cannot be undone,
 so export a backup first.
+
+## Keyboard shortcuts
+
+Press **?** on the page, outside text fields, dialogs, open menus, and drags,
+or select **Settings → Keyboard shortcuts** or the **?** in the empty-profile
+tip, to see the list below in Lia. The list there shows your platform's keys.
+It leaves out Search while it is hidden, Search and Notes gestures while both
+are hidden, and profile switching while profiles or **Switch profiles with ⌥1
+to ⌥5** is off.
+
+### Anywhere on the page
+
+| Action | Mac | Windows and Linux |
+| --- | --- | --- |
+| Show keyboard shortcuts | ? | ? |
+| Focus Search | / | / |
+| Undo the last change | Cmd+Z | Ctrl+Z |
+| Paste links as shortcuts | Cmd+V | Ctrl+V |
+| Switch profiles | Option+1 to Option+5 | Alt+1 to Alt+5 |
+| Cancel a drag or close a menu | Esc | Esc |
+
+### Mouse
+
+| Action | How |
+| --- | --- |
+| Add a link | Drop it on an empty cell |
+| Add the page you're on | Right-click it, then Add page to Lia |
+| Move a shortcut | Drag it to an empty cell |
+| Swap two shortcuts | Drag one onto the other |
+| Move Search or Notes | Drag its three-dot button ⋮ |
+| Resize Search or Notes | Drag an edge |
+| Pan a large grid | Drag empty space |
+
+### Search
+
+| Action | Mac | Windows and Linux |
+| --- | --- | --- |
+| Search in this tab | Enter | Enter |
+| Search in a background tab | Cmd+Enter | Ctrl+Enter |
+| Same, from the arrow | Cmd + click, or middle-click | Ctrl + click, or middle-click |
+
+### Select shortcuts
+
+| Action | Mac | Windows and Linux |
+| --- | --- | --- |
+| Select or deselect one | Cmd+Option + click | Ctrl+Alt + click |
+| Select with a box | Cmd+Option + drag | Ctrl+Alt + drag |
+| Add a box to the selection | Cmd+Option+Shift + drag | Ctrl+Alt+Shift + drag |
+| Select the focused shortcut | Cmd+Option+Enter | Ctrl+Alt+Enter |
+| Move them | Drag one of them | Drag one of them |
+| Copy their links | Cmd+C | Ctrl+C |
+| Delete them | Delete | Delete or Backspace |
+| Open them in a new window | Shift + click Open | Shift + click Open |
+| End the selection | Esc | Esc |
 
 ## Supported images and limits
 
