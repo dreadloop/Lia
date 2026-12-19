@@ -426,6 +426,12 @@ stays sharp above the dimmed board, so each background and text size shows on
 the note itself before you save. **Cancel** or **Esc** puts back the saved
 choice. Each profile's Notes keeps its own text size.
 
+**Restore defaults** in Notes settings selects **Auto**, the Default text size,
+and a size of three cells square without hiding Notes, changing its text, or
+erasing your custom color. If Search is in the way, it slides aside; if it
+can't, or the grid has no room, the size stays as it is and the line under
+**Size** says why. The change applies when you select **Save**.
+
 Search and Notes cannot overlap. Dragging one never moves the other; only a
 resize can slide it aside (see below). A valid widget move may relocate only
 shortcuts covered by that widget into cells it vacated, and those shortcuts

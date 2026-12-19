@@ -747,7 +747,12 @@ stored `default` value; former `glass` records normalize to it, including v2
 imports. Normal rendering and onboarding preview share the same appearance
 helper without touching the draft. Notes settings preview background choices and
 custom color input without changing committed state. Save persists the choice;
-dismissal or a failed save restores the committed appearance.
+dismissal or a failed save restores the committed appearance. Restore defaults
+drafts Auto, the `default` text size, and 3×3 the same way, keeping the stored
+custom color. Its size goes through `restoreDefaultWidgetSize`, which Search's
+Restore defaults shares: the default becomes the draft like a stepper press,
+sliding the other widget if needed, and when `prepareWidgetSizeChange` blocks
+it the draft keeps its size and the status line says why.
 
 `textSize` is `small`, `default`, `large`, or `extra-large` (11, 14, 17, and
 20px). A record or export from before text sizes has none and means `default`:

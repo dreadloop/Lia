@@ -580,6 +580,7 @@ const notesTextSizeInputs = [...document.querySelectorAll('input[name="notesText
 const notesCustomColorField = document.querySelector("#notesCustomColorField");
 const notesCustomColorInput = document.querySelector("#notesCustomColorInput");
 const saveNotesConfigButton = document.querySelector("#saveNotesConfigButton");
+const resetNotesConfigButton = document.querySelector("#resetNotesConfigButton");
 // Widget sizes are edited in each widget's settings dialog. The draft size
 // previews on the board behind the dialog, and only Save persists it.
 const widgetSizeDrafts = { notes: null, search: null };
@@ -1249,6 +1250,7 @@ function bindSecondaryListeners() {
   notesTextSizeInputs.forEach((input) => input.addEventListener("change", updateNotesConfigFields));
   notesCustomColorInput.addEventListener("input", updateNotesConfigFields);
   notesConfigForm.addEventListener("submit", handleNotesConfigSave);
+  resetNotesConfigButton.addEventListener("click", resetNotesConfigForm);
   document.querySelectorAll("[data-close-notes-config]").forEach((button) => {
     button.addEventListener("click", closeNotesConfigDialog);
   });
@@ -4622,11 +4624,12 @@ function widgetSizeMovesMessage(kind, moved, push) {
 
 // Steps are announced through one hidden live region, so a screen reader hears
 // the new value and its consequence once, and opening the dialog stays quiet.
-function announceWidgetSize(kind, dimension) {
+function announceWidgetSize(kind, dimensions) {
   const editor = widgetSizeEditors[kind];
-  const label = dimension === "width" ? "Width" : "Height";
+  const values = [dimensions].flat().map((dimension) =>
+    `${dimension === "width" ? "Width" : "Height"} ${widgetSizeDrafts[kind][dimension]}.`);
   const parts = [
-    `${label} ${widgetSizeDrafts[kind][dimension]}.`,
+    ...values,
     editor.status.dataset.moves || "",
     editor.notice || editor.status.dataset.blocked || ""
   ];
@@ -4643,6 +4646,30 @@ function announceWidgetSizeBlocked(kind) {
   setTimeout(() => {
     if (widgetSizeDrafts[kind]) editor.announcement.textContent = reason;
   }, 50);
+}
+
+const DEFAULT_WIDGET_SIZES = {
+  notes: { width: DEFAULT_NOTES_WIDGET_WIDTH, height: DEFAULT_NOTES_WIDGET_HEIGHT },
+  search: { width: DEFAULT_SEARCH_WIDGET_WIDTH, height: SEARCH_WIDGET_HEIGHT }
+};
+
+// Restore defaults in Search and Notes settings drafts the default size like a
+// step would, sliding the other widget if needed. When the default would
+// overlap a widget that can't move, needs more empty cells than the grid has,
+// or doesn't fit the grid, the size stays and the status line says why.
+function restoreDefaultWidgetSize(kind) {
+  if (!widgetSizeDrafts[kind]) return;
+  const editor = widgetSizeEditors[kind];
+  const size = DEFAULT_WIDGET_SIZES[kind];
+  const target = kind === "notes" ? `${size.width}×${size.height}` : `width ${size.width}`;
+  const blocked = prepareWidgetSizeChange(kind, size, committedWidgetLayout()).blocked;
+  editor.notice = !blocked ? ""
+    : blocked === "peer" ? `${editor.name} can't return to ${target} here because ${editor.peerName} can't move.`
+      : blocked === "space" ? `There aren't enough empty cells to return ${editor.name} to ${target}.`
+        : `${editor.name} can't return to ${target} in this grid.`;
+  if (!blocked) setWidgetSizeDraft(kind, size);
+  else renderWidgetSizeEditor(kind);
+  announceWidgetSize(kind, Object.keys(editor.values));
 }
 
 function renderWidgetSizeEditor(kind) {
@@ -4843,6 +4870,17 @@ function updateNotesConfigFields() {
   }
 }
 
+// Like Search's Restore defaults, this only drafts the choices; Save applies
+// them. The custom color stays stored for the next time Custom is picked, the
+// way Search keeps a custom engine.
+function resetNotesConfigForm() {
+  const defaults = createDefaultNotesWidget(gridBounds());
+  notesColorModeInputs.forEach((input) => { input.checked = input.value === defaults.colorMode; });
+  notesTextSizeInputs.forEach((input) => { input.checked = input.value === defaults.textSize; });
+  updateNotesConfigFields();
+  restoreDefaultWidgetSize("notes");
+}
+
 function checkedNotesTextSize() {
   return notesTextSizeInputs.find((input) => input.checked)?.value || "default";
 }
@@ -4858,6 +4896,7 @@ async function handleNotesConfigSave(event) {
   const candidate = sanitizeNotesWidget({ ...state.notesWidget, ...notesConfigFormAppearance() }, gridBounds());
   notesConfigForm.dataset.saving = "true";
   saveNotesConfigButton.disabled = true;
+  resetNotesConfigButton.disabled = true;
   try {
     if (!await persistUndoableWidgetLayout("notes", persistWidgetLayout, (profile) => {
       const resized = preparedWidgetSize("notes", profile);
@@ -4890,6 +4929,7 @@ async function handleNotesConfigSave(event) {
   } finally {
     notesConfigForm.dataset.saving = "false";
     saveNotesConfigButton.disabled = false;
+    resetNotesConfigButton.disabled = false;
   }
 }
 
@@ -5907,23 +5947,7 @@ function resetSearchConfigForm() {
   searchEngineSelect.value = DEFAULT_SEARCH_ENGINE;
   chatbotSelect.value = DEFAULT_CHATBOT;
   updateCustomProviderFields();
-  restoreDefaultSearchWidth();
-}
-
-// Keeps the current width, and says why, when the default would overlap Notes
-// or needs more empty cells than the grid has.
-function restoreDefaultSearchWidth() {
-  const editor = widgetSizeEditors.search;
-  if (!widgetSizeDrafts.search) return;
-  const size = { width: DEFAULT_SEARCH_WIDGET_WIDTH, height: SEARCH_WIDGET_HEIGHT };
-  const blocked = prepareWidgetSizeChange("search", size, committedWidgetLayout()).blocked;
-  editor.notice = !blocked ? ""
-    : blocked === "peer" ? `Search can't return to width ${size.width} here because Notes can't move.`
-      : blocked === "space" ? `There aren't enough empty cells to return Search to width ${size.width}.`
-        : `Search can't return to width ${size.width} in this grid.`;
-  if (!blocked) setWidgetSizeDraft("search", size);
-  else renderWidgetSizeEditor("search");
-  announceWidgetSize("search", "width");
+  restoreDefaultWidgetSize("search");
 }
 
 async function handleSearchConfigSave(event) {

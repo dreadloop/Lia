@@ -163,6 +163,7 @@ test("a failed Notes appearance save restores the committed dialog controls", as
   const notesCustomColorField = { hidden: false };
   const notesConfigForm = { dataset: {} };
   const saveNotesConfigButton = { disabled: false };
+  const resetNotesConfigButton = { disabled: false };
   let appearance;
   const state = {
     notesWidget: {
@@ -190,6 +191,7 @@ test("a failed Notes appearance save restores the committed dialog controls", as
     notesCustomColorField,
     notesConfigForm,
     saveNotesConfigButton,
+    resetNotesConfigButton,
     sanitizeNotesWidget: (widget) => ({ ...widget }),
     gridBounds: () => ({ columns: 12, rows: 6 }),
     persistWidgetLayout: async () => { throw failure; },
@@ -209,6 +211,7 @@ test("a failed Notes appearance save restores the committed dialog controls", as
   assert.equal(notesCustomColorField.hidden, true);
   assert.equal(notesConfigForm.dataset.saving, "false");
   assert.equal(saveNotesConfigButton.disabled, false);
+  assert.equal(resetNotesConfigButton.disabled, false);
   assert.equal(appearance.colorMode, "default");
   assert.equal(appearance.customColor, "#f2e4b8");
   assert.deepEqual(notesTextSizeInputs.map((input) => input.checked), [true, false]);

@@ -310,8 +310,11 @@ for (const widget of ["Search", "Notes"]) {
     const modal = liaPage.locator(`#${lower}ConfigDialog`);
     await liaPage.keyboard.press("Escape");
     await expect(modal).toBeVisible();
+    // Restore defaults can't change the choices being saved.
+    await expect(liaPage.locator(`#reset${widget}ConfigButton`)).toBeDisabled();
     await liaPage.evaluate(() => releaseConfigSave());
     await expect(modal).toBeHidden();
+    await expect(liaPage.locator(`#reset${widget}ConfigButton`)).toBeEnabled();
   });
 }
 
