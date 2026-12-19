@@ -34,7 +34,7 @@ test("Notes Auto follows Style and theme while Custom stays solid and retains it
   await liaPage.emulateMedia({ colorScheme: "dark" });
   await expect(widget).toHaveCSS("background-color", "rgb(32, 64, 96)");
   await selectBackground(liaPage, "Auto");
-  await expect(liaPage.locator("#notesConfigDialog").getByRole("radio")).toHaveCount(3);
+  await expect(liaPage.locator("#notesConfigDialog").getByRole("group", { name: "Background" }).getByRole("radio")).toHaveCount(3);
   await expect(liaPage.locator("#notesCustomColorField")).toBeHidden();
   await liaPage.locator("#saveNotesConfigButton").click();
   // The dialog previews colors before the write finishes; it closes on commit.

@@ -83,7 +83,8 @@ the older version first, then import it into the new one.
 - Search directly from the grid widget. Select its three-dot button ⋮ to
   configure or resize it, or drag that button to move it.
 - Open **Widgets** to show or hide Search and the local plain-text Notes
-  widget. Notes follows the profile style or uses a custom solid color.
+  widget. Notes follows the profile style or uses a custom solid color, in one
+  of four text sizes.
 - Open **Settings** to customize the active profile, enable profiles, position
   the control bar, or back up and restore your data.
 - Right-click an HTTP(S) page and choose **Add page to Lia**. Lia adds it to the

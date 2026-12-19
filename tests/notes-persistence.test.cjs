@@ -149,11 +149,15 @@ test("a late Notes save cannot commit into another active profile", async () => 
   assert.equal(state.notesWidget.text, "committed");
 });
 
-test("a failed Notes color save restores the committed dialog controls", async () => {
+test("a failed Notes appearance save restores the committed dialog controls", async () => {
   const failure = new Error("storage unavailable");
   const notesColorModeInputs = [
     { value: "default", checked: false },
     { value: "custom", checked: true }
+  ];
+  const notesTextSizeInputs = [
+    { value: "default", checked: false },
+    { value: "extra-large", checked: true }
   ];
   const notesCustomColorInput = { value: "#204060" };
   const notesCustomColorField = { hidden: false };
@@ -166,6 +170,7 @@ test("a failed Notes color save restores the committed dialog controls", async (
       text: "",
       colorMode: "default",
       customColor: "#f2e4b8",
+      textSize: "default",
       x: 0,
       y: 2
     }
@@ -173,10 +178,14 @@ test("a failed Notes color save restores the committed dialog controls", async (
   const { policy } = loadFunctions([
     "updateNotesConfigFields",
     "syncNotesConfigForm",
+    "checkedNotesTextSize",
+    "notesAppearance",
+    "notesConfigFormAppearance",
     "handleNotesConfigSave"
   ], {
     state,
     notesColorModeInputs,
+    notesTextSizeInputs,
     notesCustomColorInput,
     notesCustomColorField,
     notesConfigForm,
@@ -202,6 +211,8 @@ test("a failed Notes color save restores the committed dialog controls", async (
   assert.equal(saveNotesConfigButton.disabled, false);
   assert.equal(appearance.colorMode, "default");
   assert.equal(appearance.customColor, "#f2e4b8");
+  assert.deepEqual(notesTextSizeInputs.map((input) => input.checked), [true, false]);
+  assert.equal(appearance.textSize, "default");
 });
 
 test("profile replacement paths flush Notes and external sync preserves a local draft", () => {
@@ -223,7 +234,7 @@ for (const failure of [false, true]) {
       renderEmptyProfileHint() {}, reapplyWidgetPreviews() {},
       state: h.state, notesInput, notesSaveStatus: status, notesRetryButton: retry,
       notesWidgetElement: { dataset: {}, style: { setProperty() {} }, classList: { toggle() {} } },
-      showNotesWidgetToggle: {}, effectiveThemeIsDark: () => false,
+      showNotesWidgetToggle: {}, effectiveThemeIsDark: () => false, document: { activeElement: null },
       higherContrastLabelColor: () => '#000000', gridMetrics: () => ({ cell: 100, gap: 8 })
     });
     const saving = h.context.policy.flushNotesDraft();

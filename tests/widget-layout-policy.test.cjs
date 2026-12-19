@@ -8,6 +8,7 @@ test("notes defaults off at 3x3-safe profile position", () => {
     text: "",
     colorMode: "default",
     customColor: "#f2e4b8",
+    textSize: "default",
     x: 0,
     y: 2,
     width: 3,
@@ -40,6 +41,19 @@ test("Notes background modes retain the custom color and reject unknown modes", 
   }
   for (const colorMode of [undefined, null, "glass", "transparent", {}, "Glass"]) {
     assert.equal(policy.sanitizeNotesWidget({ colorMode }, bounds).colorMode, "default");
+  }
+});
+
+test("Notes text sizes keep the four choices and recover anything else to the default", () => {
+  const bounds = { columns: 11, rows: 7 };
+  assert.deepEqual(policy.NOTES_TEXT_SIZES, ["small", "default", "large", "extra-large"]);
+  for (const textSize of policy.NOTES_TEXT_SIZES) {
+    const widget = policy.sanitizeNotesWidget({ textSize }, bounds);
+    assert.equal(widget.textSize, textSize);
+    assert.deepEqual(policy.sanitizeNotesWidget(widget, bounds), widget);
+  }
+  for (const textSize of [undefined, null, "", "Large", "xl", 17, {}]) {
+    assert.equal(policy.sanitizeNotesWidget({ textSize }, bounds).textSize, "default");
   }
 });
 

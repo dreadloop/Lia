@@ -2252,9 +2252,10 @@ textarea::placeholder {
   background: transparent;
   color: inherit;
   box-shadow: none;
-  padding: 22px 48px 22px 22px;
-  font-size: 14px;
-  line-height: 1.55;
+  /* The right padding keeps every size clear of the settings button. */
+  padding: var(--notes-padding-block) 48px var(--notes-padding-block) var(--notes-padding-inline);
+  font-size: var(--notes-font-size);
+  line-height: var(--notes-line-height);
   white-space: pre-wrap;
   overflow: auto;
   touch-action: pan-y;
@@ -2262,6 +2263,32 @@ textarea::placeholder {
      across its outline. The note text and its scrollbar stay inside the
      card's rounded corners. */
   clip-path: inset(0 round calc(var(--radius-lg) - 1px));
+}
+
+/* Notes text sizes, chosen in Notes settings. Larger text gets slightly
+   tighter lines and a little more room at the edges. */
+.notes-widget {
+  --notes-font-size: 14px;
+  --notes-line-height: 1.55;
+  --notes-padding-block: 22px;
+  --notes-padding-inline: 22px;
+}
+.notes-widget[data-text-size="small"] {
+  --notes-font-size: 11px;
+  --notes-line-height: 1.5;
+  --notes-padding-block: 18px;
+  --notes-padding-inline: 18px;
+}
+.notes-widget[data-text-size="large"] {
+  --notes-font-size: 17px;
+  --notes-line-height: 1.45;
+  --notes-padding-inline: 24px;
+}
+.notes-widget[data-text-size="extra-large"] {
+  --notes-font-size: 20px;
+  --notes-line-height: 1.4;
+  --notes-padding-block: 24px;
+  --notes-padding-inline: 26px;
 }
 
 .notes-widget-input::placeholder { color: color-mix(in srgb, var(--notes-ink) 58%, transparent); }
@@ -2292,7 +2319,11 @@ textarea::placeholder {
 }
 
 .notes-save-status[hidden] { display: none; }
-.notes-widget.has-save-error .notes-widget-input { padding-bottom: 54px; }
+/* The caret scrolls into view above the error row, not under it. */
+.notes-widget.has-save-error .notes-widget-input {
+  padding-bottom: 54px;
+  scroll-padding-bottom: 54px;
+}
 .notes-save-status button {
   padding: 4px 8px;
   border: 1px solid currentColor;
@@ -2972,7 +3003,6 @@ textarea::placeholder {
 .confirm-dialog::backdrop,
 .data-dialog::backdrop,
 .search-config-dialog::backdrop,
-.notes-config-dialog::backdrop,
 .onboarding-dialog::backdrop,
 .keyboard-help-dialog::backdrop,
 .connected-features-dialog::backdrop {
@@ -2980,6 +3010,31 @@ textarea::placeholder {
   -webkit-backdrop-filter: blur(5px);
   backdrop-filter: blur(5px);
 }
+
+/* Notes settings previews the background and text size on the card itself,
+   so the card stays sharp above the usual dim and blur. The dialog's own
+   backdrop stays the click target for dismissal but draws nothing; the page
+   shell's overlay draws the dim and blur under the lifted card instead. */
+.notes-config-dialog::backdrop {
+  background: transparent;
+}
+
+.page-shell::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  /* Above the control bar, notifications, and the selection bar, which the
+     dialog's own backdrop would otherwise cover. */
+  z-index: 40;
+  display: none;
+  pointer-events: none;
+  background: var(--modal-backdrop);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+
+:root:has(#notesConfigDialog[open]) .page-shell::after { display: block; }
+:root:has(#notesConfigDialog[open]) .notes-widget { z-index: 41; }
 
 .tile-dialog form,
 .bulk-dialog form,
@@ -2989,6 +3044,24 @@ textarea::placeholder {
 .notes-config-dialog form {
   display: grid;
   gap: 14px;
+}
+
+/* In a short window, such as 200% zoom on a laptop, Search and Notes settings
+   tighten their spacing so Save and Cancel stay in view without scrolling. */
+@media (max-height: 460px) {
+  .search-config-dialog,
+  .notes-config-dialog {
+    padding: 14px 18px;
+  }
+
+  .search-config-dialog form,
+  .notes-config-dialog form {
+    gap: 10px;
+  }
+
+  :is(.search-config-dialog, .notes-config-dialog) .field-group legend {
+    margin-bottom: 5px;
+  }
 }
 
 /* Shown in the footer, where Delete, Duplicate and Copy to were, when another
@@ -3023,6 +3096,35 @@ textarea::placeholder {
   border: 0;
   padding: 0;
 }
+
+/* Each Aa is a sample drawn at the text size it chooses. Every segment keeps
+   a strut of the largest sample, so the four sit on one baseline. */
+.notes-text-size-options {
+  --notes-text-sample-largest: 20px;
+}
+
+.notes-text-size-options input + span {
+  display: block;
+  font-size: var(--notes-text-sample-largest);
+  line-height: 32px;
+  text-align: center;
+}
+
+.notes-text-size-options .notes-text-size-glyph {
+  display: inline;
+  min-height: 0;
+  border-radius: 0;
+  padding: 0;
+  color: inherit;
+  font-size: var(--notes-text-sample);
+  line-height: 1;
+  transition: none;
+}
+
+.notes-text-size-options label:has(> [value="small"]) { --notes-text-sample: 11px; }
+.notes-text-size-options label:has(> [value="default"]) { --notes-text-sample: 14px; }
+.notes-text-size-options label:has(> [value="large"]) { --notes-text-sample: 17px; }
+.notes-text-size-options label:has(> [value="extra-large"]) { --notes-text-sample: 20px; }
 
 .field-group legend {
   margin-bottom: 7px;

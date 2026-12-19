@@ -128,6 +128,23 @@ test("records without widget sizes keep 5×1 and 3×3 without a repair", () => {
   assert.equal(policy.storedProfileMatches({ ...stored, searchWidget: { ...raw.searchWidget, width: 6 } }, profile), false);
 });
 
+test("records without a Notes text size keep the default without a repair", () => {
+  const { policy } = createHarness();
+  const raw = {
+    id: "profile", name: "Default", settings: { ...DEFAULT_SETTINGS }, tiles: [],
+    searchWidget: { enabled: true, mode: "search", engine: "duckduckgo", chatbot: "chatgpt", x: 3, y: 2, width: 5 },
+    notesWidget: { enabled: true, text: "", colorMode: "default", customColor: "#f2e4b8", x: 0, y: 3, width: 3, height: 3 }
+  };
+  const profile = policy.recoverStoredProfiles([raw], "profile").profiles[0];
+  assert.equal(profile.notesWidget.textSize, "default");
+  const stored = { ...raw, settings: profile.settings };
+  assert.equal(policy.storedProfileMatches(stored, profile), true);
+  const large = policy.recoverStoredProfiles([{ ...raw, notesWidget: { ...raw.notesWidget, textSize: "large" } }], "profile").profiles[0];
+  assert.equal(large.notesWidget.textSize, "large");
+  assert.equal(policy.storedProfileMatches(stored, large), false);
+  assert.equal(policy.storedProfileMatches({ ...stored, notesWidget: { ...raw.notesWidget, textSize: "huge" } }, profile), false);
+});
+
 test("recovery retains monogram choices, repairs unsafe colors, and detects color-only changes", () => {
   const { policy } = createHarness();
   const original = { id: "mono", title: "Garden", url: "https://garden.example/", image: "https://icons.example/a.png", x: 0, y: 0 };

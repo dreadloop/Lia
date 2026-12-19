@@ -44,7 +44,9 @@ test("Notes previews a taller size, Cancel reverts it, and Save persists it", as
 
   await liaPage.getByRole("button", { name: "Cancel" }).filter({ visible: true }).click();
   await expect(liaPage.locator("#notesConfigDialog")).not.toHaveAttribute("open", "");
-  expect(await liaPage.evaluate(() => notesWidget.style.getPropertyValue("--notes-rows"))).toBe("3");
+  // The dialog's close event, which puts the size back, fires a task after the
+  // open attribute goes, so a busy machine can read the size in between.
+  await expect.poll(() => liaPage.evaluate(() => notesWidget.style.getPropertyValue("--notes-rows"))).toBe("3");
   await expect(liaPage.locator(".tile.will-move")).toHaveCount(0);
   expect((await readActiveProfile(liaPage)).notesWidget.height).toBe(3);
 

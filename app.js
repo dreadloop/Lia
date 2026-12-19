@@ -576,6 +576,7 @@ const widgetResizeWarning = document.querySelector("#widgetResizeWarning");
 const notesConfigDialog = document.querySelector("#notesConfigDialog");
 const notesConfigForm = document.querySelector("#notesConfigForm");
 const notesColorModeInputs = [...document.querySelectorAll('input[name="notesColorMode"]')];
+const notesTextSizeInputs = [...document.querySelectorAll('input[name="notesTextSize"]')];
 const notesCustomColorField = document.querySelector("#notesCustomColorField");
 const notesCustomColorInput = document.querySelector("#notesCustomColorInput");
 const saveNotesConfigButton = document.querySelector("#saveNotesConfigButton");
@@ -1245,6 +1246,7 @@ function bindSecondaryListeners() {
   searchConfigDialog.addEventListener("close", () => closeWidgetSizeEditor("search"));
   widgetSizeEditors.search.field.addEventListener("click", (event) => handleWidgetSizeStep("search", event));
   notesColorModeInputs.forEach((input) => input.addEventListener("change", updateNotesConfigFields));
+  notesTextSizeInputs.forEach((input) => input.addEventListener("change", updateNotesConfigFields));
   notesCustomColorInput.addEventListener("input", updateNotesConfigFields);
   notesConfigForm.addEventListener("submit", handleNotesConfigSave);
   document.querySelectorAll("[data-close-notes-config]").forEach((button) => {
@@ -4188,7 +4190,8 @@ function renderNotesWidget({ syncDraft = false, preserveDraft = false } = {}) {
     state.notesSaveFailed = false;
   }
   renderNotesSaveStatus();
-  applyNotesAppearance(widget);
+  if (typeof notesConfigDialog !== "undefined" && notesConfigDialog?.open) followNotesAppearanceInDialog();
+  else applyNotesAppearance(widget);
   if (!widget.enabled) {
     reapplyWidgetPreviews();
     return;
@@ -4229,14 +4232,23 @@ function applyNotesAppearance(widget, glassMode = state.settings.glassMode) {
   const ink = sharedSurface ? "var(--ink)"
     : custom ? higherContrastLabelColor(widget.customColor) : "var(--notes-yellow-ink)";
   notesWidgetElement.dataset.background = sharedSurface ? glassMode : widget.colorMode;
+  notesWidgetElement.dataset.textSize = widget.textSize || "default";
   notesWidgetElement.style.setProperty("--notes-background", background);
   notesWidgetElement.style.setProperty("--notes-ink", ink);
 }
 
 function renderNotesSaveStatus() {
   const failed = state.notesSaveFailed && state.notesDraft !== state.notesWidget.text;
+  // The error row sits over the bottom of the note. While the caret is at the
+  // end of the text, where typing happens, the note scrolls to its new end so
+  // the row never hides the last line. Revealing the caret stops short of the
+  // bottom padding, so "at the end" can't be read from the scroll position.
+  const appearing = failed && notesSaveStatus.hidden;
+  const atEnd = appearing && document.activeElement === notesInput
+    && notesInput.selectionEnd === notesInput.value.length;
   notesSaveStatus.hidden = !failed;
   notesWidgetElement.classList.toggle("has-save-error", Boolean(failed));
+  if (atEnd) notesInput.scrollTop = notesInput.scrollHeight;
   notesRetryButton.disabled = state.notesSaving;
 }
 
@@ -4764,9 +4776,53 @@ function openNotesConfigDialog(event) {
   openWidgetSizeEditor("notes");
 }
 
+// The committed appearance the open Notes settings dialog started from, so a
+// render can tell another tab's change from the dialog's own preview.
+let notesConfigAppearanceBase = null;
+
+function notesAppearance(widget) {
+  return { colorMode: widget.colorMode, customColor: widget.customColor, textSize: widget.textSize || "default" };
+}
+
+function sameNotesAppearance(left, right) {
+  return left.colorMode === right.colorMode
+    && left.customColor.toLowerCase() === right.customColor.toLowerCase()
+    && left.textSize === right.textSize;
+}
+
+function notesConfigFormAppearance() {
+  return {
+    colorMode: notesColorModeInputs.find((input) => input.checked)?.value || "default",
+    customColor: notesCustomColorInput.value,
+    textSize: checkedNotesTextSize()
+  };
+}
+
+// Renders while the dialog is open keep its preview. When another tab saved a
+// different background or text size, an untouched dialog follows it silently;
+// an edited one resets and says so, the way the size steppers do, so Save never
+// writes choices made against an appearance the dialog no longer shows.
+function followNotesAppearanceInDialog() {
+  const committed = notesAppearance(state.notesWidget);
+  if (notesConfigAppearanceBase && !sameNotesAppearance(notesConfigAppearanceBase, committed)) {
+    const edited = !sameNotesAppearance(notesConfigFormAppearance(), notesConfigAppearanceBase);
+    syncNotesConfigForm();
+    if (edited) {
+      const editor = widgetSizeEditors.notes;
+      editor.notice = "Notes changed in another tab, so its settings were reset.";
+      editor.announcement.textContent = editor.notice;
+    }
+    return;
+  }
+  updateNotesConfigFields();
+}
+
 function syncNotesConfigForm() {
+  notesConfigAppearanceBase = notesAppearance(state.notesWidget);
   const mode = state.notesWidget.colorMode;
   notesColorModeInputs.forEach((input) => { input.checked = input.value === mode; });
+  const textSize = state.notesWidget.textSize || "default";
+  notesTextSizeInputs.forEach((input) => { input.checked = input.value === textSize; });
   notesCustomColorInput.value = state.notesWidget.customColor;
   updateNotesConfigFields();
 }
@@ -4783,12 +4839,12 @@ function handleNotesConfigClick(event) {
 function updateNotesConfigFields() {
   notesCustomColorField.hidden = !notesColorModeInputs.some((input) => input.checked && input.value === "custom");
   if (notesConfigDialog.open) {
-    applyNotesAppearance({
-      ...state.notesWidget,
-      colorMode: notesColorModeInputs.find((input) => input.checked)?.value || "default",
-      customColor: notesCustomColorInput.value
-    });
+    applyNotesAppearance({ ...state.notesWidget, ...notesConfigFormAppearance() });
   }
+}
+
+function checkedNotesTextSize() {
+  return notesTextSizeInputs.find((input) => input.checked)?.value || "default";
 }
 
 function closeNotesConfigDialog() {
@@ -4799,12 +4855,7 @@ function closeNotesConfigDialog() {
 async function handleNotesConfigSave(event) {
   event.preventDefault();
   if (notesConfigForm.dataset.saving === "true") return;
-  const colorMode = notesColorModeInputs.find((input) => input.checked)?.value || "default";
-  const candidate = sanitizeNotesWidget({
-    ...state.notesWidget,
-    colorMode,
-    customColor: notesCustomColorInput.value
-  }, gridBounds());
+  const candidate = sanitizeNotesWidget({ ...state.notesWidget, ...notesConfigFormAppearance() }, gridBounds());
   notesConfigForm.dataset.saving = "true";
   saveNotesConfigButton.disabled = true;
   try {
@@ -4817,6 +4868,7 @@ async function handleNotesConfigSave(event) {
           ...profile.notesWidget,
           colorMode: candidate.colorMode,
           customColor: candidate.customColor,
+          textSize: candidate.textSize,
           x, y, width, height
         },
         searchWidget: resized?.push ? { ...profile.searchWidget, x: resized.peer.x, y: resized.peer.y } : undefined
@@ -4826,6 +4878,8 @@ async function handleNotesConfigSave(event) {
       return;
     }
     endWidgetSizeDraft("notes");
+    // This tab's own save, not another tab's change.
+    notesConfigAppearanceBase = notesAppearance(state.notesWidget);
     renderTiles();
     renderNotesWidget();
     renderSearchWidget();
@@ -10972,6 +11026,8 @@ function importedNotesWidgetMatches(raw, sanitized) {
   return Boolean(raw && typeof raw === "object" && !Array.isArray(raw)
     && Object.keys(sanitized).every((key) => raw[key] === sanitized[key]
       || (key === "colorMode" && raw[key] === "glass" && sanitized[key] === "default")
+      // Exports from before Notes text sizes have none and keep the default.
+      || (key === "textSize" && !Object.prototype.hasOwnProperty.call(raw, key) && sanitized[key] === "default")
       // Exports from before resizable Notes have no size and keep 3×3.
       || ((key === "width" || key === "height") && !Object.prototype.hasOwnProperty.call(raw, key))));
 }
@@ -11558,10 +11614,11 @@ function storedProfileMatches(rawProfile, profile) {
   })) return false;
   const rawNotesWidget = rawProfile.notesWidget;
   if (rawNotesWidget) {
-    // Records from before resizable Notes have no size and keep 3×3.
-    const defaultSize = { width: DEFAULT_NOTES_WIDGET_WIDTH, height: DEFAULT_NOTES_WIDGET_HEIGHT };
+    // Records from before resizable Notes have no size and keep 3×3, and
+    // records from before text sizes have none and keep the default.
+    const defaults = { width: DEFAULT_NOTES_WIDGET_WIDTH, height: DEFAULT_NOTES_WIDGET_HEIGHT, textSize: "default" };
     if (!Object.keys(profile.notesWidget).every((key) => rawNotesWidget[key] === profile.notesWidget[key]
-      || (key in defaultSize && profile.notesWidget[key] === defaultSize[key]
+      || (key in defaults && profile.notesWidget[key] === defaults[key]
         && !Object.prototype.hasOwnProperty.call(rawNotesWidget, key)))) return false;
   } else if (profile.notesWidget.enabled || profile.notesWidget.text) {
     return false;
@@ -12863,6 +12920,11 @@ function commitProfileView(profile, view, {
       if (typeof closeSearchProviderMenu === "function") closeSearchProviderMenu();
       // The menu would still list the new profile as a destination.
       if (typeof closeCopyToMenu === "function") closeCopyToMenu();
+      // Their controls show the departing profile's choices, and Save writes
+      // the active profile. Any save they started finished before this commit,
+      // because saves and switches share one queue.
+      if (typeof notesConfigDialog !== "undefined" && notesConfigDialog?.open) notesConfigDialog.close();
+      if (typeof searchConfigDialog !== "undefined" && searchConfigDialog?.open) searchConfigDialog.close();
     }
     state.activeProfileId = profile.id;
     state.activeProfile = profile;

@@ -719,7 +719,7 @@ sanitation.
 ### Notes widget
 
 Notes is a plain-text occupant, 3×3 by default, that defaults off. Its text,
-color configuration, size, and position remain stored while it is hidden. It never
+color configuration, text size, size, and position remain stored while it is hidden. It never
 participates in online features.
 
 `widget-layout-policy.js` supplies the shared rectangular primitives used by the
@@ -747,7 +747,35 @@ stored `default` value; former `glass` records normalize to it, including v2
 imports. Normal rendering and onboarding preview share the same appearance
 helper without touching the draft. Notes settings preview background choices and
 custom color input without changing committed state. Save persists the choice;
-dismissal or a failed save restores the committed appearance. A transient
+dismissal or a failed save restores the committed appearance.
+
+`textSize` is `small`, `default`, `large`, or `extra-large` (11, 14, 17, and
+20px). A record or export from before text sizes has none and means `default`:
+sanitation fills it in, and stored-record and import matching accept the
+missing value, so such records need no repair. Sanitation recovers any other
+stored value to `default`, while an import with one is rejected like any other
+invalid Notes field. `applyNotesAppearance` sets
+`data-text-size` on the card, and CSS maps it to the font size, line height,
+and edge padding; the right padding stays clear of the settings button at every
+size. The settings dialog previews it with the background. Every other dialog's
+backdrop dims and blurs the page, which would hide that preview, so Notes
+settings keeps a transparent backdrop (still the click target for dismissal)
+and draws the same dim and blur with `.page-shell::after` while the dialog is
+open, with the card raised above it.
+
+While the dialog is open, `renderNotesWidget` keeps its preview instead of the
+committed appearance, so another tab's text save leaves the preview alone.
+When another tab saves a different background or text size, an untouched
+dialog follows it; an edited one resets to it and says "Notes changed in
+another tab, so its settings were reset." in the size status line, so Save never
+writes choices made against an appearance the dialog no longer shows. A profile
+switch from another tab closes Notes and Search settings, since their controls
+belong to the departing profile and Save writes the active one.
+
+The save-error row overlays the bottom of the card. The text area reserves
+54px of bottom padding and the same `scroll-padding-bottom`, so revealing the
+caret keeps it above the row, and when the row appears while the caret is at
+the end of the text, the note scrolls to its new end. A transient
 text-save failure retries once after one second before exposing the local Retry
 control and storage alert. Quota, size, and unexpected errors surface
 immediately. Concurrent flushes share the result; profile transitions wait for

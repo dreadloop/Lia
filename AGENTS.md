@@ -93,7 +93,7 @@ and [Grid rendering](docs/ARCHITECTURE.md#grid-rendering).)
 
 The profile Notes widget is a separate plain-text occupant, 3×3 by default and
 resizable from 2×2 up to the grid's size. It defaults off, retains text, color
-configuration, size, and position while hidden, and never participates in online
+configuration, text size, size, and position while hidden, and never participates in online
 features. Search and Notes are hard peer boundaries: neither may overlap the
 other, and neither may relocate or push the other, except that a resize may
 move the other widget, never resizing it, as described under Widget sizes. A widget drop may move

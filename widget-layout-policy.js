@@ -8,6 +8,8 @@
   const MIN_NOTES_WIDGET_SIZE = 2;
   const MAX_NOTES_TEXT_LENGTH = 10_000;
   const DEFAULT_NOTES_CUSTOM_COLOR = "#f2e4b8";
+  // Text sizes from smallest to largest. CSS maps each to a font size.
+  const NOTES_TEXT_SIZES = Object.freeze(["small", "default", "large", "extra-large"]);
 
   function positionKey(x, y) {
     return `${x}:${y}`;
@@ -48,6 +50,7 @@
       text: "",
       colorMode: "default",
       customColor: DEFAULT_NOTES_CUSTOM_COLOR,
+      textSize: "default",
       ...defaultNotesPosition(bounds),
       width: DEFAULT_NOTES_WIDGET_WIDTH,
       height: DEFAULT_NOTES_WIDGET_HEIGHT
@@ -81,6 +84,7 @@
         ? source.colorMode
         : "default",
       customColor,
+      textSize: NOTES_TEXT_SIZES.includes(source.textSize) ? source.textSize : defaults.textSize,
       x: clampInteger(source.x, 0, maxX, Math.min(defaults.x, maxX)),
       y: clampInteger(source.y, 0, maxY, Math.min(defaults.y, maxY)),
       width,
@@ -763,6 +767,7 @@
     DEFAULT_NOTES_WIDGET_WIDTH,
     MAX_NOTES_TEXT_LENGTH,
     MIN_NOTES_WIDGET_SIZE,
+    NOTES_TEXT_SIZES,
     createDefaultNotesWidget,
     findRectanglePlacement,
     gridResizeSideEffects,

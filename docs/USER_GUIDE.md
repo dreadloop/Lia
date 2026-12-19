@@ -408,7 +408,7 @@ provider-specific automation.
 Open **Widgets** from the control bar and enable **Notes** to add a plain-text
 note, three cells square, to the active profile. Notes starts off in every new
 profile. Text saves automatically after a short pause and when focus leaves the
-note; hiding Notes retains its text, color, size, and position. Lia retries a
+note; hiding Notes retains its text, color, text size, size, and position. Lia retries a
 temporary save failure once automatically. If saving still fails, the draft stays visible
 with **Not saved** and a **Retry** button. Keep the tab open until the save
 succeeds, or copy the text before reloading.
@@ -418,6 +418,13 @@ Choose **Auto** to match the search bar in every theme and style. Choose
 **Yellow** for a pale butter yellow, warmer in dark themes, or
 **Custom** to pick a fixed solid color. Yellow and Custom stay solid in both
 styles. Switching backgrounds keeps your custom color available.
+
+Under **Text**, pick one of four sizes, each shown as an **Aa** drawn at that
+size: Small, Default, Large, and Extra large. Small fits more on a small note,
+and the larger sizes fill a big one. While Notes settings is open, the note
+stays sharp above the dimmed board, so each background and text size shows on
+the note itself before you save. **Cancel** or **Esc** puts back the saved
+choice. Each profile's Notes keeps its own text size.
 
 Search and Notes cannot overlap. Dragging one never moves the other; only a
 resize can slide it aside (see below). A valid widget move may relocate only

@@ -152,6 +152,7 @@ A current profile record is conceptually:
     "text": "",
     "colorMode": "default",
     "customColor": "#f2e4b8",
+    "textSize": "default",
     "x": 0,
     "y": 2,
     "width": 3,
@@ -349,7 +350,7 @@ privacy change, not a drop-in replacement for the choice about online features.
 | Profile name | 32 characters |
 | Grid | 1–25 columns and 1–25 rows |
 | Search widget | One per profile, one row tall, 4 cells wide up to the grid's column count (5 by default) |
-| Notes widget | One local plain-text note per profile, 2×2 cells up to the grid's size (3×3 by default) and bounded to 10,000 Unicode code points; `colorMode` is `default` (Auto, follows Style and theme), `yellow` (theme-aware sticky-note colors), or `custom` (solid color); former `glass` values become Auto, with the custom color retained |
+| Notes widget | One local plain-text note per profile, 2×2 cells up to the grid's size (3×3 by default) and bounded to 10,000 Unicode code points; `colorMode` is `default` (Auto, follows Style and theme), `yellow` (theme-aware sticky-note colors), or `custom` (solid color); former `glass` values become Auto, with the custom color retained; `textSize` is `small`, `default`, `large`, or `extra-large`; a missing value means `default`, a stored record recovers any other value to `default`, and an import with any other value is rejected |
 | Shortcut title | 48 characters |
 | Custom monogram character | One grapheme, at most 32 UTF-16 code units |
 | Shortcut, icon, or background URL, or custom search or chatbot template | 8,192 characters |

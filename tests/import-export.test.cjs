@@ -146,6 +146,12 @@ test("v2 Notes data must exactly match its sanitized bounded representation", ()
   assert.equal(context.matches({ ...notes, customColor: "navy" }, notes), false);
   assert.equal(context.matches({ ...notes, text: `${notes.text} ` }, notes), false);
   assert.equal(context.matches({ ...notes, x: 99 }, notes), false);
+  // Exports from before text sizes have none and keep the default.
+  const sizedText = { ...notes, textSize: "large" };
+  assert.equal(context.matches(sizedText, sizedText), true);
+  assert.equal(context.matches(notes, { ...notes, textSize: "default" }), true);
+  assert.equal(context.matches(notes, sizedText), false);
+  assert.equal(context.matches({ ...notes, textSize: "huge" }, { ...notes, textSize: "default" }), false);
   const sized = { ...notes, width: 4, height: 2 };
   assert.equal(context.matches(notes, { ...notes, width: 3, height: 3 }), true);
   assert.equal(context.matches(sized, sized), true);
