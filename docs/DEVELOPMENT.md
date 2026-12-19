@@ -312,6 +312,17 @@ a single worker and sets the length of the whole run.
 Keep this suite focused on high-value user journeys rather than duplicating
 every fast policy test in a browser.
 
+Browser tests run while other browsers compete for the CPU, so a test must not
+rely on the page keeping pace with real time. Focus inside a notification
+before working around it, because its own timer can close it mid-test. To
+catch a short slide midway, stretch the element's `transition-duration` before
+it starts, because a loaded page can finish a 140ms transition before its
+`transitionrun` event arrives. Poll for state that settles on its own, such as
+a new tab's address. Split a test that does many independent rounds, so each
+round gets the full 30 seconds. To reproduce a suspected flake, run it with
+`--repeat-each` while a full `npm run test:e2e` runs beside it; busy-loop CPU
+load alone did not trigger the failures fixed this way.
+
 The GitHub Actions workflow runs the release gate (`npm run release:check`)
 when a `v*` tag is pushed, or when started from the repository's Actions tab
 (`gh workflow run Tests`). Ordinary pushes and pull requests do not run it,

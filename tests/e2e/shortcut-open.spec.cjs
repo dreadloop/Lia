@@ -184,7 +184,9 @@ test("Open stops at the first tab that fails and reports how many opened", async
   await expect(liaPage.locator("#profileCopyNotification")).toBeVisible();
   // No retry, and nothing after the failure.
   expect(await liaPage.evaluate(() => window.tabCreateCalls())).toBe(4);
-  expect((await windowTabs(liaPage)).map(({ url }) => url))
+  // A tab whose load the test aborted reports no address until its error page
+  // commits, so wait for the addresses as the tests above do.
+  await expect.poll(async () => (await windowTabs(liaPage)).map(({ url }) => url))
     .toEqual(["lia", "https://s0.example/", "https://s1.example/", "https://s2.example/"]);
   await expect(openButton(liaPage)).toBeFocused();
   expect(await liaPage.evaluate(() => state.selection.size)).toBe(5);

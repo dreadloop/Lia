@@ -227,10 +227,13 @@ test("Search and Notes drags scroll the board and drop where the pointer is", as
     await liaPage.mouse.down();
     await liaPage.mouse.move(start.x, start.y + 20, { steps: 3 });
     await liaPage.mouse.move(start.x, edges.bottom - 6, { steps: 6 });
-    await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(250);
+    // Wait for at least three rows of scroll. Notes' handle starts about as
+    // low as the pointer ends up, so its drop row comes almost entirely from
+    // the scroll, and a smaller wait could leave it only two rows down.
+    const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
+    await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(3 * stride);
     await liaPage.mouse.move(start.x, edges.bottom - 250, { steps: 4 });
     const scrolled = (await scroll(liaPage)).top;
-    const stride = await liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap);
     // The widget moves by the pointer's travel plus the board's scroll.
     const expectedY = before.y + Math.round((edges.bottom - 250 - start.y + scrolled) / stride);
     await liaPage.mouse.up();

@@ -45,15 +45,15 @@ test("segmented settings stack without clipping in a narrow flyout", async ({ li
   }
 });
 
-test("control flyouts leave their buttons usable in narrow and zoomed layouts", async ({ liaPage }) => {
-  await liaPage.locator("#settingsButton").click();
-  await liaPage.locator("#enableProfilesToggle").locator("..").click();
-  await expect(liaPage.locator("#profilesContainer")).toBeVisible();
-  await liaPage.locator("#settingsButton").click();
-
-  for (const position of ["right", "left", "top", "bottom"]) {
+// One test per dock position. Every open and close below waits out the control
+// bar's reveal and hide slides, and all four positions in one test took about
+// 20 of its 30 seconds on an idle machine, so a loaded one ran out of time.
+for (const position of ["right", "left", "top", "bottom"]) {
+  test(`control flyouts leave their buttons usable in narrow and zoomed layouts, docked ${position}`, async ({ liaPage }) => {
     await liaPage.setViewportSize({ width: 1280, height: 900 });
     await liaPage.locator("#settingsButton").click();
+    await liaPage.locator("#enableProfilesToggle").locator("..").click();
+    await expect(liaPage.locator("#profilesContainer")).toBeVisible();
     await liaPage.locator(`input[name="controlBarPosition"][value="${position}"]`).locator("..").click();
     await expect(liaPage.locator("#controlBar")).toHaveAttribute("data-position", position);
     await liaPage.locator("#settingsButton").click();
@@ -90,17 +90,17 @@ test("control flyouts leave their buttons usable in narrow and zoomed layouts", 
         await expect(liaPage.locator(`#${menuId}`)).toBeHidden();
       }
     }
-  }
 
-  await liaPage.locator("#settingsButton").click();
-  await liaPage.setViewportSize({ width: 1280, height: 900 });
-  await expect.poll(() => liaPage.locator("#settingsMenu").evaluate(element =>
-    element.getBoundingClientRect().width
-  )).toBe(420);
-  await liaPage.keyboard.press("Escape");
-  await expect(liaPage.locator("#settingsMenu")).toBeHidden();
-  await expect(liaPage.locator("#settingsButton")).toBeFocused();
-});
+    await liaPage.locator("#settingsButton").click();
+    await liaPage.setViewportSize({ width: 1280, height: 900 });
+    await expect.poll(() => liaPage.locator("#settingsMenu").evaluate(element =>
+      element.getBoundingClientRect().width
+    )).toBe(420);
+    await liaPage.keyboard.press("Escape");
+    await expect(liaPage.locator("#settingsMenu")).toBeHidden();
+    await expect(liaPage.locator("#settingsButton")).toBeFocused();
+  });
+}
 
 test("keyboard landmarks stay ordered across additions, undo, and profile switches", async ({ liaPage }) => {
   await expectKeyboardLandmarksInOrder(liaPage);

@@ -303,6 +303,9 @@ test("a deletion notification can be dismissed with an exit animation", async ({
   await tile.locator(".tile-edit").click();
   await liaPage.locator("#deleteTileButton").click();
   await expect(liaPage.locator("#shortcutUndoNotification")).toBeVisible();
+  // Focus pauses the notification's five-second timer. Otherwise a slow
+  // machine can let it close by itself before the Dismiss click below.
+  await liaPage.locator("#shortcutUndoButton").focus();
 
   // The exit animation lasts 140ms, often less than one round trip to the
   // page, so record the class when it changes instead of polling for it.

@@ -574,7 +574,12 @@ test("on a narrow window the bar keeps every control on screen and its toast abo
   await enableTwoProfiles(liaPage);
   await chordClick(liaPage, "alpha", "beta");
   await expect(liaPage.locator("#copySelectionButton")).toBeVisible();
-  await liaPage.evaluate(() => showProfileCopyNotification("Copied 2 shortcuts."));
+  // The toast closes itself after three seconds, which the window sizes below
+  // can outlast on a loaded machine. Focus inside it pauses that timer.
+  await liaPage.evaluate(() => {
+    showProfileCopyNotification("Copied 2 shortcuts.");
+    profileCopyDismissButton.focus();
+  });
   await expect(liaPage.locator("#profileCopyNotification")).toBeVisible();
   const buttons = ["#openSelectionButton", "#copySelectionButton", "#deleteSelectionButton"];
   // At 280px Delete wraps to a third row; the larger text stands in for

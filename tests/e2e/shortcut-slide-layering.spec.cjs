@@ -31,6 +31,37 @@ async function centerOf(page, id) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+// Holds the next transform slide of the element at the given share of the
+// way. Slides last 140ms, and a loaded machine can finish one before the page
+// dispatches its transitionrun event, which leaves nothing to hold. So the
+// element's transitions are stretched first; the easing is unchanged, so the
+// held position matches the same share of a real slide.
+async function holdNextSlide(page, selector, fraction) {
+  await page.evaluate(({ selector, fraction }) => {
+    const element = document.querySelector(selector);
+    element.style.transitionDuration = "60s";
+    element.addEventListener("transitionrun", function hold(event) {
+      if (event.target !== element || event.propertyName !== "transform") return;
+      element.removeEventListener("transitionrun", hold);
+      for (const animation of element.getAnimations()) {
+        if (animation.transitionProperty !== "transform") continue;
+        animation.pause();
+        animation.currentTime = animation.effect.getComputedTiming().duration * fraction;
+        globalThis.heldSlide = true;
+      }
+    });
+  }, { selector, fraction });
+}
+
+// Lets the held slide land and puts the element's own transitions back.
+async function finishHeldSlide(page, selector) {
+  await page.evaluate((selector) => {
+    const element = document.querySelector(selector);
+    for (const animation of element.getAnimations()) animation.finish();
+    element.style.removeProperty("transition-duration");
+  }, selector);
+}
+
 for (const { widget, selector } of [
   { widget: "Search", selector: "#searchWidget" },
   { widget: "Notes", selector: "#notesWidget" }
@@ -47,18 +78,7 @@ for (const { widget, selector } of [
     // The swap slides the lower shortcut up through the widget. Hold its
     // transition where the icon overlaps the widget, then ask the page what
     // is painted on top there.
-    await liaPage.evaluate((id) => {
-      shortcutList.addEventListener("transitionrun", function hold(event) {
-        if (event.target.dataset.id !== id || event.propertyName !== "transform") return;
-        shortcutList.removeEventListener("transitionrun", hold);
-        for (const animation of event.target.getAnimations()) {
-          if (animation.transitionProperty !== "transform") continue;
-          animation.pause();
-          animation.currentTime = 40;
-        }
-        globalThis.heldSlide = true;
-      });
-    }, ids.below);
+    await holdNextSlide(liaPage, `.tile[data-id="${ids.below}"]`, 40 / 140);
     await liaPage.mouse.up();
     await expect.poll(() => liaPage.evaluate(() => globalThis.heldSlide === true)).toBe(true);
     const midway = await liaPage.evaluate(({ id, selector }) => {
@@ -77,9 +97,7 @@ for (const { widget, selector } of [
     expect(midway).toEqual({ overlap: true, onTop: true });
 
     // Once it lands, the shortcut returns to the resting layer under widgets.
-    await liaPage.evaluate((id) => {
-      for (const animation of document.querySelector(`.tile[data-id="${id}"]`).getAnimations()) animation.finish();
-    }, ids.below);
+    await finishHeldSlide(liaPage, `.tile[data-id="${ids.below}"]`);
     await expect(liaPage.locator(`.tile[data-id="${ids.below}"]`)).not.toHaveClass(/is-sliding/);
     const layers = await liaPage.evaluate(({ id, selector }) => ({
       tile: Number(getComputedStyle(document.querySelector(`.tile[data-id="${id}"]`)).zIndex),
@@ -107,18 +125,7 @@ test("Search sliding home across Notes after a blocked drop passes above Notes",
   await liaPage.mouse.down();
   await liaPage.mouse.move(start.x + dx, start.y + notesBox.height / 3, { steps: 10 });
   await expect(search).toHaveClass(/dragging/);
-  await liaPage.evaluate(() => {
-    searchWidget.addEventListener("transitionrun", function hold(event) {
-      if (event.target !== searchWidget || event.propertyName !== "transform") return;
-      searchWidget.removeEventListener("transitionrun", hold);
-      for (const animation of searchWidget.getAnimations()) {
-        if (animation.transitionProperty !== "transform") continue;
-        animation.pause();
-        animation.currentTime = 30;
-      }
-      globalThis.heldSlide = true;
-    });
-  });
+  await holdNextSlide(liaPage, "#searchWidget", 30 / 140);
   await liaPage.mouse.up();
   await expect.poll(() => liaPage.evaluate(() => globalThis.heldSlide === true)).toBe(true);
   const midway = await liaPage.evaluate(() => {
@@ -132,6 +139,6 @@ test("Search sliding home across Notes after a blocked drop passes above Notes",
     return { overlap: bottom - top > 4 && right - left > 4, onTop: Boolean(hit?.closest("#searchWidget")) };
   });
   expect(midway).toEqual({ overlap: true, onTop: true });
-  await liaPage.evaluate(() => searchWidget.getAnimations().forEach((animation) => animation.finish()));
+  await finishHeldSlide(liaPage, "#searchWidget");
   await expect(search).not.toHaveClass(/is-sliding/);
 });
