@@ -65,3 +65,39 @@ test("Search and Notes move without easing when profiles switch", async ({ liaPa
   await expect(liaPage.locator("#grid")).not.toHaveClass(/is-repositioning/);
   await expect(liaPage.locator("#searchWidget")).toHaveCSS("transition-property", "opacity, transform");
 });
+
+test("the search and chat switch shows the new profile's mode at once on a switch", async ({ liaPage }) => {
+  await liaPage.evaluate(() => {
+    window.__modeTransitions = [];
+    document.addEventListener("transitionrun", (event) => {
+      if (event.target.classList?.contains("search-widget-mode")) window.__modeTransitions.push(event.propertyName);
+    }, true);
+  });
+  const originalId = await liaPage.evaluate(async () => {
+    const originalId = state.activeProfileId;
+    const profile = {
+      id: crypto.randomUUID(),
+      name: "Chat profile",
+      tiles: [],
+      settings: createDefaultSettings(),
+      searchWidget: { ...createDefaultSearchWidget(DEFAULT_SETTINGS), mode: "chat" },
+      notesWidget: createDefaultNotesWidget(DEFAULT_SETTINGS)
+    };
+    await switchProfile(profile.id, { persistProfiles: [profile] });
+    return originalId;
+  });
+  await expect(liaPage.locator("#chatModeButton")).toHaveAttribute("aria-pressed", "true");
+  await liaPage.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 200)));
+  }));
+  expect(await liaPage.evaluate(() => window.__modeTransitions.splice(0))).toEqual([]);
+
+  await liaPage.evaluate((profileId) => switchProfile(profileId), originalId);
+  await expect(liaPage.locator("#searchModeButton")).toHaveAttribute("aria-pressed", "true");
+  await liaPage.evaluate(() => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 200)));
+  }));
+  expect(await liaPage.evaluate(() => window.__modeTransitions.splice(0))).toEqual([]);
+  await expect(liaPage.locator("#grid")).not.toHaveClass(/is-repositioning/);
+  await expect(liaPage.locator("#searchModeButton")).toHaveCSS("transition-duration", "0.12s, 0.12s, 0.12s");
+});

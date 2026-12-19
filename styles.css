@@ -1885,6 +1885,12 @@ body.hide-labels .tile-title {
     box-shadow 120ms ease;
 }
 
+/* A profile switch flips the pressed button with the rest of the view, so the
+   knob must not fade from the departing profile's mode. */
+.grid.is-repositioning .search-widget-mode {
+  transition: none;
+}
+
 .search-widget-mode:hover:not(:disabled) {
   color: var(--ink);
 }
