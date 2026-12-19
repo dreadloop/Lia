@@ -13,13 +13,15 @@ shortcuts, appearance, widgets, and uploaded images; the choice about online fea
 is installation-local and is always made separately.
 
 Quick setup offers a search engine beneath the enabled Search toggle.
-DuckDuckGo is preselected. Hiding the search bar retains your choice, and
+**Browser default** is preselected: it searches with the engine set in your
+browser's own settings. Hiding the search bar retains your choice, and
 importing a setup preserves its saved engine. This choice applies to the
 starting Lia profile; it does not change your browser's search settings.
 
-Online features allow requested website titles, remote images, search, and
-chat. Choosing local-only use keeps those network features off without
-disabling local shortcuts, uploaded assets, profiles, or Notes. The choice can
+Online features allow requested website titles, remote images, chat, and
+searches with engines other than Browser default. Choosing local-only use keeps
+those network features off without disabling local shortcuts, uploaded assets,
+profiles, Notes, or searching with Browser default. The choice can
 be changed later under **Settings → System | Settings**.
 
 The final setup screen points out Lia's shortcut, widget, organization, and
@@ -320,9 +322,11 @@ copy and paste work on text as usual.
 ## Search the web or chat with AI
 
 Every new profile starts with a search bar five cells wide, centered in its grid. Enter a
-query and submit it to search with your selected engine (DuckDuckGo by default).
-The search bar can also use Google, Brave Search, Bing, Startpage, Kagi, or
-Yandex.
+query and submit it to search with your selected engine. The default,
+**Browser default**, uses the engine set in your browser's own settings, as the
+address bar does, so the bar reads "Search the web" without naming it. The
+search bar can also use DuckDuckGo, Google, Brave Search, Bing, Startpage,
+Kagi, or Yandex.
 
 Pressing Tab from the browser enters Lia at the search input, then moves through
 the search controls, a visible Notes widget, the control bar, and the shortcuts
@@ -384,19 +388,22 @@ Use **Widgets → Search** to hide or restore it. Hiding the bar frees
 its cells but retains its mode, both
 providers, width, and last position. If shortcuts later occupy
 that position, Lia moves them to available cells when the bar is restored.
-**Restore defaults** in the search settings modal selects DuckDuckGo, ChatGPT,
+**Restore defaults** in the search settings modal selects Browser default, ChatGPT,
 and a width of five cells without changing between search and chat, hiding the
 bar, or erasing either retained custom definition. If Notes is in the way, it slides aside; if it
 can't, the width stays as it is. The change applies when you select **Save**.
 
 Press Enter or select the arrow button to open a search or prompt in the
 current tab. Press Cmd+Enter on macOS or Ctrl+Enter on Windows/Linux, or
-Cmd/Ctrl-click or middle-click the arrow, to open it in a background tab and
-keep Lia and your draft available. The arrow appears once you type.
+Cmd/Ctrl-click or middle-click the arrow, to open it in a background tab right
+after Lia, behind any searches you opened that way, and keep Lia and your draft
+available. The arrow appears once you type.
 
 Lia does not request suggestions or save search queries. A query is sent only
 when it is submitted, at which point the selected search or chatbot provider
-receives it.
+receives it. With Browser default, Lia hands the query to the browser, which
+sends it to its own engine. That search works with online features off; chat
+and every other engine need them on, and ask for them when you submit.
 
 Gemini, DeepSeek, and Kimi are not built-in options. A service can be used as a
 custom chatbot only when it supports a standalone HTTPS prompt-passthrough URL.

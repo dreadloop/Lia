@@ -63,9 +63,11 @@ tip dismissal.
 
 ### Online-features consent
 
-Lia checks consent for online features before every remote request and
-search/chat submission. Opening a saved shortcut is an ordinary user navigation
-and does not require this consent. Revocation invalidates queued work and aborts
+Lia checks consent for online features before every remote request and before
+every chat or search submission that opens a URL Lia builds. Opening a saved
+shortcut is an ordinary user navigation and does not require this consent.
+Neither does a Browser default search, which hands the submitted text to the
+browser's own search engine through `chrome.search`, as the address bar would. Revocation invalidates queued work and aborts
 active icon, background, and title requests. Late results must revalidate
 consent before committing UI or cache state. The key is outside profile and
 import/export schemas.
@@ -670,8 +672,15 @@ definitions, width, and last position remain stored while it is hidden.
 `search-policy.js` owns the browser-neutral search-engine and chatbot catalogs,
 custom-template validation and hostname-derived names, encoded destination
 builders, default and sanitized widget shape, rectangular occupancy, and
-relocation policy. Built-in provider IDs are allowlisted and build fixed HTTPS
-prompt-passthrough URLs. A profile may also retain one custom search and one
+relocation policy. The default engine, Browser default (`browser`), builds no
+URL: `searchWidgetSubmission` returns the trimmed text, and the page passes it
+to `chrome.search.query`, which searches with whatever engine the browser's own
+settings name. The Chrome Web Store requires a new-tab page's search to default
+to those settings through that API. The browser does not tell an extension
+which engine it uses, so the bar reads "Search the web" for Browser default
+instead of naming a provider. A profile that saved another engine keeps it; only
+a missing or invalid engine falls back to Browser default. Every other built-in
+provider ID is allowlisted and builds a fixed HTTPS prompt-passthrough URL. A profile may also retain one custom search and one
 custom chatbot template. Custom templates are bounded, require HTTPS with
 exactly one `%s` placeholder, reject embedded credentials, and remain inert
 until explicit submission. Provider support uses no provider APIs, API keys,
@@ -686,16 +695,33 @@ changes, and quick-provider changes are prepared as candidate profile updates
 and committed only after storage succeeds.
 
 Search submission waits for an in-flight mode or provider save and cancels if
-that save fails. Ordinary form submission replaces the current Lia tab.
-Cmd+Enter on macOS and Ctrl+Enter on Windows/Linux instead create a background
-tab through `chrome.tabs.create`, with the same destination validation and
-consent checks for online features. The input handles the modifier before
+that save fails. Only then does it check online features, because the save
+decides whether the engine is Browser default; with no save pending, it checks
+at once. It checks once more after building the submission, in case consent
+was revoked meanwhile. Ordinary form submission replaces the
+current Lia tab; for Browser default, `chrome.search.query` runs in Lia's own
+tab. Cmd+Enter on macOS and Ctrl+Enter on Windows/Linux instead create a
+background tab through `chrome.tabs.create`, with the same destination
+validation and consent checks for online features. `backgroundTabPlacement`
+puts it right after Lia's tab, behind the search tabs that page already opened
+there, the way the browser places links opened in the background. It looks up
+only those tabs, by the IDs it kept, never the user's other tabs. `chrome.search` has no
+background disposition, so a Browser default search first opens an inactive
+`about:blank` tab, waits for it to finish loading, and then searches in it by
+`tabId`. Brave can accept that search without running it and without an
+error, so Lia checks that the tab moved to an HTTP(S) address, tries once more
+if it did not, and otherwise closes the tab and reports it, as it does when
+the search fails outright. A blank tab the user closes first ends the search
+quietly. The kept tab IDs last as long as the Lia page, so after a reload a new
+search goes right after Lia again. A browser without `chrome.search` opens nothing and
+says to choose another engine. The input handles the modifier before
 implicit form submission, ignores the shortcut during composition or held-key
 repeats, and retains the draft after background submission or tab-creation
 failure. The arrow submit button, shown only while the input has text, is a
 native submit control; Cmd/Ctrl-click and middle-click take the same
-background-tab path, and the later clicks of a double click are ignored. No
-additional permission or stored preference is required.
+background-tab path, and the later clicks of a double click are ignored.
+Browser default needs the `search` permission, which shows no install warning;
+the rest needs no additional permission or stored preference.
 
 The search input and search/chat mode buttons are never drag surfaces. The
 three-dot settings button is the only pointer drag handle; ordinary activation

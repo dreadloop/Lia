@@ -9,7 +9,8 @@ const repositoryRoot = path.join(__dirname, "..");
 test("the manifest requests only the required API and HTTP(S) host permissions", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(repositoryRoot, "manifest.json"), "utf8"));
 
-  assert.deepEqual(manifest.permissions, ["storage", "contextMenus", "unlimitedStorage"]);
+  // search lets Browser default use the browser's own engine; it has no install warning.
+  assert.deepEqual(manifest.permissions, ["storage", "contextMenus", "unlimitedStorage", "search"]);
   assert.deepEqual(manifest.host_permissions, ["http://*/*", "https://*/*"]);
   assert.equal(manifest.permissions.includes("activeTab"), false);
 });

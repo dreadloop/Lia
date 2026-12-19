@@ -63,8 +63,17 @@ test('the Online features dialog opened from the switch by pointer releases focu
   await expect(liaPage.locator('#controlBar')).not.toHaveClass(/is-revealed/);
 });
 
+// Browser default searches without online features, so these submit a chat
+// prompt, which still asks for them.
+async function useChatMode(page) {
+  await page.locator('#chatModeButton').click();
+  await expect(page.locator('#chatModeButton')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => page.evaluate(() => state.searchSelectionSaving)).toBe(false);
+}
+
 test('the Online features dialog opened by a keyboard search submit returns focus to the search field', async ({ liaPage }) => {
   await declineOnlineFeatures(liaPage);
+  await useChatMode(liaPage);
   await liaPage.locator('#searchInput').focus();
   await liaPage.keyboard.type('lia');
   await liaPage.keyboard.press('Enter');
@@ -84,6 +93,7 @@ test('turning Online features off leaves no opener record for a later dialog', a
   await expect(liaPage.locator('#connectedFeaturesDialog')).toBeHidden();
   await liaPage.keyboard.press('Escape');
 
+  await useChatMode(liaPage);
   await liaPage.locator('#searchInput').focus();
   await liaPage.keyboard.type('lia');
   await liaPage.keyboard.press('Enter');

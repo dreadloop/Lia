@@ -17,9 +17,9 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   await expect(page.getByRole("heading", { name: "Customize Lia" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Search engine", exact: true })).toBeVisible();
   const engine = page.locator("#onboardingSearchEngineSelect");
-  await expect(engine).toHaveValue("duckduckgo");
+  await expect(engine).toHaveValue("browser");
   await expect(engine.locator("option")).toHaveText([
-    "DuckDuckGo", "Google", "Brave Search", "Bing", "Startpage", "Kagi", "Yandex"
+    "Browser default", "DuckDuckGo", "Google", "Brave Search", "Bing", "Startpage", "Kagi", "Yandex"
   ]);
   await page.locator("#onboardingSearchToggle").focus();
   await page.keyboard.press("Tab");
@@ -44,7 +44,7 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   expect(uncommitted.settings.theme).toBe("auto");
   expect(uncommitted.settings.glassMode).toBe("opaque");
   expect(uncommitted.searchWidget.enabled).toBe(true);
-  expect(uncommitted.searchWidget.engine).toBe("duckduckgo");
+  expect(uncommitted.searchWidget.engine).toBe("browser");
   expect(uncommitted.notesWidget.enabled).toBe(false);
   await page.locator("#backOnboardingButton").click();
   await expect(page.getByRole("heading", { name: "Welcome to Lia" })).toBeVisible();
@@ -83,7 +83,7 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   await page.locator("#localOnboardingButton").click();
   await expect(page.getByRole("heading", { name: "Lia is ready" })).toBeVisible();
   await expect(page.locator("#onboardingReadyMessage")).toBeVisible();
-  await expect(page.locator("#onboardingReadyMessage")).toHaveText("Search, chat, and remote image downloads are off. You can enable online features in Settings.");
+  await expect(page.locator("#onboardingReadyMessage")).toHaveText("Page titles, remote images, and chat are off. You can enable online features in Settings.");
   await page.locator("#backReadyOnboardingButton").click();
   await expect(page.getByRole("heading", { name: "Online features" })).toBeVisible();
   await page.locator("#localOnboardingButton").click();
@@ -172,7 +172,7 @@ test.describe("fresh installation", () => {
     await expect(liaPage.locator("#searchWidget")).toBeVisible();
     await expect(liaPage.locator("#searchInput")).toHaveAttribute(
       "placeholder",
-      "Search with DuckDuckGo"
+      "Search the web"
     );
     await expect(liaPage.locator("#searchModeButton")).toHaveAttribute("aria-pressed", "true");
     await expect(liaPage.locator("#chatModeButton")).toHaveAttribute("aria-pressed", "false");

@@ -13,7 +13,10 @@
   const MIN_SEARCH_WIDGET_WIDTH = 4;
   const SEARCH_WIDGET_HEIGHT = 1;
   const DEFAULT_SEARCH_MODE = "search";
-  const DEFAULT_SEARCH_ENGINE = "duckduckgo";
+  // The Chrome Web Store requires a new-tab page's search to default to the
+  // browser's own search settings, which only chrome.search can reach.
+  const BROWSER_SEARCH_ENGINE = "browser";
+  const DEFAULT_SEARCH_ENGINE = BROWSER_SEARCH_ENGINE;
   const DEFAULT_CHATBOT = "chatgpt";
   const CUSTOM_PROVIDER_ID = "custom";
   const CUSTOM_QUERY_TOKEN = "%s";
@@ -28,6 +31,11 @@
     "org"
   ]);
   const SEARCH_ENGINES = Object.freeze([
+    Object.freeze({
+      id: BROWSER_SEARCH_ENGINE,
+      name: "Browser default",
+      searchUrl: ""
+    }),
     Object.freeze({
       id: "duckduckgo",
       name: "DuckDuckGo",
@@ -427,13 +435,36 @@
     return buildProviderUrl(chatbot(chatbotId).chatUrl, query);
   }
 
+  function usesBrowserSearch(widget) {
+    return widget?.mode !== "chat" && searchProvider(widget).id === BROWSER_SEARCH_ENGINE;
+  }
+
+  // Only Lia-built provider URLs send the text from Lia itself, so only they
+  // need online features. Browser default hands the text to the browser,
+  // like its address bar.
+  function searchSubmissionNeedsOnlineFeatures(widget) {
+    return !usesBrowserSearch(widget);
+  }
+
   function searchWidgetUrl(widget, query) {
-    return widget?.mode === "chat"
-      ? buildProviderUrl(chatbotProvider(widget).chatUrl, query)
-      : buildProviderUrl(searchProvider(widget).searchUrl, query);
+    if (widget?.mode === "chat") return buildProviderUrl(chatbotProvider(widget).chatUrl, query);
+    if (usesBrowserSearch(widget)) return "";
+    return buildProviderUrl(searchProvider(widget).searchUrl, query);
+  }
+
+  // Describes how a submission opens: a browser search with the trimmed text,
+  // or a provider URL. Returns null when there is nothing to submit.
+  function searchWidgetSubmission(widget, query) {
+    if (usesBrowserSearch(widget)) {
+      const text = String(query).trim();
+      return text ? { kind: "browser", text } : null;
+    }
+    const url = searchWidgetUrl(widget, query);
+    return url ? { kind: "url", url } : null;
   }
 
   return Object.freeze({
+    BROWSER_SEARCH_ENGINE,
     CHATBOTS,
     CUSTOM_PROVIDER_ID,
     CUSTOM_QUERY_TOKEN,
@@ -462,7 +493,10 @@
     searchPositionFits,
     searchProvider,
     searchUrl,
+    searchSubmissionNeedsOnlineFeatures,
+    searchWidgetSubmission,
     searchWidgetUrl,
-    searchWidgetWidth
+    searchWidgetWidth,
+    usesBrowserSearch
   });
 }));

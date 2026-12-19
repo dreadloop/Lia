@@ -42,6 +42,7 @@ chat launchers, backgrounds, and profiles.
 | `storage` | Stores shortcuts, profiles, preferences, durable uploaded assets, pending context-menu additions, and bounded cache metadata in the browser profile. |
 | `unlimitedStorage` | Keeps user-selected images and configuration durable beyond the browser's small default extension-storage quota. Lia separately enforces size limits. |
 | `contextMenus` | Provides the user-invoked “Add page to Lia” page context-menu action. |
+| `search` | The new-tab search bar defaults to the user's own browser search settings: a submitted query goes to `chrome.search.query`, which searches with the browser's default engine. |
 | `http://*/*`, `https://*/*` | After affirmative consent, retrieves requested shortcut titles and remote raster images from arbitrary saved HTTP(S) destinations. It does not read browsing history or inspect open tabs. |
 
 **Remote code:** No. Lia packages and executes all JavaScript locally. It does
@@ -52,7 +53,9 @@ not download or execute remote code, WebAssembly, or remotely hosted scripts.
 **Prominent-disclosure summary:** Lia stores its configuration locally. With
 online features enabled, it sends a shortcut URL to that site for title
 lookup, a hostname to Google's favicon service, an image URL to its host, or a
-submitted query or prompt to the selected provider. Title, favicon, icon, and
+submitted prompt, or a query for an engine other than Browser default, to the
+selected provider. A search with Browser default, the default, goes through
+the browser's own search engine and settings, as from the address bar. Title, favicon, icon, and
 background requests are sent without cookies or saved credentials. Lia has no
 collection server, analytics, advertising, or tracking. Users can choose
 local-only mode and change the choice later.
@@ -77,9 +80,10 @@ page is unavailable.
 
 ## Listing disclosure
 
-> Lia works locally by default. Optional online features retrieve requested
-> page titles and images and open submitted searches or chats with your chosen
-> provider. Lia has no accounts, analytics, advertising, tracking, or
+> Lia works locally by default. Its search bar uses your browser's own search
+> engine unless you choose another. Optional online features retrieve
+> requested page titles and images and open submitted chats, or searches with
+> another engine, with your chosen provider. Lia has no accounts, analytics, advertising, tracking, or
 > collection server. You choose whether to enable these features and can turn
 > them off at any time.
 

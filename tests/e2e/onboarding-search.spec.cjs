@@ -22,7 +22,7 @@ test("engine selection stays local and survives local-only onboarding with Searc
   const page = await openFreshPage(context, extensionId);
   await page.locator("#startOnboardingButton").click();
   await page.getByRole("combobox", { name: "Search engine", exact: true }).selectOption("brave");
-  expect(await storedEngine(page)).toBe("duckduckgo");
+  expect(await storedEngine(page)).toBe("browser");
   await page.locator("#onboardingSetupStep").getByRole("button", { name: "Continue" }).click();
   await expect(page.locator("#onboardingConnectedStep")).toBeVisible();
   expect(await storedEngine(page)).toBe("brave");
@@ -65,8 +65,8 @@ test("a pending or failed setup write cannot commit the engine and keeps the cho
   });
   await page.waitForFunction(() => Boolean(globalThis.releaseSetupWrite));
   await expect(engine).toBeDisabled();
-  expect(await storedEngine(page)).toBe("duckduckgo");
-  expect(await page.evaluate(() => state.activeProfile.searchWidget.engine)).toBe("duckduckgo");
+  expect(await storedEngine(page)).toBe("browser");
+  expect(await page.evaluate(() => state.activeProfile.searchWidget.engine)).toBe("browser");
   expect(await page.evaluate(async () => {
     releaseSetupWrite();
     return setupOutcome;
@@ -75,8 +75,8 @@ test("a pending or failed setup write cannot commit the engine and keeps the cho
   await expect(page.locator("#onboardingSetupError")).toHaveText("Lia could not save these choices. Try again.");
   await expect(engine).toBeEnabled();
   await expect(engine).toHaveValue("kagi");
-  expect(await storedEngine(page)).toBe("duckduckgo");
-  expect(await page.evaluate(() => state.searchWidget.engine)).toBe("duckduckgo");
+  expect(await storedEngine(page)).toBe("browser");
+  expect(await page.evaluate(() => state.searchWidget.engine)).toBe("browser");
   await page.locator("#onboardingSetupStep").getByRole("button", { name: "Continue" }).click();
   await expect(page.locator("#onboardingConnectedStep")).toBeVisible();
   expect(await storedEngine(page)).toBe("kagi");
@@ -89,8 +89,25 @@ test("starting with defaults discards an uncommitted engine choice", async ({ co
   await page.locator("#backOnboardingButton").click();
   await page.locator("#useOnboardingDefaultsButton").click();
   await expect(page.locator("#onboardingConnectedStep")).toBeVisible();
-  expect(await storedEngine(page)).toBe("duckduckgo");
-  expect(await page.evaluate(() => state.searchWidget.engine)).toBe("duckduckgo");
+  expect(await storedEngine(page)).toBe("browser");
+  expect(await page.evaluate(() => state.searchWidget.engine)).toBe("browser");
+  await page.locator("#localOnboardingButton").click();
+  await expect(page.locator("#onboardingReadyMessage")).toHaveText(
+    "Page titles, remote images, and chat are off. Search still uses your browser's search engine. You can enable online features in Settings."
+  );
+});
+
+test("the local-only ready message leaves Search out when setup hides it", async ({ context, extensionId }) => {
+  const page = await openFreshPage(context, extensionId);
+  await page.locator("#startOnboardingButton").click();
+  await page.locator(".onboarding-option").filter({ hasText: "Search the web" }).click();
+  await expect(page.locator("#onboardingSearchToggle")).not.toBeChecked();
+  await page.locator("#onboardingSetupStep").getByRole("button", { name: "Continue" }).click();
+  await expect(page.locator("#onboardingConnectedStep")).toBeVisible();
+  await page.locator("#localOnboardingButton").click();
+  await expect(page.locator("#onboardingReadyMessage")).toHaveText(
+    "Page titles, remote images, and chat are off. You can enable online features in Settings."
+  );
 });
 
 test("onboarding imports keep custom search providers and separate connected-feature consent", async ({ context, extensionId }) => {

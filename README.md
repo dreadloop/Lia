@@ -29,9 +29,10 @@ access.
   letter, symbol, or emoji, with or without its colored tile.
 - Adjusts grid dimensions, icon size, label size, label color, and label
   visibility.
-- Provides a profile-specific search bar that switches between seven built-in
-  search engines, four built-in chatbots, one custom HTTPS search engine, and
-  one custom HTTPS chatbot.
+- Provides a profile-specific search bar that uses your browser's own search
+  engine by default and switches between seven built-in search engines, four
+  built-in chatbots, one custom HTTPS search engine, and one custom HTTPS
+  chatbot.
 - Provides an optional local Notes widget with automatic saving.
 - Lets you resize Search and Notes by dragging an edge or from their settings.
 - Uses one of seven theme-matched soft gradients or a solid color with optional

@@ -286,13 +286,14 @@ test("submission waits for an in-flight mode change before navigating the curren
   };
   const destinations = [];
   const assigned = [];
-  const context = loadFunctions(["handleSearchSubmit"], {
+  const context = loadFunctions(["handleSearchSubmit", "searchSubmissionAllowed"], {
     state,
     searchSelectionChangeOperation: pending.promise,
     searchInput: { value: "Keep typing" },
-    searchWidgetUrl: (widget, query) => {
+    searchSubmissionNeedsOnlineFeatures: () => true,
+    searchWidgetSubmission: (widget, query) => {
       destinations.push({ mode: widget.mode, query });
-      return `https://example.com/${widget.mode}`;
+      return { kind: "url", url: `https://example.com/${widget.mode}` };
     },
     window: {
       location: {
@@ -321,7 +322,7 @@ test("submission is cancelled when an in-flight mode change fails or does not co
   for (const outcome of ["uncommitted", "failed"]) {
     const pending = deferred();
     let destinationBuilt = false;
-    const context = loadFunctions(["handleSearchSubmit"], {
+    const context = loadFunctions(["handleSearchSubmit", "searchSubmissionAllowed"], {
       state: {
         searchSelectionSaving: true,
         searchWidget: {
@@ -330,9 +331,10 @@ test("submission is cancelled when an in-flight mode change fails or does not co
       },
       searchSelectionChangeOperation: pending.promise,
       searchInput: { value: "Do not submit" },
-      searchWidgetUrl: () => {
+      searchSubmissionNeedsOnlineFeatures: () => true,
+      searchWidgetSubmission: () => {
         destinationBuilt = true;
-        return "https://example.com/search";
+        return { kind: "url", url: "https://example.com/search" };
       },
       window: {
         location: {

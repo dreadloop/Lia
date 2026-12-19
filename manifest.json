@@ -17,7 +17,7 @@
   "background": {
     "service_worker": "background.js"
   },
-  "permissions": ["storage", "contextMenus", "unlimitedStorage"],
+  "permissions": ["storage", "contextMenus", "unlimitedStorage", "search"],
   "host_permissions": [
     "http://*/*",
     "https://*/*"

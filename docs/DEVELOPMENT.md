@@ -490,7 +490,9 @@ Chromium version and list any checks you could not perform:
   entries, persisted selection, and submissions replacing the current tab.
 - In both search and chatbot modes, press Cmd+Enter on macOS or Ctrl+Enter on
   Windows/Linux. Verify exactly one background tab opens, Lia keeps focus and
-  the draft, and ordinary Enter still replaces Lia. Check held-key repeats,
+  the draft, and ordinary Enter still replaces Lia. Repeat with Browser default,
+  with online features on and off, and confirm the browser's own engine runs
+  the search in Chrome and in Brave. Check held-key repeats,
   composition Enter, failed provider saves, and failed tab creation.
 - Type in the search bar and verify the arrow button appears, is named for the
   active mode and provider, and is hidden again when the input is cleared.
@@ -553,8 +555,9 @@ Chromium version and list any checks you could not perform:
   and survives a reload. The steppers sit in one row of capsules, and a
   button at its limit dims its glyph but keeps a full focus ring. With no
   message there is no blank band above the buttons, and a message grows the
-  dialog downward without moving the steppers. Check the shortened Search placeholder at width 4 with
-  the smallest icon size.
+  dialog downward without moving the steppers. Check the Search placeholder at width 4 with
+  the smallest icon size: "Search the web" for Browser default, and the
+  shortened provider name for a long custom provider.
 - In Notes settings, switch between Auto, Yellow, and Custom. Verify the
   appearance previews immediately, including custom color input. Verify the
   custom color survives switching, Cancel and Escape restore the saved appearance, and text
@@ -641,7 +644,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Backgrounds | `app.js`, `image-policy.js` | cache/storage limits and manual offline test |
 | Gradient backgrounds | `gradient-policy.js`, `gradient-renderer.js`, `app.js`, `styles.css` | CSS fallback without WebGL, startup backdrop color, label contrast in both themes, `tests/e2e/default-background.spec.cjs` |
 | Imports/exports | `app.js`, `transfer-policy.js` | format docs and import/export tests |
-| Online features | `connected-features-policy.js`, `app.js` | every title, icon, background, search, and chat request path; cancellation on decline; data/privacy docs |
+| Online features | `connected-features-policy.js`, `search-policy.js`, `app.js` | every title, icon, background, chat, and Lia-built search request path; Browser default search staying outside them; cancellation on decline; data/privacy docs |
 | Styling/layout | `styles.css`, `newtab.html` | responsive grid, panning, focus, dialogs |
 
 ## Implementation conventions

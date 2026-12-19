@@ -70,11 +70,17 @@ on Windows/Linux open a background tab while retaining Lia and its draft. Both
 paths share destination validation, online-features checks, and cancellation
 on a failed in-flight provider or mode save.
 
-Built-in providers use allowlisted HTTPS prompt-passthrough URLs. Each profile
+The default engine, Browser default, hands the submitted text to
+`chrome.search`, so it searches with the browser's own engine; the Chrome Web
+Store requires a new-tab page's search to default to that. It is the only
+search that works with online features off, because Lia builds no URL and sends
+nothing itself. Saved engines stay as they are. Every other built-in provider
+uses an allowlisted HTTPS prompt-passthrough URL. Each profile
 may also retain one custom search template and one custom chatbot template;
 both must be bounded HTTPS URLs containing exactly one `%s` query placeholder
-and no embedded credentials. Provider support does not use APIs, API keys,
-automatic template checks, or background availability checks.
+and no embedded credentials. Apart from `chrome.search`, provider support does
+not use APIs, API keys, automatic template checks, or background availability
+checks.
 
 Only the three-dot settings button starts a pointer drag. Switching between
 search and chat persists the mode before commit and never clears the draft,
@@ -566,7 +572,7 @@ Lasting rules belong in this guide, the architecture docs, and tests.
 | Onboarding | Offered only without a prior profile index or while in progress; imports never carry onboarding state, the online-features decision, or tip dismissal; the ready step's tips show this platform's keys, More hidden actions starts closed, follows the saved Search choice, and opens from the keyboard, and See all keyboard shortcuts returns focus to itself |
 | Control-bar menus | Tab enters an open flyout from its button and leaves to the next bar control; closing a keyboard-opened dialog returns focus to its opener or that flyout's button; pointer opens don't pin the auto-hidden bar; open menus survive window switches; a refocused button does not reveal an auto-hidden bar; drags close menus |
 | Context menu | Only HTTP(S); a request queued while no Lia page was open joins the first render without waiting on the network or the worker; the worker's favicon prefetch respects online features and lasting failures, writes only the staging cache, and the page validates staged bytes before caching them; request is queued for the profile active at click time; the item is greyed out while that profile's grid is full; an open tab shows the full-grid notice once, when visible; the flag never surfaces through `reportStorageError` |
-| Online features | Every title, favicon, image, search, and chat path checks consent; turning them off aborts queued and active work; Monogram and local-only modes make no requests |
+| Online features | Every title, favicon, image, chat, and Lia-built search path checks consent; turning them off aborts queued and active work; Monogram and local-only modes make no requests; Browser default search works with them off, in the current tab and in a background tab, and a pending switch to another engine asks for them |
 | Permissions | `manifest.json`, README, and data/privacy documentation agree |
 
 Never include real browsing data, exported user configuration, or uploaded user

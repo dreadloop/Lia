@@ -8,6 +8,10 @@ test.use({ seedShortcuts: true });
 test("search submission replaces the Lia tab without opening another tab", async ({
   liaPage
 }) => {
+  await liaPage.locator("#searchConfigButton").click();
+  await liaPage.locator("#searchEngineSelect").selectOption("duckduckgo");
+  await liaPage.locator("#saveSearchConfigButton").click();
+  await expect(liaPage.locator("#searchConfigDialog")).toBeHidden();
   await liaPage.route("https://duckduckgo.com/**", (route) => route.fulfill({
     contentType: "text/html",
     body: "<!doctype html><title>Search destination</title>"
@@ -96,8 +100,8 @@ test("active mode icons open a persistent, keyboard-accessible provider switcher
   await searchButton.click();
   await expect(providerMenu).toBeVisible();
   await expect(searchButton).toHaveAttribute("aria-expanded", "true");
-  await expect(providerMenu.getByRole("menuitemradio")).toHaveCount(7);
-  await expect(providerMenu.getByRole("menuitemradio", { name: "DuckDuckGo" }))
+  await expect(providerMenu.getByRole("menuitemradio")).toHaveCount(8);
+  await expect(providerMenu.getByRole("menuitemradio", { name: "Browser default" }))
     .toHaveAttribute("aria-checked", "true");
 
   await searchButton.click();
@@ -275,14 +279,14 @@ test("reset restores both provider defaults and keeps chat mode", async ({ liaPa
   await liaPage.locator("#searchEngineSelect").selectOption("brave");
   await liaPage.locator("#chatbotSelect").selectOption("claude");
   await liaPage.locator("#resetSearchConfigButton").click();
-  await expect(liaPage.locator("#searchEngineSelect")).toHaveValue("duckduckgo");
+  await expect(liaPage.locator("#searchEngineSelect")).toHaveValue("browser");
   await expect(liaPage.locator("#chatbotSelect")).toHaveValue("chatgpt");
   await liaPage.locator("#saveSearchConfigButton").click();
 
   // The mode belongs to the switch on the widget, which the dialog doesn't show.
   await expect.poll(async () => (await readActiveProfile(liaPage)).searchWidget).toMatchObject({
     mode: "chat",
-    engine: "duckduckgo",
+    engine: "browser",
     chatbot: "chatgpt"
   });
 });

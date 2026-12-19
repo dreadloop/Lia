@@ -137,7 +137,7 @@ A current profile record is conceptually:
   "searchWidget": {
     "enabled": true,
     "mode": "search",
-    "engine": "duckduckgo",
+    "engine": "browser",
     "chatbot": "chatgpt",
     "customSearchName": "",
     "customSearchUrl": "",
@@ -261,7 +261,10 @@ Lia can contact:
 
 - the selected search provider after the user submits a query: DuckDuckGo,
   Google, Brave Search, Bing, Startpage, Kagi, Yandex, or the profile's custom
-  HTTPS search URL;
+  HTTPS search URL. With Browser default, the default engine, Lia contacts no
+  provider itself: it hands the submitted text to the browser through
+  `chrome.search`, and the browser searches with its own engine, as from the
+  address bar;
 - the selected chatbot provider after the user submits a prompt: ChatGPT,
   Claude, Grok, Perplexity, or the profile's custom HTTPS chatbot URL;
 - `https://www.google.com/s2/favicons` for default shortcut favicons;
@@ -283,16 +286,19 @@ Icon, background, and title requests go to remote hosts without cookies, HTTP
 authentication, or other saved credentials, so a request cannot be tied to the
 user's accounts on that site, including Google for favicons. Images that need a
 sign-in do not load, and the title of a page that requires sign-in may be
-generic. Search and chat providers are opened by navigation, not by these
-requests, so they use the browser's normal sign-in state.
+generic. Chat and the other search providers are opened by navigation, and a
+Browser default search runs as the browser's own search, not by these
+requests, so both use the browser's normal sign-in state.
 
 Lia does not send the shortcut collection, profiles, settings, or uploaded
 images to a Lia-operated service. It does not fetch search suggestions, retain
 queries or prompts, or contact a search or chatbot provider before submission.
 Submitted text is subject to the selected provider's own data practices.
 
-Before any remote title, favicon, remote-image, search, or chat request, Lia
-requires this installation-local choice to be `accepted`. Missing, malformed,
+Before any remote title, favicon, or remote-image request, and before a chat
+or search submission that opens a URL Lia builds, Lia requires this
+installation-local choice to be `accepted`. A Browser default search does not
+need it. Missing, malformed,
 and `declined` values operate locally. Previously validated cached images may
 still display without making a request. See the [privacy policy](PRIVACY.md)
 for the complete disclosure and Limited Use statement.
@@ -326,6 +332,7 @@ titles and favicons follow the same online-features choice as any other add.
 | `storage` | Persist profiles, settings, queues, metadata, and durable uploads |
 | `contextMenus` | Add the current-page command |
 | `unlimitedStorage` | Retain bounded uploaded assets and validated caches locally |
+| `search` | Run a Browser default search with the browser's own search engine; no install warning |
 | `http://*/*`, `https://*/*` host access | Fetch user-selected pages, favicons, icons, and backgrounds |
 
 Adding a permission, host pattern, remote service, or cloud feature is a privacy

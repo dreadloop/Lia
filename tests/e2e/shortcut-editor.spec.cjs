@@ -19,7 +19,8 @@ test("shortcut title autofill reads the bounded user-requested page", async ({ l
   expect(await liaPage.evaluate(() => chrome.runtime.getManifest().permissions)).toEqual([
     "storage",
     "contextMenus",
-    "unlimitedStorage"
+    "unlimitedStorage",
+    "search"
   ]);
 });
 

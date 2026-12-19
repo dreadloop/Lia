@@ -5,7 +5,7 @@ permalink: /privacy/
 
 # Lia privacy policy
 
-Last updated: October 30, 2026
+Last updated: December 19, 2026
 
 Lia is a browser new-tab extension. It has no accounts, analytics, advertising,
 tracking, or Lia-operated collection server. Profiles, shortcuts, Notes text,
@@ -20,8 +20,13 @@ may send:
 - a shortcut URL to that website to look up its page title;
 - a website hostname to Google's favicon service to retrieve a default icon;
 - an image URL to its host when the user requests a remote icon or background;
-- submitted query or prompt text to the search or chat provider selected by the
-  user, by navigating to that provider's HTTPS page.
+- submitted query or prompt text to a chat provider, or to a search engine other
+  than Browser default, selected by the user, by navigating to that provider's
+  HTTPS page.
+
+A search with Browser default, Lia's default engine, works without online
+features. Lia hands the submitted text to the browser, which searches with the
+engine set in the browser's own settings, as it does from the address bar.
 
 These requests are made directly from the browser for the requested feature.
 Title, favicon, icon, and background requests are sent without cookies or saved

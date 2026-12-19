@@ -15,8 +15,11 @@ const {
   relocateTilesOutOfSearch,
   sanitizeSearchWidget,
   searchProvider,
+  searchSubmissionNeedsOnlineFeatures,
   searchUrl,
-  searchWidgetUrl
+  searchWidgetSubmission,
+  searchWidgetUrl,
+  usesBrowserSearch
 } = require("../search-policy.js");
 const { MAX_URL_LENGTH } = require("../url-policy.js");
 
@@ -30,7 +33,7 @@ test("new search widgets default on, centered, and use web search defaults", () 
   assert.deepEqual(createDefaultSearchWidget(bounds), {
     enabled: true,
     mode: "search",
-    engine: "duckduckgo",
+    engine: "browser",
     chatbot: "chatgpt",
     customSearchName: "",
     customSearchUrl: "",
@@ -45,7 +48,7 @@ test("new search widgets default on, centered, and use web search defaults", () 
 test("search engines retain the requested order and build encoded URLs", () => {
   assert.deepEqual(
     SEARCH_ENGINES.map((engine) => engine.id),
-    ["duckduckgo", "google", "brave", "bing", "startpage", "kagi", "yandex"]
+    ["browser", "duckduckgo", "google", "brave", "bing", "startpage", "kagi", "yandex"]
   );
   assert.equal(
     searchUrl("brave", "Lia search & widgets"),
@@ -171,7 +174,7 @@ test("invalid search settings recover to bounded defaults", () => {
   }, bounds), {
     enabled: true,
     mode: "search",
-    engine: "duckduckgo",
+    engine: "browser",
     chatbot: "chatgpt",
     customSearchName: "",
     customSearchUrl: "",
@@ -193,7 +196,7 @@ test("unsafe custom provider records are cleared and cannot remain selected", ()
     customChatbotUrl: "https://user:secret@example.com/?q=%s"
   }, bounds);
 
-  assert.equal(widget.engine, "duckduckgo");
+  assert.equal(widget.engine, "browser");
   assert.equal(widget.chatbot, "chatgpt");
   assert.equal(widget.customSearchName, "");
   assert.equal(widget.customSearchUrl, "");
@@ -352,4 +355,39 @@ test("enabling search keeps relocated shortcuts in on-screen order whatever the 
     screenOrder(result.tiles),
     ["A@5,0", "B@6,0", "C@7,0", "D@0,1", "E@1,1"]
   );
+});
+
+test("Browser default hands trimmed text to the browser and needs no online features", () => {
+  const widget = createDefaultSearchWidget(bounds);
+  assert.equal(usesBrowserSearch(widget), true);
+  assert.equal(searchSubmissionNeedsOnlineFeatures(widget), false);
+  assert.equal(searchWidgetUrl(widget, "Lia widgets"), "");
+  assert.deepEqual(searchWidgetSubmission(widget, "  Lia widgets "), {
+    kind: "browser", text: "Lia widgets"
+  });
+  assert.equal(searchWidgetSubmission(widget, "   "), null);
+});
+
+test("chat and Lia-built search URLs still need online features", () => {
+  for (const widget of [
+    { mode: "chat", engine: "browser", chatbot: "claude" },
+    { mode: "search", engine: "kagi" },
+    sanitizeSearchWidget({
+      engine: CUSTOM_PROVIDER_ID,
+      customSearchUrl: "https://search.example.com/?q=%s"
+    }, bounds)
+  ]) {
+    assert.equal(usesBrowserSearch(widget), false);
+    assert.equal(searchSubmissionNeedsOnlineFeatures(widget), true);
+    assert.equal(searchWidgetSubmission(widget, "Lia").kind, "url");
+  }
+  assert.deepEqual(searchWidgetSubmission({ mode: "search", engine: "kagi" }, "Lia"), {
+    kind: "url", url: "https://kagi.com/search?q=Lia"
+  });
+});
+
+test("saved engines survive the new default", () => {
+  for (const engine of ["duckduckgo", "google", "kagi"]) {
+    assert.equal(sanitizeSearchWidget({ engine }, bounds).engine, engine);
+  }
 });

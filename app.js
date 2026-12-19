@@ -189,6 +189,7 @@ const {
   normalizeShortcutUrl
 } = globalThis.LiaUrlPolicy;
 const {
+  BROWSER_SEARCH_ENGINE,
   CHATBOTS,
   CUSTOM_PROVIDER_ID,
   DEFAULT_CHATBOT,
@@ -209,8 +210,10 @@ const {
   searchCellKeys,
   searchPositionFits,
   searchProvider,
-  searchWidgetUrl,
-  searchWidgetWidth
+  searchSubmissionNeedsOnlineFeatures,
+  searchWidgetSubmission,
+  searchWidgetWidth,
+  usesBrowserSearch
 } = globalThis.LiaSearchPolicy;
 const {
   DEFAULT_NOTES_WIDGET_HEIGHT,
@@ -3878,14 +3881,22 @@ function renderSearchWidget() {
   );
   const provider = chatMode ? chat : search;
   const action = chatMode ? "Chat" : "Search";
-  const label = `${action} with ${provider.name}`;
+  // The browser never tells Lia which engine it uses, so Browser default
+  // reads as a plain web search.
+  const browserSearch = usesBrowserSearch(widget);
+  const label = browserSearch ? "Search the web" : `${action} with ${provider.name}`;
+  const accessibleLabel = `${action} with ${searchProviderPhrase(provider)}`;
   searchInput.dataset.placeholderLabel = label;
-  searchInput.dataset.placeholderProvider = provider.name;
+  searchInput.dataset.placeholderProvider = browserSearch ? "Search" : provider.name;
   updateSearchPlaceholder();
-  searchInput.setAttribute("aria-label", label);
-  searchSubmitButton.setAttribute("aria-label", label);
+  searchInput.setAttribute("aria-label", accessibleLabel);
+  searchSubmitButton.setAttribute("aria-label", accessibleLabel);
   searchSubmitButton.title = label;
   reapplyWidgetPreviews();
+}
+
+function searchProviderPhrase(provider) {
+  return provider.id === BROWSER_SEARCH_ENGINE ? "your browser's search engine" : provider.name;
 }
 
 function updateSearchModeButtonLabels(search, chat) {
@@ -3897,10 +3908,12 @@ function updateSearchModeButtonLabels(search, chat) {
   chatModeButton.setAttribute("aria-haspopup", chatActive ? "menu" : "false");
   searchModeButton.setAttribute(
     "aria-label",
-    searchActive ? `Search with ${search.name}; choose search provider` : "Search the web"
+    searchActive
+      ? `Search with ${searchProviderPhrase(search)}; choose search provider`
+      : "Search the web"
   );
   searchModeButton.title = searchActive
-    ? `Search with ${search.name}. Click to change provider.`
+    ? `Search with ${searchProviderPhrase(search)}. Click to change provider.`
     : "Search the web";
   chatModeButton.setAttribute(
     "aria-label",
@@ -5396,7 +5409,9 @@ async function handleSearchSubmitClick(event) {
 
 async function handleSearchSubmit(event, { openInNewTab = false } = {}) {
   event.preventDefault();
-  if (typeof connectedFeaturesEnabled === "function" && !connectedFeaturesEnabled()) {
+  // A pending provider or mode save decides which engine runs, so the check
+  // waits for it; otherwise it runs now, before anything else.
+  if (!state.searchSelectionSaving && !searchSubmissionAllowed()) {
     showConnectedFeaturesDialog();
     return;
   }
@@ -5408,17 +5423,127 @@ async function handleSearchSubmit(event, { openInNewTab = false } = {}) {
       return;
     }
   }
-  const destination = searchWidgetUrl(state.searchWidget, searchInput.value);
-  if (!destination) return;
-  if (typeof connectedFeaturesEnabled === "function" && !connectedFeaturesEnabled()) return;
-  if (openInNewTab) {
+  const submission = searchWidgetSubmission(state.searchWidget, searchInput.value);
+  if (!submission) return;
+  // The saved provider or the consent may have changed while the save ran.
+  if (!searchSubmissionAllowed()) {
+    showConnectedFeaturesDialog();
+    return;
+  }
+  if (submission.kind === "browser") {
+    await openBrowserSearch(submission.text, { openInNewTab });
+  } else if (openInNewTab) {
     try {
-      await chrome.tabs.create({ url: destination, active: false });
+      await openBackgroundSearchTab(submission.url);
     } catch {
       alert("Lia could not open a new tab. Try again or press Enter to open here.");
     }
   } else {
-    window.location.assign(destination);
+    window.location.assign(submission.url);
+  }
+}
+
+function searchSubmissionAllowed() {
+  return !searchSubmissionNeedsOnlineFeatures(state.searchWidget)
+    || typeof connectedFeaturesEnabled !== "function"
+    || connectedFeaturesEnabled();
+}
+
+// Background search tabs this page opened, so the next one can go behind them
+// without Lia reading the user's other tabs.
+const backgroundSearchTabIds = new Set();
+
+// Like a link opened in the background: right after Lia, behind the search
+// tabs Lia already opened there. Without Lia's own tab, Chrome adds it at the
+// end.
+async function backgroundTabPlacement() {
+  const lia = await chrome.tabs.getCurrent().catch(() => null);
+  if (!lia || !Number.isInteger(lia.index)) return {};
+  const taken = new Set();
+  for (const id of [...backgroundSearchTabIds]) {
+    const tab = await chrome.tabs.get(id).catch(() => null);
+    if (!tab) backgroundSearchTabIds.delete(id);
+    else if (tab.windowId === lia.windowId) taken.add(tab.index);
+  }
+  let index = lia.index + 1;
+  while (taken.has(index)) index += 1;
+  return { windowId: lia.windowId, index, openerTabId: lia.id };
+}
+
+async function openBackgroundSearchTab(url) {
+  const tab = await chrome.tabs.create({ url, active: false, ...(await backgroundTabPlacement()) });
+  if (Number.isInteger(tab?.id)) backgroundSearchTabIds.add(tab.id);
+  return tab;
+}
+
+// chrome.search has no background disposition, so a background search runs
+// in an inactive blank tab that Lia opens first.
+async function openBrowserSearch(text, { openInNewTab = false } = {}) {
+  if (typeof chrome.search?.query !== "function") {
+    alert("This browser doesn't let Lia search with its own engine. Choose another engine in the search settings.");
+    return;
+  }
+  if (!openInNewTab) {
+    try {
+      const tab = await chrome.tabs.getCurrent();
+      await chrome.search.query(tab?.id === undefined
+        ? { text, disposition: "CURRENT_TAB" }
+        : { text, tabId: tab.id });
+    } catch {
+      alert("Lia could not open the search. Try again.");
+    }
+    return;
+  }
+  let tab = null;
+  try {
+    tab = await openBackgroundSearchTab("about:blank");
+    if (await waitForTab(tab.id, (current) => current.status === "complete") === "closed") {
+      backgroundSearchTabIds.delete(tab.id);
+      return;
+    }
+    if (await runBrowserSearchInTab(text, tab.id) === "timeout") {
+      throw new Error("The search did not start");
+    }
+  } catch {
+    // Closing the blank tab first is the user's choice, not a failure.
+    if (tab?.id !== undefined && !await chrome.tabs.get(tab.id).catch(() => null)) {
+      backgroundSearchTabIds.delete(tab.id);
+      return;
+    }
+    if (tab?.id !== undefined) {
+      backgroundSearchTabIds.delete(tab.id);
+      chrome.tabs.remove(tab.id).catch(() => {});
+    }
+    alert("Lia could not open a new tab. Try again or press Enter to open here.");
+  }
+}
+
+// Brave can accept a search for a tab that is still settling and then not run
+// it, without an error, so Lia checks that the tab left about:blank and tries
+// once more before giving up. Returns waitForTab's last outcome.
+async function runBrowserSearchInTab(text, tabId, attempts = 2) {
+  let outcome = "timeout";
+  for (let attempt = 0; attempt < attempts && outcome === "timeout"; attempt += 1) {
+    await chrome.search.query({ text, tabId });
+    outcome = await waitForTab(tabId, (tab) => /^https?:/i.test(tab.pendingUrl || tab.url || ""));
+  }
+  return outcome;
+}
+
+// Resolves "matched" once the tab matches, "closed" if the tab is gone, and
+// "timeout" when the time runs out.
+async function waitForTab(tabId, matches, timeout = 1500, interval = 50) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    let tab;
+    try {
+      tab = await chrome.tabs.get(tabId);
+    } catch {
+      return "closed";
+    }
+    if (matches(tab)) return "matched";
+    if (Date.now() >= deadline) return "timeout";
+    await new Promise((resolve) => { setTimeout(resolve, interval); });
   }
 }
 
@@ -5707,10 +5832,20 @@ async function chooseOnboardingConnection(consent) {
   connectedOnboardingButton.disabled = false;
   if (!saved) return;
   onboardingReadyMessage.textContent = consent === CONNECTED_FEATURES_DECLINED
-    ? "Search, chat, and remote image downloads are off. You can enable online features in Settings."
+    ? localOnlyReadyMessage()
     : "";
   onboardingReadyMessage.hidden = !onboardingReadyMessage.textContent;
   showOnboardingStep("ready");
+}
+
+function localOnlyReadyMessage() {
+  const widget = state.searchWidget;
+  let off = "Page titles, remote images, search, and chat are off.";
+  if (!widget.enabled) off = "Page titles, remote images, and chat are off.";
+  else if (usesBrowserSearch(widget)) {
+    off = "Page titles, remote images, and chat are off. Search still uses your browser's search engine.";
+  }
+  return `${off} You can enable online features in Settings.`;
 }
 
 async function finishOnboarding() {
