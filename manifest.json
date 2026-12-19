@@ -3,6 +3,7 @@
   "name": "Lia",
   "description": "A customizable new-tab page with shortcuts, local notes, search, backgrounds, and profiles.",
   "version": "1.1.1",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAs3xwrzaZ7q6AOyCjNhYJXd6p4p4N93MxKTsMik73hKJ/56XKdpoYyJoqWImcpIQVRHJEUJij1iiEPAt4Wyht77k2B2BCJFS10LVY6McKibz9Wwv+2zPOueAugmxKeKupRl/lf1AxkgRDw55jKEiZ35oqz3GM4qoTJCSt/V2ijcuPzv+b3Gd408B2dTarjIau0/48Z9GBb8sTk58mzGVoCnN7wcUjzzZ+U6ToOwMFUgl3IzGmQiAmIk4H6EyG74Bzh1XjKtFMQpEzix2l0VWViVRRh0lruO5wwiq32nctN9g29nC5A4ffTkogTAuHjnYSGzv9NOqmlbleFnWBL8rEnQIDAQAB",
   "minimum_chrome_version": "111",
   "icons": {
     "16": "icon16.png",

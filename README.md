@@ -59,9 +59,14 @@ with Chromium 111 or newer.
 
 Keep the extracted folder while Lia is installed. To update, replace the files
 in that folder with the new version, reload Lia on the extensions page, and
-open a new tab. Loading Lia from a different folder or removing it from the
-extensions page starts it as a fresh install with no data, so export your
-configuration first if you need to do either.
+open a new tab. Lia keeps the same extension ID wherever its folder is, so
+moving the folder or loading a newer copy from another folder keeps your data.
+Removing Lia from the extensions page deletes its data, so export your
+configuration first.
+
+Lia 1.1.1 and earlier took the ID from the folder instead. The first time you
+load a newer version, Lia starts with no data: export your configuration from
+the older version first, then import it into the new one.
 
 ## Use Lia
 
