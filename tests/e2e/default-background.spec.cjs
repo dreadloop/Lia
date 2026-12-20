@@ -193,12 +193,8 @@ test("each pattern paints alone and switching patterns removes the previous one"
     await pattern.selectOption(value);
     expect(await body.evaluate(element => [...element.classList].filter(name => name.startsWith("bg-texture-"))))
       .toEqual([`bg-texture-${value}`]);
-    // The overlay fades in, so wait for it to finish. Starfield takes its
-    // opacity from the theme.
-    const opacity = value === "starfield"
-      ? await liaPage.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--starfield-opacity").trim())
-      : "1";
-    await expect.poll(() => body.evaluate(element => getComputedStyle(element, "::before").opacity)).toBe(opacity);
+    // The overlay fades in, so wait for it to finish.
+    await expect.poll(() => body.evaluate(element => getComputedStyle(element, "::before").opacity)).toBe("1");
     const overlay = await body.evaluate(element => {
       const style = getComputedStyle(element, "::before");
       return { image: style.backgroundImage, mask: style.webkitMaskImage };
@@ -208,6 +204,32 @@ test("each pattern paints alone and switching patterns removes the previous one"
   await pattern.selectOption("none");
   expect(await body.evaluate(element => [...element.classList].some(name => name.startsWith("bg-texture-")))).toBe(false);
   await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.defaultBgTexture)).toBe("none");
+});
+
+test("Starfield draws its light layers in light themes and its dark layers in dark", async ({ liaPage }) => {
+  const body = liaPage.locator("body");
+  await liaPage.locator("#settingsButton").click();
+  await liaPage.locator("#bgTextureSelect").selectOption("starfield");
+  const paint = () => body.evaluate(element => {
+    const style = getComputedStyle(element, "::before");
+    return {
+      image: style.backgroundImage,
+      light: style.getPropertyValue("--starfield-light").trim(),
+      dark: style.getPropertyValue("--starfield-dark").trim(),
+      filter: style.filter
+    };
+  });
+  const sameLayers = (image, layers) => image.replace(/\s+/g, "") === layers.replace(/\s+/g, "");
+  for (const [scheme, theme, expected] of [
+    ["light", "auto", "light"], ["dark", "auto", "dark"], ["dark", "light", "light"], ["light", "dark", "dark"]
+  ]) {
+    await liaPage.emulateMedia({ colorScheme: scheme });
+    await liaPage.evaluate(value => { state.settings.theme = value; applySettings(); }, theme);
+    const result = await paint();
+    expect(result.light).not.toBe(result.dark);
+    expect(sameLayers(result.image, result[expected]), `${theme} theme with a ${scheme} system`).toBe(true);
+    expect(result.filter).toBe("none");
+  }
 });
 
 function swatch(page, name) {

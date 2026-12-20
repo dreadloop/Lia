@@ -70,7 +70,8 @@ screen. The SVG and generator are not included in the release package.
 ## Starfield pattern
 
 The Starfield background pattern's star layers are data URLs in `styles.css`,
-between the `starfield:start` and `starfield:end` markers.
+between the `starfield:start` and `starfield:end` markers: one set for light
+themes and one for dark, both drawing the same stars.
 `scripts/generate-starfield.cjs` writes them from a fixed seed, so edit the
 layer settings there and run `npm run starfield:generate` rather than editing
 the CSS. The script is not included in the release package.

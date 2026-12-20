@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
 // Writes the Starfield pattern's three star layers into styles.css, between
-// the starfield:start and starfield:end markers. The layers use tiles of
-// different sizes, so the field does not visibly repeat. Edit the layers here
+// the starfield:start and starfield:end markers, painted once for light themes
+// and once for dark. The layers use tiles of different sizes, so the field
+// does not visibly repeat. Edit the layers here
 // and run `npm run starfield:generate` instead of editing the CSS by hand.
 
 const { readFileSync, writeFileSync } = require('node:fs');
@@ -19,8 +20,24 @@ const LAYERS = [
   { tile: 373, count: 162, radius: [0.3, 0.6], opacity: [0.1, 0.32] }
 ];
 const BAND = 0.55;
-// A few bright stars lean cool or warm. Light themes invert the layers.
+// A few bright stars lean cool or warm in dark themes.
 const TINTS = ['#fff', '#d6e4ff', '#ffeccf', '#fff'];
+
+// Both themes draw the same field in white. Dark themes use the layer
+// settings as they are. On a light background white reads as a glint of
+// light only at full strength: the bright stars are drawn solid white with a
+// full glow, and the smaller stars a little larger and about twice as opaque.
+// Darkening the stars for light themes made them look like dust instead.
+const PAINTS = {
+  dark: {
+    star: (star) => ({ r: star.r, opacity: star.opacity, fill: star.tint, glow: star.opacity / 2 })
+  },
+  light: {
+    star: (star, glow) => (glow
+      ? { r: star.r * 1.1, opacity: 1, fill: '#fff', glow: 1 }
+      : { r: star.r * 1.15, opacity: Math.min(1, star.opacity * 1.9), fill: '#fff' })
+  }
+};
 
 // A fixed seed keeps the field identical between runs.
 let seed = 11;
@@ -38,7 +55,7 @@ function wrappedCenters(x, y, reach, tile) {
   return shifts(x).flatMap((dx) => shifts(y).map((dy) => [x + dx, y + dy]));
 }
 
-function layerSvg({ tile, count, radius, opacity, glow }) {
+function layerStars({ tile, count, radius, opacity, glow }) {
   const stars = [];
   for (let index = 0; index < count; index++) {
     let x;
@@ -54,18 +71,28 @@ function layerSvg({ tile, count, radius, opacity, glow }) {
     }
     const r = between(radius);
     const alpha = between(opacity);
-    const fill = glow ? TINTS[Math.floor(random() * TINTS.length)] : '#fff';
+    const tint = glow ? TINTS[Math.floor(random() * TINTS.length)] : '#fff';
+    stars.push({ x, y, r, opacity: alpha, tint });
+  }
+  return stars;
+}
+
+function layerSvg({ tile, glow }, stars, paint) {
+  const shapes = [];
+  for (const star of stars) {
+    const { r, opacity, fill, glow: glowOpacity } = paint.star(star, glow);
+    const glowRadius = round(r * 5, 1);
     const reach = glow ? r * 5 : r;
-    for (const [cx, cy] of wrappedCenters(x, y, reach, tile)) {
+    for (const [cx, cy] of wrappedCenters(star.x, star.y, reach, tile)) {
       const at = `cx='${round(cx, 1)}' cy='${round(cy, 1)}'`;
-      if (glow) stars.push(`<circle ${at} r='${round(r * 5, 1)}' fill='url(%23g)' opacity='${round(alpha / 2, 2)}'/>`);
-      stars.push(`<circle ${at} r='${round(r, 2)}' fill='${fill}' opacity='${round(alpha, 2)}'/>`);
+      if (glow) shapes.push(`<circle ${at} r='${glowRadius}' fill='url(%23g)' opacity='${round(glowOpacity, 2)}'/>`);
+      shapes.push(`<circle ${at} r='${round(r, 2)}' fill='${fill}' opacity='${round(opacity, 2)}'/>`);
     }
   }
   const defs = glow
     ? "<defs><radialGradient id='g'><stop offset='0' stop-color='%23fff' stop-opacity='.55'/><stop offset='1' stop-color='%23fff' stop-opacity='0'/></radialGradient></defs>"
     : '';
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${tile}' height='${tile}'>${defs}${stars.join('')}</svg>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${tile}' height='${tile}'>${defs}${shapes.join('')}</svg>`;
   return `url("data:image/svg+xml,${svg.replace(/#/g, '%23').replace(/</g, '%3C').replace(/>/g, '%3E')}")`;
 }
 
@@ -73,11 +100,17 @@ function main() {
   const css = readFileSync(STYLES, 'utf8');
   const pattern = /(\/\* starfield:start \*\/)[\s\S]*?(\/\* starfield:end \*\/)/;
   if (!pattern.test(css)) throw new Error('styles.css has no starfield:start and starfield:end markers');
-  const images = LAYERS.map(layerSvg).join(',\n    ');
+  const stars = LAYERS.map(layerStars);
+  const images = (paint) => LAYERS.map((layer, index) => layerSvg(layer, stars[index], paint)).join(',\n    ');
   const sizes = LAYERS.map(({ tile }) => `${tile}px ${tile}px`).join(', ');
-  const block = `  background-image:\n    ${images};\n  background-size: ${sizes};`;
+  const block = [
+    `  --starfield-light:\n    ${images(PAINTS.light)};`,
+    `  --starfield-dark:\n    ${images(PAINTS.dark)};`,
+    '  background-image: var(--starfield-light);',
+    `  background-size: ${sizes};`
+  ].join('\n');
   writeFileSync(STYLES, css.replace(pattern, `$1\n${block}\n  $2`));
-  console.log(`Wrote ${LAYERS.length} starfield layers to styles.css.`);
+  console.log(`Wrote ${LAYERS.length} starfield layers for each theme to styles.css.`);
 }
 
 main();
