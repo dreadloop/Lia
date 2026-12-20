@@ -941,11 +941,10 @@ dialog .segmented span {
 }
 
 /* A secondary action that should not compete with the dialog's main choice:
-   muted text until hovered, like ghost icon buttons, and its label lines up
-   with the fields above it. */
+   muted text until hovered, like ghost icon buttons. Like the shortcut
+   editor's Delete, the button's own edge lines up with the fields above it,
+   so its hover fill stays inside them, as Save's edge does on the right. */
 .text-button.ghost.quiet {
-  margin-left: -10px;
-  padding: 0 10px;
   color: var(--muted);
   font-weight: 500;
 }

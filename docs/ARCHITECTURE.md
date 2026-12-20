@@ -2090,7 +2090,10 @@ The [startup backdrop](#startup-backdrop) uses the same canvas colors.
 - **Buttons.** Hover changes the fill and border. Buttons do not move.
   `.text-button.danger` is the filled confirmation for a destructive action;
   adding `.ghost` makes the quiet variant used where delete sits beside
-  routine actions.
+  routine actions. `.text-button.ghost.quiet` is the muted secondary action,
+  Restore defaults in Search and Notes settings. In a dialog's footer the
+  outer buttons' own edges meet the fields' edges, left and right, so a ghost
+  button's hover fill stays inside them.
 - **Settings flyout.** Controls share one column set by
   `--settings-control-width`. Options that depend on the choice above them stay
   indented beneath it.

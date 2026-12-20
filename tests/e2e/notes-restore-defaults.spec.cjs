@@ -139,3 +139,29 @@ test("Restore defaults keeps the size and says why when the grid has no room for
     return [notesWidget.colorMode, notesWidget.width, notesWidget.height];
   }).toEqual(["default", 2, 2]);
 });
+
+test("Restore defaults lines up with the fields in Notes and Search settings, as Delete does in the shortcut editor", async ({ liaPage }) => {
+  await layout(liaPage, { notesWidget: { enabled: true, x: 0, y: 0, width: 3, height: 3 } });
+  // The button's own edge, where its hover fill starts, meets the fields'
+  // left edge, as Save's right edge meets theirs on the right.
+  const edges = (dialog, left, right) => liaPage.evaluate(([dialog, left, right]) => {
+    const box = (element) => element.getBoundingClientRect();
+    const fields = box(document.querySelector(`${dialog} fieldset`));
+    return {
+      left: box(document.querySelector(left)).left - fields.left,
+      right: box(document.querySelector(right)).right - fields.right
+    };
+  }, [dialog, left, right]);
+
+  await liaPage.locator(".tile").first().hover();
+  await liaPage.locator(".tile .tile-edit").first().click();
+  expect(await edges("#tileDialog", "#deleteTileButton", "#saveTileButton")).toEqual({ left: 0, right: 0 });
+  await liaPage.keyboard.press("Escape");
+
+  await liaPage.locator("#notesConfigButton").click();
+  expect(await edges("#notesConfigDialog", "#resetNotesConfigButton", "#saveNotesConfigButton")).toEqual({ left: 0, right: 0 });
+  await liaPage.keyboard.press("Escape");
+
+  await liaPage.locator("#searchConfigButton").click();
+  expect(await edges("#searchConfigDialog", "#resetSearchConfigButton", "#saveSearchConfigButton")).toEqual({ left: 0, right: 0 });
+});
