@@ -1562,13 +1562,26 @@ Settings → **Keyboard shortcuts** opens it with the usual opener record, so a
 keyboard open returns focus to the Settings button.
 
 The setup step's ready screen uses the same module. `SETUP_TIPS` adds a line
-under three hints, each naming the sheet rows it teaches. The tips always show,
+under two hints, each naming the sheet rows it teaches. The tips always show,
 even for widgets the user turned off, since they may turn them on later. A tip
 takes its key cap from a row (`setupTipParts`) so the tip cannot show a key the sheet does not.
 **More hidden actions** is a disclosure button (`aria-expanded`) that starts
-closed whenever the ready step appears. Its list is the rows marked
-`highlight`, filtered by the choices the setup step just saved, and a test
-keeps them apart from the rows the tips already teach. **See all keyboard
+closed whenever the ready step appears. It opens its list as a flyout above
+the button, over the other hints, which fade, so opening it never changes the
+dialog's height. A press elsewhere in the dialog, Escape, or focus reaching
+any other part of the dialog (`focusin`) closes the flyout; a press on
+**Back** or **Start using Lia** also does its job. A press inside focuses the
+panel itself (`tabindex="-1"`), so reading the list keeps it open. Escape is
+heard on the document, because Shift+Tab from the first control can leave
+focus on the page outside the dialog, and it returns focus to the button.
+Focus that moves to another dialog, such as the sheet, never enters this one,
+so the flyout stays open. Below about 550px of page height the setup dialog
+scrolls as before; the short-window spacing rules keep it clear down to there. The
+list is the rows marked `highlight`, filtered by the choices the setup step
+just saved, and a test keeps them apart from the rows the tips already teach.
+A `highlight` object renames a row there and replaces its gesture while the
+row keeps its keys, which is how **Select or deselect one** lists as **Select
+several shortcuts**. **See all keyboard
 shortcuts** opens the sheet over the onboarding dialog; native dialog focus
 restoration returns to the button, because `hideControlBarAfterModal` skips its
 own restoration while another dialog is open.

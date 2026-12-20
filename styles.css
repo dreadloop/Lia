@@ -2726,9 +2726,11 @@ textarea::placeholder {
   height: 16px;
 }
 
-/* The fifth hint is a disclosure: its whole header is the button, and the
-   panel opens inside the same card. */
+/* The fifth hint is a disclosure: its whole card is the button, and the list
+   opens as a flyout above it, over the other hints, so the dialog keeps its
+   height and never scrolls. */
 .onboarding-hints > .onboarding-hidden-actions {
+  position: relative;
   display: block;
   padding: 0;
 }
@@ -2748,8 +2750,9 @@ textarea::placeholder {
   cursor: pointer;
 }
 
-.onboarding-hidden-actions-toggle:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+.onboarding-hidden-actions-toggle:hover,
+.onboarding-hidden-actions-toggle[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
 .onboarding-hidden-actions-toggle .onboarding-control-symbol {
@@ -2778,8 +2781,64 @@ textarea::placeholder {
 }
 
 .onboarding-hidden-actions-panel {
-  margin: 0 11px 0 52px;
-  padding-bottom: 8px;
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: 0;
+  box-sizing: border-box;
+  padding: 4px 14px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  /* The flyout has no dim of its own, so it takes the denser glass the
+     control-bar flyouts use. */
+  background: var(--glass-surface-strong);
+  box-shadow:
+    var(--glass-shadow-menu),
+    inset 0 1px 0 var(--glass-highlight);
+  transform-origin: 50% 100%;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  animation: onboarding-flyout-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.onboarding-hidden-actions-panel[hidden] {
+  display: none;
+}
+
+/* A press inside focuses the panel so the list stays open; it is never in
+   the Tab order, so it needs no ring. */
+.onboarding-hidden-actions-panel:focus {
+  outline: none;
+}
+
+@keyframes onboarding-flyout-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+/* The other hints fall back while the flyout is up; a click on one closes it.
+   They blur enough that the hint the flyout's top edge crosses reads as a
+   soft shape, not as a clipped line of text. */
+.onboarding-hints > div:not(.onboarding-hidden-actions) {
+  transition: opacity 160ms ease, filter 160ms ease;
+}
+
+.onboarding-hints:has(.onboarding-hidden-actions-toggle[aria-expanded="true"]) > div:not(.onboarding-hidden-actions) {
+  opacity: 0.2;
+  filter: blur(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-hidden-actions-panel {
+    animation: none;
+  }
+
+  .onboarding-hints > div:not(.onboarding-hidden-actions) {
+    transition: none;
+  }
 }
 
 .onboarding-hidden-actions-list {
@@ -2787,16 +2846,25 @@ textarea::placeholder {
 }
 
 .onboarding-hidden-actions-list .keyboard-help-row {
-  padding: 5px 0;
-  border-top: 1px solid var(--line);
+  align-items: center;
+  padding: 7px 0;
   font-size: 13px;
+}
+
+/* The action names stay on one line; a long gesture wraps instead. */
+.onboarding-hidden-actions-list dt {
+  white-space: nowrap;
+}
+
+.onboarding-hidden-actions-list dd {
+  text-wrap: balance;
 }
 
 .onboarding-all-shortcuts {
   display: block;
   width: 100%;
-  margin-top: 2px;
-  padding: 7px 0 0;
+  margin-top: 0;
+  padding: 8px 0 0;
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
@@ -2809,6 +2877,49 @@ textarea::placeholder {
 
 .onboarding-all-shortcuts:hover {
   text-decoration: underline;
+}
+
+/* Short windows, such as a 1280x720 window at 125% zoom: tighter spacing
+   keeps every setup step clear of scrolling down to about 550px of page
+   height. Below that the dialog scrolls as before. */
+@media (max-height: 700px) {
+  .onboarding-dialog {
+    max-height: calc(100vh - 1.5rem);
+    padding: 22px 24px;
+  }
+
+  .onboarding-step {
+    gap: 14px;
+  }
+
+  .onboarding-hints {
+    gap: 6px;
+  }
+
+  .onboarding-hints > div,
+  .onboarding-hidden-actions-toggle {
+    padding-block: 7px;
+  }
+}
+
+@media (max-height: 620px) {
+  .onboarding-dialog {
+    max-height: calc(100vh - 1rem);
+    padding: 16px 22px;
+  }
+
+  .onboarding-step {
+    gap: 10px;
+  }
+
+  .onboarding-heading {
+    gap: 4px;
+  }
+
+  .onboarding-hints > div,
+  .onboarding-hidden-actions-toggle {
+    padding-block: 6px;
+  }
 }
 
 .connected-features-dialog {

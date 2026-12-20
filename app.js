@@ -715,6 +715,7 @@ const onboardingHiddenActionsToggle = document.querySelector("#onboardingHiddenA
 const onboardingHiddenActionsState = document.querySelector("#onboardingHiddenActionsState");
 const onboardingHiddenActionsPanel = document.querySelector("#onboardingHiddenActionsPanel");
 const onboardingHiddenActionsList = document.querySelector("#onboardingHiddenActionsList");
+const onboardingHiddenActions = onboardingHiddenActionsToggle.closest(".onboarding-hidden-actions");
 const onboardingAllShortcutsButton = document.querySelector("#onboardingAllShortcutsButton");
 const dataDialog = document.querySelector("#dataDialog");
 const importDialog = document.querySelector("#importDialog");
@@ -1059,6 +1060,37 @@ function bindSecondaryListeners() {
   bindDialogBackdropDismiss(keyboardHelpDialog, () => keyboardHelpDialog.close());
   onboardingHiddenActionsToggle.addEventListener("click", () => {
     setOnboardingHiddenActionsOpen(onboardingHiddenActionsPanel.hidden);
+  });
+  // The flyout closes like a menu: on a press anywhere else in the dialog, on
+  // Escape, or when focus moves elsewhere in the dialog. A press on Back or
+  // Start using Lia closes it and still does its job.
+  onboardingDialog.addEventListener("pointerdown", (event) => {
+    if (!onboardingHiddenActionsPanel.hidden && !onboardingHiddenActions.contains(event.target)) {
+      setOnboardingHiddenActionsOpen(false);
+    }
+  });
+  // Escape is heard on the document because Shift+Tab from the first control
+  // can leave focus on the page itself, outside the dialog; Escape in the
+  // keyboard shortcuts sheet stays the sheet's.
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || onboardingHiddenActionsPanel.hidden) return;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && !onboardingDialog.contains(focused)) return;
+    // Keeps the dialog's own cancel from counting this Escape.
+    event.preventDefault();
+    const returnFocus = !focused || focused === document.body || onboardingHiddenActions.contains(focused);
+    setOnboardingHiddenActionsOpen(false);
+    if (returnFocus) onboardingHiddenActionsToggle.focus();
+  });
+  // Focus reaching any other part of the dialog, from either direction,
+  // closes the flyout. A press inside it focuses the panel itself, which has
+  // tabindex -1, so reading the list doesn't close it. Focus that leaves for
+  // another dialog, such as the sheet that See all keyboard shortcuts opens,
+  // never enters this one, so the flyout stays open to come back to.
+  onboardingDialog.addEventListener("focusin", (event) => {
+    if (!onboardingHiddenActionsPanel.hidden && !onboardingHiddenActions.contains(event.target)) {
+      setOnboardingHiddenActionsOpen(false);
+    }
   });
   onboardingAllShortcutsButton.addEventListener("click", openKeyboardHelp);
   exportConfigButton.addEventListener("click", exportConfig);

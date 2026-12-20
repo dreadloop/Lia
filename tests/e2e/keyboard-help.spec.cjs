@@ -116,11 +116,10 @@ test.describe("setup step", () => {
     await expect(page.locator('[data-setup-tip="add"]')).toHaveText(isMac
       ? "Or drop a link on an empty cell, or paste links with \u2318VCommand+V."
       : "Or drop a link on an empty cell, or paste links with Ctrl+V.");
-    await expect(page.locator('[data-setup-tip="organize"] kbd')).toHaveCount(1);
     await expect(page.locator('[data-setup-tip="widgets"]')).toHaveText("To resize Search or Notes, drag its edge.");
   });
 
-  test("More hidden actions opens in place and lists what the hints don't teach", async ({ context, extensionId }) => {
+  test("More hidden actions opens as a flyout and lists what the hints don't teach", async ({ context, extensionId }) => {
     const page = await readyStep(context, extensionId);
     const toggle = page.locator("#onboardingHiddenActionsToggle");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -131,12 +130,104 @@ test.describe("setup step", () => {
     await page.keyboard.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator("#onboardingHiddenActionsList dt")).toHaveText([
-      "Focus Search", "Undo the last change", "Add the page you're on", "Swap two shortcuts", "Search in a background tab"
+      "Focus Search", "Undo the last change", "Add the page you're on", "Search in a background tab", "Select several shortcuts"
     ]);
+    const isMac = await page.evaluate(() => platformKind(currentPlatform()) === "mac");
+    await expect(page.locator("#onboardingHiddenActionsList .keyboard-help-row", { hasText: "Select several shortcuts" }).locator("dd"))
+      .toHaveText(isMac ? "\u2318\u2325Command+Option + click or drag" : "Ctrl+Alt + click or drag");
 
     await toggle.click();
     await expect(page.locator("#onboardingHiddenActionsPanel")).toBeHidden();
   });
+
+  test("the flyout closes on a press outside it, Escape, or focus leaving it", async ({ context, extensionId }) => {
+    const page = await readyStep(context, extensionId);
+    const toggle = page.locator("#onboardingHiddenActionsToggle");
+    const panel = page.locator("#onboardingHiddenActionsPanel");
+
+    await toggle.click();
+    await expect(panel).toBeVisible();
+    await page.locator("#onboardingReadyTitle").click();
+    await expect(panel).toBeHidden();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#onboardingAllShortcutsButton")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(toggle).toBeFocused();
+    await expect(page.locator("#onboardingDialog")).toBeVisible();
+
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#backReadyOnboardingButton")).toBeFocused();
+    await expect(panel).toBeHidden();
+  });
+
+  test("a press inside the flyout keeps it open, and Escape still returns focus", async ({ context, extensionId }) => {
+    const page = await readyStep(context, extensionId);
+    const toggle = page.locator("#onboardingHiddenActionsToggle");
+    const panel = page.locator("#onboardingHiddenActionsPanel");
+    await toggle.click();
+    await page.locator("#onboardingHiddenActionsList dt", { hasText: "Undo the last change" }).click();
+    await page.locator("#onboardingHiddenActionsList dd").first().click();
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(toggle).toBeFocused();
+  });
+
+  test("Shift+Tab out of the flyout closes it, and Escape works with focus outside the dialog", async ({ context, extensionId }) => {
+    const page = await readyStep(context, extensionId);
+    const toggle = page.locator("#onboardingHiddenActionsToggle");
+    const panel = page.locator("#onboardingHiddenActionsPanel");
+    const onPage = () => page.evaluate(() => document.activeElement === document.body);
+
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Shift+Tab");
+    if (await onPage()) {
+      // Focus left the dialog for the page: Escape still closes the flyout.
+      await page.keyboard.press("Escape");
+      await expect(panel).toBeHidden();
+      await expect(toggle).toBeFocused();
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Shift+Tab");
+    }
+    await expect(page.locator("#finishOnboardingButton")).toBeFocused();
+    await expect(panel).toBeHidden();
+  });
+
+  test("Start using Lia finishes setup in one click while the flyout is open", async ({ context, extensionId }) => {
+    const page = await readyStep(context, extensionId);
+    await page.locator("#onboardingHiddenActionsToggle").click();
+    await page.locator("#finishOnboardingButton").click();
+    await expect(page.locator("#onboardingDialog")).toBeHidden();
+  });
+
+  for (const viewport of [{ width: 1280, height: 720 }, { width: 1024, height: 576 }]) {
+    test(`the ready step fits a ${viewport.width}x${viewport.height} window with the flyout open`, async ({ context, extensionId }) => {
+      const page = await readyStep(context, extensionId);
+      await page.setViewportSize(viewport);
+      await page.locator("#onboardingHiddenActionsToggle").click();
+      await expect(page.locator("#onboardingHiddenActionsPanel")).toBeVisible();
+      const fit = await page.evaluate(() => {
+        const dialog = document.querySelector("#onboardingDialog");
+        const flyout = document.querySelector("#onboardingHiddenActionsPanel").getBoundingClientRect();
+        const box = dialog.getBoundingClientRect();
+        return {
+          overflow: dialog.scrollHeight - dialog.clientHeight,
+          inside: flyout.top >= box.top && flyout.bottom <= box.bottom,
+          finishVisible: document.querySelector("#finishOnboardingButton").getBoundingClientRect().bottom <= innerHeight
+        };
+      });
+      expect(fit).toEqual({ overflow: 0, inside: true, finishVisible: true });
+    });
+  }
 
   test("turning both widgets off in setup leaves out their rows but keeps the resize tip", async ({ context, extensionId }) => {
     const page = await readyStep(context, extensionId, { search: false });
@@ -144,7 +235,7 @@ test.describe("setup step", () => {
     await expect(page.locator('[data-setup-tip="widgets"]')).toHaveText("To resize Search or Notes, drag its edge.");
     await page.locator("#onboardingHiddenActionsToggle").click();
     await expect(page.locator("#onboardingHiddenActionsList dt")).toHaveText([
-      "Undo the last change", "Add the page you're on", "Swap two shortcuts"
+      "Undo the last change", "Add the page you're on", "Select several shortcuts"
     ]);
   });
 

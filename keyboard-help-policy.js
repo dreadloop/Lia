@@ -13,7 +13,9 @@
   // `requires` hides a row, or a whole section, while that feature is off.
   // `requires: "widgets"` means Search or Notes is on.
   // A ⋮ in `how` shows as the three-dot button's icon in the sheet.
-  // `highlight` puts the row in the setup step's More hidden actions list.
+  // `highlight` puts the row in the setup step's More hidden actions list. An
+  // object in its place also renames the row there, or replaces its `then`,
+  // while the row keeps its keys.
   const SECTIONS = Object.freeze([
     {
       title: "Anywhere on the page",
@@ -32,7 +34,7 @@
         { action: "Add a link", how: "Drop it on an empty cell" },
         { action: "Add the page you're on", how: "Right-click it, then Add page to Lia", highlight: true },
         { action: "Move a shortcut", how: "Drag it to an empty cell" },
-        { action: "Swap two shortcuts", how: "Drag one onto the other", highlight: true },
+        { action: "Swap two shortcuts", how: "Drag one onto the other" },
         { action: "Move Search or Notes", how: "Drag its three-dot button \u22ee", requires: "widgets" },
         { action: "Resize Search or Notes", how: "Drag an edge", requires: "widgets" },
         { action: "Pan a large grid", how: "Drag empty space" }
@@ -50,7 +52,8 @@
     {
       title: "Select shortcuts",
       rows: [
-        { action: "Select or deselect one", keys: [["Mod", "Alt"]], then: "click" },
+        { action: "Select or deselect one", keys: [["Mod", "Alt"]], then: "click",
+          highlight: { action: "Select several shortcuts", then: "click or drag" } },
         { action: "Select with a box", keys: [["Mod", "Alt"]], then: "drag" },
         { action: "Add a box to the selection", keys: [["Mod", "Alt", "Shift"]], then: "drag" },
         { action: "Select the focused shortcut", keys: [["Mod", "Alt", "Enter"]] },
@@ -76,12 +79,6 @@
       text: "Or drop a link on an empty cell, or paste links with {keys}.",
       keysFrom: "Paste links as shortcuts",
       teaches: ["Add a link", "Paste links as shortcuts"]
-    },
-    {
-      hint: "organize",
-      text: "Hold {keys} and click or drag to select several shortcuts.",
-      keysFrom: "Select or deselect one",
-      teaches: ["Select or deselect one", "Select with a box"]
     },
     {
       hint: "widgets",
@@ -193,9 +190,12 @@
       .filter((section) => section.rows.length > 0);
   }
 
-  // The setup step's More hidden actions rows, in sheet order.
+  // The setup step's More hidden actions rows, in sheet order, under the
+  // names and gestures their `highlight` gives them there.
   function highlightRows(features = {}) {
-    return visibleSections(features).flatMap((section) => section.rows.filter((row) => row.highlight));
+    return visibleSections(features).flatMap((section) => section.rows
+      .filter((row) => row.highlight)
+      .map((row) => (row.highlight === true ? row : { ...row, ...row.highlight })));
   }
 
   return Object.freeze({

@@ -26,12 +26,12 @@ be changed later under **Settings → System | Settings**.
 
 The final setup screen points out Lia's shortcut, widget, organization, and
 appearance controls, along with the keys and drags that have no button, such as
-pasting links and selecting several shortcuts. Select **More hidden actions**
-there to see a few more, and **See all keyboard shortcuts** for the complete
-list (see [Keyboard shortcuts](#keyboard-shortcuts)). The first profile starts
-without shortcuts. Empty profiles show a tip about the ways to add shortcuts:
-**+**, the website context menu, and dropping or pasting links. Select
-**Dismiss tip** to hide it for every profile on this installation. The tip stays
+pasting links and resizing Search and Notes. Select **More hidden actions**
+there to see a few more, such as selecting several shortcuts, and **See all
+keyboard shortcuts** for the complete list (see [Keyboard shortcuts](#keyboard-shortcuts)).
+The first profile starts without shortcuts. Empty profiles show a tip about the
+ways to add shortcuts: **+**, the website context menu, and dropping or pasting
+links. Select **Dismiss tip** to hide it for every profile on this installation. The tip stays
 hidden after reload and is not included in configuration backups. Search or Notes
 may cover the tip's fixed row, which hides the tip until that space is clear.
 
