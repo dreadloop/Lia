@@ -266,7 +266,10 @@ after Escape, and that pointer-opened dialogs still blur it.
 `tests/e2e/dialog-focus.spec.cjs` checks the online-features dialog: opened from the
 Settings switch by keyboard, it returns focus to the Settings button after Escape and
 after each of its buttons; opened by pointer, it releases focus; and opened by a
-keyboard search submit, it returns focus to the search field.
+keyboard search submit, it returns focus to the search field. Its focus table
+opens every dialog, by keyboard where one exists, and checks that it starts on
+the dialog itself, its text field, or a confirm's safe choice, never Close; a
+dialog missing from the table fails the test.
 
 `tests/e2e/default-background.spec.cjs` checks the gradient presets across
 Auto/Light/Dark, contrasting labels, preset choice by pointer and arrow keys,

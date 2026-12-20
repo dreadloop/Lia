@@ -1535,6 +1535,25 @@ another tab's storage change, the onboarding dialog, and the data-transfer statu
 dialog record no opener and keep the pointer behavior; native dialog focus
 restoration covers the search field.
 
+Every dialog opens through `showModalDialog`. On its own, `showModal()` focuses
+the first control in the dialog, which in most of Lia's dialogs is a ghost ×
+Close button, and Chrome rings it after a keyboard open. The helper instead
+focuses the control a dialog names, or the dialog itself by default:
+
+- Dialogs that don't open for typing (Import or export, Import, Search and
+  Notes settings, the Keyboard shortcuts sheet, the data-transfer status,
+  onboarding's first step, and a pointer-opened shortcut editor) focus the
+  dialog, which has `tabindex="-1"` and no outline. Tab then reaches the first
+  control, if there is one, except in the shortcut editor, which sends it to
+  Name. Arrow keys scroll a dialog that scrolls.
+- Add, Bulk add, and a keyboard-opened shortcut editor focus their text field.
+- Confirms focus their safe choice: Cancel for Delete profile and for opening
+  more than 10 shortcuts, and **Keep Lia local** for Online features. Their
+  ring shows what Enter will do.
+
+An already open dialog keeps its focus. A new dialog needs a row in the focus
+table in `tests/e2e/dialog-focus.spec.cjs`, which fails until it has one.
+
 ### Keyboard shortcuts sheet
 
 `keyboard-help-policy.js` holds every row of the Keyboard shortcuts sheet:

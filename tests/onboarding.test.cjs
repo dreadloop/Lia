@@ -108,21 +108,6 @@ test("setup previews remain draft-only until the atomic persistence succeeds", (
   assert.match(appSource, /catch \(error\) \{[\s\S]*restoreCommittedOnboardingPresentation\(\)[\s\S]*Lia could not save these choices/);
 });
 
-test("onboarding keeps initial focus off its buttons", () => {
-  assert.doesNotMatch(htmlSource, /id="onboardingDialog"[^>]*tabindex/);
-  const start = appSource.indexOf("function showOnboardingStep");
-  const end = appSource.indexOf("function createOnboardingDraft", start);
-  assert.ok(start >= 0 && end > start);
-  const source = appSource.slice(start, end);
-  assert.match(source, /const dialogWasOpen = onboardingDialog\.open/);
-  assert.match(source, /if \(!dialogWasOpen\) onboardingDialog\.showModal\(\)/);
-  assert.match(source, /if \(!dialogWasOpen\) \{[\s\S]*\.blur\(\)/);
-  assert.doesNotMatch(source, /onboardingDialog\.focus/);
-  assert.ok(
-    source.includes('next.querySelector("button:not([disabled]), input:not([disabled])")?.focus({ preventScroll: true });')
-  );
-});
-
 test("onboarding completion is persisted separately from connected-feature consent", () => {
   assert.match(
     appSource,

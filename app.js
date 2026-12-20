@@ -4829,7 +4829,7 @@ function preparedWidgetSize(kind, profile) {
 function openNotesConfigDialog(event) {
   rememberDialogOpener(notesConfigDialog, event, notesConfigButton, { fallback: () => notesInput });
   syncNotesConfigForm();
-  notesConfigDialog.showModal();
+  showModalDialog(notesConfigDialog);
   openWidgetSizeEditor("notes");
 }
 
@@ -5596,14 +5596,13 @@ function showOnboardingStep(step) {
     document.querySelector("#onboardingConnectedProgress").hidden = !onboardingUsedSetup;
   }
   if (step === "ready") renderOnboardingHelp();
-  const dialogWasOpen = onboardingDialog.open;
-  if (!dialogWasOpen) onboardingDialog.showModal();
+  // A first open focuses the dialog itself, so a fresh install shows no focus
+  // highlight; later steps start on their first control.
+  if (!onboardingDialog.open) {
+    showModalDialog(onboardingDialog);
+    return;
+  }
   requestAnimationFrame(() => {
-    if (!dialogWasOpen) {
-      // First opens leave focus alone so a fresh install shows no focus highlight.
-      if (onboardingDialog.contains(document.activeElement)) document.activeElement.blur();
-      return;
-    }
     next.querySelector("button:not([disabled]), input:not([disabled])")?.focus({ preventScroll: true });
   });
 }
@@ -5890,11 +5889,7 @@ function syncConnectedFeaturesToUI() {
 function showConnectedFeaturesDialog() {
   connectedFeaturesError.hidden = true;
   connectedFeaturesError.textContent = "";
-  if (typeof connectedFeaturesDialog.showModal === "function") {
-    if (!connectedFeaturesDialog.open) connectedFeaturesDialog.showModal();
-  } else {
-    connectedFeaturesDialog.setAttribute("open", "");
-  }
+  showModalDialog(connectedFeaturesDialog, { focus: declineConnectedFeaturesButton });
 }
 
 function stopConnectedFeatureWork() {
@@ -6075,7 +6070,7 @@ function openSearchConfigDialog(event) {
     state.searchWidget.customChatbotUrl
   );
   updateCustomProviderFields();
-  searchConfigDialog.showModal();
+  showModalDialog(searchConfigDialog);
   openWidgetSizeEditor("search");
 }
 
@@ -10539,6 +10534,17 @@ function rememberDialogOpener(modal, event, opener, { blurOnPointerClose = false
   });
 }
 
+// Every modal opens here. On its own, showModal() focuses the dialog's first
+// control, usually a Close button that Chrome rings after a keyboard open.
+// Focus starts on the dialog itself (it needs tabindex="-1"), or on the
+// control a dialog names: its text field, or the safe choice in a confirm.
+// An already open dialog keeps its focus.
+function showModalDialog(modal, { focus = modal } = {}) {
+  if (modal.open) return;
+  modal.showModal();
+  focus.focus({ preventScroll: true });
+}
+
 // Chained dialogs (Add, then the editor; data, then import) keep one opener.
 function inheritDialogOpener(modal, from) {
   const record = dialogOpeners.get(from);
@@ -10703,10 +10709,7 @@ function openKeyboardHelp(event) {
   closeWidgetsMenu();
   closeProfilesMenu();
   renderKeyboardHelp();
-  keyboardHelpDialog.showModal();
-  // The sheet has no field to start in. Focusing the dialog instead of its
-  // first control keeps a ring off Close and lets arrow keys scroll the sheet.
-  keyboardHelpDialog.focus({ preventScroll: true });
+  showModalDialog(keyboardHelpDialog);
 }
 
 // "?" opens the sheet wherever the selection keys work: not while typing,
@@ -10724,7 +10727,7 @@ function openDataDialog(event) {
   rememberDialogOpener(dataDialog, event, importExportButton);
   closeSettingsMenu();
   closeWidgetsMenu();
-  dataDialog.showModal();
+  showModalDialog(dataDialog);
 }
 
 function closeDataDialog() {
@@ -10741,7 +10744,7 @@ function openImportDialog(kind) {
   importDropzoneMessage.textContent = kind === "config"
     ? "Drop a configuration file here or choose a file."
     : "Drop a profile file here or choose a file.";
-  importDialog.showModal();
+  showModalDialog(importDialog);
 }
 
 function closeImportDialog() {
@@ -10897,7 +10900,7 @@ async function runDataTransfer(message, operation, { showImmediately = false } =
   const show = () => {
     shown = true;
     dataTransferStatusMessage.textContent = message;
-    if (!dataTransferStatus.open) dataTransferStatus.showModal();
+    showModalDialog(dataTransferStatus);
     document.body.setAttribute("aria-busy", "true");
   };
   const timer = showImmediately
@@ -13226,7 +13229,7 @@ function openProfileDeleteDialog(profileId, event, opener) {
   rememberDialogOpener(profileDeleteDialog, event, opener);
   profileDeleteDialog.dataset.profileId = profileId;
   profileDeleteName.textContent = profile.name;
-  profileDeleteDialog.showModal();
+  showModalDialog(profileDeleteDialog, { focus: profileDeleteDialog.querySelector("[data-close-profile-delete]") });
 }
 
 function closeProfileDeleteDialog() {
@@ -14658,7 +14661,7 @@ function confirmOpenSelection(count, event, { inWindow }) {
     openSelectionDialog.addEventListener("close", () => {
       resolve(openSelectionDialog.returnValue === "open");
     }, { once: true });
-    openSelectionDialog.showModal();
+    showModalDialog(openSelectionDialog, { focus: openSelectionDialog.querySelector("button[value='cancel']") });
   });
 }
 
@@ -14876,11 +14879,9 @@ function openEditor(tile = null, { focusTitle = true } = {}) {
 
   updateFaviconPreview();
 
-  openDialog();
   // A pointer-opened editor focuses the dialog so no field looks selected
   // before the user picks one; keyboard and Add flows start in Name.
-  if (focusTitle) fields.title.focus();
-  else dialog.focus({ preventScroll: true });
+  openDialog(focusTitle ? fields.title : dialog);
 }
 
 // ── URL Prompt (two-step add shortcut) ────────────────────────────────────
@@ -14898,8 +14899,7 @@ function openUrlPrompt(event) {
   }
   urlPromptInput.value = "";
   rememberDialogOpener(urlPromptDialog, event, addButton);
-  urlPromptDialog.showModal();
-  urlPromptInput.focus();
+  showModalDialog(urlPromptDialog, { focus: urlPromptInput });
 }
 
 function closeUrlPrompt() {
@@ -16811,25 +16811,15 @@ function openBulkAddDialog() {
   bulkUrlsInput.value = "";
   bulkUrlsHint.textContent = BULK_URLS_HINT;
 
-  if (typeof bulkAddDialog.showModal === "function") {
-    bulkAddDialog.showModal();
-  } else {
-    bulkAddDialog.setAttribute("open", "");
-  }
-
+  showModalDialog(bulkAddDialog, { focus: bulkUrlsInput });
   document.body.classList.add("modal-open");
-  bulkUrlsInput.focus();
 }
 
 // Dismissing bulk add returns to the Add dialog, keeping its typed URL.
 // A bulk add that adds everything closes both.
 function closeBulkAddDialog({ completed = false } = {}) {
   if (completed) bulkAddReturn = null;
-  if (typeof bulkAddDialog.close === "function") {
-    bulkAddDialog.close();
-  } else {
-    bulkAddDialog.removeAttribute("open");
-  }
+  bulkAddDialog.close();
 
   document.body.classList.remove("modal-open");
 }
@@ -16841,8 +16831,7 @@ function returnFromBulkAddDialog() {
   // full-grid rule applies and focus returns to the original opener instead.
   if (!pending || urlPromptDialog.open || !findOpenPosition()) return;
   if (pending.record) dialogOpeners.set(urlPromptDialog, pending.record);
-  urlPromptDialog.showModal();
-  bulkAddButton.focus();
+  showModalDialog(urlPromptDialog, { focus: bulkAddButton });
 }
 
 // The status takes the hint's slot so the dialog keeps its height. "Invalid",
@@ -16930,13 +16919,8 @@ async function handleBulkAdd(event) {
 }
 
 
-function openDialog() {
-  if (typeof dialog.showModal === "function") {
-    dialog.showModal();
-  } else {
-    dialog.setAttribute("open", "");
-  }
-
+function openDialog(focus) {
+  showModalDialog(dialog, { focus });
   document.body.classList.add("modal-open");
 }
 
@@ -16944,11 +16928,7 @@ function closeEditor() {
   editorSessionId += 1;
   setTileEditorSaving(false);
   cancelTitleFetch();
-  if (typeof dialog.close === "function") {
-    dialog.close();
-  } else {
-    dialog.removeAttribute("open");
-  }
+  dialog.close();
 
   document.body.classList.remove("modal-open");
 }

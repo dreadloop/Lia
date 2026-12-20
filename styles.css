@@ -2961,10 +2961,9 @@ textarea::placeholder {
   width: min(480px, calc(100vw - 28px));
 }
 
-/* Pointer-opened editors and the Keyboard shortcuts sheet focus the dialog
-   itself; it is not a control. */
-.tile-dialog:focus,
-.keyboard-help-dialog:focus {
+/* Dialogs that open focused on themselves (see showModalDialog); a dialog is
+   not a control, so it shows no ring. */
+dialog[tabindex="-1"]:focus {
   outline: none;
 }
 

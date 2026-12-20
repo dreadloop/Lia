@@ -334,8 +334,8 @@ test("a blocked Notes flush cancels configuration replacement before entering it
 
 test("an immediate transfer can complete in a hidden document without an animation frame", async () => {
   const controls = Array.from({ length: 5 }, () => ({ disabled: false }));
-  const status = { open: false, showModal() { this.open = true; }, close() { this.open = false; } };
-  const { policy } = loadFunctions(["runDataTransfer", "scheduleProfileViewCommit"], {
+  const status = { open: false, showModal() { this.open = true; }, close() { this.open = false; }, focus() {} };
+  const { policy } = loadFunctions(["runDataTransfer", "scheduleProfileViewCommit", "showModalDialog"], {
     dataTransferInProgress: false,
     exportConfigButton: controls[0], exportProfileButton: controls[1], importConfigButton: controls[2],
     importProfileButton: controls[3], importDropzone: controls[4], dataTransferStatus: status,

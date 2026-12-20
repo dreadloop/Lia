@@ -103,3 +103,112 @@ test('turning Online features off leaves no opener record for a later dialog', a
   await settleFrames(liaPage);
   expect(await focusedIs(liaPage, 'searchInput')).toBe(true);
 });
+
+// Where each dialog puts focus when it opens, by keyboard where one exists.
+// Close never starts focused: Chrome would ring it after a keyboard open.
+// Dialogs with nothing to type start on themselves, forms on their field, and
+// confirms on their safe choice. Every dialog on the page needs a row.
+async function pressOn(page, selector) {
+  await page.locator(selector).first().focus();
+  await page.keyboard.press('Enter');
+}
+
+const DIALOG_FOCUS = [
+  ['keyboardHelpDialog', 'keyboardHelpDialog', async (page) => {
+    await page.locator('body').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('Shift+Slash');
+  }],
+  ['dataDialog', 'dataDialog', async (page) => {
+    await pressOn(page, '#settingsButton');
+    await pressOn(page, '#importExportButton');
+  }],
+  ['importDialog', 'importDialog', async (page) => {
+    await pressOn(page, '#settingsButton');
+    await pressOn(page, '#importExportButton');
+    await pressOn(page, '#importConfigButton');
+  }],
+  ['dataTransferStatus', 'dataTransferStatus', (page) => page.evaluate(() => {
+    runDataTransfer('Exporting…', () => new Promise(() => {}), { showImmediately: true });
+  })],
+  ['searchConfigDialog', 'searchConfigDialog', (page) => pressOn(page, '#searchConfigButton')],
+  ['notesConfigDialog', 'notesConfigDialog', async (page) => {
+    await page.locator('#widgetsButton').click();
+    await page.locator('.settings-row').filter({ hasText: 'Notes' }).locator('label.switch').click();
+    await expect(page.locator('#notesWidget')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await pressOn(page, '#notesConfigButton');
+  }],
+  ['urlPromptDialog', 'urlPromptInput', (page) => pressOn(page, '#addTileButton')],
+  ['bulkAddDialog', 'bulkUrlsInput', async (page) => {
+    await pressOn(page, '#addTileButton');
+    await pressOn(page, '#bulkAddButton');
+  }],
+  ['tileDialog', 'tileTitle', (page) => pressOn(page, '.tile-edit')],
+  ['profileDeleteDialog', 'profileDeleteCancel', async (page) => {
+    await page.evaluate(async () => {
+      await storageSet(PROFILES_ENABLED_KEY, true);
+      state.profilesEnabled = true;
+      updateProfilesVisibility();
+      await handleAddProfile();
+    });
+    await pressOn(page, '#profilesButton');
+    await pressOn(page, '[data-profile-action="delete"]');
+  }],
+  ['openSelectionDialog', 'openSelectionCancel', (page) => page.evaluate(() => {
+    confirmOpenSelection(11, { detail: 0 }, { inWindow: false });
+  })],
+  ['connectedFeaturesDialog', 'declineConnectedFeaturesButton', async (page) => {
+    await declineOnlineFeatures(page);
+    await useChatMode(page);
+    await page.locator('#searchInput').focus();
+    await page.keyboard.type('lia');
+    await page.keyboard.press('Enter');
+  }],
+  ['onboardingDialog', 'onboardingDialog', (page) => page.evaluate(() => showOnboardingStep('welcome'))]
+];
+
+// Confirm buttons have no IDs; these name them for the table.
+const FOCUS_TARGETS = {
+  profileDeleteCancel: '#profileDeleteDialog [data-close-profile-delete]',
+  openSelectionCancel: "#openSelectionDialog button[value='cancel']"
+};
+
+test('every dialog on the page has a row in the focus table', async ({ liaPage }) => {
+  const ids = await liaPage.evaluate(() => [...document.querySelectorAll('dialog')].map((dialog) => dialog.id));
+  expect(ids.sort()).toEqual(DIALOG_FOCUS.map(([id]) => id).sort());
+});
+
+test.describe('dialogs open with focus on the dialog, its field, or the safe choice', () => {
+  test.use({ seedShortcuts: true });
+
+  for (const [id, target, open] of DIALOG_FOCUS) {
+    test(id, async ({ liaPage }) => {
+      await open(liaPage);
+      await expect(liaPage.locator(`#${id}`)).toBeVisible();
+      const focused = liaPage.locator(FOCUS_TARGETS[target] || `#${target}`);
+      await expect(focused).toBeFocused();
+      expect(await liaPage.evaluate(() => document.activeElement.matches('[aria-label="Close"]'))).toBe(false);
+      if (target === id) await expect(focused).toHaveCSS('outline-style', 'none');
+    });
+  }
+
+  test('onboarding starts on the dialog, and each later step on its first control', async ({ context, extensionId }) => {
+    const page = context.pages()[0] || await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/newtab.html`);
+    await page.locator('#controlBar:not(.is-loading)').waitFor();
+    await expect(page.locator('#onboardingDialog')).toBeFocused();
+    await pressOn(page, '#startOnboardingButton');
+    await expect(page.locator('#onboardingSetupStep input[name="onboardingTheme"][value="auto"]')).toBeFocused();
+  });
+
+  // The table opens the editor by keyboard; a pointer open starts on the dialog.
+  test('tileDialog opened by pointer', async ({ liaPage }) => {
+    await liaPage.locator('.tile').first().hover();
+    await liaPage.locator('.tile-edit').first().click();
+    const editor = liaPage.locator('#tileDialog');
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveCSS('outline-style', 'none');
+    await liaPage.keyboard.press('Tab');
+    await expect(liaPage.locator('#tileTitle')).toBeFocused();
+  });
+});
