@@ -9,6 +9,9 @@ test("? opens the sheet and Escape closes it", async ({ liaPage }) => {
   await liaPage.locator("body").click({ position: { x: 5, y: 5 } });
   await liaPage.keyboard.press("Shift+Slash");
   await expect(sheet(liaPage)).toBeVisible();
+  // The sheet itself takes focus, so Close shows no focus ring on open.
+  await expect(sheet(liaPage)).toBeFocused();
+  await expect(sheet(liaPage)).toHaveCSS("outline-style", "none");
   await expect(liaPage.locator(".keyboard-help-section h3")).toHaveText([
     "Anywhere on the page", "Mouse", "Search", "Select shortcuts"
   ]);
@@ -53,7 +56,10 @@ test("Settings opens the sheet, and a keyboard open returns focus to Settings", 
   await liaPage.locator("#keyboardHelpButton").focus();
   await liaPage.keyboard.press("Enter");
   await expect(sheet(liaPage)).toBeVisible();
+  await expect(sheet(liaPage)).toBeFocused();
   await expect(liaPage.locator("#settingsMenu")).toBeHidden();
+  await liaPage.keyboard.press("Tab");
+  await expect(liaPage.locator("#closeKeyboardHelpButton")).toBeFocused();
 
   await liaPage.locator("#closeKeyboardHelpButton").click();
   await expect(sheet(liaPage)).toBeHidden();

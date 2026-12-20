@@ -10704,6 +10704,9 @@ function openKeyboardHelp(event) {
   closeProfilesMenu();
   renderKeyboardHelp();
   keyboardHelpDialog.showModal();
+  // The sheet has no field to start in. Focusing the dialog instead of its
+  // first control keeps a ring off Close and lets arrow keys scroll the sheet.
+  keyboardHelpDialog.focus({ preventScroll: true });
 }
 
 // "?" opens the sheet wherever the selection keys work: not while typing,

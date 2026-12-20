@@ -2961,8 +2961,10 @@ textarea::placeholder {
   width: min(480px, calc(100vw - 28px));
 }
 
-/* Pointer-opened editors focus the dialog itself; it is not a control. */
-.tile-dialog:focus {
+/* Pointer-opened editors and the Keyboard shortcuts sheet focus the dialog
+   itself; it is not a control. */
+.tile-dialog:focus,
+.keyboard-help-dialog:focus {
   outline: none;
 }
 
