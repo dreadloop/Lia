@@ -3401,20 +3401,26 @@ dialog[tabindex="-1"]:focus {
   opacity: 1;
 }
 
-.dialog-icon-preview[data-refresh-state="loading"] .dialog-icon-refresh-glyph {
-  animation: dialog-icon-refresh-spin 700ms linear infinite;
+/* The glyphs share one cell and switch by visibility, so a result glyph stays
+   while the overlay fades out instead of the spinner showing through it. */
+.dialog-icon-refresh-overlay > svg {
+  grid-area: 1 / 1;
+  visibility: hidden;
 }
 
 .dialog-icon-refresh-success-glyph,
-.dialog-icon-refresh-failed-glyph,
-.dialog-icon-preview[data-refresh-state="successful"] .dialog-icon-refresh-glyph,
-.dialog-icon-preview[data-refresh-state="failed"] .dialog-icon-refresh-glyph {
-  display: none;
+.dialog-icon-refresh-failed-glyph {
+  transition: visibility 120ms;
+}
+
+.dialog-icon-preview[data-refresh-state="loading"] .dialog-icon-refresh-glyph {
+  visibility: visible;
+  animation: dialog-icon-refresh-spin 700ms linear infinite;
 }
 
 .dialog-icon-preview[data-refresh-state="successful"] .dialog-icon-refresh-success-glyph,
 .dialog-icon-preview[data-refresh-state="failed"] .dialog-icon-refresh-failed-glyph {
-  display: block;
+  visibility: visible;
 }
 
 .dialog-icon-action-button {
