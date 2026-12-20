@@ -61,7 +61,7 @@ test('failed configuration replacement retains committed state and schedules cle
     profileIndexValue: value => value, profileRecordKey: id => `profile:${id}`,
     PROFILES_INDEX_KEY: 'index', ACTIVE_PROFILE_KEY: 'active', HOT_PROFILE_RECORD_KEY: 'hot',
     PROFILES_ENABLED_KEY: 'enabled', CONTROL_BAR_POSITION_KEY: 'position',
-    AUTO_HIDE_CONTROL_BAR_KEY: 'autoHide', PROFILE_KEYBOARD_SHORTCUTS_KEY: 'keyboard',
+    AUTO_HIDE_CONTROL_BAR_KEY: 'autoHide',
     persistThenCommit,
     persistProfileStorage: async items => { attempted = items; throw failure; }
   });

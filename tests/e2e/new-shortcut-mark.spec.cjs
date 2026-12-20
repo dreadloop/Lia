@@ -216,8 +216,7 @@ test.describe("never marking", () => {
       incoming.tiles.push({ id: "imported-tile", title: "Imported", url: "https://imported.example/", image: "", x: 0, y: 0 });
       await applyImportedConfig({
         profiles: [incoming], activeProfileId: incoming.id, profilesEnabled: false,
-        controlBarPosition: state.controlBarPosition, autoHideControlBar: false,
-        profileKeyboardShortcutsEnabled: true
+        controlBarPosition: state.controlBarPosition, autoHideControlBar: false
       });
     });
     await expect(liaPage.locator(".tile")).toHaveCount(2);

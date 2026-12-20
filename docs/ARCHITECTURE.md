@@ -1551,10 +1551,7 @@ true.
 
 `renderKeyboardHelp` rebuilds the sheet on each open, so it hides Search rows
 while Search is hidden, the Search and Notes gestures while both are hidden,
-and the profile row while profiles or **Switch profiles
-with ⌥1 to ⌥5** is off. That Settings label takes its key caps from the same
-row through `renderProfileKeyboardShortcutsKeys`, so it shows ⌥1 to ⌥5 on macOS
-and Alt+1 to Alt+5 elsewhere. `handleKeyboardHelpShortcut` opens it on `?` under
+and the profile row while profiles are off. `handleKeyboardHelpShortcut` opens it on `?` under
 the selection keys' `selectionShortcutsBlocked` rules (not in a text field, a
 dialog, an open menu, a drag, or a selection box) and ignores Cmd and Ctrl
 unless AltGr typed the `?`. The sheet stores nothing and makes no request.
@@ -1647,12 +1644,15 @@ the background preload is skipped whenever `bgType` and `bgVal` are
 unchanged. Position-only or title-only cross-tab changes therefore skip icon
 re-decoding and background re-decoding entirely.
 
-The optional global profile-switching shortcut maps physical `Digit1` through
-`Digit5` keys to the ordered profile summaries and delegates to the same switch
-path. It requires Option/Alt without any other modifier, ignores AltGraph,
-repeats, composition, editable controls, and open dialogs, and defaults on.
-The global preference is persisted before its live state and toggle are
-committed.
+The profile-switching shortcut maps physical `Digit1` through `Digit5` keys to
+the ordered profile summaries and delegates to the same switch path. It works
+whenever profiles are on and has no setting of its own. It requires Option/Alt
+without any other modifier and ignores AltGraph, repeats, composition, editable
+controls, open dialogs, and drags. With two or more profiles,
+`renderProfilesMenu` sets `aria-keyshortcuts` on each row's name button, so
+screen readers announce its keys; the menu shows no key labels. Lia once stored an on/off switch in `liaProfileKeyboardShortcuts:v1`;
+`loadProfilesState` reads it in its startup batch and removes it when present,
+logging a failed removal so the next load tries again.
 
 The fixed `/` shortcut focuses the visible search input only while the page is
 idle. It is suppressed for editable targets, modifiers, composition, repeats,

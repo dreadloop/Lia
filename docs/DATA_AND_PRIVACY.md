@@ -15,7 +15,7 @@ titles and remote images.
 | `liaProfilesEnabled:v1` | Whether the profile switcher is shown |
 | `liaControlBarPosition:v1` | Global control-bar edge (`top`, `right`, `bottom`, or `left`) |
 | `liaAutoHideControlBar:v1` | Global control-bar auto-hide preference (`true` or `false`) |
-| `liaProfileKeyboardShortcuts:v1` | Whether Option/Alt + 1–5 profile switching is enabled |
+| `liaProfileKeyboardShortcuts:v1` | Retired on/off switch for Option/Alt + 1–5 profile switching. Nothing reads it, and a load that finds it removes it |
 | `liaConnectedFeaturesConsent:v1` | Installation-local `accepted` or `declined` choice; never exported or imported |
 | `liaEmptyProfileHintDismissed:v1` | Installation-local empty-profile tip dismissal; only `true` dismisses it; never exported or imported |
 | `liaOnboardingStatus:v1` | Installation-local `in-progress` or `completed` setup state; never exported or imported |
@@ -38,9 +38,11 @@ titles and remote images.
 Lia stays compatible with the storage layout shipped in tag `v1.0.0`: the
 `liaProfilesIndex:v3` index, independent `liaProfile:v2:<profile-id>` records,
 the v1 preference keys (`liaProfilesEnabled:v1`, `liaControlBarPosition:v1`,
-`liaAutoHideControlBar:v1`, `liaProfileKeyboardShortcuts:v1`,
-`liaConnectedFeaturesConsent:v1`, `liaOnboardingStatus:v1`, and
-`liaActiveProfileId:v1`), and durable `liaProfileAsset:v1:<asset-id>` records.
+`liaAutoHideControlBar:v1`, `liaConnectedFeaturesConsent:v1`,
+`liaOnboardingStatus:v1`, and `liaActiveProfileId:v1`), and durable
+`liaProfileAsset:v1:<asset-id>` records. The v1 key
+`liaProfileKeyboardShortcuts:v1` is retired: Option/Alt + 1–5 always works
+while profiles are on, and a load removes the old value.
 Keys added since that tag, such as `liaEmptyProfileHintDismissed:v1`,
 `liaProfileAssetCleanup:v1`, `liaContextMenuState:v1`, and
 `liaUnseenShortcuts:v1`, are optional, and a missing key takes its default.
@@ -232,9 +234,10 @@ Current exports have:
 ```
 
 A configuration export also contains `profilesEnabled`, `controlBarPosition`,
-`autoHideControlBar`, `profileKeyboardShortcutsEnabled`, `activeProfileId`, and
-`profiles`. A profile export contains `profile`. Theme travels inside each
-profile's `settings.theme`, not at the configuration root. Uploaded images
+`autoHideControlBar`, `activeProfileId`, and `profiles`. Older exports may
+also carry `profileKeyboardShortcutsEnabled`, which imports ignore. A profile
+export contains `profile`. Theme travels inside each profile's
+`settings.theme`, not at the configuration root. Uploaded images
 appear as Base64 data URLs in the top-level `assets` table and profile fields
 refer to table IDs, preventing duplicate embedding. Remote-image cache bodies
 are never exported.

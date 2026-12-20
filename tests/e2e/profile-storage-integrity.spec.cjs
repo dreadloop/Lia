@@ -154,8 +154,7 @@ test.describe("with saved shortcuts", () => {
         return originalPrepare(...args);
       };
       globalThis.importOutcome = applyImportedConfig({ profiles, activeProfileId: state.activeProfileId,
-        profilesEnabled: true, controlBarPosition: state.controlBarPosition, autoHideControlBar: true,
-        profileKeyboardShortcutsEnabled: true }).then(() => 'saved', error => error.name);
+        profilesEnabled: true, controlBarPosition: state.controlBarPosition, autoHideControlBar: true }).then(() => 'saved', error => error.name);
     });
     await liaPage.waitForFunction(() => globalThis.importPaused);
     await second.evaluate(async id => {

@@ -168,8 +168,7 @@ test.describe("with saved shortcuts", () => {
       const blocker = enqueueActiveProfileSave(() => new Promise(resolve => { release = resolve; entered(); }));
       await started;
       const config = { profiles: [structuredClone(state.activeProfile)], activeProfileId: state.activeProfileId,
-        profilesEnabled: false, controlBarPosition: state.controlBarPosition, autoHideControlBar: true,
-        profileKeyboardShortcutsEnabled: true };
+        profilesEnabled: false, controlBarPosition: state.controlBarPosition, autoHideControlBar: true };
       const importing = applyImportedConfig(config);
       await Promise.resolve();
       await Promise.resolve();

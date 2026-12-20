@@ -76,14 +76,13 @@ test("clicking the backdrop closes the sheet", async ({ liaPage }) => {
 test("rows for features that are off are hidden", async ({ liaPage }) => {
   await liaPage.evaluate(() => {
     state.profilesEnabled = true;
-    state.profileKeyboardShortcutsEnabled = true;
   });
   await liaPage.evaluate(() => openKeyboardHelp());
   expect(await actions(liaPage)).toEqual(expect.arrayContaining(["Focus Search", "Switch profiles", "Search in this tab", "Resize Search or Notes"]));
   await liaPage.keyboard.press("Escape");
 
   await liaPage.evaluate(() => {
-    state.profileKeyboardShortcutsEnabled = false;
+    state.profilesEnabled = false;
     state.searchWidget = { ...state.searchWidget, enabled: false };
     state.notesWidget = { ...state.notesWidget, enabled: false };
   });

@@ -814,15 +814,6 @@ dialog .segmented span {
   padding-left: 12px;
 }
 
-.settings-row.is-unavailable > span:first-child,
-.settings-row.is-unavailable .slider {
-  opacity: 0.5;
-}
-
-.settings-row.is-unavailable .slider {
-  cursor: not-allowed;
-}
-
 /* Buttons answer hover with a fill change. Nothing lifts or moves. */
 .icon-button,
 .add-shortcut-button,

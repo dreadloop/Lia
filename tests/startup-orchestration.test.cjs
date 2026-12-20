@@ -131,7 +131,7 @@ test("startup timing preserves the first atomic-view commit", () => {
   assert.doesNotMatch(source, /performance\.mark\("lia:atomic-view-committed"\)/);
 });
 
-function createStartupStateHarness({ hot, record, indexName }) {
+function createStartupStateHarness({ hot, record, indexName, retiredShortcutSwitch }) {
   const profile = { id: "b", name: "Renamed", tiles: [], settings: {} };
   const bytes = (value) => Buffer.byteLength(JSON.stringify(value));
   const writes = [];
@@ -145,6 +145,8 @@ function createStartupStateHarness({ hot, record, indexName }) {
     "profile:b": record || profile
   };
   if (hot) stored.hot = hot;
+  if (retiredShortcutSwitch !== undefined) stored.kbd = retiredShortcutSwitch;
+  const removed = [];
   const state = { profiles: [], activeProfile: null };
   const harness = loadFunctions([
     "loadProfilesState", "normalizeProfilesIndex", "profilesIndexIsComplete", "profileSummariesMatch",
@@ -152,11 +154,12 @@ function createStartupStateHarness({ hot, record, indexName }) {
     "storageValueFingerprint", "profileIndexValue"
   ], {
     state, writes, reads, stored,
+    storageRemove: async (key) => { removed.push(key); },
     ICON_CACHE_KEY: "icons", FAILED_ICON_URLS_KEY: "failed", BACKGROUND_CACHE_KEY: "bg",
     BACKGROUND_DERIVATIVE_CACHE_KEY: "bgd", PENDING_ADD_REQUESTS_KEY: "pending", UNSEEN_SHORTCUTS_KEY: "unseen",
     loadUnseenShortcuts() {},
     PROFILES_ENABLED_KEY: "enabled", CONTROL_BAR_POSITION_KEY: "pos", AUTO_HIDE_CONTROL_BAR_KEY: "hide",
-    PROFILE_KEYBOARD_SHORTCUTS_KEY: "kbd", CONNECTED_FEATURES_CONSENT_KEY: "consent",
+    RETIRED_PROFILE_KEYBOARD_SHORTCUTS_KEY: "kbd", CONNECTED_FEATURES_CONSENT_KEY: "consent",
     ONBOARDING_STATUS_KEY: "onboarding", EMPTY_PROFILE_HINT_DISMISSED_KEY: "hint",
     PROFILES_INDEX_KEY: "index", ACTIVE_PROFILE_KEY: "active", HOT_PROFILE_RECORD_KEY: "hot",
     ONBOARDING_IN_PROGRESS: "in-progress", ONBOARDING_COMPLETED: "completed",
@@ -176,8 +179,20 @@ function createStartupStateHarness({ hot, record, indexName }) {
     externalizeProfilesAssets: async () => {},
     recoverCurrentIndexedProfiles: async () => { throw new Error("unexpected recovery"); }
   });
-  return Object.assign(harness, { profile });
+  return Object.assign(harness, { profile, removed });
 }
+
+test("startup removes the retired profile shortcut switch, whatever it held, and keeps the keys on", async () => {
+  for (const value of [false, true]) {
+    const h = createStartupStateHarness({ indexName: "Renamed", retiredShortcutSwitch: value });
+    await h.policy.loadProfilesState({ includeCacheState: true });
+    assert.deepEqual(h.removed, ["kbd"]);
+    assert.equal("profileKeyboardShortcutsEnabled" in h.state, false);
+  }
+  const clean = createStartupStateHarness({ indexName: "Renamed" });
+  await clean.policy.loadProfilesState({ includeCacheState: true });
+  assert.deepEqual(clean.removed, []);
+});
 
 test("startup trusts a hot mirror that agrees with the index with a single read", async () => {
   const h = createStartupStateHarness({

@@ -66,8 +66,7 @@ test('configuration replacement wins over saves queued during asset preparation 
     incoming.settings.theme = 'dark';
     const config = {
       profiles: [incoming], activeProfileId: incoming.id, profilesEnabled: false,
-      controlBarPosition: state.controlBarPosition, autoHideControlBar: false,
-      profileKeyboardShortcutsEnabled: true
+      controlBarPosition: state.controlBarPosition, autoHideControlBar: false
     };
     const original = externalizeProfilesAssets;
     let release, entered;
@@ -151,8 +150,7 @@ test("a cancelled configuration import keeps the existing view and reports no su
     const profiles = structuredClone(await loadAllProfileRecords());
     const payload = { format: EXPORT_FORMAT, version: EXPORT_VERSION, type: "config", assets: [], profiles,
       activeProfileId: oldProfile, profilesEnabled: state.profilesEnabled,
-      controlBarPosition: state.controlBarPosition, autoHideControlBar: state.autoHideControlBar,
-      profileKeyboardShortcutsEnabled: state.profileKeyboardShortcutsEnabled };
+      controlBarPosition: state.controlBarPosition, autoHideControlBar: state.autoHideControlBar };
     const originalFlush = flushNotesDraft, originalAlert = alert, originalConfirm = confirm;
     const messages = [];
     flushNotesDraft = async () => false;

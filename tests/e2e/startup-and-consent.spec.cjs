@@ -181,7 +181,6 @@ test.describe("fresh installation", () => {
     await expect(liaPage.locator("#notesWidget")).toBeHidden();
     await expect(liaPage.locator("#profilesContainer")).toBeHidden();
     await expect(liaPage.locator("#autoHideControlBarToggle")).not.toBeChecked();
-    await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).toBeChecked();
     await expect(liaPage.locator("#controlBar")).not.toHaveClass(/is-auto-hiding/);
     await expect(liaPage.locator("#controlBar")).toHaveAttribute("data-position", "right");
     await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "opaque");

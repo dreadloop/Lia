@@ -7,7 +7,9 @@ function markStartupOnce(name) {
 const PROFILES_ENABLED_KEY = "liaProfilesEnabled:v1";
 const CONTROL_BAR_POSITION_KEY = "liaControlBarPosition:v1";
 const AUTO_HIDE_CONTROL_BAR_KEY = "liaAutoHideControlBar:v1";
-const PROFILE_KEYBOARD_SHORTCUTS_KEY = "liaProfileKeyboardShortcuts:v1";
+// Lia once stored an on/off switch for Option/Alt + 1–5 here. The keys are
+// always on now, and a load that finds the old value removes it.
+const RETIRED_PROFILE_KEYBOARD_SHORTCUTS_KEY = "liaProfileKeyboardShortcuts:v1";
 const CONNECTED_FEATURES_CONSENT_KEY = "liaConnectedFeaturesConsent:v1";
 const EMPTY_PROFILE_HINT_DISMISSED_KEY = "liaEmptyProfileHintDismissed:v1";
 const ONBOARDING_STATUS_KEY = "liaOnboardingStatus:v1";
@@ -299,7 +301,6 @@ const {
 } = globalThis.LiaNewShortcutPolicy;
 const {
   SETUP_TIPS,
-  findRow: findKeyboardHelpRow,
   highlightRows: keyboardHelpHighlightRows,
   keyParts: keyboardHelpKeyParts,
   platformKind,
@@ -411,7 +412,6 @@ const state = {
   profilesEnabled: false,
   controlBarPosition: DEFAULT_CONTROL_BAR_POSITION,
   autoHideControlBar: false,
-  profileKeyboardShortcutsEnabled: true,
   connectedFeaturesConsent: null,
   onboardingStatus: null,
   emptyProfileHintDismissed: false,
@@ -644,8 +644,6 @@ const addProfileButton = document.querySelector("#addProfileButton");
 const widgetsButton = document.querySelector("#widgetsButton");
 const widgetsMenu = document.querySelector("#widgetsMenu");
 const enableProfilesToggle = document.querySelector("#enableProfilesToggle");
-const profileKeyboardShortcutsToggle = document.querySelector("#profileKeyboardShortcutsToggle");
-const profileKeyboardShortcutsRow = document.querySelector("#profileKeyboardShortcutsRow");
 const connectedFeaturesToggle = document.querySelector("#connectedFeaturesToggle");
 const onboardingDialog = document.querySelector("#onboardingDialog");
 const onboardingWelcomeStep = document.querySelector("#onboardingWelcomeStep");
@@ -1055,7 +1053,6 @@ function bindSecondaryListeners() {
   bulkAddButton.addEventListener("click", openBulkAddDialog);
   importExportButton.addEventListener("click", openDataDialog);
   keyboardHelpButton.addEventListener("click", openKeyboardHelp);
-  renderProfileKeyboardShortcutsKeys();
   closeKeyboardHelpButton.addEventListener("click", () => keyboardHelpDialog.close());
   bindDialogBackdropDismiss(keyboardHelpDialog, () => keyboardHelpDialog.close());
   onboardingHiddenActionsToggle.addEventListener("click", () => {
@@ -1336,11 +1333,6 @@ function bindSecondaryListeners() {
     }
   });
 
-  profileKeyboardShortcutsToggle.checked = state.profileKeyboardShortcutsEnabled;
-  profileKeyboardShortcutsToggle.addEventListener("change", () => {
-    void setProfileKeyboardShortcutsEnabled(profileKeyboardShortcutsToggle.checked)
-      .catch(reportStorageChangeError);
-  });
   syncConnectedFeaturesToUI();
 
   controlBarPositionInputs.forEach((input) => {
@@ -2051,13 +2043,6 @@ async function synchronizeExternalStorageChanges(changes) {
     );
     syncAutoHideControlBarToUI();
     applyControlBarAutoHide();
-  }
-
-  if (changes[PROFILE_KEYBOARD_SHORTCUTS_KEY]) {
-    state.profileKeyboardShortcutsEnabled = (
-      changes[PROFILE_KEYBOARD_SHORTCUTS_KEY].newValue !== false
-    );
-    profileKeyboardShortcutsToggle.checked = state.profileKeyboardShortcutsEnabled;
   }
 
   if (typeof CONNECTED_FEATURES_CONSENT_KEY !== "undefined"
@@ -10510,33 +10495,6 @@ async function setTheme(value) {
   await saveSettings();
 }
 
-async function setProfileKeyboardShortcutsEnabled(value) {
-  const candidate = value === true;
-  if (candidate === state.profileKeyboardShortcutsEnabled) {
-    profileKeyboardShortcutsToggle.checked = candidate;
-    return;
-  }
-
-  profileKeyboardShortcutsToggle.disabled = true;
-  try {
-    await storageSet(PROFILE_KEYBOARD_SHORTCUTS_KEY, candidate);
-    state.profileKeyboardShortcutsEnabled = candidate;
-    profileKeyboardShortcutsToggle.checked = candidate;
-  } catch (error) {
-    profileKeyboardShortcutsToggle.checked = state.profileKeyboardShortcutsEnabled;
-    throw error;
-  } finally {
-    syncProfileKeyboardShortcutsAvailability();
-  }
-}
-
-// The shortcuts keep their saved value while profiles are off. The keyboard
-// handler ignores them until profiles are turned back on.
-function syncProfileKeyboardShortcutsAvailability() {
-  profileKeyboardShortcutsToggle.disabled = !state.profilesEnabled;
-  profileKeyboardShortcutsRow.classList.toggle("is-unavailable", !state.profilesEnabled);
-}
-
 function applyControlBarAutoHide() {
   controlBar.classList.toggle("is-auto-hiding", state.autoHideControlBar);
   if (!state.autoHideControlBar) {
@@ -10633,7 +10591,7 @@ function keyboardHelpFeatures() {
   return {
     search: state.searchWidget.enabled,
     widgets: state.searchWidget.enabled || state.notesWidget.enabled,
-    profileSwitching: state.profilesEnabled && state.profileKeyboardShortcutsEnabled
+    profileSwitching: state.profilesEnabled
   };
 }
 
@@ -10698,15 +10656,6 @@ function keyboardHelpRowElement(row, platform) {
     .flatMap((part, index) => (index ? [" ", part] : [part])));
   item.append(action, keys);
   return item;
-}
-
-// The Settings label shows the same keys as the sheet's row, for this platform.
-function renderProfileKeyboardShortcutsKeys() {
-  const keys = document.querySelector("#profileKeyboardShortcutsKeys");
-  if (!keys) return;
-  keys.replaceChildren();
-  appendKeyboardHelpParts(keys, keyboardHelpKeyParts(findKeyboardHelpRow("Switch profiles"), platformKind(currentPlatform()))
-    .flatMap((part, index) => (index ? [" ", part] : [part])));
 }
 
 // Rebuilt on every open so it hides rows for features that are off now.
@@ -10832,7 +10781,6 @@ async function exportConfig() {
           profilesEnabled: state.profilesEnabled,
           controlBarPosition: state.controlBarPosition,
           autoHideControlBar: state.autoHideControlBar,
-          profileKeyboardShortcutsEnabled: state.profileKeyboardShortcutsEnabled,
           activeProfileId: state.activeProfileId,
           assets: sortedExportAssets(context.assets),
           profiles
@@ -11310,8 +11258,7 @@ function validateConfigExport(payload) {
     activeProfileId,
     profilesEnabled: payload.profilesEnabled === true,
     controlBarPosition: sanitizeControlBarPosition(payload.controlBarPosition),
-    autoHideControlBar,
-    profileKeyboardShortcutsEnabled: payload.profileKeyboardShortcutsEnabled !== false
+    autoHideControlBar
   };
 }
 
@@ -11363,8 +11310,7 @@ async function applyImportedConfigUnlocked(config) {
             ...assetItems,
             [PROFILES_ENABLED_KEY]: config.profilesEnabled,
             [CONTROL_BAR_POSITION_KEY]: config.controlBarPosition,
-            [AUTO_HIDE_CONTROL_BAR_KEY]: config.autoHideControlBar,
-            [PROFILE_KEYBOARD_SHORTCUTS_KEY]: config.profileKeyboardShortcutsEnabled
+            [AUTO_HIDE_CONTROL_BAR_KEY]: config.autoHideControlBar
           }
         });
       }
@@ -11388,7 +11334,6 @@ async function applyImportedConfigUnlocked(config) {
   state.profilesEnabled = config.profilesEnabled;
   state.controlBarPosition = config.controlBarPosition;
   state.autoHideControlBar = config.autoHideControlBar;
-  state.profileKeyboardShortcutsEnabled = config.profileKeyboardShortcutsEnabled;
   state.settings = nextView.settings;
   state.tiles = nextView.tiles;
   state.searchWidget = nextView.searchWidget;
@@ -11406,7 +11351,6 @@ async function applyImportedConfigUnlocked(config) {
   }
   scheduleProfileAssetCleanup(previousAssetRefs);
   enableProfilesToggle.checked = state.profilesEnabled;
-  profileKeyboardShortcutsToggle.checked = state.profileKeyboardShortcutsEnabled;
   applyControlBarPosition();
   applyTheme();
   updateProfilesVisibility();
@@ -11536,7 +11480,7 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
     PROFILES_ENABLED_KEY,
     CONTROL_BAR_POSITION_KEY,
     AUTO_HIDE_CONTROL_BAR_KEY,
-    PROFILE_KEYBOARD_SHORTCUTS_KEY,
+    RETIRED_PROFILE_KEYBOARD_SHORTCUTS_KEY,
     CONNECTED_FEATURES_CONSENT_KEY,
     ONBOARDING_STATUS_KEY,
     EMPTY_PROFILE_HINT_DISMISSED_KEY,
@@ -11563,7 +11507,13 @@ async function loadProfilesState({ includeCacheState = false } = {}) {
   }
   state.profilesEnabled = base[PROFILES_ENABLED_KEY] === true;
   state.controlBarPosition = sanitizeControlBarPosition(base[CONTROL_BAR_POSITION_KEY]);
-  state.profileKeyboardShortcutsEnabled = base[PROFILE_KEYBOARD_SHORTCUTS_KEY] !== false;
+  if (base[RETIRED_PROFILE_KEYBOARD_SHORTCUTS_KEY] !== undefined) {
+    // Nothing reads the old switch, so a failed removal only leaves it for the
+    // next load to try again.
+    storageRemove(RETIRED_PROFILE_KEYBOARD_SHORTCUTS_KEY).catch((error) => {
+      console.warn("Failed to remove the retired profile shortcut setting:", error);
+    });
+  }
   state.connectedFeaturesConsent = sanitizeConnectedFeaturesConsent(
     base[CONNECTED_FEATURES_CONSENT_KEY]
   );
@@ -12481,7 +12431,6 @@ function updateProfilesVisibility() {
   controlBar.classList.remove("is-loading");
   markStartupOnce("lia:atomic-view-committed");
   profilesContainer.hidden = !state.profilesEnabled;
-  syncProfileKeyboardShortcutsAvailability();
   updateProfileSwitcher();
   if (!state.profilesEnabled) {
     closeProfilesMenu();
@@ -12619,8 +12568,11 @@ function renderProfilesMenu() {
   if (profilesMenu.hidden) return;
   const atLimit = state.profiles.length >= MAX_PROFILES;
   const fragment = document.createDocumentFragment();
+  // Option/Alt + 1–5 picks a profile by its place in this list. With one
+  // profile there is nothing to switch to.
+  const announceKeys = state.profiles.length > 1;
 
-  for (const profile of state.profiles) {
+  for (const [index, profile] of state.profiles.entries()) {
     const isActive = profile.id === state.activeProfileId;
     const row = document.createElement("div");
     row.className = "profile-row" + (isActive ? " active" : "");
@@ -12635,6 +12587,8 @@ function renderProfilesMenu() {
     nameBtn.textContent = profile.name;
     nameBtn.title = profile.name;
     if (isActive) nameBtn.setAttribute("aria-current", "true");
+
+    if (announceKeys) nameBtn.setAttribute("aria-keyshortcuts", `Alt+${index + 1}`);
 
     // Action buttons
     const actions = document.createElement("div");
@@ -13354,7 +13308,7 @@ function profileIdForKeyboardShortcut(event, profiles) {
 }
 
 function handleProfileKeyboardShortcut(event) {
-  if (!state.profilesEnabled || !state.profileKeyboardShortcutsEnabled
+  if (!state.profilesEnabled
       || document.querySelector("dialog[open]") || state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing) return;
   const profileId = profileIdForKeyboardShortcut(event, state.profiles);
   if (!profileId) return;

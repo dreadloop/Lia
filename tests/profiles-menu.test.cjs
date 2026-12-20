@@ -95,6 +95,20 @@ test("rendering tags each row's actions for delegation and follows the profile l
   assert.equal(full.profilesMenu.querySelector(".profiles-limit-note") !== null, true);
 });
 
+test("with two or more profiles each name button announces its Option/Alt number", () => {
+  const shortcutsOf = (h) => h.rows().map((node) => node.querySelector(".profile-row-name").getAttribute("aria-keyshortcuts"));
+
+  const several = menuHarness({ profileCount: 3 });
+  several.policy.renderProfilesMenu();
+  assert.deepEqual(shortcutsOf(several), ["Alt+1", "Alt+2", "Alt+3"]);
+  // Nothing visible is added to the row.
+  assert.deepEqual(several.row(0).children.map((node) => node.className), ["profile-row-name", "profile-row-actions"]);
+
+  const only = menuHarness({ profileCount: 1 });
+  only.policy.renderProfilesMenu();
+  assert.deepEqual(shortcutsOf(only), [null]);
+});
+
 test("rendering replaces the rows with one batched insert", () => {
   const h = menuHarness();
   h.policy.renderProfilesMenu();

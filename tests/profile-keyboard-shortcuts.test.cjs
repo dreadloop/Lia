@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { appSource, loadFunctions } = require("./app-source-helper.cjs");
+const { loadFunctions } = require("./app-source-helper.cjs");
 
 function keyboardEvent(overrides = {}) {
   return {
@@ -71,113 +71,10 @@ test("profile shortcuts reject modified, repeated, composing, and editable input
   }
 });
 
-const shortcutToggleFunctions = [
-  "setProfileKeyboardShortcutsEnabled",
-  "syncProfileKeyboardShortcutsAvailability"
-];
-
-function rowStub() {
-  const classes = new Set();
-  return {
-    classes,
-    classList: { toggle: (name, force) => (force ? classes.add(name) : classes.delete(name)) }
-  };
-}
-
-test("the shortcut toggle is unavailable while profiles are off and keeps its value", () => {
-  const toggle = { checked: true, disabled: false };
-  const row = rowStub();
-  const state = { profileKeyboardShortcutsEnabled: true, profilesEnabled: false };
-  const harness = loadFunctions(shortcutToggleFunctions, {
-    state,
-    profileKeyboardShortcutsToggle: toggle,
-    profileKeyboardShortcutsRow: row
-  });
-
-  harness.policy.syncProfileKeyboardShortcutsAvailability();
-  assert.equal(toggle.disabled, true);
-  assert.equal(toggle.checked, true);
-  assert.equal(row.classes.has("is-unavailable"), true);
-
-  state.profilesEnabled = true;
-  harness.policy.syncProfileKeyboardShortcutsAvailability();
-  assert.equal(toggle.disabled, false);
-  assert.equal(row.classes.has("is-unavailable"), false);
-});
-
-test("the global shortcut toggle commits only after storage succeeds and restores on failure", async () => {
-  let resolveWrite;
-  const pendingWrite = new Promise((resolve) => {
-    resolveWrite = resolve;
-  });
-  const toggle = { checked: true, disabled: false };
-  const state = { profileKeyboardShortcutsEnabled: false, profilesEnabled: true };
-  const writes = [];
-  const harness = loadFunctions(shortcutToggleFunctions, {
-    PROFILE_KEYBOARD_SHORTCUTS_KEY: "liaProfileKeyboardShortcuts:v1",
-    state,
-    profileKeyboardShortcutsToggle: toggle,
-    profileKeyboardShortcutsRow: rowStub(),
-    storageSet: (key, value) => {
-      writes.push([key, value]);
-      return pendingWrite;
-    }
-  });
-
-  const save = harness.policy.setProfileKeyboardShortcutsEnabled(true);
-  await Promise.resolve();
-  assert.equal(state.profileKeyboardShortcutsEnabled, false);
-  assert.equal(toggle.disabled, true);
-  assert.deepEqual(writes, [["liaProfileKeyboardShortcuts:v1", true]]);
-
-  resolveWrite();
-  await save;
-  assert.equal(state.profileKeyboardShortcutsEnabled, true);
-  assert.equal(toggle.checked, true);
-  assert.equal(toggle.disabled, false);
-
-  const failure = new Error("storage unavailable");
-  const failedToggle = { checked: false, disabled: false };
-  const failedState = { profileKeyboardShortcutsEnabled: true, profilesEnabled: true };
-  const failedHarness = loadFunctions(shortcutToggleFunctions, {
-    PROFILE_KEYBOARD_SHORTCUTS_KEY: "liaProfileKeyboardShortcuts:v1",
-    state: failedState,
-    profileKeyboardShortcutsToggle: failedToggle,
-    profileKeyboardShortcutsRow: rowStub(),
-    storageSet: async () => {
-      throw failure;
-    }
-  });
-
-  await assert.rejects(
-    failedHarness.policy.setProfileKeyboardShortcutsEnabled(false),
-    failure
-  );
-  assert.equal(failedState.profileKeyboardShortcutsEnabled, true);
-  assert.equal(failedToggle.checked, true);
-  assert.equal(failedToggle.disabled, false);
-});
-
-test("full configuration transfer includes the global profile shortcut preference", () => {
-  assert.match(
-    appSource,
-    /profileKeyboardShortcutsEnabled: state\.profileKeyboardShortcutsEnabled/
-  );
-  assert.match(
-    appSource,
-    /\[PROFILE_KEYBOARD_SHORTCUTS_KEY\]: config\.profileKeyboardShortcutsEnabled/
-  );
-  assert.match(
-    appSource,
-    /profileKeyboardShortcutsEnabled: payload\.profileKeyboardShortcutsEnabled !== false/
-  );
-});
-
 function createHandlerHarness(stateOverrides = {}) {
   const calls = { switched: [], prevented: 0 };
   const state = {
     profilesEnabled: true,
-    profileKeyboardShortcutsEnabled: true,
     profiles: [{ id: "profile-1" }, { id: "profile-2" }],
     activeProfileId: "profile-1",
     dragging: false,
@@ -216,7 +113,7 @@ test("Alt plus a number switches profiles only while profiles are on", () => {
 
 for (const kind of ["dragging", "searchDragging", "notesDragging"]) {
   test(`profile hotkeys stay inactive during ${kind}`, () => {
-    const state = { profileKeyboardShortcutsEnabled: true, [kind]: {} };
+    const state = { profilesEnabled: true, [kind]: {} };
     const { policy } = loadFunctions(["handleProfileKeyboardShortcut"], {
       state, document: { querySelector: () => null },
       profileIdForKeyboardShortcut: () => assert.fail("An active drag must block profile switching")

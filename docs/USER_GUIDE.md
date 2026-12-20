@@ -505,12 +505,11 @@ Open **Settings**:
   and choose the label color; the same section also covers grid dimensions.
   Search visibility is controlled separately under **Widgets → Search**.
   Theme and appearance carry per profile.
-- Under **System | Settings**, enable profiles, control Option/Alt + 1–5 profile
-  switching, toggle control-bar **auto-hide**, place the control bar along the
-  top, right, bottom, or left edge, open the import or export tools, and open
-  **Keyboard shortcuts**. These preferences apply across profiles; the control
-  bar defaults to the right edge, keyboard profile switching defaults on, and
-  auto-hide defaults off.
+- Under **System | Settings**, enable profiles, toggle control-bar
+  **auto-hide**, place the control bar along the top, right, bottom, or left
+  edge, open the import or export tools, and open **Keyboard shortcuts**. These
+  preferences apply across profiles; the control bar defaults to the right
+  edge, and auto-hide defaults off.
 
 Control-bar menus fit beside the bar in narrow or zoomed windows. Settings
 options stack when the menu narrows, and long menus scroll. Select the menu's
@@ -585,11 +584,11 @@ Lia supports one to five profiles and will not delete the last profile.
 Switches wait for the destination's stored images to be ready, then replace the
 complete view at once.
 
-**Switch profiles with ⌥1 to ⌥5** (**Alt+1 to Alt+5** on Windows and Linux) is
-enabled by default under **System Settings**. Hold Option on macOS or Alt on other platforms and press a number
-from 1 through 5 to select the profile at that position in the profile menu.
-The shortcut does not run while typing or while a dialog is open. Operating
-system or browser shortcuts take precedence if a key combination is reserved.
+To switch profiles from the keyboard, press **⌥1** to **⌥5** (**Alt+1** to
+**Alt+5** on Windows and Linux). Each number selects the profile at that
+position in the profile menu. The keys work whenever profiles are on, except
+while you type or while a dialog is open. Operating system or browser shortcuts
+take precedence if a key combination is reserved.
 
 ## Back up and move data
 
@@ -629,8 +628,7 @@ Press **?** on the page, outside text fields, dialogs, open menus, and drags,
 or select **Settings → Keyboard shortcuts**, to see the list below in Lia.
 The list there shows your platform's keys.
 It leaves out Search while it is hidden, Search and Notes gestures while both
-are hidden, and profile switching while profiles or **Switch profiles with ⌥1
-to ⌥5** is off.
+are hidden, and profile switching while profiles are off.
 
 ### Anywhere on the page
 

@@ -38,8 +38,7 @@ access.
 - Uses one of seven theme-matched soft gradients or a solid color with optional
   patterns, or an image from a URL or your device.
 - Maintains up to five independent profiles that can be renamed, reordered,
-  duplicated, exported, imported, and optionally selected with Option/Alt +
-  1–5. Shortcuts can be copied from one profile to another.
+  duplicated, exported, imported, and selected with Option/Alt + 1–5. Shortcuts can be copied from one profile to another.
 - Stores configuration and uploaded assets locally and keeps bounded,
   disposable caches for remote images.
 

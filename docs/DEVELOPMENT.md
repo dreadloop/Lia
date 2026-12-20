@@ -477,8 +477,8 @@ Chromium version and list any checks you could not perform:
   must include the draft. A failed Notes save must prevent the export.
 - Confirm the fifth profile is the maximum and the final profile cannot be
   deleted.
-- Enable Option/Alt + 1–5 profile switching; verify ordered selection, reload
-  persistence, and suppression while typing, while a dialog is open, and while
+- With profiles on, verify Option/Alt + 1–5 selects profiles in menu order,
+  and the keys do nothing while typing, while a dialog is open, and while
   profiles are turned off.
 - Add a page through the context menu, including while another profile was
   active.

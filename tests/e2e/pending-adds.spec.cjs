@@ -36,8 +36,7 @@ test('pending context-menu additions drain immediately after an overlapping conf
     incoming.tiles = [];
     const config = {
       profiles: [incoming], activeProfileId: incoming.id, profilesEnabled: false,
-      controlBarPosition: state.controlBarPosition, autoHideControlBar: false,
-      profileKeyboardShortcutsEnabled: true
+      controlBarPosition: state.controlBarPosition, autoHideControlBar: false
     };
     const original = externalizeProfilesAssets;
     let release, entered;

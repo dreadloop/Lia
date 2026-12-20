@@ -82,16 +82,14 @@ test("profile duplication waits for a queued rename", async ({ liaPage }) => {
   expect(result).toBe("Renamed profile copy");
 });
 
-test("the default-on Option or Alt number shortcut can be disabled and remains safe", async ({ liaPage }) => {
+test("Option or Alt number keys always switch profiles and remain safe", async ({ liaPage }) => {
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();
-  await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).toBeDisabled();
-  await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).toBeChecked();
+  await expect(liaPage.getByText("Switch profiles with")).toHaveCount(0);
   await liaPage.locator(".settings-row")
     .filter({ hasText: "Enable profiles" })
     .locator("label.switch")
     .click();
-  await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).toBeEnabled();
   await liaPage.locator("#settingsButton").click();
   await liaPage.locator("#profilesButton").click();
   await liaPage.locator("#addProfileButton").click();
@@ -101,31 +99,6 @@ test("the default-on Option or Alt number shortcut can be disabled and remains s
   await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Default");
   await liaPage.keyboard.press("Alt+Digit2");
   await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
-
-  await revealControls(liaPage);
-  await liaPage.locator("#settingsButton").click();
-  await liaPage.locator(".settings-row")
-    .filter({ hasText: "Switch profiles with" })
-    .locator("label.switch")
-    .click();
-  await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).not.toBeChecked();
-  await expect.poll(async () => liaPage.evaluate(async () => {
-    const stored = await chrome.storage.local.get("liaProfileKeyboardShortcuts:v1");
-    return stored["liaProfileKeyboardShortcuts:v1"];
-  })).toBe(false);
-  await liaPage.locator("#settingsButton").click();
-
-  await liaPage.keyboard.press("Alt+Digit1");
-  await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
-
-  await revealControls(liaPage);
-  await liaPage.locator("#settingsButton").click();
-  await liaPage.locator(".settings-row")
-    .filter({ hasText: "Switch profiles with" })
-    .locator("label.switch")
-    .click();
-  await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).toBeChecked();
-  await liaPage.locator("#settingsButton").click();
 
   await liaPage.locator("#searchInput").focus();
   await liaPage.keyboard.press("Alt+Digit1");
@@ -143,9 +116,13 @@ test("the default-on Option or Alt number shortcut can be disabled and remains s
   await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Default");
   await liaPage.getByRole("button", { name: "Cancel" }).click();
 
+  // The old switch's stored "off" is removed on load and no longer blocks the keys.
+  await liaPage.evaluate(() => chrome.storage.local.set({ "liaProfileKeyboardShortcuts:v1": false }));
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
-  await expect(liaPage.locator("#profileKeyboardShortcutsToggle")).toBeChecked();
+  await expect.poll(() => liaPage.evaluate(async () => (
+    "liaProfileKeyboardShortcuts:v1" in await chrome.storage.local.get("liaProfileKeyboardShortcuts:v1")
+  ))).toBe(false);
   await liaPage.keyboard.press("Alt+Digit2");
   await expect(liaPage.locator("#profilesButton")).toHaveAttribute("aria-label", "Profiles: Profile 2");
 });
@@ -429,12 +406,7 @@ test("changes from one Lia tab synchronize into another", async ({ context, exte
     .filter({ hasText: "Enable profiles" })
     .locator("label.switch")
     .click();
-  await expect(secondPage.locator("#profileKeyboardShortcutsToggle")).toBeEnabled();
-  await liaPage.locator(".settings-row")
-    .filter({ hasText: "Switch profiles with" })
-    .locator("label.switch")
-    .click();
-  await expect(secondPage.locator("#profileKeyboardShortcutsToggle")).not.toBeChecked();
+  await expect(secondPage.locator("#profilesContainer")).toBeVisible();
 
   await addShortcut(liaPage, "synchronized.test", "Synchronized shortcut");
 
