@@ -29,8 +29,8 @@ appearance controls, along with the keys and drags that have no button, such as
 pasting links and selecting several shortcuts. Select **More hidden actions**
 there to see a few more, and **See all keyboard shortcuts** for the complete
 list (see [Keyboard shortcuts](#keyboard-shortcuts)). The first profile starts
-without shortcuts. Empty profiles show a tip about adding shortcuts with **+**
-or the website context menu; its **?** button opens the keyboard shortcuts. Select
+without shortcuts. Empty profiles show a tip about the ways to add shortcuts:
+**+**, the website context menu, and dropping or pasting links. Select
 **Dismiss tip** to hide it for every profile on this installation. The tip stays
 hidden after reload and is not included in configuration backups. Search or Notes
 may cover the tip's fixed row, which hides the tip until that space is clear.
@@ -626,8 +626,8 @@ so export a backup first.
 ## Keyboard shortcuts
 
 Press **?** on the page, outside text fields, dialogs, open menus, and drags,
-or select **Settings → Keyboard shortcuts** or the **?** in the empty-profile
-tip, to see the list below in Lia. The list there shows your platform's keys.
+or select **Settings → Keyboard shortcuts**, to see the list below in Lia.
+The list there shows your platform's keys.
 It leaves out Search while it is hidden, Search and Notes gestures while both
 are hidden, and profile switching while profiles or **Switch profiles with ⌥1
 to ⌥5** is off.

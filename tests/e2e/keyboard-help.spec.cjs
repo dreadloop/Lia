@@ -158,15 +158,4 @@ test.describe("setup step", () => {
     await expect(page.locator("#onboardingReadyStep")).toBeVisible();
     await expect(page.locator("#onboardingAllShortcutsButton")).toBeFocused();
   });
-
-  test("the empty-profile tip's ? button opens the sheet", async ({ context, extensionId }) => {
-    // Search sits on the tip's row and would hide it.
-    const page = await readyStep(context, extensionId, { search: false });
-    await page.locator("#finishOnboardingButton").click();
-    await expect(page.locator("#onboardingDialog")).toBeHidden();
-    const help = page.getByRole("button", { name: "Show keyboard shortcuts" });
-    await expect(help).toBeVisible();
-    await help.click();
-    await expect(sheet(page)).toBeVisible();
-  });
 });

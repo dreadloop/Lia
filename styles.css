@@ -1105,16 +1105,6 @@ dialog .segmented span {
   cursor: pointer;
 }
 
-.empty-profile-hint-help {
-  padding: 0;
-  font: 600 12px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  cursor: pointer;
-}
-
-.empty-profile-hint-help:hover {
-  background: color-mix(in srgb, var(--ink) 6%, var(--panel-solid));
-}
-
 .empty-profile-hint-dismiss:hover {
   opacity: 1;
   background: color-mix(in srgb, currentColor 10%, transparent);

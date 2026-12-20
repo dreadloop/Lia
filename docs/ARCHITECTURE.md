@@ -108,10 +108,9 @@ it. Tile and widget rendering re-evaluate it in the same task, including the
 atomic initial render and profile-switch commit. It reserves no cells and never
 moves widgets or shortcuts. Dragging widgets use their snapped drop target for
 the same overlap check, so the tip follows the preview and keeps the committed
-position while the drop is invalid. Only its visual plus chip, its **?** button, and the dismiss button
+position while the drop is invalid. Only its visual plus chip and the dismiss button
 receive pointer events, and board panning and selection presses skip its
-buttons; the plus chip has no action or keyboard focus, and **?** opens the
-Keyboard shortcuts sheet. Hovering it
+dismiss button; the plus chip has no action or keyboard focus. Hovering it
 highlights Add shortcut and holds an auto-hidden control bar open without
 changing the bar's hover state.
 

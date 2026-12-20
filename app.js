@@ -711,7 +711,6 @@ const keyboardHelpButton = document.querySelector("#keyboardHelpButton");
 const keyboardHelpDialog = document.querySelector("#keyboardHelpDialog");
 const keyboardHelpSections = document.querySelector("#keyboardHelpSections");
 const closeKeyboardHelpButton = document.querySelector("#closeKeyboardHelpButton");
-const emptyProfileHintHelpButton = document.querySelector("#emptyProfileHintHelpButton");
 const onboardingHiddenActionsToggle = document.querySelector("#onboardingHiddenActionsToggle");
 const onboardingHiddenActionsState = document.querySelector("#onboardingHiddenActionsState");
 const onboardingHiddenActionsPanel = document.querySelector("#onboardingHiddenActionsPanel");
@@ -1058,7 +1057,6 @@ function bindSecondaryListeners() {
   renderProfileKeyboardShortcutsKeys();
   closeKeyboardHelpButton.addEventListener("click", () => keyboardHelpDialog.close());
   bindDialogBackdropDismiss(keyboardHelpDialog, () => keyboardHelpDialog.close());
-  emptyProfileHintHelpButton.addEventListener("click", openKeyboardHelp);
   onboardingHiddenActionsToggle.addEventListener("click", () => {
     setOnboardingHiddenActionsOpen(onboardingHiddenActionsPanel.hidden);
   });
