@@ -555,7 +555,10 @@ shows a plain theme color until you add another image.
 
 Gradient and Solid color each have a **Pattern** setting. Each background type
 remembers its own selection within the profile. Choose **None** to remove it.
-Available patterns are Grid, Dots, Horizontal stripes, and Vertical stripes.
+Available patterns are Grid, Dots, Horizontal stripes, Vertical stripes,
+Diagonal stripes, Diamonds, Triangles, Rings, and Starfield. Rings circle the
+middle of the window. Starfield scatters stars of a few sizes, a few with a
+soft glow, and shows them as faint dark specks in light themes.
 Image backgrounds do not use patterns.
 
 Image backgrounds are validated before display. A failure or

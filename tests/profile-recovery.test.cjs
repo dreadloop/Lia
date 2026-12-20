@@ -67,7 +67,7 @@ function createHarness() {
     URL,
     DEFAULT_SETTINGS,
     BACKGROUND_TYPES: new Set(["default", "solid", "url", "upload"]),
-    BACKGROUND_TEXTURES: new Set(["none", "grid", "dots", "hstripes", "vstripes"]),
+    BACKGROUND_TEXTURES: new Set(["none", "grid", "dots", "hstripes", "vstripes", "diagonal", "diamonds", "triangles", "rings", "starfield"]),
     DEFAULT_LABEL_COLOR_MODE: labelColorPolicy.DEFAULT_LABEL_COLOR_MODE,
     DEFAULT_LABEL_CUSTOM_COLOR: labelColorPolicy.DEFAULT_LABEL_CUSTOM_COLOR,
     sanitizeLabelColorMode: labelColorPolicy.sanitizeLabelColorMode,

@@ -352,7 +352,9 @@ const ICON_SIZE_MAX = 200;
 const ICON_SIZE_SLIDER_STEP = 5;
 const createDefaultSettings = () => ({ ...DEFAULT_SETTINGS });
 const BACKGROUND_TYPES = new Set(["default", "solid", "url", "upload"]);
-const BACKGROUND_TEXTURES = new Set(["none", "grid", "dots", "hstripes", "vstripes"]);
+const BACKGROUND_TEXTURES = new Set([
+  "none", "grid", "dots", "hstripes", "vstripes", "diagonal", "diamonds", "triangles", "rings", "starfield"
+]);
 const BACKGROUND_UPLOAD_TYPES = new Set([
   "image/png",
   "image/jpeg",
@@ -8737,8 +8739,7 @@ function renderBackground() {
     }
     applyStartupBackgroundColor(state.settings);
 
-    // Remove existing texture classes
-    document.body.classList.remove("bg-texture-grid", "bg-texture-dots", "bg-texture-hstripes", "bg-texture-vstripes");
+    for (const texture of BACKGROUND_TEXTURES) document.body.classList.remove(`bg-texture-${texture}`);
 
     // Apply new background based on type
     if (bgType === "solid") {

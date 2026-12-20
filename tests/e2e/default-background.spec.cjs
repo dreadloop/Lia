@@ -142,7 +142,8 @@ test("Gradient and Solid color retain their own patterns across reload and save 
   await liaPage.locator("#settingsButton").click();
   await expect(pattern).toBeVisible();
   await expect(pattern.locator("option")).toHaveText([
-    "None", "Grid", "Dots", "Horizontal stripes", "Vertical stripes"
+    "None", "Grid", "Dots", "Horizontal stripes", "Vertical stripes",
+    "Diagonal stripes", "Diamonds", "Triangles", "Rings", "Starfield"
   ]);
   await expect(liaPage.locator("#bgColorInput")).toBeHidden();
   await pattern.selectOption("dots");
@@ -181,6 +182,32 @@ test("Gradient and Solid color retain their own patterns across reload and save 
   }
   await type.selectOption("image");
   await expect(pattern).toBeHidden();
+});
+
+test("each pattern paints alone and switching patterns removes the previous one", async ({ liaPage }) => {
+  const pattern = liaPage.locator("#bgTextureSelect");
+  const body = liaPage.locator("body");
+  await liaPage.locator("#settingsButton").click();
+  const values = await pattern.locator("option").evaluateAll(options => options.map(option => option.value));
+  for (const value of values.filter(value => value !== "none")) {
+    await pattern.selectOption(value);
+    expect(await body.evaluate(element => [...element.classList].filter(name => name.startsWith("bg-texture-"))))
+      .toEqual([`bg-texture-${value}`]);
+    // The overlay fades in, so wait for it to finish. Starfield takes its
+    // opacity from the theme.
+    const opacity = value === "starfield"
+      ? await liaPage.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--starfield-opacity").trim())
+      : "1";
+    await expect.poll(() => body.evaluate(element => getComputedStyle(element, "::before").opacity)).toBe(opacity);
+    const overlay = await body.evaluate(element => {
+      const style = getComputedStyle(element, "::before");
+      return { image: style.backgroundImage, mask: style.webkitMaskImage };
+    });
+    expect(overlay.image !== "none" || overlay.mask !== "none").toBe(true);
+  }
+  await pattern.selectOption("none");
+  expect(await body.evaluate(element => [...element.classList].some(name => name.startsWith("bg-texture-")))).toBe(false);
+  await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.defaultBgTexture)).toBe("none");
 });
 
 function swatch(page, name) {

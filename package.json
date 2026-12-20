@@ -8,6 +8,7 @@
   },
   "scripts": {
     "icons:generate": "node scripts/generate-icons.cjs",
+    "starfield:generate": "node scripts/generate-starfield.cjs",
     "test": "npm run test:unit",
     "test:unit": "node --test tests/*.test.cjs",
     "test:coverage": "node --test --experimental-test-coverage '--test-coverage-exclude=tests/**' '--test-coverage-exclude=scripts/**' tests/*.test.cjs",
