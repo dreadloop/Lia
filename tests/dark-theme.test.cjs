@@ -79,13 +79,13 @@ test("dark glass has restrained highlights and theme-specific depth", () => {
   assert.match(root, /--glass-border:\s*rgba\(255, 255, 255, 0\.07\);/);
   assert.match(root, /--glass-highlight:\s*rgba\(255, 255, 255, 0\.03\);/);
   assert.match(root, /--glass-shadow-quiet:\s*rgba\(0, 0, 0, 0\.22\);/);
-  assert.match(root, /--glass-shadow-modal:\s*rgba\(0, 0, 0, 0\.4\);/);
+  assert.match(root, /--glass-shadow-modal:\s*0 12px 28px -8px rgba\(0, 0, 0, 0\.4\);/);
 });
 
 test("glass components consume shared elevation tokens", () => {
   assert.doesNotMatch(stylesSource, /box-shadow:[^;{]*rgba\(20, 26, 36/s);
   assert.match(stylesSource, /--glass-shadow-surface: 0 12px 28px -18px rgba\(0, 0, 0, 0\.4\)/);
-  assert.match(stylesSource, /0 24px 70px var\(--glass-shadow-modal\)/);
+  assert.match(stylesSource, /box-shadow:\s*var\(--glass-shadow-modal\),/);
   // Selected items use a tight edge shadow plus a soft ambient one in each theme.
   const twoLayer = /--selected-shadow: 0 1px 2px rgba\([^)]+\), 0 2px 8px rgba\([^)]+\);/g;
   assert.equal(stylesSource.match(twoLayer)?.length, 3, "light plus both dark palettes");

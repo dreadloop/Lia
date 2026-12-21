@@ -4,6 +4,7 @@
 
 - The blur behind Glass dialogs, menus, the control bar, Search, and Notes shows fainter rings of color, which were most visible in dark themes. Opaque is unchanged.
 - Gradient backgrounds no longer show extra bands of color while a dialog is open. The page behind the dialog still dims and blurs as before.
+- Dialogs have a smaller, closer shadow in both themes. The old wide one showed as faint rings around the dialog.
 - With a background pattern on, the shortcut editor and **Add multiple shortcuts** no longer dim the page twice, so it stays as bright as behind every other dialog.
 - After **Refresh icon** in the shortcut editor shows its checkmark or failure mark, the mark now fades out with the overlay instead of the refresh arrows flashing up as it disappears.
 - Gradient and Solid color backgrounds have five new patterns: **Diagonal stripes**, **Diamonds**, **Triangles**, **Rings**, which circle the middle of the window, and **Starfield**, scattered stars of a few sizes with a soft glow on the brightest. The line patterns use the same thin, faint lines as Grid, and all five follow the light or dark theme. In light themes Starfield's stars are brighter white glints, so they read as light on the page.

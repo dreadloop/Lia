@@ -25,7 +25,7 @@
   --panel-soft: #dfe4ea;
   --line: rgba(49, 58, 70, 0.2);
   --glass-shadow-quiet: rgba(39, 48, 61, 0.1);
-  --glass-shadow-modal: rgba(39, 48, 61, 0.18);
+  --glass-shadow-modal: 0 12px 28px -8px rgba(39, 48, 61, 0.18);
   /* These translucent values apply to Glass. Opaque is the default
      treatment; [data-glass="opaque"] supplies its denser fills below. The fill
      is as thin as light secondary text allows: below about 75% it falls under
@@ -196,7 +196,7 @@
     --notes-yellow-muted: #64572f;
     --line: rgba(255, 255, 255, 0.08);
     --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
-    --glass-shadow-modal: rgba(0, 0, 0, 0.4);
+    --glass-shadow-modal: 0 12px 28px -8px rgba(0, 0, 0, 0.4);
     --glass-surface: rgba(24, 24, 24, 0.76);
     --glass-surface-strong: rgba(28, 28, 28, 0.8);
     --glass-border: rgba(255, 255, 255, 0.07);
@@ -241,7 +241,7 @@
   --notes-yellow-muted: #64572f;
   --line: rgba(255, 255, 255, 0.08);
   --glass-shadow-quiet: rgba(0, 0, 0, 0.22);
-  --glass-shadow-modal: rgba(0, 0, 0, 0.4);
+  --glass-shadow-modal: 0 12px 28px -8px rgba(0, 0, 0, 0.4);
   --glass-surface: rgba(24, 24, 24, 0.76);
   --glass-surface-strong: rgba(28, 28, 28, 0.8);
   --glass-border: rgba(255, 255, 255, 0.07);
@@ -2498,7 +2498,7 @@ textarea::placeholder {
   background: var(--glass-fill);
   color: var(--ink);
   box-shadow:
-    0 24px 70px var(--glass-shadow-modal),
+    var(--glass-shadow-modal),
     inset 0 1px 0 var(--glass-highlight);
   padding: 20px;
   -webkit-backdrop-filter: var(--glass-blur);
@@ -4020,7 +4020,7 @@ input[type="color"]::-webkit-color-swatch {
   color: var(--ink);
   padding: 18px 20px;
   text-align: center;
-  box-shadow: 0 24px 70px var(--glass-shadow-modal);
+  box-shadow: var(--glass-shadow-modal);
 }
 
 .has-fatal-startup-error main,
@@ -4188,7 +4188,7 @@ input[type="color"]::-webkit-color-swatch {
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   background: var(--glass-surface);
-  box-shadow: 0 18px 55px var(--glass-shadow-modal);
+  box-shadow: var(--glass-shadow-modal);
   color: var(--ink);
   font-weight: 500;
   padding: 16px 20px;

@@ -2135,6 +2135,11 @@ grid's while the dialog is open, above both widgets. With two dialogs
 open, the backdrops blur again so the upper one blurs the lower one. Chrome
 before 122 doesn't pass custom properties to `::backdrop` and keeps its blur.
 
+Every dialog shares `--glass-shadow-modal`, a small shadow that stays close to
+the edge. A wide, soft shadow spreads its few brightness steps over a large
+area, and over the dimmed page each step shows as a ring around the dialog.
+Noise under the shadow doesn't hide them.
+
 - **Type.** `body` declares the system font at 14px. Chrome's stylesheet for
   extension pages sets `body` to `system-ui` at 75%, so a family or size
   declared only on `:root` never applies. Text uses 12, 13, 14, 16, 18, and
