@@ -1,5 +1,11 @@
 const { test, expect } = require("./fixtures.cjs");
 
+// Glass paints its tint as the top background layer, over the grain tile.
+function glassTint(rgba) {
+  const color = rgba.replace(/[().]/g, "\\$&");
+  return new RegExp(`^linear-gradient\\(${color}, ${color}\\), url\\("data:image/png;base64,`);
+}
+
 async function enableNotes(page) {
   await page.locator("#widgetsButton").click();
   await page.locator(".settings-row").filter({ hasText: "Notes" }).locator("label.switch").click();
@@ -39,14 +45,14 @@ test("Notes Auto follows Style and theme while Custom stays solid and retains it
   await liaPage.locator("#saveNotesConfigButton").click();
   // The dialog previews colors before the write finishes; it closes on commit.
   await expect(liaPage.locator("#notesConfigDialog")).toBeHidden();
-  await expect(widget).toHaveCSS("background-color", "rgba(28, 28, 28, 0.8)");
+  await expect(widget).toHaveCSS("background-image", glassTint("rgba(28, 28, 28, 0.8)"));
   await expect(widget).toHaveCSS("backdrop-filter", "blur(40px) saturate(1.5)");
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(widget).toHaveAttribute("data-background", "glass");
   await expect(liaPage.locator("#notesInput")).toHaveValue("A note to keep\nSecond line");
   await liaPage.emulateMedia({ colorScheme: "light" });
-  await expect(widget).toHaveCSS("background-color", "rgba(233, 237, 241, 0.8)");
+  await expect(widget).toHaveCSS("background-image", glassTint("rgba(233, 237, 241, 0.8)"));
   await selectStyle(liaPage, "Opaque");
   await expect(widget).toHaveCSS("background-color", "rgb(238, 241, 244)");
   await expect(widget).toHaveCSS("backdrop-filter", "none");
@@ -239,12 +245,12 @@ test("onboarding Style preview updates Notes Auto and restores its unsaved draft
       notesWidget: { ...state.notesWidget }, searchWidget: { ...state.searchWidget }, profilesEnabled: state.profilesEnabled };
     try {
       applyOnboardingPreviewPresentation();
-      const preview = { mode: notesWidgetElement.dataset.background, background: getComputedStyle(notesWidgetElement).backgroundColor };
+      const preview = { mode: notesWidgetElement.dataset.background, background: getComputedStyle(notesWidgetElement).backgroundImage.split(", url(")[0] };
       restoreCommittedOnboardingPresentation();
       return { preview, restored: notesWidgetElement.dataset.background, draft: notesInput.value };
     } finally { onboardingDraft = null; }
   });
-  expect(result).toEqual({ preview: { mode: "glass", background: "rgba(28, 28, 28, 0.8)" },
+  expect(result).toEqual({ preview: { mode: "glass", background: "linear-gradient(rgba(28, 28, 28, 0.8), rgba(28, 28, 28, 0.8))" },
     restored: "opaque", draft: "Keep this preview draft" });
 });
 

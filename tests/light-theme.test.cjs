@@ -36,7 +36,7 @@ test("the control bar consumes theme surfaces instead of hardcoded light glass",
   );
 
   assert.match(controlBar, /border:\s*1px solid var\(--glass-border\);/);
-  assert.match(controlBar, /background:\s*var\(--glass-surface-strong\);/);
+  assert.match(controlBar, /background:\s*var\(--glass-fill-strong\);/);
   assert.match(controlBar, /inset 0 1px 0 var\(--glass-highlight\);/);
 });
 

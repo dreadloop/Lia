@@ -1,6 +1,12 @@
 const { test, expect } = require("./fixtures.cjs");
 const { revealControls, readActiveProfile, syntheticPngUpload } = require("./page-helpers.cjs");
 
+// Glass paints its tint as the top background layer, over the grain tile.
+function glassTint(rgba) {
+  const color = rgba.replace(/[().]/g, "\\$&");
+  return new RegExp(`^linear-gradient\\(${color}, ${color}\\), url\\("data:image/png;base64,`);
+}
+
 // Theme, glass, label colors, backgrounds, icon size, and grid dimensions.
 // These scenarios require saved shortcuts rather than a fresh empty profile.
 test.use({ seedShortcuts: true });
@@ -427,22 +433,13 @@ test("the glass effect toggle persists per profile and survives reload", async (
 
   await liaPage.getByRole("radio", { name: "Glass", exact: true }).check();
   await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "glass");
-  await expect(liaPage.locator("#controlBar")).toHaveCSS(
-    "background-color",
-    "rgba(233, 237, 241, 0.8)"
-  );
-  await expect(liaPage.locator("#settingsMenu")).toHaveCSS(
-    "background-color",
-    "rgba(233, 237, 241, 0.8)"
-  );
+  await expect(liaPage.locator("#controlBar")).toHaveCSS("background-image", glassTint("rgba(233, 237, 241, 0.8)"));
+  await expect(liaPage.locator("#settingsMenu")).toHaveCSS("background-image", glassTint("rgba(233, 237, 241, 0.8)"));
 
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(liaPage.locator("html")).toHaveAttribute("data-glass", "glass");
-  await expect(liaPage.locator("#controlBar")).toHaveCSS(
-    "background-color",
-    "rgba(233, 237, 241, 0.8)"
-  );
+  await expect(liaPage.locator("#controlBar")).toHaveCSS("background-image", glassTint("rgba(233, 237, 241, 0.8)"));
 
   await liaPage.locator("#settingsButton").click();
   await liaPage.getByRole("radio", { name: "Opaque", exact: true }).check();

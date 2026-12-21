@@ -41,6 +41,29 @@
      strong enough to keep that color visible; much higher and vivid wallpapers
      tint the glass. */
   --glass-blur: blur(40px) saturate(1.5);
+  /* Chromium renders the blurred backdrop at 8 bits per channel without
+     dithering, so the wide, dark gradients it makes show visible rings, as
+     CSS gradient backgrounds did. Glass surfaces therefore paint their tint
+     as an image layer over a blue-noise tile, through --glass-fill and
+     --glass-fill-strong, instead of as a background color: the tile dithers
+     the backdrop before the tint and the browser's rounding, so the
+     rings are fainter without visible grain. They don't vanish, because the
+     blur itself is already rounded. Noise drawn over the tint would come
+     after the second rounding and only cover the rings. The tile draws
+     at one tile pixel per device pixel at 1x, 2x, and 3x, and close to that
+     between them (--glass-grain-size). Opaque has no
+     blur, so its fills are plain colors. scripts/generate-glass-grain.cjs
+     writes the tile; run `npm run grain:generate` after editing it. */
+  /* glass-grain:start */
+  --glass-grain: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAQAAAAAYLlVAAAJPElEQVR42l1ZW4LjMAgDjG2O3aNvayTZsx87m8m0Dk8hFPvYZ3zmJz/7+3/gan3qe39/r+fHv1fz/MW/d8f3b7/f17nKc/27+v3c+MvvW/3d+n4vcVri+7/T43v9u4pP2ffyd2HnAQvXcT7++2Cde+N8mY87X/wYDvHzGDs/x/enH0PG+X/ilHm+M8+pCdd+J3wNt2Pxgq0GHxNf6IMSd+P82+eYeb7VfsbxKs8j85gxYe7Ad/2YZjB9HMPmeWIYfB7wtANtJ8SFRzA+dg42RMrg+UIS4yTi9/s6MWynblocaesnLBhnBmv7th/fE97n90N2DpoI2jgpKHgZ+G3D6DpVtHHKOF4upLiOIXnMb5d2m2T44D4PnPDJkcsuvaGicaRg4YB97jMNfpwZKL4FkxJpbDN+T9rH/64PM4QzkOeu00RtF3qifxqCzJLME8o2uL+RKGBDldwUjPOpOFd+TEt2QRwbO0vsBUOt+0lC4X7iS/sYEqidKdPbmQUPSzFxNXXBwHWSeJJi57/OYme60aCQkkaHhcwXGtHxsA62I4YbwXZ1UOi8PM40yhTcPGk2NJidgDlAKHHlKtCNULev+xg0UNsJr7owO4mF5l4qt8IJgfh20g4QFXzdyN9Alw4U5X4KbcLUTthGqU11QuOkHWcmAk4YGnhS10ED3jRU+gIWdP1eMO7qKJh5ka4TwBAz3P3ZPDWy4WehUww90+fOE8f1S4EhoH5sNDSeoVQYtIW7S74EDu+SLHX8eMDZ0QcL569zbj6RTuJ+PN7nuZqA5gmE3MD2BNQw3F07nBOGzyeG0kDHJIzbxxSi7tdsA+DOJ0imAdRHxQlrYJ7RLJabAVgLFZ6I4n6iUIBxR/wmusZ+SOgIxkKplUYvsb0TwIpguzWqB9pyo/AGZihLdgA5HVG5oNcpngbcLg2XhOd2oKbUXBNAMgGzW3Pzd488gmBNfORwrvN/m3Hb8qTAgIITZGHjEYnE3OFiuO9IiSGfIVYwNVHp1MJpHasFhwhn4zeOC+AaCOnAwRuIF0DFEDQNGMtsFtpsABW6VxKuFHgCK4bm72PuJOUwlFHB2wVAXiAsnfPEjDDExeFxIHKOowdQf+DhbWj/daFk2ykjKDAzBKYEFgxgeGksLRVqwVPXkCmU5gREF3gjo1wIPZnCqYEBFOA4WWqahVYp/I0A7WAEA8UUQD5HE4+HDQViFxhHdxBvAhG5zBao3D+zMFNMdwOaAukypI8537rr4hTkD015r+kndT3RyQZKaNANWchbB3nAh9A8CPXNLT1yYMJv4mH2DGQmZncNBEgZW4swFBix9YdMkkOS23ZOCU6G4dNTk2g4UPUFrhS4503LLw9ez+wfAJlLNxiZIb63kdOFlAyEfSPwC1NkAm0CKenS/90Zhrk31LED+P+SzP6EYSpslFbgSE4HEwqGiG5ps7gztmPXjpUJVFLEeeG4XjIWxolr/WAS7AFfFxS/q00iLdyOSODyUvvO2cW+wnGkXq4taeCRgXk54N3UvDCRbQLNVg1tuLcQKdKcZeKonFkMJfvAEOSN3S+F/hPtyqilkGMCWxzExUXHOcQdTpgB0ybwammvHWI/Ab5zS7S0O5Fghf6Smq93mMfDFpaidtJizwgNdOuCD3zcxBglfrMoSzsfZ38giuTKG9ODYSehT7idvwgUqNQWboVW7Q1yPdGKU8hm8HqIoA3FcYLAlBaTge6Y4p9s8LCHs0zU+Aajiw8nxUByhsh4iVakGO5fCjcwORaazx9oC0ga6zcLbmmYVAHmc2r/Kxk30J6krS8tD5hBoNmahP2Eq5QkeMYyDZcrwVxEc23N46nwQtALmM+yJVmdiJsjDgTmqXoZKt0kdzONiARy0SPu/IxCanVx0S7uvZz9nBn+JwquBXVemmvY1Gh18/87Vm6j5R+2wBRwTTHEawEVUhugP5vjQPEWZu74teEUd09IEFPTawOzAphgMPEa5oCkxBQNCRmcDqVJGlhXB8jcea7h+PnoQjfYQ0sGGTCbyrSMLPweaMQtJY3bkeETeU69XOLAtKFNhsCXtLrxa+Mx46EqKYx0dD6b1x5iYyhqF8htIMkQ9n7TZniMo2y2eCxVkQWVjGV0AYbzIVWqIcFvCgELSEoOQUUR2wZ1n0QREpALHM9Veq6FYj1C5AJlZRmyfdnrl4a4lMQpMDu0PJG9kNwwKKE9s425LtDPLeLuknZKAtyGmUt8ihGJJ8IYRkRvE8/rDJPNTXVxSJLhovUqn0tC1BC5KRC7JfWktPI0MA2TdHy3QHvkOYfH3BRMS4l/LqPm3UAaAuUXzyzt2ZhAQQfiVkMk2In2PH96nlLseEJ5l48UEyTSl3S3K2eZIuvgFoO6iz3DI+BRqPlMpCuQd7KHq5VQdHM02lDhDWkvXGjIPkuLTpAHDQ0XKuYOJk9AXTKGJO5W/dXEpxo1NRPtkTwDqRO/oKTuLApJSQ4EoPZtj9LpEBx4J6R83Ql4x1Ui7CSlJfYMtdz/rFOpoE9p51xKKGGYCCnhK58FN/SJgm7MFtx4hxBQlo9SSsrB5gnpWVyzuKxtCbCEZZME64+y4E8zUnExUDGyCorf0YwoFcD1yLJTCVlaSpe24nqWc1OF2EV5zBOOLO7YVNoh3nMjDi0UqR2Wi2vqLUGJ3/oj7HJZN3HhoWGVf/BwP8sLtIS7reYzckqyWiL03H+HOP+QquB6OxYow15PDc0XkHSvGjVw6mpKRhzY2gn+vhkzaT58s+KSIwMakslIomRqSyjtx1NUJjHCwlBOfrZi7r733eAGf0sgQPNBl9pR2ikKh5JfLFT6nZ0hNfa+xrJXTL2SU4CWvtdDS9bQK8krQ1ylbADQSivvlHrQBo/n/VEaBCburYXK53pl4kcOzuPPynJnm6uVHaa5tks23UvOKfi4PbLRBjt0zYYtYd70HqBg8tIaz82Ro2appvi6Nh5GFdqmVmtEVLH4xocINx5hYWgT5BzL//Zj10sKiluhbTIFaKnGDEbKMNsSE38/6hhpmOsN0ETH7D8voieGdUp8G5h5lP+3WPdWafe1EUyXpESyvlvlPZTYektQxQ25QGwDr3YIs6lZEY9idgVLb0KynhdOW68Y7muFFD/iu8SSnFlavEnWCNkFo/fzNmJhKkzV09epf5MqQHVBgJnaAAAAAElFTkSuQmCC");
+  --glass-grain-size: 64px;
+  /* glass-grain:end */
+  --glass-fill:
+    linear-gradient(var(--glass-surface), var(--glass-surface)),
+    var(--glass-grain) 0 0 / var(--glass-grain-size);
+  --glass-fill-strong:
+    linear-gradient(var(--glass-surface-strong), var(--glass-surface-strong)),
+    var(--glass-grain) 0 0 / var(--glass-grain-size);
   --glass-shadow-surface: 0 12px 28px -18px rgba(0, 0, 0, 0.4);
   --glass-shadow-menu: 0 16px 32px -16px rgba(0, 0, 0, 0.3);
   --notes-yellow-background: #f0db9e;
@@ -130,6 +153,20 @@
   accent-color: var(--accent);
 }
 
+/* Keep about one grain tile pixel per device pixel on high-density screens.
+   These divide the tile size in scripts/generate-glass-grain.cjs by 2 and 3. */
+@media (resolution >= 1.5dppx) {
+  :root {
+    --glass-grain-size: 32px;
+  }
+}
+
+@media (resolution >= 2.5dppx) {
+  :root {
+    --glass-grain-size: calc(64px / 3);
+  }
+}
+
 /* Opaque is fully solid. The fill sits a step lighter than the light
    wallpaper so surfaces read as raised, matching dark Opaque's lift. Raised
    controls (buttons and selected segments) are lighter again, as in dark. */
@@ -139,6 +176,8 @@
   --glass-surface: #eef1f4;
   --glass-surface-strong: #eef1f4;
   --glass-blur: none;
+  --glass-fill: var(--glass-surface);
+  --glass-fill-strong: var(--glass-surface-strong);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -180,6 +219,8 @@
     --glass-surface: #202020;
     --glass-surface-strong: #202020;
     --glass-blur: none;
+    --glass-fill: var(--glass-surface);
+    --glass-fill-strong: var(--glass-surface-strong);
   }
 }
 
@@ -220,6 +261,8 @@
   --glass-surface: #202020;
   --glass-surface-strong: #202020;
   --glass-blur: none;
+  --glass-fill: var(--glass-surface);
+  --glass-fill-strong: var(--glass-surface-strong);
 }
 
 :root[data-theme="light"] {
@@ -327,7 +370,7 @@ button:focus-visible {
   padding: 6px;
   border: 1px solid var(--glass-border);
   border-radius: 999px;
-  background: var(--glass-surface-strong);
+  background: var(--glass-fill-strong);
   box-shadow:
     var(--glass-shadow-surface),
     inset 0 1px 0 var(--glass-highlight);
@@ -453,7 +496,7 @@ h2 {
   border-radius: var(--radius-lg);
   /* Flyouts have no dimmed backdrop behind them, so use the denser glass layer
      that keeps the modal treatment legible against the live page. */
-  background: var(--glass-surface-strong);
+  background: var(--glass-fill-strong);
   box-shadow:
     var(--glass-shadow-menu),
     inset 0 1px 0 var(--glass-highlight);
@@ -1825,7 +1868,7 @@ body.hide-labels .tile-title {
   min-height: var(--search-bar-height);
   border: 1px solid var(--glass-border);
   border-radius: 999px;
-  background: var(--glass-surface-strong);
+  background: var(--glass-fill-strong);
   box-shadow:
     var(--glass-shadow-surface),
     inset 0 1px 0 var(--glass-highlight);
@@ -1901,7 +1944,7 @@ body.hide-labels .tile-title {
   overflow-y: auto;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
-  background: var(--glass-surface-strong);
+  background: var(--glass-fill-strong);
   box-shadow:
     var(--glass-shadow-menu),
     inset 0 1px 0 var(--glass-highlight);
@@ -2207,6 +2250,7 @@ textarea::placeholder {
 
 /* Keep the textarea transparent so the widget applies the blur only once. */
 .notes-widget:is([data-background="glass"], [data-background="opaque"]) {
+  background: var(--glass-fill-strong);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
@@ -2461,7 +2505,7 @@ textarea::placeholder {
   margin: auto;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
-  background: var(--glass-surface);
+  background: var(--glass-fill);
   color: var(--ink);
   box-shadow:
     0 24px 70px var(--glass-shadow-modal),
@@ -2783,7 +2827,7 @@ textarea::placeholder {
   border-radius: var(--radius-lg);
   /* The flyout has no dim of its own, so it takes the denser glass the
      control-bar flyouts use. */
-  background: var(--glass-surface-strong);
+  background: var(--glass-fill-strong);
   box-shadow:
     var(--glass-shadow-menu),
     inset 0 1px 0 var(--glass-highlight);
@@ -4154,7 +4198,7 @@ input[type="color"]::-webkit-color-swatch {
   min-height: 54px;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
-  background: var(--glass-surface-strong);
+  background: var(--glass-fill-strong);
   box-shadow:
     var(--glass-shadow-menu),
     inset 0 1px 0 var(--glass-highlight);
@@ -4236,7 +4280,7 @@ body:has(.control-bar[data-position="bottom"]) {
   box-sizing: border-box;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
-  background: var(--glass-surface-strong);
+  background: var(--glass-fill-strong);
   box-shadow:
     var(--glass-shadow-menu),
     inset 0 1px 0 var(--glass-highlight);

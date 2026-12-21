@@ -76,6 +76,14 @@ themes and one for dark, both drawing the same stars.
 layer settings there and run `npm run starfield:generate` rather than editing
 the CSS. The script is not included in the release package.
 
+## Glass grain
+
+The dither tile that keeps Glass blurs from banding is a PNG data URL in
+`styles.css`, between the `glass-grain:start` and `glass-grain:end` markers.
+`scripts/generate-glass-grain.cjs` writes it from a fixed seed, so edit its
+settings and run `npm run grain:generate` rather than editing the CSS. The
+script is not included in the release package.
+
 ## Automated tests
 
 The fast suite uses Node's standard-library test runner and requires no browser:

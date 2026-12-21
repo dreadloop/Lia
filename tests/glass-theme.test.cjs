@@ -98,9 +98,9 @@ test("controls drawn over icon artwork use the solid control fill", () => {
 
 test("dialogs and flyout menus consume mode-responsive glass surfaces", () => {
   const dialogBody = ruleBody(".tile-dialog,");
-  assert.match(dialogBody, /background:\s*var\(--glass-surface\);/);
+  assert.match(dialogBody, /background:\s*var\(--glass-fill\);/);
   const flyoutBody = ruleBody(".settings-menu,");
-  assert.match(flyoutBody, /background:\s*var\(--glass-surface-strong\);/);
+  assert.match(flyoutBody, /background:\s*var\(--glass-fill-strong\);/);
   const noticeBody = ruleBody(".fatal-startup-notice");
   assert.match(noticeBody, /background:\s*var\(--glass-surface-strong\);/);
 });
@@ -316,5 +316,29 @@ test("selected segments stand off their recessed track in every theme and style"
     }
     assert.ok(Math.abs(glassLift - opaqueLift) <= 0.05,
       `${theme} Glass selected lift ${glassLift.toFixed(3)} should match Opaque ${opaqueLift.toFixed(3)}`);
+  }
+});
+
+test("every blurred glass surface tints over the grain, and Opaque fills are plain colors", () => {
+  // Chromium's 8-bit blur shows rings behind glass unless the grain dithers
+  // it under the tint. Walks every rule body so a new glass surface can't
+  // miss it.
+  const rules = [...stylesSource.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const blurred = rules.filter(([, , body]) => /backdrop-filter:\s*var\(--glass-blur\)/.test(body));
+  assert.ok(blurred.length >= 9, `expected the glass surfaces, found ${blurred.length}`);
+  for (const [, selector, body] of blurred) {
+    assert.match(body, /background:\s*var\(--glass-fill(?:-strong)?\);/, `${selector.trim()} must use a glass fill`);
+  }
+  const root = ruleBody(":root {");
+  assert.match(root, /--glass-grain:\s*url\("data:image\/png;base64,/);
+  for (const [fill, surface] of [["--glass-fill", "--glass-surface"], ["--glass-fill-strong", "--glass-surface-strong"]]) {
+    // The tint is the first, topmost layer, and the grain sits below it.
+    assert.match(root, new RegExp(`${fill}:\\s*linear-gradient\\(var\\(${surface}\\), var\\(${surface}\\)\\),\\s*var\\(--glass-grain\\) 0 0 / var\\(--glass-grain-size\\);`));
+  }
+  const opaque = rules.filter(([, , body]) => /--glass-blur:\s*none;/.test(body));
+  assert.equal(opaque.length, 3);
+  for (const [, selector, body] of opaque) {
+    assert.match(body, /--glass-fill:\s*var\(--glass-surface\);/, `${selector.trim()} must fill with a plain color`);
+    assert.match(body, /--glass-fill-strong:\s*var\(--glass-surface-strong\);/, `${selector.trim()} must fill with a plain color`);
   }
 });

@@ -2067,7 +2067,23 @@ Glass surfaces share theme-specific tint, blur, saturation, and edge tokens in
 menus and dialogs use separate elevation tokens. Glass and Opaque share border,
 highlight, and shadow tokens. Glass fills are 76% opaque (80% for the control
 bar, Search, and menus) with a 40px blur and a 1.5× saturation boost in both themes. The
-blur removes wallpaper shapes, and the fill and boost let their color through. Light
+blur removes wallpaper shapes, and the fill and boost let their color through.
+Chromium renders that blur at 8 bits per channel without dithering, so the
+wide, dark gradients it makes show rings. Glass surfaces therefore paint
+`--glass-fill` or `--glass-fill-strong` instead of a background color: the tint
+as a solid `linear-gradient` layer over `--glass-grain`, a 64-pixel tile of
+mid-gray blue noise drawn at one tile pixel per device pixel at 1x, 2x, and 3x,
+and close to that between them (`--glass-grain-size`). Under the tint, the noise varies the blurred backdrop
+by up to about four levels before the tint scales it to about a quarter and
+the browser rounds the result. That makes the rings fainter, not absent: the
+[gradient shader](#background-pipeline) can add its noise before any rounding,
+but the blur is already rounded when the tile draws. Stronger noise shows as
+grain. Noise drawn over the tint was tried first: it came after that rounding, so it
+only covered the rings with grain, and a blurred capture still showed them. A
+Glass surface's computed `background-color` is therefore transparent; the tint
+is in `background-image`. Opaque sets both fills to its plain surface colors.
+`scripts/generate-glass-grain.cjs` writes the tile into `styles.css`.
+`tests/glass-theme.test.cjs` checks every blurred surface and the Opaque fills. Light
 mode's secondary text (`#505a66`) keeps 4.5:1 over that fill even above a
 mid-gray wallpaper; a fill much below 75% would break that. Dialogs sit under
 the 48% modal backdrop, so a black wallpaper behind light Glass dialogs would
