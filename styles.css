@@ -310,16 +310,6 @@ body.modal-open {
   overflow: hidden;
 }
 
-body.modal-open::before {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  background: var(--modal-backdrop);
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
-  content: "";
-}
-
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -3141,10 +3131,48 @@ dialog[tabindex="-1"]:focus {
 .search-config-dialog::backdrop,
 .onboarding-dialog::backdrop,
 .keyboard-help-dialog::backdrop,
-.connected-features-dialog::backdrop {
+.connected-features-dialog::backdrop,
+.data-transfer-status::backdrop {
   background: var(--modal-backdrop);
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: var(--dialog-backdrop-filter, blur(5px));
+  backdrop-filter: var(--dialog-backdrop-filter, blur(5px));
+}
+
+/* A backdrop blur would smooth away the dither in a gradient background and
+   bring its bands back. Over a gradient, one open dialog therefore blurs the
+   page's content and pattern themselves, and its backdrop only dims. With a
+   second dialog open, the backdrops blur again so the lower dialog does too.
+   Each part blurs on its own: a filter on the page shell or grid would become
+   the containing block of the fixed control bar inside and move it. */
+:root:has(dialog[open]):not(:has(dialog[open] ~ dialog[open])) body.bg-gradient {
+  --dialog-page-filter: blur(5px);
+  --dialog-backdrop-filter: none;
+}
+
+body::before,
+.control-bar,
+.search-widget,
+.notes-widget,
+.shortcut-list,
+.empty-profile-hint,
+.settings-menu,
+.profiles-menu,
+.widgets-menu,
+.search-provider-menu,
+.selection-bar,
+.shortcut-undo-notification,
+.profile-copy-notification {
+  filter: var(--dialog-page-filter, none);
+}
+
+/* The list has no box of its own to filter, so it takes the grid's. The
+   filter also keeps its shortcuts' own layers inside it, so the list sits
+   above Search and Notes for a sliding shortcut to pass over them. */
+:root:has(dialog[open]):not(:has(dialog[open] ~ dialog[open])) body.bg-gradient .shortcut-list {
+  display: block;
+  position: absolute;
+  z-index: 3;
+  inset: 0;
 }
 
 /* Notes settings previews the background and text size on the card itself,
@@ -3165,12 +3193,12 @@ dialog[tabindex="-1"]:focus {
   display: none;
   pointer-events: none;
   background: var(--modal-backdrop);
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: var(--dialog-backdrop-filter, blur(5px));
+  backdrop-filter: var(--dialog-backdrop-filter, blur(5px));
 }
 
 :root:has(#notesConfigDialog[open]) .page-shell::after { display: block; }
-:root:has(#notesConfigDialog[open]) .notes-widget { z-index: 41; }
+:root:has(#notesConfigDialog[open]) .notes-widget { z-index: 41; filter: none; }
 
 .tile-dialog form,
 .bulk-dialog form,
@@ -4150,12 +4178,6 @@ input[type="color"]::-webkit-color-swatch {
 .data-transfer-status[open] {
   display: grid;
   place-items: center;
-}
-
-.data-transfer-status::backdrop {
-  background: var(--modal-backdrop);
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
 }
 
 .data-transfer-status-card {

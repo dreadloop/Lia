@@ -1258,7 +1258,7 @@ function bindSecondaryListeners() {
     button.addEventListener("click", () => closeBulkAddDialog());
   });
   // Escape and other native dialog-dismissal paths bypass closeBulkAddDialog.
-  // Always clear the page-level fallback backdrop and scroll lock when it closes.
+  // Always clear the page's scroll lock when it closes.
   bulkAddDialog.addEventListener("close", () => {
     document.body.classList.remove("modal-open");
     returnFromBulkAddDialog();

@@ -791,7 +791,9 @@ size. The settings dialog previews it with the background. Every other dialog's
 backdrop dims and blurs the page, which would hide that preview, so Notes
 settings keeps a transparent backdrop (still the click target for dismissal)
 and draws the same dim and blur with `.page-shell::after` while the dialog is
-open, with the card raised above it.
+open, with the card raised above it. Over a gradient, where
+[content blurs instead of the backdrop](#visual-conventions), the overlay only
+dims, and the card leaves the blur the page's other parts get.
 
 While the dialog is open, `renderNotesWidget` keeps its preview instead of the
 committed appearance, so another tab's text save leaves the preview alone.
@@ -2117,6 +2119,21 @@ accent tint over the solid control color, with its icon mixed 40% toward
 is still on the button when the flyout opens. Dark
 mode uses neutral charcoal fills and gray text; the purple accent and semantic error colors remain separate from those neutrals.
 The [startup backdrop](#startup-backdrop) uses the same canvas colors.
+
+An open dialog dims and blurs the page. Over a solid color or an image, the
+dialog's `::backdrop` does both. Over a gradient, that blur would average out
+the gradient's dither, and the wide bands the dither hides would return.
+`body.bg-gradient` therefore sets two custom properties while one dialog is
+open: `--dialog-page-filter` blurs the page's parts (the pattern layer, control
+bar, Search, Notes, shortcut list, empty-profile tip, menus, selection bar, and
+notifications), and `--dialog-backdrop-filter` turns off the backdrop's blur, so
+the gradient itself is only dimmed. A new element that can show behind a dialog
+joins that rule. The page shell and grid never take the filter: it would make
+them the containing block of the fixed control bar, which would jump sideways
+in narrow windows. The shortcut list has no box to filter, so it takes the
+grid's while the dialog is open, above both widgets. With two dialogs
+open, the backdrops blur again so the upper one blurs the lower one. Chrome
+before 122 doesn't pass custom properties to `::backdrop` and keeps its blur.
 
 - **Type.** `body` declares the system font at 14px. Chrome's stylesheet for
   extension pages sets `body` to `system-ui` at 75%, so a family or size
