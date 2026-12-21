@@ -861,6 +861,9 @@ test("a window resize during a drag keeps the held item over its drop target, an
     // Below 760px the grid switches to its compact cell size.
     await liaPage.setViewportSize({ width: 700, height: 800 });
     await expect.poll(() => liaPage.evaluate(() => gridMetrics().cell + gridMetrics().gap)).not.toBe(stride);
+    // The narrower window can leave the pointer in the board's edge zone, and
+    // the scroll that starts there moves the target until it runs out of board.
+    await expect.poll(() => liaPage.evaluate(() => Boolean(dragAutoScroll?.frame))).toBe(false);
     const shown = await liaPage.evaluate((held) => {
       const { cell, gap } = gridMetrics();
       const origin = grid.getBoundingClientRect();
