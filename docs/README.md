@@ -10,12 +10,13 @@ description everywhere.
 | [Architecture](ARCHITECTURE.md) | Runtime design, data flows, and invariants |
 | [Data and privacy](DATA_AND_PRIVACY.md) | Stored data, network requests, permissions, formats, and limits |
 | [Development](DEVELOPMENT.md) | Local workflow, testing, manual QA, and releases |
+| [Regression checklist](REGRESSION_CHECKLIST.md) | What to verify for each area a change touches |
 | [Chrome Web Store](CHROME_WEB_STORE.md) | Optional future store submission guidance |
 | [Privacy policy](PRIVACY.md) | User-facing privacy policy source for future publication |
 | [Support](../SUPPORT.md) | Safe support-reporting guidance |
 | [Security policy](../SECURITY.md) | Private vulnerability-reporting guidance |
 | [License](../LICENSE) | MIT license and copyright notice |
-| [Agent guide](../AGENTS.md) | Constraints and change checklist for coding agents |
+| [Agent guide](../AGENTS.md) | Constraints and change workflow for coding agents |
 | [Changelog](../CHANGELOG.md) | Release history and unreleased changes |
 
 ## Documentation authority
