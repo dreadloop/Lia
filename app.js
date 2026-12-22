@@ -88,6 +88,7 @@ const ICON_FETCH_TIMEOUT_MS = 10_000;
 const EDITOR_ICON_PREVIEW_DEBOUNCE_MS = 200;
 const BACKGROUND_FETCH_TIMEOUT_MS = ICON_FETCH_TIMEOUT_MS;
 const TITLE_FETCH_TIMEOUT_MS = 5_000;
+const IMPORT_PRELOAD_TIMEOUT_MS = 5_000;
 // A large paste or Add multiple shortcuts looks up page titles a few at a
 // time, so it never opens hundreds of requests at once.
 const TITLE_LOOKUP_CONCURRENCY = 4;
@@ -10892,7 +10893,11 @@ async function handleImportFile(file) {
         { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
       );
       if (!committed) return;
-      if (!importReturnToOnboarding) alert("Configuration imported.");
+      if (!importReturnToOnboarding) {
+        // The alert stops the page, so let the imported board paint first.
+        await scheduleProfileViewCommit(() => {});
+        alert("Configuration imported.");
+      }
     } else {
       if (state.profiles.length >= MAX_PROFILES) {
         throw new Error(`Lia supports up to ${MAX_PROFILES} profiles. Delete a profile before importing another.`);
@@ -11261,25 +11266,9 @@ async function applyImportedConfigUnlocked(config) {
     throw error;
   }
 
-  state.profileStoreGeneration = (state.profileStoreGeneration || 0) + 1;
-  profileSwitchRequestId += 1;
-  clearStagedIconView();
-  // The import replaced the board the Undo was for, even when the active
-  // profile keeps its ID, so the Undo ends as it does on a profile switch.
-  dismissShortcutUndoNotification({ immediate: true });
-  if (state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture) cancelGridDrags();
-  state.activeProfileId = config.activeProfileId;
-  state.activeProfile = nextActiveProfile;
-  state.profilesEnabled = config.profilesEnabled;
-  state.controlBarPosition = config.controlBarPosition;
-  state.autoHideControlBar = config.autoHideControlBar;
-  state.settings = nextView.settings;
-  state.tiles = nextView.tiles;
-  state.searchWidget = nextView.searchWidget;
-  state.notesWidget = nextView.notesWidget;
-  state.notesDraft = nextView.notesWidget.text;
-  activateIconView(state.tiles);
-  clearAllNewShortcuts();
+  // The page can close during the preload below, so clean up what the import
+  // replaced from here. The old board still shows its uploaded images, so only
+  // list them now, for the next startup, and delete them after the commit.
   const staleProfileKeys = previousProfileIds
     .filter((id) => !state.profiles.some((profile) => profile.id === id))
     .map(profileRecordKey);
@@ -11288,19 +11277,48 @@ async function applyImportedConfigUnlocked(config) {
       console.error("Failed to remove unreferenced imported profile records", error);
     });
   }
+  void recordProfileAssetCleanupCandidates(previousAssetRefs);
+
+  // The replacement is stored, so nothing below may stop the view from
+  // following it. The preload holds the save queue, so it is also bounded. A
+  // failed or slow one only costs the images it would have readied.
+  const stageToken = stageIconView(nextView.tiles);
+  try {
+    const [iconAtlas] = await Promise.race([
+      Promise.all([
+        preloadActiveIcons(nextView.tiles, { atlasTiles: nextView.tiles, settings: nextView.settings }),
+        preloadActiveBackground(nextView.settings)
+      ]),
+      new Promise((resolve) => setTimeout(resolve, IMPORT_PRELOAD_TIMEOUT_MS, []))
+    ]).catch((error) => {
+      console.warn("Unable to prepare every imported image before showing the import", error);
+      return [];
+    });
+    // Discard a background that finishes later. The icon view does the same.
+    state.backgroundPreloadRequestId += 1;
+    await commitProfileView(nextActiveProfile, nextView, {
+      iconAtlas,
+      beforeCommit: () => {
+        // Supersede every save and switch requested before this frame, because
+        // they were made against the replaced profiles.
+        state.profileStoreGeneration = (state.profileStoreGeneration || 0) + 1;
+        profileSwitchRequestId += 1;
+        // The import replaced the board, even when the active profile keeps its
+        // ID, so the Undo ends and nothing slides, as on a profile switch.
+        dismissShortcutUndoNotification({ immediate: true });
+        suppressPositionTransitionsUntilPaint();
+        clearAllNewShortcuts();
+        state.profilesEnabled = config.profilesEnabled;
+        state.controlBarPosition = config.controlBarPosition;
+        state.autoHideControlBar = config.autoHideControlBar;
+        enableProfilesToggle.checked = state.profilesEnabled;
+        updateProfilesVisibility();
+      }
+    });
+  } finally {
+    clearStagedIconView(stageToken);
+  }
   scheduleProfileAssetCleanup(previousAssetRefs);
-  enableProfilesToggle.checked = state.profilesEnabled;
-  applyControlBarPosition();
-  applyTheme();
-  updateProfilesVisibility();
-  syncSettingsToUI();
-  updateBackgroundSettingsUI();
-  renderBackground();
-  updateGridLayout();
-  renderTiles();
-  renderSearchWidget();
-  renderNotesWidget({ syncDraft: true });
-  renderProfilesMenu();
   return true;
 }
 
@@ -12974,13 +12992,16 @@ function commitProfileView(profile, view, {
   summaries = null,
   indexBaseline = null,
   preserveNotesDraft = false,
-  retainIf = () => true
+  retainIf = () => true,
+  // Changes beyond the profile itself that must land in the same frame.
+  beforeCommit = () => {}
 } = {}) {
   return scheduleProfileViewCommit(() => {
     if (!retainIf()) {
       releaseIconAtlas(iconAtlas);
       return false;
     }
+    beforeCommit();
     // A drag's coordinates and tile snapshot belong to the departing view.
     // Restore it before reconciliation, including refreshes of the same profile.
     if (state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture) cancelGridDrags();

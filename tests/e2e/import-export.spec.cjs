@@ -299,3 +299,94 @@ test('padded JPEG uploads survive reload and a failed configuration write', asyn
   await expect(liaPage.getByText('Padded JPEG', { exact: true })).toBeVisible();
   expect(await liaPage.evaluate(() => document.querySelector('#backgroundImageLayer').style.backgroundImage)).toContain('blob:');
 });
+
+// Imports a dark configuration with uploaded icons and a background, and
+// records what each frame showed while it was applied.
+const importWithImages = (page, { preload = "normal" } = {}) => page.evaluate(async (preloadMode) => {
+  const image = async (index, width, height) => {
+    const canvas = new OffscreenCanvas(width, height);
+    const drawing = canvas.getContext("2d");
+    drawing.fillStyle = `hsl(${index * 40} 80% 50%)`;
+    drawing.fillRect(0, 0, width, height);
+    const blob = await canvas.convertToBlob({ type: "image/png" });
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.readAsDataURL(blob);
+    });
+  };
+  const profile = structuredClone(state.activeProfile);
+  profile.settings = { ...profile.settings, theme: "dark", bgType: "upload", bgVal: await image(8, 2400, 1350) };
+  for (const [index, tile] of profile.tiles.entries()) {
+    Object.assign(tile, { title: `Imported ${index}`, y: tile.y + 1, image: await image(index, 128, 128) });
+  }
+  const config = { profiles: [profile], activeProfileId: profile.id, profilesEnabled: true,
+    controlBarPosition: state.controlBarPosition, autoHideControlBar: state.autoHideControlBar };
+  if (preloadMode === "fails") globalThis.preloadActiveIcons = async () => { throw new Error("synthetic preload failure"); };
+  if (preloadMode === "hangs") globalThis.preloadActiveIcons = () => new Promise(() => {});
+
+  const frames = [];
+  let sampling = true;
+  const sample = () => {
+    const tiles = [...document.querySelectorAll("#shortcutList .tile")];
+    frames.push({
+      imported: tiles.filter((tile) => tile.textContent.includes("Imported")).length,
+      icons: tiles.filter((tile) => getComputedStyle(tile.querySelector(".icon-art")).backgroundImage.includes("blob:")).length,
+      background: getComputedStyle(backgroundImageLayer).backgroundImage.includes("blob:"),
+      dark: document.documentElement.dataset.theme === "dark",
+      switcher: !profilesContainer.hidden,
+      sliding: tiles.some((tile) => tile.getAnimations().some((animation) => animation.transitionProperty === "transform"))
+    });
+    if (sampling) requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+  const committed = await applyImportedConfig(config);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  sampling = false;
+  return { committed, count: profile.tiles.length, frames };
+}, preload);
+
+test("an imported configuration appears in one frame with its icons and background", async ({ liaPage }) => {
+  const { committed, count, frames } = await importWithImages(liaPage);
+  expect(committed).toBe(true);
+  const shown = frames.filter((frame) => frame.imported || frame.background || frame.dark || frame.switcher);
+  expect(shown.length).toBeGreaterThan(0);
+  const complete = { imported: count, icons: count, background: true, dark: true, switcher: true, sliding: false };
+  expect(shown.filter((frame) => JSON.stringify(frame) !== JSON.stringify(complete))).toEqual([]);
+});
+
+for (const preload of ["fails", "hangs"]) {
+  test(`a stored import still appears when preparing its images ${preload}`, async ({ liaPage }) => {
+    const { committed, count, frames } = await importWithImages(liaPage, { preload });
+    expect(committed).toBe(true);
+    expect(frames.at(-1)).toEqual({ imported: count, icons: count, background: true, dark: true, switcher: true, sliding: false });
+  });
+}
+
+test("closing the page before an import appears leaves its replaced data listed for cleanup", async ({ liaPage }) => {
+  await importWithImages(liaPage);
+  const old = await liaPage.evaluate(async () => {
+    const replaced = { key: profileRecordKey(state.activeProfileId), refs: state.profiles.flatMap((p) => p.assetRefs) };
+    const incoming = { ...structuredClone(state.activeProfile), id: "synthetic-import", name: "Incoming", tiles: [] };
+    incoming.settings = { ...incoming.settings, bgType: "solid", bgVal: "#204060" };
+    // Hold the import where a closing page would interrupt it.
+    globalThis.preloadActiveIcons = () => new Promise(() => {});
+    void applyImportedConfig({ profiles: [incoming], activeProfileId: incoming.id, profilesEnabled: true,
+      controlBarPosition: state.controlBarPosition, autoHideControlBar: state.autoHideControlBar });
+    return replaced;
+  });
+  expect(old.refs.length).toBeGreaterThan(1);
+  const stored = () => liaPage.evaluate(async ({ key, refs }) => {
+    const items = await chrome.storage.local.get(null);
+    return { record: key in items, listed: refs.every((ref) => (items[PROFILE_ASSET_CLEANUP_KEY] || []).includes(ref)) };
+  }, old);
+  await expect.poll(stored).toEqual({ record: false, listed: true });
+
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  expect(await liaPage.evaluate(() => state.activeProfileId)).toBe("synthetic-import");
+  await expect.poll(() => liaPage.evaluate(async (refs) => {
+    const items = await chrome.storage.local.get(null);
+    return refs.filter((ref) => profileAssetStorageKey(profileAssetId(ref)) in items);
+  }, old.refs), { timeout: 15_000 }).toEqual([]);
+});

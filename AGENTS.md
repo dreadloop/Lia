@@ -51,9 +51,9 @@ this guide.
 
 Profile switches follow the same product principle: the destination profile is
 loaded and preloaded off-screen, then its settings, background, and tiles appear
-together. A tab that is hidden mid-switch must still commit the complete view,
-and later saves must never wait on an animation frame that a hidden tab will
-not run.
+together. A configuration import does the same once it is stored. A tab that is
+hidden mid-switch must still commit the complete view, and later saves must
+never wait on an animation frame that a hidden tab will not run.
 
 (Mechanism: [ARCHITECTURE.md, Startup sequence](docs/ARCHITECTURE.md#startup-sequence),
 [Startup backdrop](docs/ARCHITECTURE.md#startup-backdrop), and

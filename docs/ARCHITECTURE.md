@@ -260,8 +260,8 @@ Active-profile saves and switches are serialized through one save queue.
 Profile creation and duplication derive their index placement inside the save
 queue after preloading. Inactive deletion also derives its remaining summaries
 inside that queue. Configuration replacement holds the same boundary through
-asset preparation, persistence, and live commit; a successful replacement
-invalidates queued mutations from the previous store, including reused IDs.
+asset preparation, persistence, preloading, and live commit; a successful
+replacement invalidates queued mutations from the previous store, including reused IDs.
 Profile imports use the index-mutation queue. A refresh blocked by a failed
 Notes save retains a fresh-storage-read request and resumes after a successful
 Notes retry, without replaying older global preference values.
@@ -1620,6 +1620,14 @@ A switch request:
    animation frame, or one task while hidden, before releasing the save queue.
 
 The destination's settings, background, and tiles never appear one at a time.
+A configuration import ends in the same preload and commit, with the profile
+switcher and control bar settings it carries applied in that frame. Its preload
+runs after the write, because only then can uploaded images be read back, and
+inside the save queue. A preload that fails, or takes over five seconds, never
+stops the commit: the import is already stored, so the view follows it and the
+missing images load afterward. Replaced profile records are removed, and
+replaced uploads are listed for cleanup, before the preload, so closing the page
+during it leaves nothing behind.
 Visible commits, for switches and for external refreshes, use one animation
 frame. A hidden document commits the complete prepared view in one task
 instead, because browsers suspend frame callbacks for hidden pages and a

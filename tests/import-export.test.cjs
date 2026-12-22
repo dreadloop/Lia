@@ -324,6 +324,22 @@ test("a configuration import cancelled by Notes cannot announce success or advan
   assert.equal(input.value, "");
 });
 
+test("a configuration import lets its board paint before announcing success", async () => {
+  const events = [];
+  const { policy } = loadFunctions(["handleImportFile"], {
+    importKind: "config", importReturnToOnboarding: false,
+    MAX_IMPORT_FILE_BYTES: 1000, LARGE_TRANSFER_INDICATOR_BYTES: 1000,
+    importFileInput: {}, confirm: () => true, alert: (message) => events.push(message),
+    runDataTransfer: async (_message, operation) => operation(),
+    validateConfigExport: (payload) => payload,
+    applyImportedConfig: async () => { events.push("commit"); return true; },
+    scheduleProfileViewCommit: async (commit) => { events.push("frame"); commit(); },
+    closeImportDialog: () => events.push("close")
+  });
+  await policy.handleImportFile({ size: 2, text: async () => "{}" });
+  assert.deepEqual(events, ["commit", "frame", "Configuration imported.", "close"]);
+});
+
 test("a blocked Notes flush cancels configuration replacement before entering its save queue", async () => {
   const { policy } = loadFunctions(["applyImportedConfig"], {
     editorSessionId: 0, flushNotesDraft: async () => false,

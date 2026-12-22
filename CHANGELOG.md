@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Importing a configuration now shows its shortcuts, icons, and background all at once, like switching profiles, instead of shortcuts first and images a moment later.
 - Duplicating a profile or shortcut with a long name now always keeps "copy" at the end, shortening the name before it. Before, a long profile name lost part or all of "copy" after a reload, and a long shortcut name lost it right away.
 - Deleting the open profile when the profile next to it is damaged now opens the nearest profile that still works. If none does, Lia says why the profile wasn't deleted and how to delete it, instead of closing the dialog as if it had been.
 - The blur behind Glass dialogs, menus, the control bar, Search, and Notes shows fainter rings of color, which were most visible in dark themes. Opaque is unchanged.
