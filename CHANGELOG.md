@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Duplicating a profile or shortcut with a long name now always keeps "copy" at the end, shortening the name before it. Before, a long profile name lost part or all of "copy" after a reload, and a long shortcut name lost it right away.
 - The blur behind Glass dialogs, menus, the control bar, Search, and Notes shows fainter rings of color, which were most visible in dark themes. Opaque is unchanged.
 - Gradient backgrounds no longer show extra bands of color while a dialog is open. The page behind the dialog still dims and blurs as before.
 - Dialogs have a smaller, closer shadow in both themes. The old wide one showed as faint rings around the dialog.

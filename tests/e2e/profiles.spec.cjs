@@ -82,6 +82,21 @@ test("profile duplication waits for a queued rename", async ({ liaPage }) => {
   expect(result).toBe("Renamed profile copy");
 });
 
+test("a long profile name keeps its copy suffix after a reload", async ({ liaPage }) => {
+  await liaPage.evaluate(async () => {
+    await renameProfile(state.activeProfileId, "Research and reading list 2026");
+    await handleDuplicateProfile(state.activeProfileId);
+  });
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  const names = await liaPage.evaluate(() => [state.activeProfile.name, ...state.profiles.map(p => p.name)]);
+  expect(names).toEqual([
+    "Research and reading list 2 copy",
+    "Research and reading list 2026",
+    "Research and reading list 2 copy"
+  ]);
+});
+
 test("Option or Alt number keys always switch profiles and remain safe", async ({ liaPage }) => {
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();

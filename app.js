@@ -13272,7 +13272,7 @@ async function handleDuplicateProfile(profileId) {
 
   const copy = {
     id: crypto.randomUUID(),
-    name: copyTitle(source.name),
+    name: copyTitle(source.name, 32),
     tiles: source.tiles.map((t) => ({ ...t, id: crypto.randomUUID() })),
     settings: { ...source.settings },
     searchWidget: sanitizeSearchWidget(source.searchWidget, source.settings),
@@ -17228,10 +17228,12 @@ function showGridFullMessage() {
   alert("Grid is full. Increase the grid size in Settings before adding another shortcut.");
 }
 
-function copyTitle(title) {
+// A long name gives up its own end, never the suffix, so a copy always reads
+// as one.
+function copyTitle(title, maximum = 48) {
+  const suffix = " copy";
   const base = String(title || "Shortcut").trim() || "Shortcut";
-  const copy = `${base} copy`;
-  return truncateCodePoints(copy, 48).trim();
+  return `${truncateCodePoints(base, maximum - suffix.length).trimEnd()}${suffix}`;
 }
 
 function truncateCodePoints(value, maximum) {

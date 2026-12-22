@@ -142,6 +142,23 @@ test("handleDuplicateProfile deep-copies tiles and toasts after switch (active p
   assert.equal(switchOpts.persistProfiles.length, 1);
 });
 
+test("a copy of a long name keeps its suffix within the name limit", () => {
+  const { policy } = loadFunctions(["copyTitle", "truncateCodePoints"]);
+  assert.equal(policy.copyTitle("Work"), "Work copy");
+  assert.equal(policy.copyTitle(""), "Shortcut copy");
+  assert.equal(policy.copyTitle("Research and reading list 2026", 32), "Research and reading list 2 copy");
+  // A cut that lands after a space leaves one space, not two.
+  assert.equal(policy.copyTitle("Research and reading lists 2026", 32), "Research and reading lists copy");
+  for (const [maximum, args] of [[48, []], [32, [32]]]) {
+    for (const name of ["x".repeat(maximum), "\u{1F600}".repeat(maximum)]) {
+      const copy = policy.copyTitle(name, ...args);
+      assert.equal([...copy].length, maximum);
+      assert.ok(copy.endsWith(" copy"));
+      assert.notEqual(copy, name);
+    }
+  }
+});
+
 test("handleDuplicateProfile does not claim success when its switch is superseded", async () => {
   let toasted = false;
   const context = {
