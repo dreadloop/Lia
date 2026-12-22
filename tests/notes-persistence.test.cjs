@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { appSource, loadFunctions } = require("./app-source-helper.cjs");
+const { truncateCodePoints } = require("../title-policy.js");
 
 function deferred() {
   let resolve;
@@ -42,7 +43,7 @@ function createHarness(write, overrides = {}) {
   const context = loadFunctions(["flushNotesDraft", "saveNotesDraftWithRetry"], {
     state,
     MAX_NOTES_TEXT_LENGTH: 10_000,
-    truncateCodePoints: (text, max) => [...text].slice(0, max).join(""),
+    truncateCodePoints,
     renderNotesSaveStatus: () => {},
     clearTimeout: () => {},
     setTimeout: (callback, delay) => {

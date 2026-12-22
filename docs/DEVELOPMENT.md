@@ -645,6 +645,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Profiles and recovery | `app.js` | import/export, storage sync, `AGENTS.md` |
 | Context-menu add | `background.js`, `app.js` | manifest and context-menu tests |
 | URL rules | `url-policy.js` | all entry points and URL tests |
+| Page titles | `title-policy.js`, `app.js` | online-features check and `fetchRemote` in `fetchPageTitle`, editor autofill and link drops, `tests/title-reader.test.cjs` |
 | Search widget | `search-policy.js`, `app.js` | profile storage, rectangular occupancy, imports, accessibility |
 | Notes widget | `widget-layout-policy.js`, `app.js` | Search occupancy, draft and retry saves, appearance previews, imports, `tests/notes-persistence.test.cjs` |
 | Shortcut selection | `tile-selection-policy.js`, `app.js`, `newtab.html`, `styles.css` | tile drag, delete and Undo, layout Undo, cross-tab sync, `tests/e2e/shortcut-selection.spec.cjs`, `tests/e2e/shortcut-open.spec.cjs` |

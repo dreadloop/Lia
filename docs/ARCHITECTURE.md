@@ -30,6 +30,7 @@ downloads the favicon for such a command ahead of time.
 | `background.js` | Context menus, the pending-add queue, and favicon prefetch |
 | `remote-fetch.js` | The credential-free `fetchRemote` and the bounded image body reader, shared with the worker |
 | `url-policy.js` | Pure URL normalization and validation, the shared URL length limit, and the default favicon address |
+| `title-policy.js` | The shortcut title length limit and truncation, and bounded page-title reading from a response: encoding detection and title parsing |
 | `search-policy.js` | Pure search-provider, rectangular occupancy, and relocation rules |
 | `widget-layout-policy.js` | Shared rectangular widget placement, Notes sanitation, capacity, and relocation rules |
 | `connected-features-policy.js` | Pure installation-local consent sanitation and enablement rule |
@@ -1744,9 +1745,9 @@ authentication, so a request is not tied to the user's accounts and a
 personalized page cannot be saved into a shortcut. No remote URL is assigned to
 an `<img>` or CSS `url()`: only validated blob and data URLs are painted.
 
-Title lookups read the response as a stream and stop at `</title>`, `</head>`,
-or the 2 MB cap. The text encoding comes from the first source that applies: a
-supported charset in the `Content-Type` header, a byte order mark, a
+Title lookups read the response as a stream (`title-policy.js`) and stop at
+`</title>`, `</head>`, or the 2 MB cap. The text encoding comes from the first
+source that applies: a supported charset in the `Content-Type` header, a byte order mark, a
 `<meta charset>` or `<meta http-equiv="Content-Type">` declaration in the first
 1024 bytes, then UTF-8. Without a header charset, the reader holds back those
 first bytes (they count toward the cap) before decoding. A `<meta>` label that

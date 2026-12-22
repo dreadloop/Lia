@@ -29,6 +29,7 @@ test('release metadata and every packaged runtime reference are valid', () => {
     'transfer-policy.js',
     'remote-fetch.js',
     'url-policy.js',
+    'title-policy.js',
     'widget-layout-policy.js',
     'search-policy.js',
     'label-color-policy.js',

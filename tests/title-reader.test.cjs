@@ -1,6 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { loadFunctions } = require("./app-source-helper.cjs");
+const {
+  MAX_SHORTCUT_TITLE_LENGTH,
+  isHtmlResponse,
+  readTitleFromResponse,
+  sniffHtmlTextDecoder,
+  truncateCodePoints
+} = require("../title-policy.js");
 
 // Node has no DOMParser. This stand-in finds the first <title> so the tests
 // exercise the production reader, decoder selection, and normalization.
@@ -14,25 +20,8 @@ class FakeDOMParser {
   }
 }
 
+globalThis.DOMParser = FakeDOMParser;
 const TITLE_ENCODING_SNIFF_BYTES = 1024;
-const { policy } = loadFunctions([
-  "readTitleFromResponse",
-  "cancelResponseReader",
-  "concatByteChunks",
-  "textDecoderForLabel",
-  "titleDecoderFromContentType",
-  "sniffHtmlTextDecoder",
-  "findMetaCharsetLabel",
-  "extractTitleMetadata",
-  "normalizeFetchedTitle"
-], {
-  TextDecoder,
-  DOMParser: FakeDOMParser,
-  TITLE_ENCODING_SNIFF_BYTES,
-  MAX_SHORTCUT_TITLE_LENGTH: 48,
-  truncateCodePoints: (value, limit) => Array.from(value).slice(0, limit).join("")
-});
-const { readTitleFromResponse, sniffHtmlTextDecoder } = policy;
 
 const bytes = (...parts) => Buffer.concat(parts.map((part) => (
   typeof part === "string" ? Buffer.from(part, "utf8") : Buffer.from(part)
@@ -242,4 +231,57 @@ test("an aborted read rejects and leaves the stream unlocked", async () => {
   controller.abort();
   await assert.rejects(pending, { name: "AbortError" });
   assert.equal(body.locked, false);
+});
+
+test("truncation counts code points, so a surrogate pair is never split", () => {
+  assert.equal(truncateCodePoints("ab😀cd", 3), "ab😀");
+  assert.equal(truncateCodePoints("short", 48), "short");
+  assert.equal(truncateCodePoints(null, 3), "");
+});
+
+test("a fetched title is cut to the shortcut title length", async () => {
+  const page = bytes("<title>", "😀".repeat(MAX_SHORTCUT_TITLE_LENGTH + 5), "</title>");
+  assert.equal((await readTitle(page)).title, "😀".repeat(MAX_SHORTCUT_TITLE_LENGTH));
+});
+
+test("og:title and twitter:title stand in for a missing <title>", async (t) => {
+  const meta = (attributes) => ({ getAttribute: (name) => attributes[name] ?? null });
+  let metas = [];
+  t.mock.method(FakeDOMParser.prototype, "parseFromString", () => ({
+    querySelector: () => null,
+    querySelectorAll: () => metas
+  }));
+  const read = async () => (await readTitle(bytes("<head></head>"))).title;
+
+  metas = [meta({ name: "description", content: "no" }), meta({ property: "OG:Title", content: "  Open\n Graph " })];
+  assert.equal(await read(), "Open Graph");
+  metas = [meta({ property: "og:title" }), meta({ name: "twitter:title", content: "Card" })];
+  assert.equal(await read(), "Card");
+  metas = [meta({ content: "unnamed" })];
+  assert.equal(await read(), "");
+});
+
+test("only HTML content types count as an HTML response", () => {
+  const response = (value) => ({ headers: { get: () => value } });
+  for (const value of ["text/html", " TEXT/HTML; charset=utf-8", "application/xhtml+xml"]) {
+    assert.equal(isHtmlResponse(response(value)), true, value);
+  }
+  for (const value of ["text/htmlx", "text/plain", "", null]) {
+    assert.equal(isHtmlResponse(response(value)), false, String(value));
+  }
+});
+
+test("a response without a readable body is rejected", async () => {
+  await assert.rejects(readTitleFromResponse({ body: null }, 100), /could not be streamed/);
+});
+
+test("a title already read survives a failed stream cancellation", async () => {
+  const chunks = [bytes("<title>Kept</title>")];
+  const reader = {
+    read: async () => (chunks.length ? { done: false, value: chunks.shift() } : { done: true }),
+    cancel: async () => { throw new Error("already closed"); },
+    releaseLock() {}
+  };
+  const response = { body: { getReader: () => reader }, headers: { get: () => "text/html; charset=utf-8" } };
+  assert.equal(await readTitleFromResponse(response, 1_000), "Kept");
 });

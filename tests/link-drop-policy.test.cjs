@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const policy = require("../link-drop-policy.js");
 const { normalizeShortcutUrl, isSupportedShortcutUrl } = require("../url-policy.js");
 const { loadFunctions } = require("./app-source-helper.cjs");
+const { truncateCodePoints } = require("../title-policy.js");
 const isValid = value => isSupportedShortcutUrl(value, 2048);
 
 function transfer(values) {
@@ -53,7 +54,7 @@ test("link drop target distinguishes empty, occupied, widget, and outside cells"
 test("dropped HTML contributes only bounded anchor text", () => {
   const harness = loadFunctions(["titleFromDroppedLink"], {
     MAX_SHORTCUT_TITLE_LENGTH: 5,
-    truncateCodePoints: (value, maximum) => [...value].slice(0, maximum).join(""),
+    truncateCodePoints,
     DOMParser: class {
       parseFromString(html) {
         return { querySelector: () => ({ textContent: html.includes("<a") ? "  Safe <b>title</b>  " : "ignored" }) };

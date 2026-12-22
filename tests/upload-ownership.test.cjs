@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadFunctions } = require('./app-source-helper.cjs');
+const { truncateCodePoints } = require('../title-policy.js');
 
 function deferred() {
   let resolve, reject;
@@ -170,7 +171,7 @@ function editorHarness({ upload, save, localIcon = { blob: {}, image: 'data:imag
     document: { querySelector: () => ({ value: 'image' }) },
     findTile: id => state.tiles.find(tile => tile.id === id), normalizeUrl: value => value, canonicalShortcutUrl: value => value,
     isSupportedShortcutUrl: () => true, isHttpUrl: () => true, MAX_URL_LENGTH: 8192, MAX_SHORTCUT_TITLE_LENGTH: 48,
-    truncateCodePoints: (value, max) => [...value].slice(0, max).join(''),
+    truncateCodePoints,
     isProfileAssetRef: value => value.startsWith('asset:'),
     storeProfileAssetBlob: upload || (async () => 'asset:new'),
     setTileEditorSaving: saving => { form.dataset.saving = String(saving); },

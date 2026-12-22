@@ -446,6 +446,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `background.js` | Context-menu registration, durable pending-add queue, and favicon prefetch |
 | `remote-fetch.js` | Credential-free `fetchRemote` and bounded image reads for the page and worker |
 | `url-policy.js` | URL normalization, allowed shortcut protocols, the shared URL length limit, and the default favicon address |
+| `title-policy.js` | The shortcut title length limit and truncation, and reading a page title from a response: the streamed head, encoding detection, and title parsing |
 | `search-policy.js` | Search providers, widget sanitation and width, rectangular occupancy and relocation |
 | `widget-layout-policy.js` | Shared rectangular widget placement and resizing, layout Undo snapshots, Notes sanitation and relocation |
 | `label-color-policy.js` | Label-color sanitation and background contrast selection |

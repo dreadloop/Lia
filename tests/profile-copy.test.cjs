@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { extractFunction, loadFunctions, appSource } = require("./app-source-helper.cjs");
+const { truncateCodePoints } = require("../title-policy.js");
 
 test("profile copy toast uses 3000ms plain-message configuration", () => {
   assert.match(appSource, /const PROFILE_COPY_TIMEOUT_MS\s*=\s*3000;/);
@@ -120,7 +121,7 @@ test("handleDuplicateProfile deep-copies tiles and toasts after switch (active p
 });
 
 test("a copy of a long name keeps its suffix within the name limit", () => {
-  const { policy } = loadFunctions(["copyTitle", "truncateCodePoints"]);
+  const { policy } = loadFunctions(["copyTitle"], { truncateCodePoints });
   assert.equal(policy.copyTitle("Work"), "Work copy");
   assert.equal(policy.copyTitle(""), "Shortcut copy");
   assert.equal(policy.copyTitle("Research and reading list 2026", 32), "Research and reading list 2 copy");
