@@ -96,6 +96,28 @@ test("an unreadable inactive profile is reported by export and switching, not dr
   expect(await liaPage.evaluate(async () => (await chrome.storage.local.get("liaActiveProfileId:v1"))["liaActiveProfileId:v1"])).toBe(first);
 });
 
+test("deleting the open profile skips a damaged neighbor, and says so when none is left", async ({ liaPage }) => {
+  const { first, second } = await addSecondProfile(liaPage);
+  await liaPage.evaluate(() => handleAddProfile());
+  const messages = [];
+  liaPage.on("dialog", (dialog) => { messages.push(dialog.message()); void dialog.accept(); });
+  const deleteOpenProfile = async () => {
+    await liaPage.evaluate(() => openProfileDeleteDialog(state.activeProfileId));
+    await liaPage.locator("#confirmProfileDeleteButton").click();
+    await expect(liaPage.locator("#profileDeleteDialog")).toBeHidden();
+    return liaPage.evaluate(() => ({ active: state.activeProfileId, ids: state.profiles.map((p) => p.id) }));
+  };
+
+  await liaPage.evaluate((id) => chrome.storage.local.set({ [`liaProfile:v2:${id}`]: "damaged" }), second);
+  expect(await deleteOpenProfile()).toEqual({ active: first, ids: [first, second] });
+  expect(messages).toEqual([]);
+
+  expect(await deleteOpenProfile()).toEqual({ active: first, ids: [first, second] });
+  expect(messages).toEqual([
+    "Lia could not delete this profile because no other profile could be opened. Your other saved data may be damaged. Add a new profile, then delete this one."
+  ]);
+});
+
 test.describe("with saved shortcuts", () => {
   test.use({ seedShortcuts: true });
 

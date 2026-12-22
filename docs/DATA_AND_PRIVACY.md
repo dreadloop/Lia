@@ -413,7 +413,8 @@ URL.
 If an inactive profile's record is missing or damaged, a configuration export
 still downloads and says how many profiles it left out. Lia does not repair or
 delete that record on its own, and selecting the profile shows a message instead
-of opening it. Queued context-menu additions for it go to the active profile.
+of opening it. Deleting the open profile skips such records when it picks the
+profile to open next, and deletes nothing if no other profile can open. Queued context-menu additions for it go to the active profile.
 
 Deleting the extension or clearing its site/extension data can remove all local
 Lia data. Export a configuration before doing either. Lia does not provide a

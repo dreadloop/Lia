@@ -13162,15 +13162,27 @@ async function handleDeleteProfile(profileId) {
   // when the delete is superseded by a newer switch before it finishes.
   scheduleProfileAssetCleanup(deletedSummary.assetRefs);
 
-  // If we're deleting the active profile, switch to the nearest one. The index
+  // If we're deleting the active profile, switch to the nearest readable one. The index
   // save and view commit are request-id guarded so a newer profile switch
   // during the delete's preload cannot be overwritten by stale delete work.
   if (state.activeProfileId === profileId) {
     const deleteSwitchRequestId = ++profileSwitchRequestId;
     clearStagedIconView();
-    const fallbackSummary = nextProfiles[Math.max(0, idx - 1)];
-    const fallback = await loadProfileRecord(fallbackSummary.id);
-    if (!fallback || deleteSwitchRequestId !== profileSwitchRequestId) return;
+    // A neighbor whose record is missing or damaged cannot be opened, so try
+    // the others, nearest first and the left one on a tie.
+    const candidates = nextProfiles
+      .map(({ id }, index) => ({ id, distance: index < idx ? idx - index : index - idx + 1 }))
+      .sort((a, b) => a.distance - b.distance);
+    let fallback = null;
+    for (const { id } of candidates) {
+      fallback = await loadProfileRecord(id);
+      if (deleteSwitchRequestId !== profileSwitchRequestId) return;
+      if (fallback) break;
+    }
+    if (!fallback) {
+      alert("Lia could not delete this profile because no other profile could be opened. Your other saved data may be damaged. Add a new profile, then delete this one.");
+      return;
+    }
     const destination = prepareProfileView(fallback);
     const stageToken = stageIconView(destination.tiles);
 

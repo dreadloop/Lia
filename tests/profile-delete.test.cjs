@@ -31,6 +31,7 @@ function createDeleteHarness({
   const atlas = { objectUrl: "blob:atlas" };
   const atlases = [];
   const released = [];
+  const alerts = [];
   const state = {
     activeProfileId: "A",
     activeProfile: profile("A"),
@@ -68,6 +69,7 @@ function createDeleteHarness({
       state.activeProfile = candidate;
     },
     renderProfilesMenu: () => {},
+    alert: message => alerts.push(message),
     scheduleProfileAssetCleanup: () => {}
   };
   vm.createContext(context);
@@ -80,7 +82,7 @@ function createDeleteHarness({
     extractFunction("handleDeleteProfile"),
     "this.handleDeleteProfile = handleDeleteProfile;"
   ].join("\n"), context);
-  return { context, state, commits, clearedTokens, removedRecords, atlas, atlases, released };
+  return { context, state, commits, clearedTokens, removedRecords, atlas, atlases, released, alerts };
 }
 
 test("deleting the active profile switches to the nearest one and removes its record", async () => {
@@ -126,6 +128,60 @@ test("a newer switch during the delete's preload supersedes the stale fallback c
   assert.deepEqual(removedRecords, []);
   assert.deepEqual(released, [atlas]);
   assert.equal(clearedTokens.length, 2);
+});
+
+for (const [deleted, order] of [["A", "BCDE"], ["C", "BDAE"], ["E", "DCBA"]]) {
+  test(`deleting ${deleted} skips unreadable neighbors, nearest to it first`, async () => {
+    const tried = [];
+    const { context, state, removedRecords, alerts } = createDeleteHarness({
+      loadProfileRecord: async (id) => {
+        tried.push(id);
+        return id === order.at(-1) ? profile(id) : null;
+      }
+    });
+    state.profiles = [..."ABCDE"].map((id) => ({ id }));
+    state.activeProfileId = deleted;
+    state.activeProfile = profile(deleted);
+
+    await context.handleDeleteProfile(deleted);
+
+    assert.equal(tried.join(""), order);
+    assert.equal(state.activeProfileId, order.at(-1));
+    assert.deepEqual(removedRecords, [`liaProfile:v2:${deleted}`]);
+    assert.deepEqual(alerts, []);
+  });
+}
+
+test("deleting the active profile explains itself when no other profile can open", async () => {
+  const { context, state, commits, removedRecords, alerts } = createDeleteHarness({
+    loadProfileRecord: async () => null,
+    saveProfilesIndex: async () => {
+      throw new Error("Nothing may persist without a readable fallback");
+    }
+  });
+
+  await context.handleDeleteProfile("A");
+
+  assert.equal(state.activeProfileId, "A");
+  assert.deepEqual(commits, []);
+  assert.deepEqual(removedRecords, []);
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0], /could not delete this profile/);
+});
+
+test("a newer switch while a fallback loads stops the delete without a message", async () => {
+  const { context, commits, removedRecords, alerts } = createDeleteHarness({
+    loadProfileRecord: async () => {
+      context.bumpSwitchRequest();
+      return null;
+    }
+  });
+
+  await context.handleDeleteProfile("A");
+
+  assert.deepEqual(commits, []);
+  assert.deepEqual(removedRecords, []);
+  assert.deepEqual(alerts, []);
 });
 
 test("deleting an inactive profile keeps the active view and serializes its index save", async () => {
