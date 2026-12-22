@@ -392,6 +392,7 @@ test("an external active-profile refresh keeps committed identity and view coher
     ACTIVE_PROFILE_KEY: "activeProfile",
     PROFILES_INDEX_KEY: "profilesIndex",
     PENDING_ADD_REQUESTS_KEY: "pendingAdds",
+    CONNECTED_FEATURES_CONSENT_KEY: "consent",
     profileRecordKey: (id) => `profile:${id}`,
     loadExternalProfileStateCandidate: async () => ({
       profiles: summariesB,
@@ -473,6 +474,7 @@ test("a coherent external refresh passes identity, view, and summaries to one gu
     ACTIVE_PROFILE_KEY: "activeProfile",
     PROFILES_INDEX_KEY: "profilesIndex",
     PENDING_ADD_REQUESTS_KEY: "pendingAdds",
+    CONNECTED_FEATURES_CONSENT_KEY: "consent",
     profileRecordKey: (id) => `profile:${id}`,
     loadExternalProfileStateCandidate: async () => ({
       profiles: summariesB,
@@ -543,6 +545,7 @@ test("a same-profile external refresh preserves and rebases an unsaved Notes dra
     ACTIVE_PROFILE_KEY: "activeProfile",
     PROFILES_INDEX_KEY: "profilesIndex",
     PENDING_ADD_REQUESTS_KEY: "pendingAdds",
+    CONNECTED_FEATURES_CONSENT_KEY: "consent",
     profileRecordKey: (id) => `profile:${id}`,
     loadExternalProfileStateCandidate: async () => ({
       profiles: externalSummaries,

@@ -45,7 +45,8 @@ test("same-URL refreshes share one queued completion", async () => {
     state,
     MAX_CONCURRENT_ICON_FETCHES: 0,
     iconUrlIsNeeded: (url) => state.activeIconViewUrls.has(url),
-    iconUrlIsBlocked: (url) => state.failedIconUrls.has(url)
+    iconUrlIsBlocked: (url) => state.failedIconUrls.has(url),
+    connectedFeaturesEnabled: () => true
   };
   vm.runInNewContext([
     extractFunction("settleIconRequest"),
@@ -87,7 +88,8 @@ test("queue dedupe ignores queued entries whose URL is no longer pending", async
     state,
     MAX_CONCURRENT_ICON_FETCHES: 0,
     iconUrlIsNeeded: (url) => state.activeIconViewUrls.has(url),
-    iconUrlIsBlocked: (url) => state.failedIconUrls.has(url)
+    iconUrlIsBlocked: (url) => state.failedIconUrls.has(url),
+    connectedFeaturesEnabled: () => true
   };
   vm.runInNewContext([
     extractFunction("settleIconRequest"),
@@ -127,7 +129,8 @@ test("queue dedupe resolves through the pending-request map index", async () => 
     state,
     MAX_CONCURRENT_ICON_FETCHES: 0,
     iconUrlIsNeeded: (url) => state.activeIconViewUrls.has(url),
-    iconUrlIsBlocked: (url) => state.failedIconUrls.has(url)
+    iconUrlIsBlocked: (url) => state.failedIconUrls.has(url),
+    connectedFeaturesEnabled: () => true
   };
   vm.runInNewContext([
     extractFunction("settleIconRequest"),
@@ -169,7 +172,8 @@ test("pruning auxiliary work drops stale queue entries from the pending map", as
     iconUrlIsNeeded: () => needed,
     iconUrlIsBlocked: (url) => state.failedIconUrls.has(url),
     releaseInactiveIconObjectUrls: () => {},
-    processIconFetchQueue: () => {}
+    processIconFetchQueue: () => {},
+    connectedFeaturesEnabled: () => true
   };
   vm.runInNewContext([
     extractFunction("settleIconRequest"),

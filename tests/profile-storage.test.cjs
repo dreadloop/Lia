@@ -220,7 +220,8 @@ for (const phase of ['before queue', 'lock wait', 'baseline read', 'initializati
 test('store replacement cancels already queued active and index mutations even with reused IDs', async () => {
   const state = { activeProfileId: 'same-id' };
   const { policy } = loadFunctions(['enqueueActiveProfileSave', 'enqueueProfileIndexMutation'], {
-    state, console, activeProfileSaveOperation: Promise.resolve(), profileSwitchStorageOperation: Promise.resolve()
+    state, console, activeProfileSaveOperation: Promise.resolve(), profileSwitchStorageOperation: Promise.resolve(),
+    endStaleFadedShortcutUndo() {}
   });
   let release;
   const barrier = new Promise(resolve => { release = resolve; });
@@ -239,7 +240,8 @@ test('store replacement cancels already queued active and index mutations even w
 test('a replaced-store save releases any resources owned by its cancellation callback', async () => {
   const state = {};
   const { policy } = loadFunctions(['enqueueActiveProfileSave'], {
-    state, console, activeProfileSaveOperation: Promise.resolve(), profileSwitchStorageOperation: Promise.resolve()
+    state, console, activeProfileSaveOperation: Promise.resolve(), profileSwitchStorageOperation: Promise.resolve(),
+    endStaleFadedShortcutUndo() {}
   });
   let released = 0;
   const pending = policy.enqueueActiveProfileSave(() => assert.fail('stale save ran'), () => { released += 1; return false; });

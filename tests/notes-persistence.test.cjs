@@ -238,6 +238,7 @@ for (const failure of [false, true]) {
       state: h.state, notesInput, notesSaveStatus: status, notesRetryButton: retry,
       notesWidgetElement: { dataset: {}, style: { setProperty() {} }, classList: { toggle() {} } },
       showNotesWidgetToggle: {}, effectiveThemeIsDark: () => false, document: { activeElement: null },
+      notesConfigDialog: { open: false },
       higherContrastLabelColor: () => '#000000', gridMetrics: () => ({ cell: 100, gap: 8 })
     });
     const saving = h.context.policy.flushNotesDraft();

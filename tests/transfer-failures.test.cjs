@@ -50,6 +50,7 @@ test('failed configuration replacement retains committed state and schedules cle
     editorSessionId: 0,
     state, flushNotesDraft: async () => true, profileSwitchRequestId: 0,
     clearStagedIconView() {}, activeProfileSaveOperation: Promise.resolve(),
+    endStaleFadedShortcutUndo() {},
     profileSwitchStorageOperation: Promise.resolve(),
     externalizeProfilesAssets: async (_profiles, { persistPreparedAssets }) => persistPreparedAssets({ 'asset:new-asset': 'new bytes' }),
     withProfileStorageLock: operation => operation(),

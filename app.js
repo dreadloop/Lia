@@ -2041,8 +2041,7 @@ async function synchronizeExternalStorageChanges(changes) {
     applyControlBarAutoHide();
   }
 
-  if (typeof CONNECTED_FEATURES_CONSENT_KEY !== "undefined"
-      && changes[CONNECTED_FEATURES_CONSENT_KEY]) {
+  if (changes[CONNECTED_FEATURES_CONSENT_KEY]) {
     const consent = sanitizeConnectedFeaturesConsent(
       changes[CONNECTED_FEATURES_CONSENT_KEY].newValue
     );
@@ -3210,7 +3209,7 @@ function enqueueActiveProfileSave(save, onSuperseded = () => undefined) {
   const operation = Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation])
     .then(() => state.profileStoreGeneration === generation ? save() : onSuperseded())
     .finally(() => {
-      if (typeof endStaleFadedShortcutUndo === "function") endStaleFadedShortcutUndo();
+      endStaleFadedShortcutUndo();
     });
   activeProfileSaveOperation = operation.catch((err) => { console.warn('Active profile save serialization failed:', err); });
   return operation;
@@ -4216,7 +4215,7 @@ function renderNotesWidget({ syncDraft = false, preserveDraft = false } = {}) {
     state.notesSaveFailed = false;
   }
   renderNotesSaveStatus();
-  if (typeof notesConfigDialog !== "undefined" && notesConfigDialog?.open) followNotesAppearanceInDialog();
+  if (notesConfigDialog.open) followNotesAppearanceInDialog();
   else applyNotesAppearance(widget);
   if (!widget.enabled) {
     reapplyWidgetPreviews();
@@ -5456,7 +5455,6 @@ async function handleSearchSubmit(event, { openInNewTab = false } = {}) {
 
 function searchSubmissionAllowed() {
   return !searchSubmissionNeedsOnlineFeatures(state.searchWidget)
-    || typeof connectedFeaturesEnabled !== "function"
     || connectedFeaturesEnabled();
 }
 
@@ -6486,7 +6484,7 @@ function retryTemporaryIconFailures() {
  * Queues an icon download so a large shortcut grid cannot flood the network.
  */
 function queueIconRefresh(imageUrl, { allowAuxiliary = false } = {}) {
-  if (typeof connectedFeaturesEnabled === "function" && !connectedFeaturesEnabled()) {
+  if (!connectedFeaturesEnabled()) {
     return Promise.resolve("consent-required");
   }
   if (iconUrlIsBlocked(imageUrl)) return Promise.resolve("blocked");
@@ -12802,7 +12800,7 @@ async function switchProfile(profileId, {
   pendingProfileSwitches.add(pendingSwitch);
   let stageToken = null;
   try {
-    if (typeof flushNotesDraft === "function" && !await flushNotesDraft()) return false;
+    if (!await flushNotesDraft()) return false;
     if (pendingSwitch.cancelled) return false;
     clearGridDimensionPreview();
     dismissShortcutUndoNotification({ immediate: true });
@@ -13016,22 +13014,20 @@ function commitProfileView(profile, view, {
       // Only another tab can switch under an open editor. Its shortcut belongs
       // to the departing profile, so it could never save, and a save or copy
       // still in flight would leave it disabled.
-      if (typeof dialog !== "undefined" && dialog?.open && typeof closeEditor === "function") closeEditor();
+      if (dialog.open) closeEditor();
       clearSelection();
       // A save queued before the switch can offer Undo for the departing
       // profile while the destination preloads, after the switch dismissed it.
-      if (typeof dismissShortcutUndoNotification === "function") {
-        dismissShortcutUndoNotification({ immediate: true });
-      }
-      if (typeof searchInput !== "undefined" && searchInput) searchInput.value = "";
-      if (typeof closeSearchProviderMenu === "function") closeSearchProviderMenu();
+      dismissShortcutUndoNotification({ immediate: true });
+      searchInput.value = "";
+      closeSearchProviderMenu();
       // The menu would still list the new profile as a destination.
-      if (typeof closeCopyToMenu === "function") closeCopyToMenu();
+      closeCopyToMenu();
       // Their controls show the departing profile's choices, and Save writes
       // the active profile. Any save they started finished before this commit,
       // because saves and switches share one queue.
-      if (typeof notesConfigDialog !== "undefined" && notesConfigDialog?.open) notesConfigDialog.close();
-      if (typeof searchConfigDialog !== "undefined" && searchConfigDialog?.open) searchConfigDialog.close();
+      if (notesConfigDialog.open) notesConfigDialog.close();
+      if (searchConfigDialog.open) searchConfigDialog.close();
     }
     state.activeProfileId = profile.id;
     state.activeProfile = profile;
@@ -13056,9 +13052,7 @@ function commitProfileView(profile, view, {
     renderBackground();
     renderTiles();
     renderSearchWidget();
-    if (typeof renderNotesWidget === "function") {
-      renderNotesWidget({ syncDraft: !preserveNotesDraft, preserveDraft: preserveNotesDraft });
-    }
+    renderNotesWidget({ syncDraft: !preserveNotesDraft, preserveDraft: preserveNotesDraft });
     renderProfilesMenu();
     if (closeMenu) closeProfilesMenu();
     scheduleActiveIconAtlasBuild();

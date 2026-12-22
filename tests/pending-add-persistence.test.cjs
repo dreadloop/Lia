@@ -30,7 +30,8 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
   ], {
     renderEmptyProfileHint() {}, reapplyWidgetPreviews() {},
     EMPTY_PROFILE_HINT_DISMISSED_KEY: "emptyHint",
-    renderNotesSaveStatus() {},
+    renderNotesSaveStatus() {}, endStaleFadedShortcutUndo() {},
+    notesConfigDialog: { open: false },
     state, notesInput, document: { activeElement: null },
     notesWidgetElement: { dataset: {}, style: { setProperty() {} } }, showNotesWidgetToggle: {},
     effectiveThemeIsDark: () => false, higherContrastLabelColor,
@@ -39,6 +40,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     AUTO_HIDE_CONTROL_BAR_KEY: 'autoHide',
     ACTIVE_PROFILE_KEY: 'activeProfile', PROFILES_INDEX_KEY: 'profilesIndex',
     PENDING_ADD_REQUESTS_KEY: 'pendingAdds', PENDING_NOTICE_KEY: 'notice',
+    CONNECTED_FEATURES_CONSENT_KEY: 'consent',
     MAX_STORED_ID_LENGTH: 128, MAX_SHORTCUT_TITLE_LENGTH: 48, MAX_URL_LENGTH: 8192,
     MAX_PROFILES: 5, MAX_PROFILES_STORAGE_BYTES: 40_000_000, isProfileAssetRef: () => false,
     profileRecordKey: (id) => `profile:${id}`,

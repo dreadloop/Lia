@@ -291,6 +291,7 @@ test("submission waits for an in-flight mode change before navigating the curren
     searchSelectionChangeOperation: pending.promise,
     searchInput: { value: "Keep typing" },
     searchSubmissionNeedsOnlineFeatures: () => true,
+    connectedFeaturesEnabled: () => true,
     searchWidgetSubmission: (widget, query) => {
       destinations.push({ mode: widget.mode, query });
       return { kind: "url", url: `https://example.com/${widget.mode}` };

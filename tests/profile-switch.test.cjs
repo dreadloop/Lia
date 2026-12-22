@@ -41,6 +41,8 @@ function createSwitchHarness({ loadProfileRecord, saveProfileRecords, storedActi
     dismissShortcutUndoNotification: () => {},
     dismissProfileCopyNotification: () => {},
     closeCopyToMenu: () => {},
+    flushNotesDraft: async () => true,
+    endStaleFadedShortcutUndo: () => {},
     clearStagedIconView: (token) => clearedTokens.push(token),
     loadProfileRecord: loadProfileRecord || (async (id) => profile(id)),
     prepareProfileView: (candidate) => ({
@@ -228,8 +230,16 @@ test("a profile view changes live state only inside one animation frame", async 
     renderBackground: () => events.push("background"),
     renderTiles: () => events.push("tiles"),
     renderSearchWidget: () => events.push("search"),
+    renderNotesWidget: () => events.push("notes"),
     renderProfilesMenu: () => events.push("profiles"),
-    closeProfilesMenu: () => events.push("close")
+    closeProfilesMenu: () => events.push("close"),
+    dialog: { open: false },
+    dismissShortcutUndoNotification: () => {},
+    searchInput: { value: "" },
+    closeSearchProviderMenu: () => {},
+    closeCopyToMenu: () => {},
+    notesConfigDialog: { open: false },
+    searchConfigDialog: { open: false }
   });
   const next = profile("B");
   const view = {
@@ -258,6 +268,7 @@ test("a profile view changes live state only inside one animation frame", async 
     "background",
     "tiles",
     "search",
+    "notes",
     "profiles",
     "close"
   ]);
@@ -320,7 +331,7 @@ test("switchProfile reports whether the requested profile actually committed", (
   assert.match(source, /return await commitProfileView\(newProfile, destination/);
 });
 
-test("a successful profile view commit clears the transient search draft atomically", async () => {
+test("a successful profile view commit clears the search draft and departing controls atomically", async () => {
   let frame;
   const state = {
     activeProfileId: "A",
@@ -330,6 +341,7 @@ test("a successful profile view commit clears the transient search draft atomica
   };
   const searchInput = { value: "keep this draft" };
   let menuClosed = 0;
+  const closed = [];
   const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
     clearSelection() {},
     suppressPositionTransitionsUntilPaint() {},
@@ -339,6 +351,13 @@ test("a successful profile view commit clears the transient search draft atomica
     state,
     searchInput,
     closeSearchProviderMenu: () => { menuClosed += 1; },
+    dialog: { open: true },
+    closeEditor: () => closed.push("editor"),
+    dismissShortcutUndoNotification: ({ immediate }) => closed.push(immediate ? "undo" : "undo-fade"),
+    closeCopyToMenu: () => closed.push("copy-menu"),
+    notesConfigDialog: { open: true, close: () => closed.push("notes-settings") },
+    searchConfigDialog: { open: true, close: () => closed.push("search-settings") },
+    renderNotesWidget: () => {},
     requestAnimationFrame: (callback) => { frame = callback; },
     activateIconView: () => {},
     replaceActiveIconAtlas: () => {},
@@ -366,16 +385,18 @@ test("a successful profile view commit clears the transient search draft atomica
   const commit = harness.policy.commitProfileView(profile("B"), view, {});
   assert.equal(searchInput.value, "keep this draft");
   assert.equal(menuClosed, 0);
+  assert.deepEqual(closed, []);
   assert.equal(state.activeProfileId, "A");
 
   frame();
   assert.equal(await commit, true);
   assert.equal(searchInput.value, "");
   assert.equal(menuClosed, 1);
+  assert.deepEqual(closed, ["editor", "undo", "copy-menu", "notes-settings", "search-settings"]);
   assert.equal(state.activeProfileId, "B");
 });
 
-test("a superseded profile view leaves the transient search draft untouched", async () => {
+test("a superseded profile view leaves the search draft and open controls untouched", async () => {
   let frame;
   const state = {
     activeProfileId: "B",
@@ -385,6 +406,7 @@ test("a superseded profile view leaves the transient search draft untouched", as
   };
   const searchInput = { value: "keep this draft" };
   let menuClosed = 0;
+  const closed = [];
   const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
     clearSelection() {},
     suppressPositionTransitionsUntilPaint() {},
@@ -394,6 +416,13 @@ test("a superseded profile view leaves the transient search draft untouched", as
     state,
     searchInput,
     closeSearchProviderMenu: () => { menuClosed += 1; },
+    dialog: { open: true },
+    closeEditor: () => closed.push("editor"),
+    dismissShortcutUndoNotification: ({ immediate }) => closed.push(immediate ? "undo" : "undo-fade"),
+    closeCopyToMenu: () => closed.push("copy-menu"),
+    notesConfigDialog: { open: true, close: () => closed.push("notes-settings") },
+    searchConfigDialog: { open: true, close: () => closed.push("search-settings") },
+    renderNotesWidget: () => {},
     requestAnimationFrame: (callback) => { frame = callback; },
     activateIconView: () => {},
     replaceActiveIconAtlas: () => {},
@@ -423,6 +452,7 @@ test("a superseded profile view leaves the transient search draft untouched", as
   assert.equal(await commit, false);
   assert.equal(searchInput.value, "keep this draft");
   assert.equal(menuClosed, 0);
+  assert.deepEqual(closed, []);
   assert.equal(state.activeProfileId, "B");
 });
 
@@ -590,7 +620,10 @@ test("both same-profile refreshes and switches cancel a drag before committing t
       activateIconView() {}, replaceActiveIconAtlas() {}, releaseInactiveProfileAssetObjectUrls() {},
       releaseInactiveIconObjectUrls() {}, syncSettingsToUI() {}, updateBackgroundSettingsUI() {}, hideGridPreviewNow() {},
       updateGridLayout() {}, renderBackground() {}, renderTiles: () => assert.equal(state.dragging, null),
-      renderSearchWidget() {}, renderProfilesMenu() {}, scheduleActiveIconAtlasBuild() {}
+      renderSearchWidget() {}, renderNotesWidget() {}, renderProfilesMenu() {}, scheduleActiveIconAtlasBuild() {},
+      dialog: { open: false }, dismissShortcutUndoNotification() {}, searchInput: { value: "" },
+      closeSearchProviderMenu() {}, closeCopyToMenu() {},
+      notesConfigDialog: { open: false }, searchConfigDialog: { open: false }
     });
     assert.equal(await policy.commitProfileView({ id: nextId }, { settings: {}, tiles: [], searchWidget: {} }), true);
     assert.equal(state.activeProfileId, nextId);

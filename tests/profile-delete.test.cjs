@@ -43,6 +43,7 @@ function createDeleteHarness({
     state,
     releaseIconAtlas: value => released.push(value),
     dismissShortcutUndoNotification: () => {},
+    endStaleFadedShortcutUndo: () => {},
     clearStagedIconView: (token) => clearedTokens.push(token),
     loadProfileRecord: loadProfileRecord || (async (id) => profile(id)),
     prepareProfileView: (candidate) => ({
