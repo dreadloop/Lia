@@ -30,7 +30,7 @@ downloads the favicon for such a command ahead of time.
 | `background.js` | Context menus, the pending-add queue, and favicon prefetch |
 | `remote-fetch.js` | The credential-free `fetchRemote` and the bounded image body reader, shared with the worker |
 | `url-policy.js` | Pure URL normalization and validation, the shared URL length limit, and the default favicon address |
-| `title-policy.js` | The shortcut title length limit and truncation, and bounded page-title reading from a response: encoding detection and title parsing |
+| `title-policy.js` | The shortcut title length limit, truncation, and copy names, and bounded page-title reading from a response: encoding detection and title parsing |
 | `search-policy.js` | Pure search-provider, rectangular occupancy, and relocation rules |
 | `widget-layout-policy.js` | Shared rectangular widget placement, Notes sanitation, capacity, and relocation rules |
 | `connected-features-policy.js` | Pure installation-local consent sanitation and enablement rule |
@@ -337,8 +337,10 @@ index inside the lock, preserving IDs reused by a later import.
 ### Profile record layout
 
 Profile records are independently writable. The profile index contains only
-order and summaries: ID, name, metadata byte size, and referenced uploaded
-assets. This keeps startup proportional to the active profile instead of every
+order and summaries: ID, name, the optional `unnamed` marker, metadata byte
+size, and referenced uploaded assets. Every place that shows a profile's name
+goes through `profileDisplayName()`, because an unnamed profile shows its place
+in the list instead of its stored name. This keeps startup proportional to the active profile instead of every
 profile. A hot-record mirror is rewritten alongside active-profile saves and
 active-ID switches so startup can build the initial view from one batch read.
 A switch writes the already-loaded destination to the mirror without

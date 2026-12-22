@@ -167,6 +167,13 @@ This is explanatory, not a public API. All stored records are sanitized on read.
 Opaque uploaded-asset references encode an asset ID and byte count; their
 internal string format is implementation-defined.
 
+A profile the user has not named yet also stores `unnamed: true`, in its record
+and its index entry. Lia then shows "Profile" and its place in the list instead
+of `name`, which stays a non-empty string for older versions. Naming the profile
+removes the field. It survives version 2 exports, which write the shown name as
+`name`, and imports. Records and exports without it count as named. No storage
+migration is needed.
+
 Shortcuts may also store `iconMode` (`"monogram"` or an empty string) and
 `monogramColor` (a six-digit hex color or an empty string), `monogramText` (one
 character or emoji, or an empty string for the automatic letter), and

@@ -4,7 +4,7 @@ const { loadFunctions } = require("./app-source-helper.cjs");
 const { FakeElement, createFakeDocument } = require("./fake-dom.cjs");
 
 const DELEGATED_FUNCTIONS = [
-  "renderProfilesMenu", "handleProfilesListClick", "handleProfilesListDragStart",
+  "renderProfilesMenu", "profileDisplayName", "handleProfilesListClick", "handleProfilesListDragStart",
   "handleProfilesListDragEnd", "handleProfilesListDragOver", "handleProfilesListDrop"
 ];
 
@@ -308,7 +308,7 @@ test("a drop with no drag in progress is ignored", () => {
 
 test("starting a rename swaps in the field, re-anchors the flyout, then focuses the input", () => {
   const events = [];
-  const h = menuHarness({ functions: ["renderProfilesMenu", "startInlineRename"] });
+  const h = menuHarness({ functions: ["renderProfilesMenu", "startInlineRename", "profileDisplayName"] });
   h.policy.renderProfilesMenu();
   const row = h.row(1);
   const nameBtn = row.querySelector(".profile-row-name");
@@ -326,4 +326,28 @@ test("starting a rename swaps in the field, re-anchors the flyout, then focuses 
   h.policy.startInlineRename(row, h.profiles[1]);
   assert.deepEqual(JSON.parse(JSON.stringify(events)), [{ nameButtonAttached: false, fieldAttached: true }, "focus"]);
   assert.equal(row.querySelector(".profile-rename-input").value, "Profile 2");
+});
+
+test("an unnamed profile shows its place everywhere in the menu and follows it", () => {
+  const h = menuHarness();
+  Object.assign(h.profiles[1], { name: "Profile 9", unnamed: true });
+  h.policy.renderProfilesMenu();
+  const labels = () => [...h.row(1).querySelectorAll("button")].map((button) => button.getAttribute("aria-label")).filter(Boolean);
+  assert.equal(h.row(1).querySelector(".profile-row-name").textContent, "Profile 2");
+  assert.ok(labels().length >= 3);
+  assert.ok(labels().every((label) => label.includes("Profile 2")), labels().join());
+  h.profiles.reverse();
+  h.policy.renderProfilesMenu();
+  const index = h.profiles.findIndex((profile) => profile.unnamed);
+  assert.equal(h.row(index).querySelector(".profile-row-name").textContent, `Profile ${index + 1}`);
+});
+
+test("renaming an unnamed profile starts empty with its shown name as the placeholder", () => {
+  const h = menuHarness({ functions: ["renderProfilesMenu", "startInlineRename", "profileDisplayName"] });
+  Object.assign(h.profiles[1], { name: "Profile 9", unnamed: true });
+  h.policy.renderProfilesMenu();
+  h.policy.startInlineRename(h.row(1), h.profiles[1]);
+  const input = h.row(1).querySelector(".profile-rename-input");
+  assert.equal(input.value || "", "");
+  assert.equal(input.placeholder, "Profile 2");
 });

@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { extractFunction, loadFunctions, appSource } = require("./app-source-helper.cjs");
-const { truncateCodePoints } = require("../title-policy.js");
+const { copyTitle } = require("../title-policy.js");
 
 test("profile copy toast uses 3000ms plain-message configuration", () => {
   assert.match(appSource, /const PROFILE_COPY_TIMEOUT_MS\s*=\s*3000;/);
@@ -101,7 +101,7 @@ test("handleDuplicateProfile deep-copies tiles and toasts after switch (active p
     flushNotesDraft: async () => true,
     MAX_PROFILES: 5,
     loadProfileRecord: async () => { throw new Error("should not load active"); },
-    copyTitle: (n) => `${n} Copy`,
+    copyTitle,
     profileSummaryFromRecord: (rec) => ({ id: rec.id, name: rec.name }),
     assertProfileSummariesWithinStorageLimit: () => {},
     sanitizeSearchWidget: (w) => w,
@@ -111,28 +111,52 @@ test("handleDuplicateProfile deep-copies tiles and toasts after switch (active p
     crypto: { randomUUID: () => `u${++uid}` }
   };
   vm.createContext(context);
-  vm.runInContext(extractFunction("handleDuplicateProfile") + "\nthis.policy = { handleDuplicateProfile };", context);
+  vm.runInContext(extractFunction("profileDisplayName") + extractFunction("handleDuplicateProfile") + "\nthis.policy = { handleDuplicateProfile };", context);
   await context.policy.handleDuplicateProfile("p1");
   assert.equal(toasted, true);
   assert.equal(switchId.startsWith("u"), true);
   assert.equal(switchOpts.insertAfterProfileId, "p1");
-  assert.equal(switchOpts.persistProfiles[0].name, "Work Copy");
+  assert.equal(switchOpts.persistProfiles[0].name, "Work copy");
   assert.equal(switchOpts.persistProfiles.length, 1);
 });
 
-test("a copy of a long name keeps its suffix within the name limit", () => {
-  const { policy } = loadFunctions(["copyTitle"], { truncateCodePoints });
-  assert.equal(policy.copyTitle("Work"), "Work copy");
-  assert.equal(policy.copyTitle(""), "Shortcut copy");
-  assert.equal(policy.copyTitle("Research and reading list 2026", 32), "Research and reading list 2 copy");
+test("copies take the first free number and count on from the original name", () => {
+  const cases = [
+    ["Work", ["Work"], "Work copy"],
+    ["Work", ["Work", "Work copy"], "Work copy 2"],
+    ["Work copy", ["Work", "Work copy"], "Work copy 2"],
+    ["Work copy 2", ["Work", "Work copy", "Work copy 2"], "Work copy 3"],
+    // A deleted copy frees its number.
+    ["Work copy 3", ["Work", "Work copy 3"], "Work copy"],
+    ["Work", ["Work", "WORK COPY"], "Work copy 2"],
+    ["Copy", ["Copy"], "Copy copy"],
+    ["Photocopy", ["Photocopy"], "Photocopy copy"],
+    ["", [], "Shortcut copy"]
+  ];
+  for (const [title, taken, expected] of cases) assert.equal(copyTitle(title, taken), expected, title);
+});
+
+test("a copy of a long name shortens the name, never the suffix, and stays unique", () => {
+  assert.equal(copyTitle("Research and reading list 2026", [], 32), "Research and reading list 2 copy");
   // A cut that lands after a space leaves one space, not two.
-  assert.equal(policy.copyTitle("Research and reading lists 2026", 32), "Research and reading lists copy");
-  for (const [maximum, args] of [[48, []], [32, [32]]]) {
-    for (const name of ["x".repeat(maximum), "\u{1F600}".repeat(maximum)]) {
-      const copy = policy.copyTitle(name, ...args);
-      assert.equal([...copy].length, maximum);
-      assert.ok(copy.endsWith(" copy"));
-      assert.notEqual(copy, name);
+  assert.equal(copyTitle("Research and reading lists 2026", [], 32), "Research and reading lists copy");
+  for (const character of ["x", "\u{1F600}"]) {
+    for (const [maximum, args] of [[48, []], [32, [32]]]) {
+      const original = character.repeat(maximum);
+      const taken = [original];
+      for (let number = 1; number <= 12; number += 1) {
+        const copy = copyTitle(original, taken, ...args);
+        assert.equal([...copy].length, maximum);
+        assert.ok(copy.endsWith(number === 1 ? " copy" : ` copy ${number}`), copy);
+        taken.push(copy);
+      }
+      for (let number = 1; number <= 12; number += 1) {
+        const copy = copyTitle(taken.at(-1), taken, ...args);
+        assert.ok([...copy].length <= maximum);
+        assert.match(copy, / copy(?: \d+)?$/);
+        assert.ok(!taken.includes(copy), copy);
+        taken.push(copy);
+      }
     }
   }
 });
@@ -154,7 +178,7 @@ test("handleDuplicateProfile does not claim success when its switch is supersede
     flushNotesDraft: async () => true,
     MAX_PROFILES: 5,
     loadProfileRecord: async () => null,
-    copyTitle: (n) => `${n} Copy`,
+    copyTitle,
     profileSummaryFromRecord: (rec) => ({ id: rec.id, name: rec.name }),
     assertProfileSummariesWithinStorageLimit: () => {},
     sanitizeSearchWidget: (w) => w,
@@ -164,7 +188,7 @@ test("handleDuplicateProfile does not claim success when its switch is supersede
     crypto: { randomUUID: () => "u1" }
   };
   vm.createContext(context);
-  vm.runInContext(extractFunction("handleDuplicateProfile") + "\nthis.policy = { handleDuplicateProfile };", context);
+  vm.runInContext(extractFunction("profileDisplayName") + extractFunction("handleDuplicateProfile") + "\nthis.policy = { handleDuplicateProfile };", context);
   await context.policy.handleDuplicateProfile("p1");
   assert.equal(toasted, false);
 });
@@ -191,7 +215,7 @@ test("handleDuplicateProfile does not toast when at profile limit or source miss
       flushNotesDraft: async () => true,
       MAX_PROFILES: 5,
       loadProfileRecord: async () => null,
-      copyTitle: (n) => `${n} Copy`,
+      copyTitle,
       profileSummaryFromRecord: (rec) => ({ id: rec.id, name: rec.name }),
       assertProfileSummariesWithinStorageLimit: () => {},
       sanitizeSearchWidget: (w) => w,
@@ -201,7 +225,7 @@ test("handleDuplicateProfile does not toast when at profile limit or source miss
       crypto: { randomUUID: () => "u1" }
     };
     vm.createContext(context);
-    vm.runInContext(extractFunction("handleDuplicateProfile") + "\nthis.policy = { handleDuplicateProfile };", context);
+    vm.runInContext(extractFunction("profileDisplayName") + extractFunction("handleDuplicateProfile") + "\nthis.policy = { handleDuplicateProfile };", context);
     const target = scenario === "limit" ? "p1" : "p99";
     await context.policy.handleDuplicateProfile(target);
     assert.equal(toasted, false, `should not toast on ${scenario}`);

@@ -151,7 +151,7 @@ function createStartupStateHarness({ hot, record, indexName, retiredShortcutSwit
   const harness = loadFunctions([
     "loadProfilesState", "normalizeProfilesIndex", "profilesIndexIsComplete", "profileSummariesMatch",
     "profileSummaryFromRecord", "profileIndexFingerprint", "profileStorageFingerprint",
-    "storageValueFingerprint", "profileIndexValue"
+    "storageValueFingerprint", "profileIndexValue", "unnamedMarker"
   ], {
     state, writes, reads, stored,
     storageRemove: async (key) => { removed.push(key); },

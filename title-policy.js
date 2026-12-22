@@ -175,8 +175,23 @@
       : "";
   }
 
+  // Names a copy "X copy", "X copy 2", and so on, whichever is free first. A copy
+  // of a copy counts on from the original name. A long name gives up its own end,
+  // never the suffix.
+  function copyTitle(title, takenTitles, maximum = MAX_SHORTCUT_TITLE_LENGTH) {
+    const source = String(title || "Shortcut").trim() || "Shortcut";
+    const base = source.replace(/\s+copy(?: \d+)?$/i, "");
+    const taken = new Set(takenTitles.map((taken) => taken.toLocaleLowerCase()));
+    for (let number = 1; ; number += 1) {
+      const suffix = number === 1 ? " copy" : ` copy ${number}`;
+      const name = `${truncateCodePoints(base, maximum - suffix.length).trimEnd()}${suffix}`;
+      if (!taken.has(name.toLocaleLowerCase())) return name;
+    }
+  }
+
   return Object.freeze({
     MAX_SHORTCUT_TITLE_LENGTH,
+    copyTitle,
     isHtmlResponse,
     readTitleFromResponse,
     sniffHtmlTextDecoder,

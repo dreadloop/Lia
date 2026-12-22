@@ -165,9 +165,10 @@ text-drop behavior.
 - Drag empty board space to pan when the configured grid is larger than the
   viewport.
 - Open the shortcut's three-dot button ⋮ to edit, duplicate, or delete it.
-  **Duplicate** puts the copy in the empty cell nearest the original,
-  preferring the cell to its right. The copy slides out of the original into
-  place, unless your system is set to reduce motion.
+  **Duplicate** names the copy "GitHub copy", then "GitHub copy 2", and puts it
+  in the empty cell nearest the original, preferring the cell to its right. The
+  copy slides out of the original into place, unless your system is set to
+  reduce motion.
 - With profiles on and more than one profile, **Copy to** copies the saved
   shortcut into another profile (see [Copy shortcuts to another
   profile](#copy-shortcuts-to-another-profile)).
@@ -582,6 +583,13 @@ color, grid, icon and label settings, and background. The profile menu can:
 - duplicate a profile and its settings;
 - drag profiles into a new order;
 - delete a profile after confirmation.
+
+A new profile has no name of its own yet, so it shows its place in the list, such
+as **Profile 3**, and the number changes when you add, delete, or reorder
+profiles. Rename it to give it a name that stays. Save the field empty to leave it
+unnamed.
+
+A duplicate is named after the original: "Work copy", then "Work copy 2".
 
 Lia supports one to five profiles and will not delete the last profile.
 Switches wait for the destination's stored images to be ready, then replace the

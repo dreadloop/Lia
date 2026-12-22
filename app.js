@@ -176,6 +176,7 @@ const {
 } = globalThis.LiaUrlPolicy;
 const {
   MAX_SHORTCUT_TITLE_LENGTH,
+  copyTitle,
   isHtmlResponse,
   readTitleFromResponse,
   truncateCodePoints
@@ -2104,6 +2105,7 @@ async function synchronizeExternalStorageChanges(changes) {
         // Skip preload and commit when the destination view is identical to
         // the live committed state. No-op external writes cost nothing.
         if (!identityChanged
+            && committedProfile?.unnamed === synchronizedProfile.unnamed
             && !profileViewNeedsCommit(committedName, committedSettings, committedTiles, committedSearchWidget, synchronizedProfile.name, destination, committedNotesWidget)) {
           if (summariesChanged || state.profileIndexBaseline !== candidate.indexBaseline) {
             const committed = await enqueueActiveProfileSave(() => commitExternalProfileSummaries(candidate.profiles, {
@@ -2622,6 +2624,7 @@ function exportAssetIdForRef(ref, context) {
 async function materializeProfileAssetsForExport(profile, context) {
   const copy = {
     ...profile,
+    name: profileDisplayName(profile),
     settings: { ...profile.settings },
     tiles: profile.tiles.map((tile) => ({ ...tile }))
   };
@@ -10753,7 +10756,7 @@ async function exportProfile() {
           exportedAt: new Date().toISOString(),
           assets: sortedExportAssets(context.assets),
           profile: exportedProfile
-        }, `${safeFileName(profile.name)}-lia-profile.json`);
+        }, `${safeFileName(exportedProfile.name)}-lia-profile.json`);
       },
       {
         showImmediately: estimatedExportAssetBytes([
@@ -10910,7 +10913,9 @@ async function handleImportFile(file) {
             throw new Error(`Lia supports up to ${MAX_PROFILES} profiles. Delete a profile before importing another.`);
           }
           profile.id = crypto.randomUUID();
-          profile.name = uniqueProfileName(profile.name);
+          profile.name = profile.unnamed
+            ? `Profile ${state.profiles.length + 1}`
+            : uniqueProfileName(profile.name);
           profile.tiles = profile.tiles.map((tile) => ({ ...tile, id: crypto.randomUUID() }));
           const storedProfiles = await loadAllProfileRecords();
           assertProfilesWithinStorageLimit([...storedProfiles, profile]);
@@ -10925,7 +10930,7 @@ async function handleImportFile(file) {
         { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
       );
       renderProfilesMenu();
-      alert(`Profile "${profile.name}" imported.`);
+      alert(`Profile "${profileDisplayName(profile)}" imported.`);
     }
     const continueOnboarding = requestedKind === "config" && importReturnToOnboarding;
     importReturnToOnboarding = false;
@@ -11096,6 +11101,7 @@ function sanitizeImportedProfile(raw, trustedAssets, { legacyGlobalTheme = null 
   return {
     id: rawId && rawId.length <= MAX_STORED_ID_LENGTH ? rawId : crypto.randomUUID(),
     name: [...raw.name.trim()].slice(0, 32).join(""),
+    ...unnamedMarker(raw),
     tiles: notesLayout.tiles,
     settings,
     searchWidget: layout.searchWidget,
@@ -11322,8 +11328,23 @@ async function applyImportedConfigUnlocked(config) {
   return true;
 }
 
+// A new profile is unnamed until the user names it, and shows its place in the
+// list instead of the name stored with it. That stored name is only for older
+// versions, which do not know the marker.
+function profileDisplayName(profile, profiles = state.profiles) {
+  if (!profile.unnamed) return profile.name;
+  const index = profiles.findIndex((entry) => entry.id === profile.id);
+  return `Profile ${(index === -1 ? profiles.length : index) + 1}`;
+}
+
+// Only an unnamed profile carries the marker, so records and exports from
+// before it existed count as named.
+function unnamedMarker(profile) {
+  return profile.unnamed === true ? { unnamed: true } : {};
+}
+
 function uniqueProfileName(name) {
-  const names = new Set(state.profiles.map((profile) => profile.name.toLocaleLowerCase()));
+  const names = new Set(state.profiles.map((profile) => profileDisplayName(profile).toLocaleLowerCase()));
   if (!names.has(name.toLocaleLowerCase())) return name;
   let number = 2;
   let candidate = name;
@@ -11588,7 +11609,7 @@ function normalizeProfilesIndex(rawIndex) {
       ? [...new Set(entry.assetRefs.filter(isProfileAssetRef))].slice(0, 626)
       : [];
     ids.add(id);
-    entries.push({ id, name, metadataBytes, assetRefs });
+    entries.push({ id, name, ...unnamedMarker(entry), metadataBytes, assetRefs });
     if (entries.length >= MAX_PROFILES) break;
   }
   return entries;
@@ -11773,6 +11794,7 @@ function sanitizeStoredProfile(rawProfile, profileIds, profileIndex, embeddedIma
   return {
     id,
     name,
+    ...unnamedMarker(rawProfile),
     tiles: notesLayout.tiles,
     settings,
     searchWidget: layout.searchWidget,
@@ -11909,6 +11931,7 @@ function profileIndexValue(profiles = state.profiles) {
   return profiles.map((profile) => ({
     id: profile.id,
     name: profile.name,
+    ...unnamedMarker(profile),
     metadataBytes: profile.metadataBytes,
     assetRefs: [...profile.assetRefs]
   }));
@@ -11923,6 +11946,7 @@ function profileSummaryFromRecord(profile) {
   return {
     id: profile.id,
     name: profile.name,
+    ...unnamedMarker(profile),
     metadataBytes: utf8ByteLength(JSON.stringify(profile)),
     assetRefs: [...assetRefs]
   };
@@ -11931,6 +11955,7 @@ function profileSummaryFromRecord(profile) {
 function profileSummariesMatch(left, right) {
   return left?.id === right?.id
     && left.name === right.name
+    && left.unnamed === right.unnamed
     && left.metadataBytes === right.metadataBytes
     && left.assetRefs.length === right.assetRefs.length
     && left.assetRefs.every((ref, index) => ref === right.assetRefs[index]);
@@ -12396,14 +12421,29 @@ function updateProfilesVisibility() {
 
 function updateProfileSwitcher() {
   const activeProfile = state.profiles.find((profile) => profile.id === state.activeProfileId);
-  profilesButton.setAttribute("aria-label", `Profiles${activeProfile ? `: ${activeProfile.name}` : ""}`);
+  const activeName = activeProfile ? profileDisplayName(activeProfile) : "";
+  profilesButton.setAttribute("aria-label", `Profiles${activeName ? `: ${activeName}` : ""}`);
   profilesButton.title = "Profiles";
   // With profiles on, the settings panel names the profile its settings change.
-  const namedProfile = state.profilesEnabled && activeProfile ? activeProfile.name : "";
+  const namedProfile = state.profilesEnabled ? activeName : "";
   profileSettingsName.textContent = namedProfile || "Profile";
   profileSettingsName.title = namedProfile;
   profileSettingsTitle.setAttribute("aria-label", `${namedProfile || "Profile"} settings`);
   syncCopyToControls();
+  refreshOpenProfileNames();
+}
+
+// An unnamed profile's number follows the list. When another tab changes the
+// list, an open delete dialog or Copy to menu would otherwise keep a number
+// that now belongs to a different profile.
+function refreshOpenProfileNames() {
+  for (const profile of state.profiles) {
+    if (profileDeleteDialog.open && profileDeleteDialog.dataset.profileId === profile.id) {
+      profileDeleteName.textContent = profileDisplayName(profile);
+    }
+    const option = [...copyToMenu.children].find((item) => item.dataset.profileId === profile.id);
+    if (option) labelCopyToOption(option, profile);
+  }
 }
 
 function toggleProfilesMenu() {
@@ -12531,6 +12571,7 @@ function renderProfilesMenu() {
 
   for (const [index, profile] of state.profiles.entries()) {
     const isActive = profile.id === state.activeProfileId;
+    const name = profileDisplayName(profile);
     const row = document.createElement("div");
     row.className = "profile-row" + (isActive ? " active" : "");
     row.dataset.profileId = profile.id;
@@ -12541,8 +12582,8 @@ function renderProfilesMenu() {
     const nameBtn = document.createElement("button");
     nameBtn.className = "profile-row-name";
     nameBtn.type = "button";
-    nameBtn.textContent = profile.name;
-    nameBtn.title = profile.name;
+    nameBtn.textContent = name;
+    nameBtn.title = name;
     if (isActive) nameBtn.setAttribute("aria-current", "true");
 
     if (announceKeys) nameBtn.setAttribute("aria-keyshortcuts", `Alt+${index + 1}`);
@@ -12557,7 +12598,7 @@ function renderProfilesMenu() {
     renameBtn.type = "button";
     renameBtn.dataset.profileAction = "rename";
     renameBtn.title = "Rename";
-    renameBtn.setAttribute("aria-label", `Rename ${profile.name}`);
+    renameBtn.setAttribute("aria-label", `Rename ${name}`);
     renameBtn.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>`;
 
     actions.append(renameBtn);
@@ -12569,7 +12610,7 @@ function renderProfilesMenu() {
       dupBtn.type = "button";
       dupBtn.dataset.profileAction = "duplicate";
       dupBtn.title = "Duplicate";
-      dupBtn.setAttribute("aria-label", `Duplicate ${profile.name}`);
+      dupBtn.setAttribute("aria-label", `Duplicate ${name}`);
       dupBtn.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
       actions.append(dupBtn);
     }
@@ -12581,7 +12622,7 @@ function renderProfilesMenu() {
       deleteBtn.type = "button";
       deleteBtn.dataset.profileAction = "delete";
       deleteBtn.title = "Delete";
-      deleteBtn.setAttribute("aria-label", `Delete ${profile.name}`);
+      deleteBtn.setAttribute("aria-label", `Delete ${name}`);
       deleteBtn.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>`;
       actions.append(deleteBtn);
 
@@ -12589,7 +12630,7 @@ function renderProfilesMenu() {
       dragHandle.className = "profile-drag-handle";
       dragHandle.type = "button";
       dragHandle.draggable = true;
-      dragHandle.setAttribute("aria-label", `Drag ${profile.name} to reorder profiles`);
+      dragHandle.setAttribute("aria-label", `Drag ${name} to reorder profiles`);
       dragHandle.title = "Drag to reorder";
       dragHandle.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/></svg>`;
       actions.append(dragHandle);
@@ -12655,7 +12696,8 @@ function startInlineRename(row, profile) {
   const input = document.createElement("input");
   input.className = "profile-rename-input";
   input.type = "text";
-  input.value = profile.name;
+  if (profile.unnamed) input.placeholder = profileDisplayName(profile);
+  else input.value = profile.name;
   input.maxLength = 32;
   input.setAttribute("aria-label", "Profile name");
   const field = document.createElement("span");
@@ -12682,7 +12724,7 @@ function startInlineRename(row, profile) {
 
   const commitRename = async () => {
     const newName = input.value.trim();
-    if (newName && newName !== profile.name) {
+    if (newName && (profile.unnamed || newName !== profile.name)) {
       await renameProfile(profile.id, newName);
     } else {
       renderProfilesMenu();
@@ -13065,6 +13107,7 @@ async function handleAddProfile() {
   const newProfile = {
     id: crypto.randomUUID(),
     name: `Profile ${state.profiles.length + 1}`,
+    unnamed: true,
     tiles: [],
     settings: createDefaultSettings(),
     searchWidget: createDefaultSearchWidget(DEFAULT_SETTINGS),
@@ -13080,10 +13123,9 @@ async function renameProfile(profileId, newName) {
       ? state.activeProfile
       : await loadProfileRecord(profileId);
     if (!profile || !state.profiles.some((summary) => summary.id === profileId)) return;
-    const nextProfile = {
-      ...profile,
-      name: truncateCodePoints(newName, 32) || profile.name
-    };
+    const { unnamed, ...namedProfile } = profile;
+    const name = truncateCodePoints(newName, 32);
+    const nextProfile = name ? { ...namedProfile, name } : profile;
     await saveProfileRecord(nextProfile, { summaries: state.profiles, baselineProfiles: [profile] });
     if (profileId === state.activeProfileId) state.activeProfile = nextProfile;
     renderProfilesMenu();
@@ -13189,7 +13231,7 @@ function openProfileDeleteDialog(profileId, event, opener) {
 
   rememberDialogOpener(profileDeleteDialog, event, opener);
   profileDeleteDialog.dataset.profileId = profileId;
-  profileDeleteName.textContent = profile.name;
+  profileDeleteName.textContent = profileDisplayName(profile);
   showModalDialog(profileDeleteDialog, { focus: profileDeleteDialog.querySelector("[data-close-profile-delete]") });
 }
 
@@ -13233,7 +13275,11 @@ async function handleDuplicateProfile(profileId) {
 
   const copy = {
     id: crypto.randomUUID(),
-    name: copyTitle(source.name, 32),
+    name: copyTitle(
+      profileDisplayName(source),
+      state.profiles.map((profile) => profileDisplayName(profile)),
+      32
+    ),
     tiles: source.tiles.map((t) => ({ ...t, id: crypto.randomUUID() })),
     settings: { ...source.settings },
     searchWidget: sanitizeSearchWidget(source.searchWidget, source.settings),
@@ -16144,7 +16190,7 @@ async function handleDuplicate() {
     }
     const duplicate = {
       ...original,
-      title: copyTitle(original.title),
+      title: copyTitle(original.title, state.tiles.map((tile) => tile.title)),
       ...edits,
       id: crypto.randomUUID(),
       x: nextPosition.x,
@@ -16185,6 +16231,14 @@ function syncCopyToControls() {
   if (!available) closeCopyToMenu();
 }
 
+function labelCopyToOption(option, profile) {
+  const name = profileDisplayName(profile);
+  option.textContent = name;
+  if (option.getAttribute("aria-disabled") === "true") {
+    option.setAttribute("aria-label", `${name}, could not be read`);
+  }
+}
+
 async function toggleCopyToMenu(trigger) {
   if (!copyToMenu.hidden && copyToMenuTrigger === trigger) {
     closeCopyToMenu();
@@ -16207,12 +16261,11 @@ async function toggleCopyToMenu(trigger) {
     option.className = "copy-to-option";
     option.dataset.profileId = profile.id;
     option.setAttribute("role", "menuitem");
-    option.textContent = profile.name;
     if (!readable) {
       option.setAttribute("aria-disabled", "true");
       option.title = "Lia could not read this profile.";
-      option.setAttribute("aria-label", `${profile.name}, could not be read`);
     }
+    labelCopyToOption(option, profile);
     fragment.append(option);
   }
   copyToMenu.replaceChildren(fragment);
@@ -16416,7 +16469,8 @@ async function copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationI
 
     const rawDestination = stored[destinationKey];
     const destination = rawDestination ? sanitizeProfileRecord(rawDestination, destinationId, profiles) : null;
-    if (!destination) return { status: "unreadable", name: summary.name };
+    const name = profileDisplayName(summary, profiles);
+    if (!destination) return { status: "unreadable", name };
     const settings = sanitizeSettings(destination.settings);
     const plan = planShortcutCopy({
       shortcuts,
@@ -16429,8 +16483,8 @@ async function copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationI
       rows: settings.rows,
       canonicalUrl: canonicalShortcutUrl
     });
-    if (!plan.fits) return { status: "no-room", name: summary.name, plan };
-    if (!plan.placements.length) return { status: "copied", name: summary.name, plan };
+    if (!plan.fits) return { status: "no-room", name, plan };
+    if (!plan.placements.length) return { status: "copied", name, plan };
 
     // A copy keeps every field, including an uploaded icon's asset ID, which
     // cleanup keeps while any profile references it. A context-menu add's
@@ -16456,7 +16510,7 @@ async function copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationI
     }
     // The dots wait in the destination for when the user opens it.
     markNewShortcuts(copies.map((copy) => copy.id));
-    return { status: "copied", name: summary.name, plan };
+    return { status: "copied", name, plan };
   }
 }
 
@@ -16990,14 +17044,6 @@ function occupiedGridPositions(
 
 function showGridFullMessage() {
   alert("Grid is full. Increase the grid size in Settings before adding another shortcut.");
-}
-
-// A long name gives up its own end, never the suffix, so a copy always reads
-// as one.
-function copyTitle(title, maximum = 48) {
-  const suffix = " copy";
-  const base = String(title || "Shortcut").trim() || "Shortcut";
-  return `${truncateCodePoints(base, maximum - suffix.length).trimEnd()}${suffix}`;
 }
 
 // Chromium keeps a scroll-driven animation's last value when its scroller

@@ -39,7 +39,7 @@ function createHarness() {
     "recoverStoredProfiles",
     "storedProfilesMatch",
     "storedProfileMatches",
-    "sanitizeStoredProfile",
+    "sanitizeStoredProfile", "unnamedMarker",
     "sanitizeStoredTiles",
     "findStoredTilePosition",
     "trimRecoveredProfilesToStorageLimit",

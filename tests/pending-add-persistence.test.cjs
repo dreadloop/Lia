@@ -26,7 +26,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     'processExternalStorageChanges', 'retainExternalStorageChanges', 'synchronizeExternalStorageChanges',
     'processPendingAddRequests', 'drainPendingAddRequests', 'drainPendingAddRequestsUnlocked',
     'enqueueActiveProfileSave', 'isPendingAddRequest', 'findOpenPositionForProfile',
-    'positionKey', 'renderNotesWidget', 'applyNotesAppearance', 'normalizeProfilesIndex'
+    'positionKey', 'renderNotesWidget', 'applyNotesAppearance', 'normalizeProfilesIndex', 'unnamedMarker'
   ], {
     renderEmptyProfileHint() {}, reapplyWidgetPreviews() {},
     EMPTY_PROFILE_HINT_DISMISSED_KEY: "emptyHint",
