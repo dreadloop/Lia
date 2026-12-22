@@ -7,7 +7,7 @@ const { extractFunction, loadFunctions, appSource } = require("./app-source-help
 
 test("profile copy toast uses 3000ms plain-message configuration", () => {
   assert.match(appSource, /const PROFILE_COPY_TIMEOUT_MS\s*=\s*3000;/);
-  assert.match(appSource, /const PROFILE_COPY_EXIT_MS\s*=\s*SHORTCUT_UNDO_EXIT_MS;/);
+  assert.match(appSource, /const NOTIFICATION_EXIT_MS\s*=\s*140;/);
   const showSrc = extractFunction("showProfileCopyNotification");
   // Profile duplication shows a plain literal, with no copy name. Copying
   // shortcuts to another profile passes its own message.
@@ -15,7 +15,7 @@ test("profile copy toast uses 3000ms plain-message configuration", () => {
   assert.match(showSrc, /profileCopyMessage\.textContent\s*=\s*message;/);
   assert.match(showSrc, /profileCopyStatus\.textContent\s*=\s*message;/);
   assert.match(showSrc, /showStackedNotification\(profileCopyNotification\)/);
-  assert.match(showSrc, /startProfileCopyTimer\(\)/);
+  assert.match(showSrc, /profileCopyTimer\.start\(\)/);
   // Must dismiss any existing copy toast immediately before showing
   assert.match(showSrc, /dismissProfileCopyNotification\(\{\s*immediate:\s*true\s*\}\)/);
 });
@@ -24,29 +24,6 @@ test("showProfileCopyNotification does not interpolate profile name", () => {
   const src = extractFunction("showProfileCopyNotification");
   assert.doesNotMatch(src, /copy\.name/);
   assert.doesNotMatch(src, /\$\{/);
-});
-
-test("profile copy timers mirror undo timers with pause on hover/focus", () => {
-  const startSrc = extractFunction("startProfileCopyTimer");
-  assert.match(startSrc, /queueMicrotask/);
-  assert.match(startSrc, /matches\(":hover"\)/);
-  assert.match(startSrc, /contains\(document\.activeElement\)/);
-  assert.match(startSrc, /pauseProfileCopyTimer\(\)/);
-  const pauseSrc = extractFunction("pauseProfileCopyTimer");
-  assert.match(pauseSrc, /clearTimeout\(profileCopyTimerId\)/);
-  assert.match(pauseSrc, /performance\.now\(\)/);
-  const resumeSrc = extractFunction("resumeProfileCopyTimer");
-  assert.match(resumeSrc, /profileCopyNotification\.hidden/);
-  assert.match(resumeSrc, /classList\.contains\("is-leaving"\)/);
-  assert.match(resumeSrc, /dismissProfileCopyNotification/);
-  const dismissSrc = extractFunction("dismissProfileCopyNotification");
-  assert.match(dismissSrc, /clearTimeout\(profileCopyTimerId\)/);
-  assert.match(dismissSrc, /profileCopyStatus\.textContent\s*=\s*""/);
-  assert.match(dismissSrc, /finishProfileCopyDismissal/);
-  const finishSrc = extractFunction("finishProfileCopyDismissal");
-  assert.match(finishSrc, /profileCopyNotification\.hidden\s*=\s*true/);
-  assert.match(finishSrc, /classList\.remove\("is-leaving"\)/);
-  assert.match(finishSrc, /profileCopyMessage\.textContent\s*=\s*""/);
 });
 
 test("switchProfile dismisses both undo and copy toasts immediately", () => {
@@ -237,8 +214,7 @@ test("dismissProfileCopyNotification clears live region and supports animated ex
   assert.match(html, /id="profileCopyDismissButton"[^>]*aria-label="Dismiss notification"/);
   const dismissSrc = extractFunction("dismissProfileCopyNotification");
   assert.match(dismissSrc, /profileCopyStatus\.textContent\s*=\s*""/);
-  assert.match(dismissSrc, /classList\.add\("is-leaving"\)/);
-  assert.match(dismissSrc, /setTimeout\(\s*finishProfileCopyDismissal,\s*PROFILE_COPY_EXIT_MS\s*\)/);
+  assert.match(dismissSrc, /profileCopyTimer\.dismiss\(\{\s*immediate\s*\}\)/);
 });
 
 for (const selectionChanges of [false, true]) {

@@ -137,9 +137,8 @@ const DRAG_AUTO_SCROLL_MAX_SPEED = 1200;
 // leaves the zone or moves this much nearer the edge than where it started.
 const DRAG_AUTO_SCROLL_ARM_DISTANCE = 16;
 const SHORTCUT_UNDO_TIMEOUT_MS = 5_000;
-const SHORTCUT_UNDO_EXIT_MS = 140;
 const PROFILE_COPY_TIMEOUT_MS = 3000;
-const PROFILE_COPY_EXIT_MS = SHORTCUT_UNDO_EXIT_MS;
+const NOTIFICATION_EXIT_MS = 140;
 const MAX_STORED_ID_LENGTH = 128;
 const SUPPORTED_ICON_TYPES = new Set([
   "image/png",
@@ -777,14 +776,23 @@ let pendingShortcutDeletion = null;
 // of these two pending records is set at a time.
 let pendingLayoutUndo = null;
 let isControlBarHovered = false;
-let shortcutUndoTimerId = 0;
-let shortcutUndoExitTimerId = 0;
-let shortcutUndoTimerStartedAt = 0;
-let shortcutUndoRemainingMs = 0;
-let profileCopyTimerId = 0;
-let profileCopyExitTimerId = 0;
-let profileCopyTimerStartedAt = 0;
-let profileCopyRemainingMs = 0;
+const shortcutUndoTimer = createNotificationTimer(shortcutUndoNotification, {
+  duration: SHORTCUT_UNDO_TIMEOUT_MS,
+  onExpire: () => fadeShortcutUndoNotification(),
+  onFinish: () => {
+    shortcutUndoMessage.textContent = "";
+    shortcutUndoButton.hidden = false;
+    shortcutUndoButton.disabled = false;
+    labelShortcutUndoButton("Undo");
+  }
+});
+const profileCopyTimer = createNotificationTimer(profileCopyNotification, {
+  duration: PROFILE_COPY_TIMEOUT_MS,
+  onExpire: () => dismissProfileCopyNotification(),
+  onFinish: () => {
+    profileCopyMessage.textContent = "";
+  }
+});
 let editorIconPreviewRequestId = 0;
 let editorIconRefreshRequestId = 0;
 let editorIconRefreshFeedbackTimer = 0;
@@ -1151,23 +1159,9 @@ function bindSecondaryListeners() {
     void openSelectedShortcuts(event).catch(reportStorageChangeError);
   });
   bindDialogBackdropDismiss(openSelectionDialog, () => openSelectionDialog.close());
-  shortcutUndoNotification.addEventListener("pointerenter", pauseShortcutUndoTimer);
-  shortcutUndoNotification.addEventListener("pointerleave", resumeShortcutUndoTimer);
-  shortcutUndoNotification.addEventListener("focusin", pauseShortcutUndoTimer);
-  shortcutUndoNotification.addEventListener("focusout", () => {
-    queueMicrotask(() => {
-      if (!shortcutUndoNotification.contains(document.activeElement)) resumeShortcutUndoTimer();
-    });
-  });
+  shortcutUndoTimer.bindPauseListeners();
   profileCopyDismissButton.addEventListener("click", () => dismissProfileCopyNotification());
-  profileCopyNotification.addEventListener("pointerenter", pauseProfileCopyTimer);
-  profileCopyNotification.addEventListener("pointerleave", resumeProfileCopyTimer);
-  profileCopyNotification.addEventListener("focusin", pauseProfileCopyTimer);
-  profileCopyNotification.addEventListener("focusout", () => {
-    queueMicrotask(() => {
-      if (!profileCopyNotification.contains(document.activeElement)) resumeProfileCopyTimer();
-    });
-  });
+  profileCopyTimer.bindPauseListeners();
   document.querySelectorAll('input[name="imageSource"]').forEach((radio) => {
     radio.addEventListener("change", () => {
       updateImageSourceUI();
@@ -15518,6 +15512,86 @@ function layoutNotificationStack() {
   }
 }
 
+// Timing for a bottom-edge notification: a countdown that hover and focus
+// pause, and a short exit before it leaves the stack. The caller owns what the
+// notification says and offers.
+function createNotificationTimer(notification, { duration, onExpire, onFinish }) {
+  let timerId = 0;
+  let exitTimerId = 0;
+  let startedAt = 0;
+  let remainingMs = 0;
+
+  function stop() {
+    clearTimeout(timerId);
+    timerId = 0;
+    startedAt = 0;
+    remainingMs = 0;
+  }
+
+  function pause() {
+    if (!timerId) return;
+    clearTimeout(timerId);
+    timerId = 0;
+    remainingMs = Math.max(0, remainingMs - (performance.now() - startedAt));
+    startedAt = 0;
+  }
+
+  function resume() {
+    if (notification.hidden || notification.classList.contains("is-leaving") || timerId) return;
+    if (remainingMs <= 0) {
+      onExpire();
+      return;
+    }
+    startedAt = performance.now();
+    timerId = setTimeout(onExpire, remainingMs);
+  }
+
+  // Call once the notification shows.
+  function start(ms = duration) {
+    stop();
+    remainingMs = ms;
+    resume();
+    // The pointer or focus can already be on it, with no event to say so.
+    queueMicrotask(() => {
+      if (notification.matches(":hover") || notification.contains(document.activeElement)) pause();
+    });
+  }
+
+  // Ends the exit at once.
+  function finish() {
+    clearTimeout(exitTimerId);
+    exitTimerId = 0;
+    notification.hidden = true;
+    removeStackedNotification(notification);
+    notification.classList.remove("is-leaving");
+    onFinish();
+  }
+
+  function dismiss({ immediate = false } = {}) {
+    stop();
+    if (notification.hidden || immediate) {
+      finish();
+      return;
+    }
+    notification.classList.add("is-leaving");
+    clearTimeout(exitTimerId);
+    exitTimerId = setTimeout(finish, NOTIFICATION_EXIT_MS);
+  }
+
+  function bindPauseListeners() {
+    notification.addEventListener("pointerenter", pause);
+    notification.addEventListener("pointerleave", resume);
+    notification.addEventListener("focusin", pause);
+    notification.addEventListener("focusout", () => {
+      queueMicrotask(() => {
+        if (!notification.contains(document.activeElement)) resume();
+      });
+    });
+  }
+
+  return { start, pause, dismiss, finish, bindPauseListeners };
+}
+
 // One Undo restores every shortcut a single delete removed. `entries` holds
 // each removed shortcut with its index in the committed list.
 function showShortcutUndoNotification(entries, profileId, assetSnapshots = []) {
@@ -15539,53 +15613,17 @@ function showShortcutUndoNotification(entries, profileId, assetSnapshots = []) {
   startShortcutUndoTimer();
 }
 
-function startShortcutUndoTimer(duration = SHORTCUT_UNDO_TIMEOUT_MS) {
-  clearTimeout(shortcutUndoTimerId);
-  shortcutUndoTimerId = 0;
-  shortcutUndoRemainingMs = duration;
-  shortcutUndoTimerStartedAt = 0;
-  resumeShortcutUndoTimer();
-  queueMicrotask(() => {
-    if (shortcutUndoNotification.matches(":hover")
-        || shortcutUndoNotification.contains(document.activeElement)) {
-      pauseShortcutUndoTimer();
-    }
-  });
+function startShortcutUndoTimer(duration) {
+  shortcutUndoTimer.start(duration);
 }
 
 function pauseShortcutUndoTimer() {
-  if (!shortcutUndoTimerId) return;
-  clearTimeout(shortcutUndoTimerId);
-  shortcutUndoTimerId = 0;
-  shortcutUndoRemainingMs = Math.max(
-    0,
-    shortcutUndoRemainingMs - (performance.now() - shortcutUndoTimerStartedAt)
-  );
-  shortcutUndoTimerStartedAt = 0;
-}
-
-function resumeShortcutUndoTimer() {
-  if (shortcutUndoNotification.hidden
-      || shortcutUndoNotification.classList.contains("is-leaving")
-      || shortcutUndoTimerId) return;
-  if (shortcutUndoRemainingMs <= 0) {
-    fadeShortcutUndoNotification();
-    return;
-  }
-  shortcutUndoTimerStartedAt = performance.now();
-  shortcutUndoTimerId = setTimeout(
-    fadeShortcutUndoNotification,
-    shortcutUndoRemainingMs
-  );
+  shortcutUndoTimer.pause();
 }
 
 // `keepUndo` hides the notification but keeps what it would undo, for
 // Cmd/Ctrl+Z after it fades. Every other dismissal ends the Undo.
 function dismissShortcutUndoNotification({ cleanup = true, immediate = false, keepUndo = false } = {}) {
-  clearTimeout(shortcutUndoTimerId);
-  shortcutUndoTimerId = 0;
-  shortcutUndoTimerStartedAt = 0;
-  shortcutUndoRemainingMs = 0;
   if (!keepUndo) {
     const pending = pendingShortcutDeletion;
     pendingShortcutDeletion = null;
@@ -15595,16 +15633,7 @@ function dismissShortcutUndoNotification({ cleanup = true, immediate = false, ke
     }
   }
   shortcutUndoStatus.textContent = "";
-  if (shortcutUndoNotification.hidden || immediate) {
-    finishShortcutUndoDismissal();
-    return;
-  }
-  shortcutUndoNotification.classList.add("is-leaving");
-  clearTimeout(shortcutUndoExitTimerId);
-  shortcutUndoExitTimerId = setTimeout(
-    finishShortcutUndoDismissal,
-    SHORTCUT_UNDO_EXIT_MS
-  );
+  shortcutUndoTimer.dismiss({ immediate });
 }
 
 // The notification's time ran out. Its Undo stays for Cmd/Ctrl+Z until the
@@ -15616,15 +15645,7 @@ function fadeShortcutUndoNotification() {
 }
 
 function finishShortcutUndoDismissal() {
-  clearTimeout(shortcutUndoExitTimerId);
-  shortcutUndoExitTimerId = 0;
-  shortcutUndoNotification.hidden = true;
-  removeStackedNotification(shortcutUndoNotification);
-  shortcutUndoNotification.classList.remove("is-leaving");
-  shortcutUndoMessage.textContent = "";
-  shortcutUndoButton.hidden = false;
-  shortcutUndoButton.disabled = false;
-  labelShortcutUndoButton("Undo");
+  shortcutUndoTimer.finish();
 }
 
 function showShortcutUndoFailure(message) {
@@ -15643,73 +15664,12 @@ function showProfileCopyNotification(message = "Profile duplicated.") {
   profileCopyMessage.textContent = message;
   profileCopyStatus.textContent = message;
   showStackedNotification(profileCopyNotification);
-  startProfileCopyTimer();
-}
-
-function startProfileCopyTimer(duration = PROFILE_COPY_TIMEOUT_MS) {
-  clearTimeout(profileCopyTimerId);
-  profileCopyRemainingMs = duration;
-  profileCopyTimerStartedAt = 0;
-  resumeProfileCopyTimer();
-  queueMicrotask(() => {
-    if (profileCopyNotification.matches(":hover")
-        || profileCopyNotification.contains(document.activeElement)) {
-      pauseProfileCopyTimer();
-    }
-  });
-}
-
-function pauseProfileCopyTimer() {
-  if (!profileCopyTimerId) return;
-  clearTimeout(profileCopyTimerId);
-  profileCopyTimerId = 0;
-  profileCopyRemainingMs = Math.max(
-    0,
-    profileCopyRemainingMs - (performance.now() - profileCopyTimerStartedAt)
-  );
-  profileCopyTimerStartedAt = 0;
-}
-
-function resumeProfileCopyTimer() {
-  if (profileCopyNotification.hidden
-      || profileCopyNotification.classList.contains("is-leaving")
-      || profileCopyTimerId) return;
-  if (profileCopyRemainingMs <= 0) {
-    dismissProfileCopyNotification();
-    return;
-  }
-  profileCopyTimerStartedAt = performance.now();
-  profileCopyTimerId = setTimeout(
-    dismissProfileCopyNotification,
-    profileCopyRemainingMs
-  );
+  profileCopyTimer.start();
 }
 
 function dismissProfileCopyNotification({ immediate = false } = {}) {
-  clearTimeout(profileCopyTimerId);
-  profileCopyTimerId = 0;
-  profileCopyTimerStartedAt = 0;
-  profileCopyRemainingMs = 0;
   profileCopyStatus.textContent = "";
-  if (profileCopyNotification.hidden || immediate) {
-    finishProfileCopyDismissal();
-    return;
-  }
-  profileCopyNotification.classList.add("is-leaving");
-  clearTimeout(profileCopyExitTimerId);
-  profileCopyExitTimerId = setTimeout(
-    finishProfileCopyDismissal,
-    PROFILE_COPY_EXIT_MS
-  );
-}
-
-function finishProfileCopyDismissal() {
-  clearTimeout(profileCopyExitTimerId);
-  profileCopyExitTimerId = 0;
-  profileCopyNotification.hidden = true;
-  removeStackedNotification(profileCopyNotification);
-  profileCopyNotification.classList.remove("is-leaving");
-  profileCopyMessage.textContent = "";
+  profileCopyTimer.dismiss({ immediate });
 }
 
 function undoAssetRefs(pending) {
