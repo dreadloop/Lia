@@ -7461,23 +7461,52 @@ async function processCachedIconBlob(url, entry, cachedBlob, responseCache, {
   // normalization step here. reconcileIconCacheEntry re-validates stored
   // bytes independently during periodic maintenance.
   const trustedStatic = entry.static === true;
-  if (trustedStatic) {
-    if (!cachedBlob.size
-        || cachedBlob.size > MAX_STORED_ICON_BYTES
-        || !SUPPORTED_ICON_TYPES.has(cachedBlob.type)) {
-      if (state.iconCache[url] !== entry || entry.objectUrl) return Boolean(state.iconCache[url]?.objectUrl);
-      delete state.iconCache[url];
-      await responseCache.delete(url);
-      scheduleIconCacheSave();
-      queueIconRefresh(url, { allowAuxiliary });
-      return false;
-    }
+  // Untrusted or legacy metadata without the static flag is fully re-scanned
+  // to reject unsupported or animated data before any decode, and may still
+  // need renormalization to satisfy the output limits.
+  const bytes = trustedStatic ? null : new Uint8Array(await cachedBlob.arrayBuffer());
+  if (cachedBlob.size
+      && cachedBlob.size <= MAX_STORED_ICON_BYTES
+      && SUPPORTED_ICON_TYPES.has(cachedBlob.type)
+      && (trustedStatic || isSupportedStaticIconBytes(bytes, cachedBlob.type))) {
     try {
-      const objectUrl = await decodeIconBlob(cachedBlob);
+      // Stored blobs were normalized before caching. Reuse the already-validated
+      // blob when no further normalization is needed instead of re-running the
+      // format and pre-decode dimension checks inside normalizeIconBlob. The same
+      // header-based decision keeps oversized legacy blobs on the resize path.
+      const blob = !trustedStatic && imageNeedsNormalization(
+        bytes,
+        cachedBlob.type,
+        cachedBlob.size,
+        ICON_OUTPUT_LIMITS,
+        MAX_STORED_ICON_BYTES
+      )
+        ? await normalizeIconBlob(
+          cachedBlob,
+          bytes,
+          cachedBlob.type,
+          MAX_STORED_ICON_BYTES
+        )
+        : cachedBlob;
+      if (blob !== cachedBlob) {
+        await responseCache.put(url, new Response(blob, {
+          headers: {
+            "content-type": blob.type,
+            [ICON_CACHE_BYTE_SIZE_HEADER]: String(blob.size)
+          }
+        }));
+        entry.byteSize = blob.size;
+        entry.contentType = blob.type;
+        entry.static = true;
+        scheduleIconCacheSave();
+      }
+      const objectUrl = await decodeIconBlob(blob);
       if (!retainIf()) {
         URL.revokeObjectURL(objectUrl);
         return false;
       }
+      // A concurrent refresh may have replaced this cache entry while the blob
+      // was being decoded. Never attach a stale object URL to the new entry.
       if (state.iconCache[url] !== entry || entry.objectUrl) {
         URL.revokeObjectURL(objectUrl);
         return Boolean(state.iconCache[url]?.objectUrl);
@@ -7486,83 +7515,17 @@ async function processCachedIconBlob(url, entry, cachedBlob, responseCache, {
       return true;
     } catch {
       if (state.pageUnloading) return false;
-      if (state.iconCache[url] !== entry || entry.objectUrl) return Boolean(state.iconCache[url]?.objectUrl);
-      delete state.iconCache[url];
-      await responseCache.delete(url);
-      scheduleIconCacheSave();
-      queueIconRefresh(url, { allowAuxiliary });
-      return false;
     }
   }
 
-  // Untrusted or legacy metadata without the static flag is fully re-scanned
-  // to reject unsupported or animated data before any decode, and may still
-  // need renormalization to satisfy the output limits.
-  const bytes = new Uint8Array(await cachedBlob.arrayBuffer());
-  if (!cachedBlob.size
-      || cachedBlob.size > MAX_STORED_ICON_BYTES
-      || !SUPPORTED_ICON_TYPES.has(cachedBlob.type)
-      || (!trustedStatic && !isSupportedStaticIconBytes(bytes, cachedBlob.type))) {
-    if (state.iconCache[url] !== entry || entry.objectUrl) return Boolean(state.iconCache[url]?.objectUrl);
-    delete state.iconCache[url];
-    await responseCache.delete(url);
-    scheduleIconCacheSave();
-    queueIconRefresh(url, { allowAuxiliary });
-    return false;
-  }
-  try {
-    // Stored blobs were normalized before caching. Reuse the already-validated
-    // blob when no further normalization is needed instead of re-running the
-    // format and pre-decode dimension checks inside normalizeIconBlob. The same
-    // header-based decision keeps oversized legacy blobs on the resize path.
-    const blob = imageNeedsNormalization(
-      bytes,
-      cachedBlob.type,
-      cachedBlob.size,
-      ICON_OUTPUT_LIMITS,
-      MAX_STORED_ICON_BYTES
-    )
-      ? await normalizeIconBlob(
-        cachedBlob,
-        bytes,
-        cachedBlob.type,
-        MAX_STORED_ICON_BYTES
-      )
-      : cachedBlob;
-    if (blob !== cachedBlob) {
-      await responseCache.put(url, new Response(blob, {
-        headers: {
-          "content-type": blob.type,
-          [ICON_CACHE_BYTE_SIZE_HEADER]: String(blob.size)
-        }
-      }));
-      entry.byteSize = blob.size;
-      entry.contentType = blob.type;
-      entry.static = true;
-      scheduleIconCacheSave();
-    }
-    const objectUrl = await decodeIconBlob(blob);
-    if (!retainIf()) {
-      URL.revokeObjectURL(objectUrl);
-      return false;
-    }
-    // A concurrent refresh may have replaced this cache entry while the blob
-    // was being decoded. Never attach a stale object URL to the new entry.
-    if (state.iconCache[url] !== entry || entry.objectUrl) {
-      URL.revokeObjectURL(objectUrl);
-      return Boolean(state.iconCache[url]?.objectUrl);
-    }
-    entry.objectUrl = objectUrl;
-    return true;
-  } catch {
-    if (state.pageUnloading) return false;
-    if (state.iconCache[url] !== entry || entry.objectUrl) return Boolean(state.iconCache[url]?.objectUrl);
-    delete state.iconCache[url];
-    await responseCache.delete(url);
-    scheduleIconCacheSave();
-    queueIconRefresh(url, { allowAuxiliary });
-    return false;
-  }
+  // Rejected or unreadable bytes: evict the entry and download it again, unless
+  // another load or refresh has already taken over this URL.
+  if (state.iconCache[url] !== entry || entry.objectUrl) return Boolean(state.iconCache[url]?.objectUrl);
+  delete state.iconCache[url];
+  await responseCache.delete(url);
+  scheduleIconCacheSave();
+  queueIconRefresh(url, { allowAuxiliary });
+  return false;
 }
 
 function activeRemoteIconUrls() {

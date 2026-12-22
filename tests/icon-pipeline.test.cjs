@@ -313,6 +313,20 @@ for (const trusted of [true, false]) {
     }
   });
 
+  test(`preloading drops a ${kind} cached icon that fails to decode unless the page is unloading`, async () => {
+    for (const unloading of [false, true]) {
+      const entry = trusted ? { static: true } : {};
+      const harness = preloadHarness({ entry, decode: async () => { throw new Error("cannot decode"); } });
+      harness.state.pageUnloading = unloading;
+      assert.equal(await harness.run(png(10), { allowAuxiliary: true }), false);
+      assert.equal(harness.state.iconCache[ICON_URL], unloading ? entry : undefined);
+      assert.deepEqual(harness.calls.deleted, unloading ? [] : [ICON_URL]);
+      assert.equal(harness.calls.saves, unloading ? 0 : 1);
+      assert.deepEqual(harness.calls.refreshed.map(([url, options]) => [url, options.allowAuxiliary]),
+        unloading ? [] : [[ICON_URL, true]]);
+    }
+  });
+
   test(`preloading revokes the decoded URL of a ${kind} icon the view no longer wants`, async () => {
     const harness = preloadHarness({ entry: trusted ? { static: true } : {} });
     assert.equal(await harness.run(png(10), { retainIf: () => false }), false);
