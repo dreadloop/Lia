@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadFunctions } = require('./app-source-helper.cjs');
-const { imageDimensionsWithinLimit, isIco, isStaticPng, isStaticWebp } = require('../image-policy.js');
+const imagePolicy = require('../image-policy.js');
 const { persistThenCommit } = require('../state-transaction.js');
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==', 'base64');
@@ -10,16 +10,13 @@ const ref = `lia-asset:v1:synthetic:${png.length}`;
 const limit = 750_000;
 const namedError = (name, message) => Object.assign(new Error(message), { name });
 const assetFunctions = ['isProfileAssetRef', 'profileAssetId', 'profileAssetByteSize',
-  'profileAssetStorageKey', 'profileAssetBlobMatchesRef', 'dataUrlToBlob', 'base64ToBytes',
-  'isSafeTileImageDataUrl', 'isSupportedStaticIconBytes', 'isSupportedStaticIconFormat',
-  'iconDimensionsAreSafeToDecode', 'isJpeg'];
+  'profileAssetStorageKey', 'profileAssetBlobMatchesRef', 'dataUrlToBlob'];
 
 function assetsHarness(names = [], overrides = {}) {
   return loadFunctions([...assetFunctions, ...names], {
-    Blob, Uint8Array, atob, imageDimensionsWithinLimit, isIco, isStaticPng, isStaticWebp, namedError,
+    ...imagePolicy, Blob, Uint8Array, atob, namedError,
     PROFILE_ASSET_REF_PREFIX: 'lia-asset:v1:', PROFILE_ASSET_FALLBACK_KEY_PREFIX: 'asset:',
-    MAX_STORED_ASSET_ICON_READ_BYTES: limit, MAX_TILE_ICON_DATA_URL_LENGTH: Math.ceil(limit / 3) * 4 + 64,
-    ICON_DECODE_LIMITS: { maxDimension: 4096, maxPixels: 4_000_000 },
+    MAX_STORED_ASSET_ICON_READ_BYTES: limit,
     readProfileAssetBlob: async () => new Blob([png], { type: 'image/png' }),
     blobToDataUrl: async blob => `data:${blob.type};base64,${Buffer.from(await blob.arrayBuffer()).toString('base64')}`,
     ...overrides

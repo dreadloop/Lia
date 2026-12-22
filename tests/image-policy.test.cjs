@@ -9,7 +9,13 @@ const {
   isIco,
   isStaticPng,
   isStaticWebp,
-  readRasterDimensions
+  readRasterDimensions,
+  MAX_BACKGROUND_UPLOAD_BYTES,
+  MAX_STORED_ASSET_ICON_READ_BYTES,
+  isSafeImageDataUrl,
+  isSafeTileImageDataUrl,
+  isSupportedStaticBackgroundBytes,
+  staticBackgroundFormatContentType
 } = require("../image-policy.js");
 
 test("background derivative requirements bucket physical viewport pixels", () => {
@@ -607,4 +613,45 @@ test('ICO embedded PNG rejects animation and validates every directory entry', (
   assert.equal(isIco(ico([png(false)])), true);
   assert.equal(isIco(ico([png(false), png(true)])), false);
   assert.equal(isIco(ico([png(false)]).subarray(0, 30)), false);
+});
+
+const STATIC_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==",
+  "base64"
+);
+const dataUrl = (type, bytes) => `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
+
+test("data URL checks accept a static image under an allowed type that matches its bytes", () => {
+  for (const check of [isSafeTileImageDataUrl, isSafeImageDataUrl]) {
+    assert.equal(check(dataUrl("image/png", STATIC_PNG)), true);
+    assert.equal(check(dataUrl("IMAGE/PNG", STATIC_PNG)), true);
+    assert.equal(check(dataUrl("image/jpeg", STATIC_PNG)), false);
+    assert.equal(check(dataUrl("image/gif", STATIC_PNG)), false);
+    assert.equal(check(dataUrl("image/svg+xml", STATIC_PNG)), false);
+    assert.equal(check("data:image/png;base64,A"), false);
+    assert.equal(check("https://example.com/image.png"), false);
+    assert.equal(check(null), false);
+  }
+});
+
+test("data URL checks reject a value over their length limit", () => {
+  // Trailing bytes after IEND keep the PNG valid, so only the length can fail it.
+  const padded = (size) => dataUrl("image/png", Buffer.concat([STATIC_PNG, Buffer.alloc(size)]));
+  assert.equal(isSafeTileImageDataUrl(padded(MAX_STORED_ASSET_ICON_READ_BYTES - STATIC_PNG.length)), true);
+  assert.equal(isSafeTileImageDataUrl(padded(MAX_STORED_ASSET_ICON_READ_BYTES + 100)), false);
+  assert.equal(isSafeImageDataUrl(padded(MAX_STORED_ASSET_ICON_READ_BYTES + 100)), true);
+  assert.equal(isSafeImageDataUrl(padded(MAX_BACKGROUND_UPLOAD_BYTES + 100)), false);
+});
+
+test("background bytes are identified from their content and must be static", () => {
+  const bytes = new Uint8Array(STATIC_PNG);
+  assert.equal(staticBackgroundFormatContentType(bytes), "image/png");
+  assert.equal(staticBackgroundFormatContentType(new Uint8Array([0xff, 0xd8, 0xff, 0xd9])), "image/jpeg");
+  assert.equal(staticBackgroundFormatContentType(riff(lossyChunk(16, 16))), "image/webp");
+  assert.equal(staticBackgroundFormatContentType(new Uint8Array(32)), "");
+  assert.equal(isSupportedStaticBackgroundBytes(bytes), true);
+  assert.equal(isSupportedStaticBackgroundBytes(bytes, "image/webp"), false);
+  assert.equal(isSupportedStaticBackgroundBytes(bytes, "image/x-icon"), false);
+  assert.equal(isSupportedStaticBackgroundBytes(new Uint8Array(32)), false);
+  assert.equal(isSupportedStaticBackgroundBytes(STATIC_PNG.toString("base64")), false);
 });

@@ -1,10 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadFunctions } = require('./app-source-helper.cjs');
-const { imageDimensionsWithinLimit, isIco, isStaticPng, isStaticWebp } = require('../image-policy.js');
-const { policy } = loadFunctions([
-  'isJpeg', 'isSupportedStaticIconBytes', 'isSupportedStaticIconFormat', 'iconDimensionsAreSafeToDecode'
-], { Uint8Array, imageDimensionsWithinLimit, isStaticPng, isStaticWebp, isIco, ICON_DECODE_LIMITS: { maxDimension: 4096, maxPixels: 4_000_000 } });
+const policy = require('../image-policy.js');
+const { isStaticPng, isStaticWebp } = policy;
 
 function jpeg(width = 2, height = 2) {
   return [0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, height >> 8, height & 255,

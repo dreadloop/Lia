@@ -10,6 +10,27 @@
     0xcd, 0xce, 0xcf
   ]);
 
+  // Stored assets that passed an earlier accepted ceiling remain readable. New
+  // uploads are normalized to MAX_STORED_ICON_BYTES.
+  const MAX_STORED_ASSET_ICON_READ_BYTES = 750_000;
+  const ICON_DECODE_LIMITS = Object.freeze({
+    // This is a pre-decode safety boundary, not the stored icon size. Sources
+    // inside it can be decoded once and normalized to ICON_OUTPUT_LIMITS.
+    maxDimension: 4_096,
+    maxPixels: 4_000_000
+  });
+  const MAX_TILE_ICON_DATA_URL_LENGTH = Math.ceil(MAX_STORED_ASSET_ICON_READ_BYTES / 3) * 4 + 64;
+  const MAX_BACKGROUND_UPLOAD_BYTES = 10_000_000;
+  const BACKGROUND_DIMENSION_LIMITS = Object.freeze({
+    // Standard 8K UHD (7680 × 4320) remains comfortably supported. The
+    // independent side limit also permits high-resolution panoramic images.
+    maxDimension: 16_384,
+    maxPixels: 40_000_000
+  });
+  // A base64 data URL expands binary data by roughly 4/3, plus its MIME prefix.
+  const MAX_BACKGROUND_DATA_URL_LENGTH = Math.ceil(MAX_BACKGROUND_UPLOAD_BYTES / 3) * 4
+    + "data:image/webp;base64,".length;
+
   function imageDimensionsWithinLimit(bytes, contentType, limits) {
     if (!(bytes instanceof Uint8Array)
         || !Number.isInteger(limits?.maxDimension)
@@ -312,6 +333,110 @@
     return true;
   }
 
+  function base64ToBytes(base64) {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    const chunkSize = 0x8000;
+    for (let index = 0; index < binary.length; index += chunkSize) {
+      const chunk = binary.slice(index, index + chunkSize);
+      for (let offset = 0; offset < chunk.length; offset += 1) {
+        bytes[index + offset] = chunk.charCodeAt(offset);
+      }
+    }
+    return bytes;
+  }
+
+  function isSafeTileImageDataUrl(value) {
+    if (typeof value !== "string" || value.length > MAX_TILE_ICON_DATA_URL_LENGTH) return false;
+    const match = /^data:(image\/(?:png|jpeg|webp|x-icon|vnd\.microsoft\.icon));base64,([a-z\d+/=]+)$/i.exec(value);
+    if (!match) return false;
+
+    try {
+      const bytes = base64ToBytes(match[2]);
+      return isSupportedStaticIconBytes(bytes, match[1].toLowerCase());
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Verifies the encoded format and rejects the animation features supported by
+   * PNG and WebP. GIF and AVIF are intentionally absent from the icon allowlist
+   * because distinguishing every animated variant safely would require broader
+   * container parsing. SVG is excluded because it is active vector content, not
+   * a bounded static raster image.
+   */
+  function isSupportedStaticIconBytes(bytes, contentType) {
+    return isSupportedStaticIconFormat(bytes, contentType)
+      && iconDimensionsAreSafeToDecode(bytes, contentType);
+  }
+
+  function isSupportedStaticIconFormat(bytes, contentType) {
+    if (!(bytes instanceof Uint8Array)) return false;
+    if (contentType === "image/png") return isStaticPng(bytes);
+    if (contentType === "image/jpeg") return isJpeg(bytes);
+    if (contentType === "image/webp") return isStaticWebp(bytes);
+    if (contentType === "image/x-icon" || contentType === "image/vnd.microsoft.icon") {
+      return isIco(bytes);
+    }
+    return false;
+  }
+
+  function isSupportedStaticBackgroundBytes(bytes, contentType = "") {
+    if (!(bytes instanceof Uint8Array)) return false;
+    const detectedContentType = contentType || staticBackgroundFormatContentType(bytes);
+    return Boolean(detectedContentType)
+      && isSupportedStaticBackgroundFormat(bytes, detectedContentType)
+      && backgroundDimensionsAreSafe(bytes, detectedContentType);
+  }
+
+  function staticBackgroundFormatContentType(bytes) {
+    if (isStaticPng(bytes)) return "image/png";
+    if (isJpeg(bytes)) return "image/jpeg";
+    if (isStaticWebp(bytes)) return "image/webp";
+    return "";
+  }
+
+  function isSupportedStaticBackgroundFormat(bytes, contentType) {
+    if (contentType === "image/png") return isStaticPng(bytes);
+    if (contentType === "image/jpeg") return isJpeg(bytes);
+    if (contentType === "image/webp") return isStaticWebp(bytes);
+    return false;
+  }
+
+  function iconDimensionsAreSafeToDecode(bytes, contentType) {
+    return imageDimensionsWithinLimit(bytes, contentType, ICON_DECODE_LIMITS);
+  }
+
+  function backgroundDimensionsAreSafe(bytes, contentType) {
+    return imageDimensionsWithinLimit(bytes, contentType, BACKGROUND_DIMENSION_LIMITS);
+  }
+
+  function isJpeg(bytes) {
+    // Some encoders pad the file after EOI. Only tolerate zero/fill bytes;
+    // dimension validation and decoding still validate the actual image.
+    let end = bytes.length;
+    while (end > 4 && (bytes[end - 1] === 0x00 || bytes[end - 1] === 0xff)) end -= 1;
+    return end >= 4
+      && bytes[0] === 0xff
+      && bytes[1] === 0xd8
+      && bytes[end - 2] === 0xff
+      && bytes[end - 1] === 0xd9;
+  }
+
+  function isSafeImageDataUrl(value) {
+    if (typeof value !== "string" || value.length > MAX_BACKGROUND_DATA_URL_LENGTH) return false;
+    const match = /^data:(image\/(?:png|jpeg|webp));base64,([a-z\d+/=]+)$/i.exec(value);
+    if (!match) return false;
+
+    try {
+      const bytes = base64ToBytes(match[2]);
+      return isSupportedStaticBackgroundBytes(bytes, match[1].toLowerCase());
+    } catch {
+      return false;
+    }
+  }
+
   function readUint16BigEndian(bytes, offset) {
     return (bytes[offset] << 8) + bytes[offset + 1];
   }
@@ -354,14 +479,27 @@
   }
 
   return Object.freeze({
+    BACKGROUND_DIMENSION_LIMITS,
+    MAX_BACKGROUND_UPLOAD_BYTES,
+    MAX_STORED_ASSET_ICON_READ_BYTES,
     backgroundDerivativeCovers,
     backgroundDerivativeDimensions,
     backgroundDerivativeRequirement,
+    backgroundDimensionsAreSafe,
+    base64ToBytes,
+    iconDimensionsAreSafeToDecode,
     imageNeedsNormalization,
     imageDimensionsWithinLimit,
     isIco,
+    isJpeg,
+    isSafeImageDataUrl,
+    isSafeTileImageDataUrl,
     isStaticPng,
     isStaticWebp,
-    readRasterDimensions
+    isSupportedStaticBackgroundBytes,
+    isSupportedStaticIconBytes,
+    isSupportedStaticIconFormat,
+    readRasterDimensions,
+    staticBackgroundFormatContentType
   });
 }));

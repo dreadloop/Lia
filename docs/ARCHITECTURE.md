@@ -40,7 +40,7 @@ downloads the favicon for such a command ahead of time.
 | `gradient-policy.js` | Pure gradient preset catalog, preset ID sanitation, and per-theme colors |
 | `gradient-renderer.js` | WebGL drawing of dithered gradient backgrounds and their cloud geometry |
 | `fallback-icon-policy.js` | Pure fallback-monogram letter, custom character and Fill sanitation, emoji detection, and hostname color selection |
-| `image-policy.js` | Pure header-level dimension parsing for PNG/JPEG/WebP/ICO and the static PNG, static WebP, and ICO format checks |
+| `image-policy.js` | Pure header-level dimension parsing for PNG/JPEG/WebP/ICO, the decode limits, Base64 image decoding, and the static format checks for icon and background bytes and data URLs |
 | `cache-policy.js` | Pure asset-reference and icon-eviction selection |
 | `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |
 | `link-drop-policy.js` | Pure dropped-link URL extraction and empty-cell target evaluation |
@@ -1687,8 +1687,8 @@ actually transferred, and it does not change search visibility or persistence.
 Every new or untrusted image input has its header inspected before decoding.
 The pre-decode dimension limits are deliberate and are not relaxed for
 convenience. Uploaded icons are validated by MIME type and file signature,
-checked for pre-decode dimensions, then resized or recompressed when needed. The header
-checks live in `image-policy.js`. An extended WebP must have a `VP8 ` or `VP8L`
+checked for pre-decode dimensions, then resized or recompressed when needed. The header,
+format, and data URL checks live in `image-policy.js`. An extended WebP must have a `VP8 ` or `VP8L`
 frame chunk whose size equals its VP8X canvas, so the dimension limit applies
 to the size the decoder allocates. ICO entries are read from their embedded PNG
 or bitmap header (the bitmap's stored height covers the AND mask, so it is

@@ -455,7 +455,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `gradient-renderer.js` | Dithered WebGL drawing of gradient backgrounds; CSS gradients remain the fallback |
 | `glass-policy.js` | Glass-effect sanitation and the Glass/Opaque surface treatment |
 | `fallback-icon-policy.js` | Fallback monogram letter, custom character and fill, and fixed hostname color |
-| `image-policy.js` | Header-level raster dimension parsing and limits, and the static PNG, static WebP, and ICO format checks |
+| `image-policy.js` | Header-level raster dimension parsing and limits, Base64 image decoding, and the static format checks for icon and background bytes and data URLs |
 | `cache-policy.js` | Pure cache eviction/reference policies |
 | `transfer-policy.js` | Base64 asset byte accounting |
 | `connected-features-policy.js` | Installation-local consent and online-feature policy |
