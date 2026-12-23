@@ -16547,7 +16547,7 @@ async function handleUndoShortcutDeletion() {
     }
     if (pendingShortcutDeletion === pending) {
       dismissShortcutUndoNotification({ cleanup: false });
-      if (faded) confirmFadedShortcutUndo(`Restored ${deletedShortcutsLabel(restored, true)}`);
+      if (faded) confirmFadedShortcutUndo(`Restored ${deletedShortcutsLabel(restored, true)}.`);
       else shortcutUndoStatus.textContent = `Restored ${deletedShortcutsLabel(restored, false)}.`;
     }
     updateGridLayout();
@@ -16728,7 +16728,7 @@ async function handleUndoWidgetLayout() {
       dismissShortcutUndoNotification();
       if (faded) {
         confirmFadedShortcutUndo(pending.kind === "grid"
-          ? "Restored the grid size and layout" : "Restored the layout");
+          ? "Restored the grid size and layout." : "Restored the layout.");
       } else {
         shortcutUndoStatus.textContent = pending.kind === "grid"
           ? "Grid size and layout restored." : "Layout restored.";

@@ -76,6 +76,7 @@
 - Glass surfaces show fainter rings of color, and dialogs have a smaller shadow without rings.
 - When two notifications show at once, they stack instead of covering each other. They also stay clear of a control bar docked at the bottom.
 - Sliders, arrows, and rows in Settings line up with the controls around them. A background image error takes the place of the hint under the field.
+- Field names, hints, and key lists in dialogs and setup share the same weight, color, and spacing.
 - Every setup screen now fits without scrolling in windows down to about 550 pixels tall.
 - The tip on an empty profile mentions dropping and pasting links, and the last setup screen has no checkmark beside its title.
 - Buttons, highlights, and focus outlines line up better in the Search and Notes settings and on the Notes card. Clicking into Search or Notes shows a softer outline.

@@ -154,7 +154,7 @@ test("the undo key still restores a delete after its notification fades", async 
   await liaPage.keyboard.press(UNDO);
   await expect(tile(liaPage, "GitHub")).toHaveCount(1);
   // Nothing on screen named the delete, so a notice says what came back.
-  await expect(liaPage.locator("#profileCopyMessage")).toHaveText('Restored "GitHub"');
+  await expect(liaPage.locator("#profileCopyMessage")).toHaveText('Restored "GitHub".');
   await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden();
   await expect.poll(async () => (await readActiveProfile(liaPage)).tiles.some((entry) => entry.title === "GitHub"))
     .toBe(true);
@@ -215,7 +215,7 @@ test("the undo key still undoes a grid change after its notification fades", asy
 
   await liaPage.keyboard.press(UNDO);
   await expect.poll(async () => (await readActiveProfile(liaPage)).settings.columns).toBe(before);
-  await expect(liaPage.locator("#profileCopyMessage")).toHaveText("Restored the grid size and layout");
+  await expect(liaPage.locator("#profileCopyMessage")).toHaveText("Restored the grid size and layout.");
 });
 
 test("the search engine menu keeps the undo key", async ({ liaPage }) => {

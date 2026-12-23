@@ -2659,7 +2659,7 @@ textarea::placeholder {
   padding: 0 13px 12px 25px;
   color: var(--ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .onboarding-engine-field[hidden] {
@@ -2885,7 +2885,6 @@ textarea::placeholder {
 }
 
 .onboarding-hidden-actions-list .keyboard-help-row {
-  align-items: center;
   padding: 7px 0;
   font-size: 13px;
 }
@@ -3050,7 +3049,7 @@ dialog[tabindex="-1"]:focus {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   padding: 5px 0;
   font-size: 13px;
 }
@@ -3495,7 +3494,6 @@ body::before,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  color: var(--ink);
 }
 
 .notes-custom-color[hidden] { display: none; }
@@ -3994,7 +3992,7 @@ form > .field-error {
   margin-top: -7px;
 }
 
-.custom-provider-fields > .field-error {
+.custom-provider-fields > :is(.field-error, .dialog-note) {
   margin-top: -5px;
 }
 
