@@ -23,6 +23,7 @@
 - On a grid larger than the window, a shortcut you add now scrolls into view.
 - A site added with **Add page to Lia** while no Lia tab is open now has its icon when you next open one.
 - Closing a new tab while it loads no longer deletes saved site icons or a background added by URL.
+- Large shortcut labels no longer lose the bottom of letters such as g and y.
 - Monogram letters are larger, and the mark shown after **Refresh icon** no longer flashes back to arrows.
 
 ### Grid and dragging

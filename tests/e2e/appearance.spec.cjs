@@ -278,6 +278,17 @@ test("icon sizing stays live while centered-grid position easing is suppressed",
   expect(resizeState.afterSecondFrame).toBe(false);
 });
 
+test("the largest shortcut labels show their full height", async ({ liaPage }) => {
+  await liaPage.evaluate(() => {
+    state.settings.labelSize = 20;
+    applySettings();
+  });
+  const title = liaPage.locator(".tile-title").first();
+  await expect(title).toHaveCSS("font-size", "20px");
+  // 20px text at a 1.2 line height; a shorter box cuts off letters like g.
+  expect(await title.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(24);
+});
+
 test("grid dimensions preview the resized board in place and commit on release", async ({ liaPage }) => {
   await liaPage.locator("#settingsButton").click();
   const grid = liaPage.locator("#grid");

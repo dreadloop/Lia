@@ -1616,7 +1616,9 @@ dialog .segmented span {
 
 .tile-link {
   display: grid;
-  grid-template-rows: var(--icon) minmax(0, auto);
+  /* A shorter label row would cut off large labels, because the title hides
+     what doesn't fit. */
+  grid-template-rows: var(--icon) max-content;
   justify-items: center;
   align-content: start;
   gap: 5px;
