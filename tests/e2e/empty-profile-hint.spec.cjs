@@ -86,6 +86,23 @@ test("the fixed row yields to Search and Notes and follows grid size", async ({ 
   expect(geometry.center).toBeCloseTo(geometry.gridCenter, 1);
 });
 
+test("the tip never runs under Notes beside its five columns", async ({ liaPage }) => {
+  await layout(liaPage, { notesWidget: { enabled: true } });
+  await expect(hint(liaPage)).toBeVisible();
+  const boxes = await liaPage.evaluate(() => {
+    const row = defaultSearchPosition(state.settings).y + 1;
+    const range = document.createRange();
+    range.selectNodeContents(emptyProfileHint);
+    const text = range.getBoundingClientRect();
+    return { text: { left: text.left, right: text.right }, notes: notesWidgetElement.getBoundingClientRect(), row,
+      notesRows: [state.notesWidget.y, state.notesWidget.y + state.notesWidget.height] };
+  });
+  // The default Notes position shares the tip's row, so they sit side by side.
+  expect(boxes.notesRows[0]).toBeLessThanOrEqual(boxes.row);
+  expect(boxes.notesRows[1]).toBeGreaterThan(boxes.row);
+  expect(boxes.text.left >= boxes.notes.right || boxes.text.right <= boxes.notes.left).toBe(true);
+});
+
 test("dismissal persists across reload, profiles, and tabs without entering exports", async ({ liaPage, context }) => {
   const original = await liaPage.evaluate(() => state.activeProfileId);
   const other = await context.newPage();

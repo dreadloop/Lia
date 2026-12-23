@@ -101,8 +101,8 @@ write succeeds. Storage failures retain the tip and use the existing storage
 error message. Other tabs apply the key's changes through the storage listener.
 Profiles and configuration transfers never include this key.
 
-The tip is an overlay, not a grid occupant. It spans the grid width and is
-centered in row `defaultSearchPosition(settings).y + 1`, regardless of Search's
+The tip is an overlay, not a grid occupant. It spans the grid's central
+five columns, or a narrower grid's width, and is centered in row `defaultSearchPosition(settings).y + 1`, regardless of Search's
 current position. It appears only with zero shortcuts and no dismissal. A
 visible Search or Notes footprint crossing that row's central five columns hides
 it. Tile and widget rendering re-evaluate it in the same task, including the

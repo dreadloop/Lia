@@ -79,7 +79,7 @@
 - Field names, hints, and key lists in dialogs and setup share the same weight, color, and spacing.
 - In a narrow window, the page reaches both edges and the shortcut editor keeps a margin on each side.
 - Every setup screen now fits without scrolling in windows down to about 550 pixels tall.
-- The tip on an empty profile mentions dropping and pasting links, and the last setup screen has no checkmark beside its title.
+- The tip on an empty profile mentions dropping and pasting links and no longer runs under Notes. The last setup screen has no checkmark beside its title.
 - Buttons, highlights, and focus outlines line up better in the Search and Notes settings and on the Notes card. Clicking into Search or Notes shows a softer outline.
 
 ### Keyboard and menus

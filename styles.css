@@ -1088,9 +1088,11 @@ dialog .segmented span {
 
 .empty-profile-hint {
   position: absolute;
-  left: 0;
-  width: 100%;
-  transform: translateY(-50%);
+  /* The central five columns, which a widget must leave clear for the tip to
+     show, so it never runs under one beside them. */
+  left: 50%;
+  width: min(100%, calc(5 * var(--cell) + 4 * var(--gap)));
+  transform: translate(-50%, -50%);
   text-align: center;
   font-size: 13px;
   line-height: 1.6;
@@ -1105,6 +1107,11 @@ dialog .segmented span {
   color: color-mix(in srgb, var(--tile-label-color) 85%, transparent);
 }
 
+/* The tip wraps between its two sentences first. */
+.empty-profile-hint-sentence {
+  display: inline-block;
+}
+
 .empty-profile-hint-chip,
 .empty-profile-hint-dismiss {
   display: inline-flex;
@@ -1113,6 +1120,8 @@ dialog .segmented span {
   align-items: center;
   justify-content: center;
   vertical-align: middle;
+  position: relative;
+  top: -1px;
   border-radius: 50%;
   box-sizing: border-box;
   pointer-events: auto;
