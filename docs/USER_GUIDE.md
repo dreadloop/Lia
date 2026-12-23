@@ -251,7 +251,7 @@ Let go of the keys and the selection stays, shown by a filled check, and a bar
 at the bottom shows how many are selected. Then:
 
 - Drag any selected shortcut to move them together. The group keeps its shape.
-  Shortcuts it lands on move into the cells the group left, and nothing else
+  Shortcuts it lands on swap into the cells the group left, and nothing else
   moves. A drop that would put any of them off the grid or on Search or Notes
   snaps back. When the group pushed other shortcuts aside, select **Undo** to
   put everything back; a move into empty cells is undone by dragging back.
@@ -378,8 +378,8 @@ button is its drag handle:
 - drag it to move the complete search bar;
 - use the glowing preview to see whether its current destination is valid;
 - when a valid destination covers shortcuts, Lia moves those shortcuts into
-  the cells the search bar just vacated. Before the drop, those shortcuts
-  already sit in their new cells with the amber moved dot.
+  the cells the search bar just vacated, in the same arrangement. Before the
+  drop, those shortcuts already sit in their new cells with the amber moved dot.
 
 The search bar occupies one row of cells, five by default. Shortcuts cannot be
 placed inside it. Lia rejects a grid size that cannot hold both the bar and
@@ -444,7 +444,7 @@ can't, or the grid has no room, the size stays as it is and the line under
 Search and Notes cannot overlap. Dragging one never moves the other; only a
 resize can slide it aside (see below). A valid widget move may relocate only
 shortcuts covered by that widget into cells it vacated, and those shortcuts
-keep their on-screen order. Resizing the widget or shrinking the grid moves
+keep their arrangement. Resizing the widget or shrinking the grid moves
 them to the nearest empty cells instead. Lia rejects a move or grid size that
 cannot preserve all visible widgets and shortcuts. On a short grid, a Search
 bar on a middle row can leave no room for Notes at its size. Lia then names

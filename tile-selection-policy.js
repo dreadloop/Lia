@@ -1,8 +1,12 @@
 (function initializeLiaTileSelectionPolicy(root, factory) {
-  const policy = factory();
+  // newtab.html loads widget-layout-policy.js first.
+  const layoutPolicy = typeof module === "object" && module.exports
+    ? require("./widget-layout-policy.js")
+    : root.LiaWidgetLayoutPolicy;
+  const policy = factory(layoutPolicy);
   if (typeof module === "object" && module.exports) module.exports = policy;
   else root.LiaTileSelectionPolicy = policy;
-}(typeof globalThis === "object" ? globalThis : this, () => {
+}(typeof globalThis === "object" ? globalThis : this, ({ swapCells }) => {
   function positionKey(x, y) {
     return `${x}:${y}`;
   }
@@ -23,7 +27,7 @@
 
   // Moves every member by the same cell offset, so the group keeps its shape.
   // Only shortcuts the group lands on move, into the cells the group vacated,
-  // paired in reading order (the rule widget drops follow). A member that
+  // by the swap rule widget drops follow (see swapCells). A member that
   // would leave the grid or land on a reserved widget cell blocks the drop.
   // Returns null when a member no longer exists, so a stale drag cannot write.
   function prepareGroupDrop(tiles, memberIds, offset, blockedCells, bounds) {
@@ -45,15 +49,9 @@
     const displaced = tiles
       .filter((tile) => !ids.has(tile.id) && targetKeys.has(positionKey(tile.x, tile.y)))
       .sort(readingOrder);
-    // Cells the group leaves and does not land on again. There are always at
-    // least as many as displaced shortcuts, because the group covers as many
-    // new cells as it leaves.
-    const vacated = members
-      .filter((tile) => !targetKeys.has(positionKey(tile.x, tile.y)))
-      .map(({ x, y }) => ({ x, y }))
-      .sort(readingOrder);
     const destinations = new Map(targets.map(({ id, x, y }) => [id, { x, y }]));
-    displaced.forEach((tile, index) => destinations.set(tile.id, vacated[index]));
+    const swaps = swapCells(new Set(members.map(({ x, y }) => positionKey(x, y))), targetKeys);
+    displaced.forEach((tile) => destinations.set(tile.id, swaps.get(positionKey(tile.x, tile.y))));
     const changedTiles = [];
     const nextTiles = tiles.map((tile) => {
       const destination = destinations.get(tile.id);

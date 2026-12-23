@@ -48,7 +48,7 @@ test("a group keeps its shape and moves into empty cells without touching anythi
   assert.deepEqual(drop.targets, [{ id: "a", x: 2, y: 1 }, { id: "b", x: 3, y: 2 }]);
 });
 
-test("shortcuts the group lands on move into the cells it vacated, in reading order", () => {
+test("shortcuts the group lands on move into the cells it vacated", () => {
   // Row 0: a b c d e. Moving a, b, c two cells right lands on d and e.
   const tiles = [tile("e", 4, 0), tile("a", 0, 0), tile("b", 1, 0), tile("c", 2, 0), tile("d", 3, 0), tile("z", 0, 3)];
   const drop = prepareGroupDrop(tiles, ["a", "b", "c"], { x: 2, y: 0 }, none, bounds);
@@ -59,6 +59,13 @@ test("shortcuts the group lands on move into the cells it vacated, in reading or
   assert.deepEqual(drop.displacedIds, ["d", "e"]);
   // The stored order is preserved; only positions change.
   assert.deepEqual(drop.tiles.map(({ id }) => id), tiles.map(({ id }) => id));
+});
+
+test("shortcuts a group lands on keep their arrangement", () => {
+  // The group is an L: its top-right cell is empty.
+  const tiles = [tile("a", 0, 0), tile("b", 0, 1), tile("c", 1, 1), tile("x", 4, 1), tile("beside", 4, 0)];
+  const drop = prepareGroupDrop(tiles, ["a", "b", "c"], { x: 3, y: 0 }, none, bounds);
+  assert.deepEqual(positions(drop.tiles), { a: [3, 0], b: [3, 1], c: [4, 1], x: [1, 1], beside: [4, 0] });
 });
 
 test("an overlapping move never shuffles shortcuts outside the group's footprint", () => {

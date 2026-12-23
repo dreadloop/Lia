@@ -1,12 +1,12 @@
 (function initializeLiaSearchPolicy(root, factory) {
-  // newtab.html loads url-policy.js first.
-  const urlPolicy = typeof module === "object" && module.exports
-    ? require("./url-policy.js")
-    : root.LiaUrlPolicy;
-  const policy = factory(urlPolicy);
+  // newtab.html loads url-policy.js and widget-layout-policy.js first.
+  const [urlPolicy, layoutPolicy] = typeof module === "object" && module.exports
+    ? [require("./url-policy.js"), require("./widget-layout-policy.js")]
+    : [root.LiaUrlPolicy, root.LiaWidgetLayoutPolicy];
+  const policy = factory(urlPolicy, layoutPolicy);
   if (typeof module === "object" && module.exports) module.exports = policy;
   else root.LiaSearchPolicy = policy;
-}(typeof globalThis === "object" ? globalThis : this, ({ MAX_URL_LENGTH }) => {
+}(typeof globalThis === "object" ? globalThis : this, ({ MAX_URL_LENGTH }, { swapCoveredTiles }) => {
   const DEFAULT_SEARCH_WIDGET_WIDTH = 5;
   // Four cells is the narrowest bar whose controls all fit at the smallest
   // icon size, with room left to type.
@@ -363,29 +363,8 @@
     }
     if (target.x === widget.x && target.y === widget.y) return null;
     const nextWidget = { ...widget, x: target.x, y: target.y };
-    const oldCells = searchCellKeys(widget);
-    const targetCells = searchCellKeys(nextWidget);
-    const colliding = collidingTilesInReadingOrder(tiles, targetCells);
-    const destinations = [...oldCells]
-      .filter((key) => !targetCells.has(key) && !peerCells.has(key))
-      .map((key) => {
-        const [x, y] = key.split(":").map(Number);
-        return { x, y };
-      })
-      .sort((left, right) => left.y - right.y || left.x - right.x);
-    if (colliding.length > destinations.length) return null;
-    const destinationById = new Map(
-      colliding.map((tile, index) => [tile.id, destinations[index]])
-    );
-    const changedTiles = [];
-    const nextTiles = tiles.map((tile) => {
-      const destination = destinationById.get(tile.id);
-      if (!destination) return { ...tile };
-      const moved = { ...tile, ...destination };
-      changedTiles.push(moved);
-      return moved;
-    });
-    return { tiles: nextTiles, searchWidget: nextWidget, changedTiles };
+    const swapped = swapCoveredTiles(tiles, searchCellKeys(widget), searchCellKeys(nextWidget), peerCells);
+    return swapped && { ...swapped, searchWidget: nextWidget };
   }
 
   function searchEngine(engineId) {

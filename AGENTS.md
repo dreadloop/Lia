@@ -103,9 +103,10 @@ configuration, text size, size, and position while hidden, and never participate
 features. Search and Notes are hard peer boundaries: neither may overlap the
 other, and neither may relocate or push the other, except that a resize may
 move the other widget, never resizing it, as described under Widget sizes. A widget drop may move
-only shortcuts covered by that widget into cells it vacated. All grid, profile,
-import, recovery, undo, and context-menu paths must reserve both visible
-footprints at their stored sizes.
+only shortcuts covered by that widget into cells it vacated, so they keep their
+arrangement; Search drops do the same. All grid, profile, import, recovery,
+undo, and context-menu paths must reserve both visible footprints at their
+stored sizes.
 
 Notes presentation updates must preserve unsaved drafts regardless of focus.
 Failed text saves retry once silently for transient storage errors, then retain
@@ -177,8 +178,8 @@ no Lia request. The selection and view stay.
 
 A plain drag from a selected shortcut moves the whole group by one offset and
 keeps its shape. Only shortcuts the group lands on move, into the cells it
-vacated, in reading order; a member off the grid or on Search or Notes makes
-the whole drop invalid. Group moves and deletes follow the persist-before-commit
+vacated, by the same swap as a widget drop; a member off the grid or on Search
+or Notes makes the whole drop invalid. Group moves and deletes follow the persist-before-commit
 and cross-tab rules: the move is prepared again inside the save queue against
 the committed record, a failed save restores every member, Undo appears only
 when the group displaced other shortcuts, and one Undo

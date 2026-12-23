@@ -265,8 +265,8 @@ test("a non-overlapping search drop moves destination shortcuts into the old foo
 
   assert.deepEqual(result.searchWidget, { ...widget, x: 5, y: 3 });
   assert.deepEqual(result.tiles, [
-    tile("a", 0, 1),
-    tile("b", 1, 1),
+    tile("a", 1, 1),
+    tile("b", 3, 1),
     tile("stationary", 11, 5)
   ]);
 });
@@ -309,14 +309,10 @@ test("boolean search coordinates fall back while numeric strings remain supporte
   assert.equal(widget.y, 3);
 });
 
-test("search relocation excludes peers even in an invalid starting layout", () => {
+test("a search drop never puts a shortcut on a peer even in an invalid starting layout", () => {
   const widget = { ...createDefaultSearchWidget(bounds), enabled: true, x: 0, y: 0 };
   const tiles = [{ id: "covered", x: 0, y: 1 }];
-  const moved = prepareSearchDrop(tiles, widget, new Set(["0:0"]), { x: 0, y: 1 }, bounds);
-  assert.equal(moved.tiles[0].x, 1);
-  assert.equal(moved.tiles[0].y, 0);
-  assert.equal(prepareSearchDrop(tiles, widget,
-    new Set(["0:0", "1:0", "2:0", "3:0", "4:0"]), { x: 0, y: 1 }, bounds), null);
+  assert.equal(prepareSearchDrop(tiles, widget, new Set(["0:0"]), { x: 0, y: 1 }, bounds), null);
   assert.deepEqual(tiles, [{ id: "covered", x: 0, y: 1 }]);
 });
 

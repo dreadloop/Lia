@@ -140,6 +140,41 @@ test("a Notes drop keeps covered shortcuts in on-screen order whatever the array
   }
 });
 
+test("a Notes drop swaps with the shortcuts it covers and moving straight back restores them", () => {
+  const bounds = { columns: 9, rows: 8 };
+  const widget = { ...policy.createDefaultNotesWidget(bounds), enabled: true, x: 3, y: 3 };
+  // Every third cell around the note, so the arrangement has gaps to keep.
+  const tiles = [];
+  for (let y = 0; y < bounds.rows; y += 1) {
+    for (let x = 0; x < bounds.columns; x += 1) {
+      if (!policy.notesCellKeys(widget).has(`${x}:${y}`) && (x + 2 * y) % 3 === 0) tiles.push({ id: `${x}:${y}`, x, y });
+    }
+  }
+  const far = policy.prepareNotesDrop(
+    [{ id: "a", x: 7, y: 0 }, { id: "b", x: 6, y: 1 }, { id: "c", x: 8, y: 2 }],
+    { ...widget, x: 0, y: 0 }, new Set(), { x: 6, y: 0 }, bounds
+  );
+  assert.equal(screenGrid(far.tiles, 3, 3), ".a./b../..c");
+
+  for (let y = 0; y <= bounds.rows - 3; y += 1) {
+    for (let x = 0; x <= bounds.columns - 3; x += 1) {
+      if (x === widget.x && y === widget.y) continue;
+      const there = policy.prepareNotesDrop(tiles, widget, new Set(), { x, y }, bounds);
+      const taken = new Set([...policy.notesCellKeys(there.notesWidget), ...there.tiles.map((tile) => `${tile.x}:${tile.y}`)]);
+      assert.equal(taken.size, 9 + tiles.length, `overlap at ${x},${y}`);
+      const back = policy.prepareNotesDrop(there.tiles, there.notesWidget, new Set(), { x: 3, y: 3 }, bounds);
+      assert.deepEqual(back.tiles, tiles, `not restored from ${x},${y}`);
+    }
+  }
+});
+
+test("nudging Notes over shortcuts keeps their order", () => {
+  const widget = { ...policy.createDefaultNotesWidget({ columns: 8, rows: 4 }), enabled: true, x: 0, y: 0 };
+  const row = [..."ABC"].map((id, y) => [{ id, x: 3, y }, { id: id.toLowerCase(), x: 4, y }]).flat();
+  const result = policy.prepareNotesDrop(row, widget, new Set(), { x: 2, y: 0 }, { columns: 8, rows: 4 });
+  assert.equal(screenGrid(result.tiles, 2, 3), "Aa/Bb/Cc");
+});
+
 test("enabling Notes keeps relocated shortcuts in on-screen order whatever the array order", () => {
   const bounds = { columns: 6, rows: 4 };
   const widget = { ...policy.createDefaultNotesWidget(bounds), enabled: true, x: 0, y: 0 };

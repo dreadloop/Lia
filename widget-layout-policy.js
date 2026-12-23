@@ -125,7 +125,44 @@
     return rectangleCellKeys(widget, width, height);
   }
 
-  // Covered shortcuts pair with vacated cells in on-screen reading order, so
+  // Where shortcuts go when something moves from `oldCells` onto `newCells`,
+  // two sets of the same size: a map from each newly covered cell to the
+  // vacated cell its shortcut takes. The cells pair in reading order, empty ones
+  // included, so shortcuts keep their arrangement when the two spots are apart,
+  // never change order when they overlap, and return to their cells when the
+  // move is reversed.
+  function swapCells(oldCells, newCells) {
+    const only = (cells, others) => [...cells]
+      .filter((key) => !others.has(key))
+      .map((key) => {
+        const [x, y] = key.split(":").map(Number);
+        return { x, y };
+      })
+      .sort((left, right) => left.y - right.y || left.x - right.x);
+    const vacated = only(oldCells, newCells);
+    return new Map(only(newCells, oldCells)
+      .map(({ x, y }, index) => [positionKey(x, y), vacated[index]]));
+  }
+
+  // Swaps a moved widget with the shortcuts it covers. Returns null if one
+  // would land on the other widget, which only a stored layout with overlapping
+  // widgets allows.
+  function swapCoveredTiles(tiles, oldCells, newCells, peerCells) {
+    const destinations = swapCells(oldCells, newCells);
+    const changedTiles = [];
+    let blocked = false;
+    const nextTiles = tiles.map((tile) => {
+      const destination = destinations.get(positionKey(tile.x, tile.y));
+      if (!destination) return { ...tile };
+      if (peerCells.has(positionKey(destination.x, destination.y))) blocked = true;
+      const moved = { ...tile, ...destination };
+      changedTiles.push(moved);
+      return moved;
+    });
+    return blocked ? null : { tiles: nextTiles, changedTiles };
+  }
+
+  // Covered shortcuts pair with free cells in on-screen reading order, so
   // the array order they happen to be stored in never reshuffles them.
   function collidingTilesInReadingOrder(tiles, cells) {
     return tiles
@@ -256,26 +293,8 @@
     const nextWidget = { ...widget, ...target };
     const targetCells = notesCellKeys(nextWidget);
     if ([...targetCells].some((key) => peerCells.has(key))) return null;
-    const oldCells = notesCellKeys(widget);
-    const colliding = collidingTilesInReadingOrder(tiles, targetCells);
-    const destinations = [...oldCells]
-      .filter((key) => !targetCells.has(key) && !peerCells.has(key))
-      .map((key) => {
-        const [x, y] = key.split(":").map(Number);
-        return { x, y };
-      })
-      .sort((left, right) => left.y - right.y || left.x - right.x);
-    if (colliding.length > destinations.length) return null;
-    const byId = new Map(colliding.map((tile, index) => [tile.id, destinations[index]]));
-    const changedTiles = [];
-    const nextTiles = tiles.map((tile) => {
-      const destination = byId.get(tile.id);
-      if (!destination) return { ...tile };
-      const moved = { ...tile, ...destination };
-      changedTiles.push(moved);
-      return moved;
-    });
-    return { tiles: nextTiles, notesWidget: nextWidget, changedTiles };
+    const swapped = swapCoveredTiles(tiles, notesCellKeys(widget), targetCells, peerCells);
+    return swapped && { ...swapped, notesWidget: nextWidget };
   }
 
   // How many cells a widget growing by `growth` should take on its leading
@@ -788,6 +807,8 @@
     restoreWidgetLayout,
     sameWidgetLayout,
     sanitizeNotesWidget,
+    swapCells,
+    swapCoveredTiles,
     widgetLayoutSideEffects,
     widgetLayoutSnapshot
   });

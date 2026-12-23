@@ -687,12 +687,15 @@ custom chatbot template. Custom templates are bounded, require HTTPS with
 exactly one `%s` placeholder, reject embedded credentials, and remain inert
 until explicit submission. Provider support uses no provider APIs, API keys,
 automatic template checks, or background availability checks, and no query or
-prompt text leaves the page before submission. Moving the search widget maps
-shortcuts covered by its destination into newly vacated cells from its previous
-rectangle. Covered shortcuts are sorted by row, then column, before they are
-paired with the vacated cells in the same order, so they keep their on-screen
-order regardless of stored array order. Enabling or relocating either widget
-pairs displaced shortcuts with free cells the same way. Moves, search/chat mode
+prompt text leaves the page before submission. Moving the search widget swaps it
+with the shortcuts its destination covers: each takes the matching cell in the
+widget's previous rectangle, so they keep their arrangement and moving the
+widget straight back restores them. `swapCells` in `widget-layout-policy.js`
+pairs all newly covered cells, empty ones included, with the vacated cells in
+reading order, so when the two rectangles overlap the shortcuts still keep their
+order. Notes and group drops use the same rule. Enabling or relocating either
+widget leaves no matching spot, so it pairs displaced shortcuts, sorted by row,
+then column, with free cells in that order, whatever their stored array order. Moves, search/chat mode
 changes, and quick-provider changes are prepared as candidate profile updates
 and committed only after storage succeeds.
 
@@ -1196,8 +1199,8 @@ shortcut held when it was selected or last moved as a group. Rendering adds
 `tile-selection-policy.js` decides whether an event carries the chord
 (Cmd+Option on macOS, Ctrl+Alt elsewhere, with Shift allowed), which cells a
 box overlaps, and how a group drop lands. `prepareGroupDrop` moves every member
-by one cell offset, pairs the non-members it covers with the cells the group
-vacated in reading order (as widget drops do), and returns invalid when any
+by one cell offset, moves the non-members it covers into the cells the group
+vacated by the swap rule widget drops use (`swapCells`), and returns invalid when any
 member would leave the grid or land on a reserved widget cell.
 
 A capture-phase `pointerdown` on the board runs before tile drags and panning.

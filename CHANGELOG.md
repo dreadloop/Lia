@@ -32,6 +32,7 @@
 - **Undo** now also covers moving or resizing Search or Notes when that moved something else, and shrinking the grid. If it fails, it stays on screen with **Try again**.
 - **Cmd+Z** (**Ctrl+Z** on Windows and Linux) does the same as **Undo**, even after the notification has gone.
 - Dragging Search, Notes, or several shortcuts now shows where everything will land before you let go. So does moving the **Columns** or **Rows** slider.
+- Shortcuts that Search or Notes lands on now trade places with it and keep their arrangement, instead of packing together. Moving the widget straight back restores them.
 - Empty cells show as soft slots and the drop target glows, instead of lines across the whole grid.
 - When the grid is larger than the window, dragging near the window's edge scrolls it.
 - A smaller grid moves each shortcut that no longer fits to the nearest empty cell, and shrinks Search or Notes if needed. It no longer warns about widgets that are hidden.
