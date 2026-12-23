@@ -4296,10 +4296,11 @@ function applyNotesAppearance(widget, glassMode = state.settings.glassMode) {
 
 function renderNotesSaveStatus() {
   const failed = state.notesSaveFailed && state.notesDraft !== state.notesWidget.text;
-  // The error row sits over the bottom of the note. While the caret is at the
-  // end of the text, where typing happens, the note scrolls to its new end so
-  // the row never hides the last line. Revealing the caret stops short of the
-  // bottom padding, so "at the end" can't be read from the scroll position.
+  // The error row takes the bottom of the note, so the text box gets shorter.
+  // While the caret is at the end of the text, where typing happens, the note
+  // scrolls to its new end so the last line stays in view. Revealing the caret
+  // stops short of the bottom padding, so "at the end" can't be read from the
+  // scroll position.
   const appearing = failed && notesSaveStatus.hidden;
   const atEnd = appearing && document.activeElement === notesInput
     && notesInput.selectionEnd === notesInput.value.length;

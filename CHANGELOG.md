@@ -45,7 +45,7 @@
 - Notes **Yellow** is a paler butter yellow in light themes and a warmer sticky-note yellow in dark themes. Every Notes background now has the same outline.
 - Notes settings has **Restore defaults**, like Search settings. In Search settings, it no longer switches the bar from chat back to search.
 - Notes and Search settings no longer save over changes made in another tab.
-- Both settings dialogs fit in short windows with **Save** and **Cancel** in view. The **Not saved** row no longer covers the line you're typing in Notes.
+- Both settings dialogs fit in short windows with **Save** and **Cancel** in view. The **Not saved** row no longer covers text in Notes.
 - A search opened in a background tab lands right after Lia's tab instead of at the end of the window.
 - The search engine menu no longer overlaps the search bar. The bar's buttons and the sliders in Settings show the same highlight and purple focus ring as other controls.
 - Notes text starts as far from the top of the note as from its left edge.

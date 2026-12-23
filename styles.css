@@ -2336,26 +2336,28 @@ textarea::placeholder {
   justify-content: flex-end;
   gap: 8px;
   padding: 4px 8px;
-  border-radius: var(--radius);
-  background: var(--notes-background);
   color: var(--notes-ink);
   font-size: 12px;
 }
 
 .notes-save-status[hidden] { display: none; }
-/* The caret scrolls into view above the error row, not under it. */
+/* The text box ends above the error row, so no text shows behind the row and
+   the caret scrolls into view above it. */
 .notes-widget.has-save-error .notes-widget-input {
-  padding-bottom: 54px;
-  scroll-padding-bottom: 54px;
+  height: calc(100% - 46px);
+  min-height: 0;
+  padding-bottom: 8px;
+  scroll-padding-bottom: 8px;
 }
 .notes-save-status button {
   padding: 4px 8px;
-  border: 1px solid currentColor;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
   border-radius: var(--radius-sm);
-  background: transparent;
+  background: color-mix(in srgb, currentColor 8%, transparent);
   color: inherit;
   cursor: pointer;
   font: inherit;
+  font-weight: 600;
 }
 
 .notes-widget-config {

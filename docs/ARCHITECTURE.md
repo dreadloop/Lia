@@ -807,10 +807,10 @@ writes choices made against an appearance the dialog no longer shows. A profile
 switch from another tab closes Notes and Search settings, since their controls
 belong to the departing profile and Save writes the active one.
 
-The save-error row overlays the bottom of the card. The text area reserves
-54px of bottom padding and the same `scroll-padding-bottom`, so revealing the
-caret keeps it above the row, and when the row appears while the caret is at
-the end of the text, the note scrolls to its new end. A transient
+The save-error row takes the bottom of the card. The text area ends 46px short
+of the card's bottom while the row shows, so no text scrolls behind it, and when
+the row appears while the caret is at the end of the text, the note scrolls to
+its new end. A transient
 text-save failure retries once after one second before exposing the local Retry
 control and the storage message. Quota, size, and unexpected errors surface
 immediately. Concurrent flushes share the result; profile transitions wait for

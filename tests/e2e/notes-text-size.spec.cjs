@@ -214,6 +214,28 @@ for (const [name, size] of [["Default", "default"], ["Extra large", "extra-large
   });
 }
 
+test("the Notes text box ends above the save-error row, also when scrolled to the top", async ({ liaPage }) => {
+  for (const [width, height] of [[2, 2], [3, 3]]) {
+    await liaPage.evaluate(async ([width, height]) => {
+      await persistWidgetLayout({ notesWidget: { ...state.notesWidget, enabled: true, width, height } });
+      renderNotesWidget();
+      renderTiles();
+      globalThis.originalNotesSave ??= saveProfileRecord;
+      saveProfileRecord = async () => { throw new Error("injected Notes failure"); };
+    }, [width, height]);
+    await liaPage.locator("#notesInput").fill(`A draft that cannot be saved at ${width}`);
+    await expect(liaPage.locator("#notesSaveStatus")).toBeVisible({ timeout: 5_000 });
+    const boxes = await liaPage.evaluate(() => ({
+      text: notesInput.getBoundingClientRect(), row: notesSaveStatus.getBoundingClientRect()
+    }));
+    expect(boxes.text.bottom).toBeLessThanOrEqual(boxes.row.top);
+    expect(boxes.text.height).toBeGreaterThan(80);
+    await liaPage.evaluate(() => { saveProfileRecord = originalNotesSave; });
+    await liaPage.getByRole("button", { name: "Retry saving Notes" }).click();
+    await expect(liaPage.locator("#notesSaveStatus")).toBeHidden();
+  }
+});
+
 test("Notes settings fits a short window with Save and Cancel in view", async ({ liaPage }) => {
   await enableNotes(liaPage);
   for (const [width, height] of [[640, 360], [800, 420]]) {
