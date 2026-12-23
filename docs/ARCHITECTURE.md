@@ -1071,6 +1071,12 @@ with a longer URL. Loading and importing run
 `normalizeShortcutUrl` over stored values and do not rewrite them, so older
 tiles keep the string they were saved with.
 
+Chromium percent-encodes a space or another forbidden character in a host
+instead of rejecting it, so "hello world" would parse as
+`https://hello%20world/`. `isAddableShortcutUrl` refuses such a host when a
+link is typed, edited, bulk-added, pasted, or dropped. Loading, importing, and
+Lia's own copies skip that check, so a shortcut saved before it is kept.
+
 Embedded credentials are allowed in shortcut URLs and stay in the stored value.
 No Lia request carries them. `fetchPageTitle` skips such a URL, because `fetch`
 would reject it and log the whole URL, password included, to the console. The

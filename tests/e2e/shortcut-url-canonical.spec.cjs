@@ -101,3 +101,48 @@ test('embedded credentials stay in the stored URL but reach no title or icon req
   expect(requested.filter((url) => /s3cret|alice|creds\.test\/private/.test(url))).toEqual([]);
   expect(logged.filter((text) => text.includes('s3cret'))).toEqual([]);
 });
+
+// Chromium percent-encodes a space in a host instead of rejecting it, which
+// Node does not, so only a browser test can cover this.
+test('text with a space in the host is refused when typed, edited, added in bulk, or pasted', async ({ liaPage }) => {
+  const alerts = [];
+  liaPage.on('dialog', async (dialog) => { alerts.push(dialog.message()); await dialog.accept(); });
+  expect(await liaPage.evaluate(() => new URL('https://hello world').hostname)).toBe('hello%20world');
+
+  await liaPage.locator('#addTileButton').click();
+  await liaPage.locator('#urlPromptInput').fill('hello world');
+  await liaPage.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect.poll(() => alerts.length).toBe(1);
+  await expect(liaPage.locator('#urlPromptDialog')).toHaveAttribute('open', '');
+  await expect(liaPage.locator('#urlPromptInput')).toHaveValue('hello world');
+
+  await liaPage.locator('#bulkAddButton').click();
+  await liaPage.locator('#bulkUrlsInput').fill('hello world\nexample.com/a b');
+  await liaPage.locator('#bulkAddSubmitButton').click();
+  await expect(liaPage.locator('#bulkUrlsInput')).toHaveValue('hello world');
+  expect(await storedUrls(liaPage)).toEqual(['https://example.com/a%20b']);
+  await liaPage.keyboard.press('Escape');
+  await liaPage.keyboard.press('Escape');
+  await expect(liaPage.locator('dialog[open]')).toHaveCount(0);
+
+  await liaPage.locator('.tile-edit').click();
+  await liaPage.locator('#tileUrl').fill('my site.com');
+  await liaPage.locator('#saveTileButton').click();
+  await expect.poll(() => alerts.length).toBe(2);
+  await expect(liaPage.locator('#tileDialog')).toHaveAttribute('open', '');
+  await liaPage.keyboard.press('Escape');
+
+  await liaPage.evaluate(() => pasteShortcuts('https://hello%20world.com/'));
+  expect(await storedUrls(liaPage)).toEqual(['https://example.com/a%20b']);
+});
+
+test('a shortcut saved earlier with a space in its host stays after a reload', async ({ liaPage }) => {
+  await openAddEditor(liaPage, 'https://example.test/');
+  await liaPage.locator('#saveTileButton').click();
+  await expect(liaPage.locator('.tile')).toHaveCount(1);
+  await liaPage.evaluate(() => saveTiles(state.tiles.map((tile) => ({ ...tile, url: 'https://hello%20world/' }))));
+  await liaPage.reload();
+  await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
+  await expect(liaPage.locator('.tile')).toHaveCount(1);
+  expect(await storedUrls(liaPage)).toEqual(['https://hello%20world/']);
+});

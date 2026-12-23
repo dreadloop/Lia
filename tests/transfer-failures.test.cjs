@@ -15,7 +15,7 @@ for (const name of ['StorageError', 'DataLimitError']) {
     const { policy } = loadFunctions(['handleBulkAdd', 'saveTiles', 'rebaseTileChanges'], {
       state, bulkAddSubmitButton: button, bulkUrlsInput: input,
       occupiedGridPositions: () => new Set(), canonicalShortcutUrl: value => value,
-      parseUrl: value => new URL(value), isSupportedShortcutUrl: () => true,
+      parseUrl: value => new URL(value), isAddableShortcutUrl: () => true,
       searchCellKeys: () => new Set(), notesCellKeys: () => new Set(),
       sanitizeSettings: () => ({ columns: 12, rows: 6 }),
       findAvailablePositionInSet: () => ({ x: 0, y: 0 }), positionKey: (x, y) => `${x}:${y}`,

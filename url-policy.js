@@ -80,6 +80,16 @@
     }
   }
 
+  // For input the user is adding or editing. Chromium accepts a space or
+  // another forbidden character in a host by percent-encoding it, so
+  // "hello world" would become https://hello%20world/, which can never load.
+  // Stored and imported shortcuts use isSupportedShortcutUrl alone, so one
+  // saved before this check stays on the grid.
+  function isAddableShortcutUrl(value, maxLength) {
+    return isSupportedShortcutUrl(value, maxLength)
+      && !new URL(value).hostname.includes("%");
+  }
+
   // The background worker caches this URL ahead of a context-menu add, so the
   // page and the worker must derive the same favicon address.
   function faviconForUrl(parsedUrl) {
@@ -91,6 +101,7 @@
     MAX_URL_LENGTH,
     canonicalShortcutUrl,
     faviconForUrl,
+    isAddableShortcutUrl,
     isSupportedShortcutUrl,
     normalizeShortcutUrl
   });

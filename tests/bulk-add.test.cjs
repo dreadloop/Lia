@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadFunctions } = require('./app-source-helper.cjs');
-const { canonicalShortcutUrl, isSupportedShortcutUrl } = require('../url-policy.js');
+const { canonicalShortcutUrl, isAddableShortcutUrl } = require('../url-policy.js');
 
 test('bulk add status lists each cause with its count', () => {
   const { policy } = loadFunctions(['bulkAddStatus'], {});
@@ -28,7 +28,7 @@ function bulkAddHarness({ text, existingUrls = [], free = 10 }) {
     bulkUrlsHint: hint,
     occupiedGridPositions: () => new Set(),
     canonicalShortcutUrl,
-    isSupportedShortcutUrl: (value) => isSupportedShortcutUrl(value, 2048),
+    isAddableShortcutUrl: (value) => isAddableShortcutUrl(value, 2048),
     parseUrl: (value) => { try { return new URL(value); } catch { return null; } },
     findAvailablePositionInSet: () => (saved.length === 0 && free-- > 0 ? { x: nextCell++, y: 0 } : null),
     positionKey: (x, y) => `${x}:${y}`,

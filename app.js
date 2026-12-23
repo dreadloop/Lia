@@ -176,6 +176,7 @@ const {
   MAX_URL_LENGTH,
   canonicalShortcutUrl,
   faviconForUrl,
+  isAddableShortcutUrl: shortcutUrlIsAddable,
   isSupportedShortcutUrl: shortcutUrlIsSupported,
   normalizeShortcutUrl
 } = globalThis.LiaUrlPolicy;
@@ -1463,7 +1464,7 @@ function bindLinkDropListeners() {
     event.preventDefault();
     const { target, valid } = evaluateTarget(event);
     clearDropPreview();
-    const url = extractLinkUrl(event.dataTransfer, normalizeUrl, isSupportedShortcutUrl);
+    const url = extractLinkUrl(event.dataTransfer, normalizeUrl, isAddableShortcutUrl);
     if (!url || !target || !valid) return;
     const title = titleFromDroppedLink(event.dataTransfer) || titleFromUrl(new URL(url));
     void persistDroppedShortcut(url, title, target).catch(reportStorageChangeError);
@@ -1484,7 +1485,7 @@ async function persistDroppedShortcut(droppedUrl, title, position) {
   const profileId = state.activeProfileId;
   const url = canonicalShortcutUrl(droppedUrl);
   const parsedUrl = parseUrl(url);
-  if (!parsedUrl || !isSupportedShortcutUrl(url)) return null;
+  if (!parsedUrl || !isAddableShortcutUrl(url)) return null;
   const tile = { ...createTileFromUrl(parsedUrl, position, url), title: title || titleFromUrl(parsedUrl) };
   const saved = await saveTiles([...state.tiles, tile]);
   if (saved === false || state.activeProfileId !== profileId) return null;
@@ -15219,7 +15220,7 @@ urlPromptForm?.addEventListener("submit", (e) => {
   const raw = urlPromptInput.value.trim();
   if (!raw) return;
   const url = normalizeUrl(raw);
-  if (!isSupportedShortcutUrl(url)) {
+  if (!isAddableShortcutUrl(url)) {
     alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_URL_LENGTH.toLocaleString("en-US")} characters.`);
     return;
   }
@@ -15610,7 +15611,7 @@ function currentEditorSession() {
 function readEditorDraft() {
   // The limit applies to the stored form, which can be longer than the input.
   const url = canonicalShortcutUrl(fields.url.value.trim());
-  if (!isSupportedShortcutUrl(url)) {
+  if (!isAddableShortcutUrl(url)) {
     alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_URL_LENGTH.toLocaleString("en-US")} characters.`);
     return null;
   }
@@ -16922,7 +16923,7 @@ async function pasteShortcuts(text) {
     if (!candidates) {
       const links = linksFromText(text, {
         canonicalUrl: canonicalShortcutUrl,
-        isSupportedUrl: isSupportedShortcutUrl,
+        isSupportedUrl: isAddableShortcutUrl,
         maxLineLength: MAX_URL_LENGTH
       });
       if (!links) {
@@ -17151,7 +17152,7 @@ async function handleBulkAdd(event) {
     for (const rawUrl of urls) {
       const url = canonicalShortcutUrl(rawUrl);
       const parsed = parseUrl(url);
-      if (!isSupportedShortcutUrl(url) || !parsed) {
+      if (!isAddableShortcutUrl(url) || !parsed) {
         skipped.push({ line: rawUrl, fits: true });
         continue;
       }
@@ -17892,6 +17893,10 @@ function isHttpUrl(value) {
   } catch {
     return false;
   }
+}
+
+function isAddableShortcutUrl(value) {
+  return shortcutUrlIsAddable(value, MAX_URL_LENGTH);
 }
 
 function isSupportedShortcutUrl(value) {
