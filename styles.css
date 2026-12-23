@@ -3000,6 +3000,7 @@ textarea::placeholder {
    on doesn't resize the editor. */
 .tile-dialog {
   width: min(480px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
 }
 
 /* Dialogs that open focused on themselves (see showModalDialog); a dialog is
@@ -5391,7 +5392,6 @@ body.bg-texture-rings::before {
   }
 
   .page-shell {
-    width: calc(100vw - 14px);
     padding-top: 10px;
   }
 }

@@ -595,3 +595,15 @@ for (const change of ['profile', 'selection']) {
     expect((await readActiveProfile(liaPage)).settings.bgVal).toBe(result.expected);
   });
 }
+
+test("a narrow window is filled edge to edge and keeps the shortcut editor inside it", async ({ liaPage }) => {
+  await liaPage.setViewportSize({ width: 420, height: 720 });
+  expect(await liaPage.locator(".page-shell").evaluate((shell) => shell.getBoundingClientRect().width)).toBe(420);
+  await liaPage.evaluate(() => openEditor(state.tiles[0]));
+  const dialog = liaPage.locator("#tileDialog");
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => dialog.evaluate((element) => {
+    const { left, right } = element.getBoundingClientRect();
+    return left >= 14 && right <= innerWidth - 14;
+  })).toBe(true);
+});
