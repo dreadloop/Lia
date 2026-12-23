@@ -19,6 +19,7 @@
 - If another tab deletes the shortcut you're editing, **Add** brings it back with your edits. If another tab switches profiles, the editor closes instead of getting stuck.
 - When the grid is full, the message has a **Change grid size** button. If a page added from the right-click menu doesn't fit, the message names it.
 - Shortcut, image, and custom search or chatbot addresses can be up to 8,192 characters, up from 2,048.
+- The address field in the Add shortcut dialog is called **Link**, as it is in the shortcut editor.
 - Text with a space where the web address should be, such as "hello world", is no longer accepted as a link.
 - On a grid larger than the window, a shortcut you add now scrolls into view.
 - A site added with **Add page to Lia** while no Lia tab is open now has its icon when you next open one.
