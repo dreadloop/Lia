@@ -187,16 +187,32 @@ test('every dialog on the page has a row in the focus table', async ({ liaPage }
 test.describe('dialogs open with focus on the dialog, its field, or the safe choice', () => {
   test.use({ seedShortcuts: true });
 
-  for (const [id, target, open] of DIALOG_FOCUS) {
-    test(id, async ({ liaPage }) => {
-      await open(liaPage);
-      await expect(liaPage.locator(`#${id}`)).toBeVisible();
-      const focused = liaPage.locator(FOCUS_TARGETS[target] || `#${target}`);
-      await expect(focused).toBeFocused();
-      expect(await liaPage.evaluate(() => document.activeElement.matches('[aria-label="Close"]'))).toBe(false);
-      if (target === id) await expect(focused).toHaveCSS('outline-style', 'none');
-    });
+  async function checkFocus(page, [id, target, open]) {
+    await open(page);
+    await expect(page.locator(`#${id}`)).toBeVisible();
+    const focused = page.locator(FOCUS_TARGETS[target] || `#${target}`);
+    await expect(focused).toBeFocused();
+    expect(await page.evaluate(() => document.activeElement.matches('[aria-label="Close"]'))).toBe(false);
+    if (target === id) await expect(focused).toHaveCSS('outline-style', 'none');
   }
+
+  // Opening these saves something, so each gets its own browser. The others
+  // share one and start from a reload.
+  const SAVES = new Set(['notesConfigDialog', 'profileDeleteDialog', 'connectedFeaturesDialog']);
+
+  for (const row of DIALOG_FOCUS.filter(([id]) => SAVES.has(id))) {
+    test(row[0], async ({ liaPage }) => checkFocus(liaPage, row));
+  }
+
+  test('dialogs that open without saving', async ({ liaPage }) => {
+    for (const row of DIALOG_FOCUS.filter(([id]) => !SAVES.has(id))) {
+      await test.step(row[0], async () => {
+        await checkFocus(liaPage, row);
+        await liaPage.reload();
+        await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
+      });
+    }
+  });
 
   test('onboarding starts on the dialog, and each later step on its first control', async ({ context, extensionId }) => {
     const page = context.pages()[0] || await context.newPage();

@@ -100,6 +100,10 @@ test("buttons respond to hover with a fill change and never move", () => {
   assert.match(ruleBody(".icon-button:hover,"), /background:\s*color-mix\(in srgb, var\(--ink\) 6%, var\(--panel\)\);/);
 });
 
+test("buttons show an accent ring for keyboard focus", () => {
+  assert.match(ruleBody("\nbutton:focus-visible {"), /outline:\s*2px solid var\(--accent\);/);
+});
+
 test("destructive confirmation is filled while the editor's delete stays quiet", () => {
   assert.match(htmlSource, /class="text-button danger" id="confirmProfileDeleteButton"/);
   assert.match(htmlSource, /class="text-button ghost danger" id="deleteTileButton"/);

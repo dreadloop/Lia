@@ -247,11 +247,11 @@ test("onboarding Style preview updates Notes Auto and restores its unsaved draft
       applyOnboardingPreviewPresentation();
       const preview = { mode: notesWidgetElement.dataset.background, background: getComputedStyle(notesWidgetElement).backgroundImage.split(", url(")[0] };
       restoreCommittedOnboardingPresentation();
-      return { preview, restored: notesWidgetElement.dataset.background, draft: notesInput.value };
+      return { preview, restored: notesWidgetElement.dataset.background, style: document.documentElement.dataset.glass, draft: notesInput.value };
     } finally { onboardingDraft = null; }
   });
   expect(result).toEqual({ preview: { mode: "glass", background: "linear-gradient(rgba(28, 28, 28, 0.8), rgba(28, 28, 28, 0.8))" },
-    restored: "opaque", draft: "Keep this preview draft" });
+    restored: "opaque", style: "opaque", draft: "Keep this preview draft" });
 });
 
 test("Opaque Notes matches Search in both themes while Custom remains solid", async ({ liaPage }) => {

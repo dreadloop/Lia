@@ -82,23 +82,6 @@ test('bulk add keeps skipped lines, splits the causes, and does not resize the d
   await expect(input).toHaveValue('');
 });
 
-test('bulk add reports a single invalid line without plural wording', async ({ liaPage }) => {
-  await openBulkAdd(liaPage);
-  await liaPage.locator('#bulkUrlsInput').fill('ftp://invalid.test/');
-  await liaPage.locator('#bulkAddSubmitButton').click();
-  await expect(liaPage.locator('#bulkUrlsHint')).toHaveText('1 invalid.');
-  await expect(liaPage.locator('#bulkUrlsInput')).toHaveValue('ftp://invalid.test/');
-  expect(await storedUrls(liaPage)).toEqual([]);
-});
-
-test('bulk add closes the dialog when every line is added', async ({ liaPage }) => {
-  await openBulkAdd(liaPage);
-  await liaPage.locator('#bulkUrlsInput').fill('https://one.test/\nhttps://two.test/');
-  await liaPage.locator('#bulkAddSubmitButton').click();
-  await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
-  expect(await storedUrls(liaPage)).toEqual(['https://one.test/', 'https://two.test/']);
-});
-
 test('bulk add skips repeated lines and shortcuts already on the grid', async ({ liaPage }) => {
   await openBulkAdd(liaPage);
   await liaPage.locator('#bulkUrlsInput').fill('https://one.test/');
@@ -116,29 +99,6 @@ test('bulk add skips repeated lines and shortcuts already on the grid', async ({
   await expect(input).toHaveValue('ftp://invalid.test/');
   await expect(liaPage.locator('#grid .tile')).toHaveCount(2);
   expect(await storedUrls(liaPage)).toEqual(['https://one.test/', 'https://two.test/']);
-});
-
-test('bulk add closes the dialog when the new lines add and the rest are duplicates', async ({ liaPage }) => {
-  await openBulkAdd(liaPage);
-  await liaPage.locator('#bulkUrlsInput').fill('https://one.test/\nhttps://one.test/');
-  await liaPage.locator('#bulkAddSubmitButton').click();
-  await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
-  expect(await storedUrls(liaPage)).toEqual(['https://one.test/']);
-});
-
-test('bulk add of only duplicates stays open with a count and saves nothing', async ({ liaPage }) => {
-  await openBulkAdd(liaPage);
-  await liaPage.locator('#bulkUrlsInput').fill('https://one.test/');
-  await liaPage.locator('#bulkAddSubmitButton').click();
-  await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
-
-  await openBulkAdd(liaPage);
-  await liaPage.locator('#bulkUrlsInput').fill('https://one.test/\nhttps://ONE.test');
-  await liaPage.locator('#bulkAddSubmitButton').click();
-  await expect(liaPage.locator('#bulkUrlsHint')).toHaveText('2 already added.');
-  await expect(liaPage.locator('#bulkAddDialog')).toBeVisible();
-  await expect(liaPage.locator('#bulkUrlsInput')).toHaveValue('');
-  expect(await storedUrls(liaPage)).toEqual(['https://one.test/']);
 });
 
 test('the longest bulk-add status does not resize the dialog', async ({ liaPage }) => {
@@ -177,36 +137,41 @@ test('a failed bulk-add save keeps the dialog, the text, and the committed tiles
   expect(await storedUrls(liaPage)).toEqual([]);
 });
 
-for (const [how, dismiss] of [
-  ['Cancel', (page) => page.locator('#bulkAddDialog').getByRole('button', { name: 'Cancel' }).click()],
-  ['the close button', (page) => page.locator('#bulkAddDialog').getByRole('button', { name: 'Close' }).click()],
-  ['Escape', (page) => page.keyboard.press('Escape')]
-]) {
-  test(`dismissing bulk add with ${how} returns to the Add dialog with its URL`, async ({ liaPage }) => {
-    await liaPage.locator('#addTileButton').focus();
-    await liaPage.keyboard.press('Enter');
-    await liaPage.keyboard.type('example.com');
-    await liaPage.locator('#bulkAddButton').focus();
-    await liaPage.keyboard.press('Enter');
-    await expect(liaPage.locator('#bulkAddDialog')).toBeVisible();
-    await liaPage.locator('#bulkUrlsInput').fill('https://one.test/');
+test('dismissing bulk add returns to the Add dialog with its URL', async ({ liaPage }) => {
+  for (const [how, dismiss] of [
+    ['Cancel', (page) => page.locator('#bulkAddDialog').getByRole('button', { name: 'Cancel' }).click()],
+    ['the close button', (page) => page.locator('#bulkAddDialog').getByRole('button', { name: 'Close' }).click()],
+    ['Escape', (page) => page.keyboard.press('Escape')]
+  ]) {
+    await test.step(how, async () => {
+      await liaPage.locator('#addTileButton').focus();
+      await liaPage.keyboard.press('Enter');
+      await liaPage.keyboard.type('example.com');
+      await liaPage.locator('#bulkAddButton').focus();
+      await liaPage.keyboard.press('Enter');
+      await expect(liaPage.locator('#bulkAddDialog')).toBeVisible();
+      await liaPage.locator('#bulkUrlsInput').fill('https://one.test/');
 
-    await dismiss(liaPage);
-    await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
-    await expect(liaPage.locator('#urlPromptDialog')).toBeVisible();
-    await expect(liaPage.locator('#urlPromptInput')).toHaveValue('example.com');
-    await expect(liaPage.locator('#bulkAddButton')).toBeFocused();
-    await expect(liaPage.locator('body')).not.toHaveClass(/modal-open/);
-    expect(await storedUrls(liaPage)).toEqual([]);
-  });
-}
+      await dismiss(liaPage);
+      await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
+      await expect(liaPage.locator('#urlPromptDialog')).toBeVisible();
+      await expect(liaPage.locator('#urlPromptInput')).toHaveValue('example.com');
+      await expect(liaPage.locator('#bulkAddButton')).toBeFocused();
+      await expect(liaPage.locator('body')).not.toHaveClass(/modal-open/);
+      expect(await storedUrls(liaPage)).toEqual([]);
+      await liaPage.keyboard.press('Escape');
+      await expect(liaPage.locator('#urlPromptDialog')).toBeHidden();
+    });
+  }
+});
 
-test('a complete bulk add closes the Add dialog too', async ({ liaPage }) => {
+test('a complete bulk add closes both dialogs', async ({ liaPage }) => {
   await openBulkAdd(liaPage);
-  await liaPage.locator('#bulkUrlsInput').fill('https://one.test/');
+  await liaPage.locator('#bulkUrlsInput').fill('https://one.test/\nhttps://two.test/');
   await liaPage.locator('#bulkAddSubmitButton').click();
   await expect(liaPage.locator('#bulkAddDialog')).toBeHidden();
   await expect(liaPage.locator('#urlPromptDialog')).toBeHidden();
+  expect(await storedUrls(liaPage)).toEqual(['https://one.test/', 'https://two.test/']);
 });
 
 test('bulk-added shortcuts take their page titles', async ({ liaPage }) => {

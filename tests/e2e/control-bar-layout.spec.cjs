@@ -69,6 +69,11 @@ test('external auto-hide preference updates the second installed-extension tab',
   await expect.poll(() => second.evaluate(() => state.autoHideControlBar)).toBe(true);
   await liaPage.evaluate(() => storageSet(AUTO_HIDE_CONTROL_BAR_KEY, false));
   await expect.poll(() => second.evaluate(() => state.autoHideControlBar)).toBe(false);
+  // A malformed value counts as off, not as a truthy string.
+  await liaPage.evaluate(() => storageSet(AUTO_HIDE_CONTROL_BAR_KEY, true));
+  await expect.poll(() => second.evaluate(() => state.autoHideControlBar)).toBe(true);
+  await liaPage.evaluate(() => storageSet(AUTO_HIDE_CONTROL_BAR_KEY, 'false'));
+  await expect.poll(() => second.evaluate(() => state.autoHideControlBar)).toBe(false);
 });
 
 test("control bar position supports every edge, centers flyouts, and persists", async ({

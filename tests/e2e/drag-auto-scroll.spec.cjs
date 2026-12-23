@@ -151,16 +151,20 @@ test("auto-scroll stops at the grid's edge even though the dragged shortcut hang
   await pickUp(liaPage, liaPage.locator('.tile[data-id="t-3-1"]'));
   const edges = await boardEdges(liaPage);
   await liaPage.mouse.move(edges.right + 40, edges.bottom + 40, { steps: 6 });
-  // Wait until the board settles, then check it holds still.
-  let held = await scroll(liaPage);
-  await expect.poll(async () => {
-    const now = await scroll(liaPage);
-    const settled = now.left === held.left && now.top === held.top && now.top > 0;
-    held = now;
-    return settled;
-  }, { timeout: 12_000, intervals: [400] }).toBe(true);
-  await liaPage.waitForTimeout(500);
-  expect(await scroll(liaPage)).toEqual(held);
+  // Wait until the board settles: it holds still for 30 drawn frames. A busy
+  // machine can go long enough without a frame to look settled by the clock.
+  const held = await liaPage.evaluate(() => new Promise((resolve) => {
+    let last = null;
+    let still = 0;
+    const check = () => {
+      const now = { left: boardWrap.scrollLeft, top: boardWrap.scrollTop };
+      still = last && now.top > 0 && now.left === last.left && now.top === last.top ? still + 1 : 0;
+      last = now;
+      if (still >= 30) resolve(now);
+      else requestAnimationFrame(check);
+    };
+    check();
+  }));
   // Past the edge the drop is outside the grid, so release puts it back.
   await liaPage.mouse.up();
   const profile = await readActiveProfile(liaPage);
@@ -265,39 +269,41 @@ test("a selected group dragged to the edge scrolls and keeps its previewed targe
 });
 
 // Every way a drag ends stops the scroll loop with it.
-for (const [ending, end] of [
-  ["the tab is hidden", (page) => page.evaluate(() => {
-    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
-    document.dispatchEvent(new Event("visibilitychange"));
-    delete document.visibilityState;
-  })],
-  ["the window loses focus", (page) => page.evaluate(() => dispatchEvent(new Event("blur")))],
-  ["the pointer is cancelled", (page) => page.evaluate(() => document.dispatchEvent(new PointerEvent("pointercancel", {
-    pointerId: state.dragging.pointerId, bubbles: true
-  })))],
-  ["Settings opens from the keyboard", async (page) => {
-    await page.locator("#settingsButton").focus();
-    await page.keyboard.press("Enter");
-    await expect(page.locator("#settingsMenu")).toBeVisible();
-  }]
-]) {
-  test(`auto-scroll stops when ${ending} during a drag`, async ({ liaPage }) => {
-    await largeBoard(liaPage);
-    await pickUp(liaPage, liaPage.locator('.tile[data-id="t-2-1"]'));
-    const edges = await boardEdges(liaPage);
-    await liaPage.mouse.move(400, edges.bottom - 4, { steps: 6 });
-    await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(100);
-    await end(liaPage);
-    expect(await liaPage.evaluate(() => ({ drag: Boolean(state.dragging), scroller: dragAutoScroll })))
-      .toEqual({ drag: false, scroller: null });
-    const stopped = (await scroll(liaPage)).top;
-    await liaPage.waitForTimeout(300);
-    expect((await scroll(liaPage)).top).toBe(stopped);
-    await liaPage.mouse.up();
-    const profile = await readActiveProfile(liaPage);
-    expect(profile.tiles.find(({ id }) => id === "t-2-1")).toMatchObject({ x: 2, y: 1 });
-  });
-}
+test("every way a drag ends stops its auto-scroll", async ({ liaPage }) => {
+  for (const [ending, end] of [
+    ["the tab is hidden", (page) => page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+      delete document.visibilityState;
+    })],
+    ["the window loses focus", (page) => page.evaluate(() => dispatchEvent(new Event("blur")))],
+    ["the pointer is cancelled", (page) => page.evaluate(() => document.dispatchEvent(new PointerEvent("pointercancel", {
+      pointerId: state.dragging.pointerId, bubbles: true
+    })))],
+    ["Settings opens from the keyboard", async (page) => {
+      await page.locator("#settingsButton").focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#settingsMenu")).toBeVisible();
+    }]
+  ]) {
+    await test.step(ending, async () => {
+      await largeBoard(liaPage);
+      await pickUp(liaPage, liaPage.locator('.tile[data-id="t-2-1"]'));
+      const edges = await boardEdges(liaPage);
+      await liaPage.mouse.move(400, edges.bottom - 4, { steps: 6 });
+      await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(100);
+      await end(liaPage);
+      expect(await liaPage.evaluate(() => ({ drag: Boolean(state.dragging), scroller: dragAutoScroll })))
+        .toEqual({ drag: false, scroller: null });
+      const stopped = (await scroll(liaPage)).top;
+      await liaPage.waitForTimeout(300);
+      expect((await scroll(liaPage)).top).toBe(stopped);
+      await liaPage.mouse.up();
+      const profile = await readActiveProfile(liaPage);
+      expect(profile.tiles.find(({ id }) => id === "t-2-1")).toMatchObject({ x: 2, y: 1 });
+    });
+  }
+});
 
 test("on a grid that fits the window's width, a vertical auto-scroll leaves the sideways scroll alone", async ({ liaPage }) => {
   await largeBoard(liaPage, { columns: 8 });
@@ -453,44 +459,46 @@ test("a selection box started near an edge does not scroll until it heads for th
 });
 
 // Every way a selection box ends stops the scroll loop with it.
-for (const [ending, end] of [
-  ["the tab is hidden", (page) => page.evaluate(() => {
-    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
-    document.dispatchEvent(new Event("visibilitychange"));
-    delete document.visibilityState;
-  })],
-  ["the window loses focus", (page) => page.evaluate(() => dispatchEvent(new Event("blur")))],
-  ["the pointer is cancelled", (page) => page.evaluate(() => document.dispatchEvent(new PointerEvent("pointercancel", {
-    pointerId: state.selectionGesture.pointerId, bubbles: true
-  })))],
-  ["Settings opens from the keyboard", async (page) => {
-    // Chromium sends no click for Enter while the chord is held.
-    await releaseChord(page);
-    await page.locator("#settingsButton").focus();
-    await page.keyboard.press("Enter");
-    await expect(page.locator("#settingsMenu")).toBeVisible();
-  }]
-]) {
-  test(`a selection box's auto-scroll stops when ${ending}`, async ({ liaPage }) => {
-    await largeBoard(liaPage);
-    const start = await emptyCorner(liaPage);
-    const edges = await boardEdges(liaPage);
-    await holdChord(liaPage);
-    await liaPage.mouse.move(start.x, start.y);
-    await liaPage.mouse.down();
-    await liaPage.mouse.move(start.x + 200, edges.bottom - 4, { steps: 8 });
-    await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(100);
-    await end(liaPage);
-    expect(await liaPage.evaluate(() => ({
-      gesture: state.selectionGesture, scroller: dragAutoScroll, marquee: selectionMarquee.hidden
-    }))).toEqual({ gesture: null, scroller: null, marquee: true });
-    const stopped = (await scroll(liaPage)).top;
-    await liaPage.waitForTimeout(300);
-    expect((await scroll(liaPage)).top).toBe(stopped);
-    await liaPage.mouse.up();
-    await releaseChord(liaPage);
-  });
-}
+test("every way a selection box ends stops its auto-scroll", async ({ liaPage }) => {
+  for (const [ending, end] of [
+    ["the tab is hidden", (page) => page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+      delete document.visibilityState;
+    })],
+    ["the window loses focus", (page) => page.evaluate(() => dispatchEvent(new Event("blur")))],
+    ["the pointer is cancelled", (page) => page.evaluate(() => document.dispatchEvent(new PointerEvent("pointercancel", {
+      pointerId: state.selectionGesture.pointerId, bubbles: true
+    })))],
+    ["Settings opens from the keyboard", async (page) => {
+      // Chromium sends no click for Enter while the chord is held.
+      await releaseChord(page);
+      await page.locator("#settingsButton").focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#settingsMenu")).toBeVisible();
+    }]
+  ]) {
+    await test.step(ending, async () => {
+      await largeBoard(liaPage);
+      const start = await emptyCorner(liaPage);
+      const edges = await boardEdges(liaPage);
+      await holdChord(liaPage);
+      await liaPage.mouse.move(start.x, start.y);
+      await liaPage.mouse.down();
+      await liaPage.mouse.move(start.x + 200, edges.bottom - 4, { steps: 8 });
+      await expect.poll(async () => (await scroll(liaPage)).top).toBeGreaterThan(100);
+      await end(liaPage);
+      expect(await liaPage.evaluate(() => ({
+        gesture: state.selectionGesture, scroller: dragAutoScroll, marquee: selectionMarquee.hidden
+      }))).toEqual({ gesture: null, scroller: null, marquee: true });
+      const stopped = (await scroll(liaPage)).top;
+      await liaPage.waitForTimeout(300);
+      expect((await scroll(liaPage)).top).toBe(stopped);
+      await liaPage.mouse.up();
+      await releaseChord(liaPage);
+    });
+  }
+});
 
 test("a chord press that has not moved yet ends when Settings opens from the keyboard", async ({ liaPage }) => {
   await largeBoard(liaPage);

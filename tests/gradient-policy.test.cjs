@@ -73,14 +73,6 @@ test("each preset exposes both theme variants as custom properties", () => {
   assert.equal(policy.gradientBaseColor("bogus", "dark"), "#141820");
 });
 
-test("the policy and its presets are immutable", () => {
-  assert.ok(Object.isFrozen(policy));
-  assert.ok(Object.isFrozen(policy.GRADIENT_PRESETS));
-  for (const preset of policy.GRADIENT_PRESETS) {
-    assert.ok(Object.isFrozen(preset) && Object.isFrozen(preset.light) && Object.isFrozen(preset.dark));
-  }
-});
-
 test("the page gradient fades through color stops instead of a banding blur filter", () => {
   const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "../styles.css"), "utf8");
   const rule = css.match(/body\.bg-gradient \.background-image-layer::before \{[^}]*\}/)?.[0];

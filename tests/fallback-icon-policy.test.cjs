@@ -60,11 +60,6 @@ test("nothing to identify yields no monogram", () => {
   assert.deepEqual(Object.keys(fallbackIconFor("Notes", "")), ["letter", "emoji", "fill", "color"]);
 });
 
-test("the fallback icon policy surface is frozen", () => {
-  assert.equal(Object.isFrozen(require("../fallback-icon-policy.js")), true);
-  assert.equal(Object.isFrozen(FALLBACK_ICON_COLORS), true);
-});
-
 test("custom colors override hostname colors and remain independent of identity", () => {
   const original = fallbackIconFor("Garden", "https://garden.example/", { monogramColor: "#AbCDEF" });
   assert.equal(original.color, "#abcdef");

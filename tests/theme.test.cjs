@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { appSource, loadFunctions } = require("./app-source-helper.cjs");
-const { sanitizeTheme, resolveEffectiveTheme, DEFAULT_THEME } = require("../theme-policy.js");
+const { sanitizeTheme, DEFAULT_THEME } = require("../theme-policy.js");
 
 function deferred() {
   let resolve;
@@ -53,15 +53,6 @@ function createThemeHarness({ sanitizeSettings, write } = {}) {
   });
   return { harness, state, inputs, applied: () => applied, restores: () => restores };
 }
-
-test("theme radios accept auto, light, and dark and sanitize old or malformed data to auto", () => {
-  createThemeHarness({});
-  for (const theme of ["auto", "light", "dark"]) {
-    assert.equal(sanitizeTheme(theme), theme);
-  }
-  assert.equal(sanitizeTheme("oled"), "auto");
-  assert.equal(sanitizeTheme(null), "auto");
-});
 
 test("theme is committed only after the active profile settings write succeeds", async () => {
   const pending = deferred();
@@ -151,25 +142,4 @@ test("auto-hide control bar now lives at the configuration root, not per-profile
 test("label colors resolve against the effective theme, not the raw OS scheme", () => {
   assert.match(appSource, /prefersDark: effectiveThemeIsDark\(\)/);
   assert.doesNotMatch(appSource, /prefersDark: preferredColorScheme\?\.matches === true/);
-});
-
-test("external auto-hide storage changes are applied to live state", () => {
-  assert.match(appSource, /if \(changes\[AUTO_HIDE_CONTROL_BAR_KEY\]\)/);
-  assert.match(
-    appSource,
-    /state\.autoHideControlBar = sanitizeAutoHideControlBar\(\s+changes\[AUTO_HIDE_CONTROL_BAR_KEY\]\.newValue/
-  );
-});
-
-test("startup ignores pre-public theme and profile storage keys", () => {
-  assert.doesNotMatch(appSource, /liaTheme:v1|liaProfilesList:v1|liaProfilesIndex:v2/);
-  assert.doesNotMatch(appSource, /migrateLegacyGlobalThemeIntoProfiles/);
-  assert.doesNotMatch(appSource, /seedGlobalAutoHideControlBarFromLegacyProfile/);
-});
-
-test("effectiveThemeIsDark honors an explicit theme over the OS scheme", () => {
-  assert.equal(resolveEffectiveTheme("dark", false), "dark");
-  assert.equal(resolveEffectiveTheme("light", true), "light");
-  assert.equal(resolveEffectiveTheme("auto", true), "dark");
-  assert.equal(resolveEffectiveTheme("auto", false), "light");
 });

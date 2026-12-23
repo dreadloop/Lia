@@ -25,10 +25,10 @@ async function openTabs(liaPage, context, extensionId, count) {
   }
   // The startup maintenance pass reconciles the cache once. Let it finish so a
   // later reconcile cannot stand in for the cross-tab sharing under test.
-  for (const tab of tabs) {
+  await Promise.all(tabs.map(async (tab) => {
     await tab.waitForFunction(() => !state.iconCacheMaintenanceScheduled);
     await tab.waitForTimeout(700);
-  }
+  }));
   return tabs;
 }
 

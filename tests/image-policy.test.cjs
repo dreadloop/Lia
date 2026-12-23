@@ -113,12 +113,6 @@ function icoWithPng(width, height) {
   return bytes;
 }
 
-function writeUint24LittleEndian(bytes, offset, value) {
-  bytes[offset] = value & 0xff;
-  bytes[offset + 1] = (value >>> 8) & 0xff;
-  bytes[offset + 2] = (value >>> 16) & 0xff;
-}
-
 function writeUint32BigEndian(bytes, offset, value) {
   bytes[offset] = (value >>> 24) & 0xff;
   bytes[offset + 1] = (value >>> 16) & 0xff;

@@ -11,29 +11,32 @@ async function barIsOffscreen(page) {
   });
 }
 
-for (const position of ['right', 'left', 'top', 'bottom']) {
-  test(`auto-hide clears stale hover on window blur at the ${position} edge`, async ({ liaPage }) => {
-    await liaPage.evaluate(async (edge) => {
-      await setControlBarPosition(edge);
-      await setAutoHideControlBarEnabled(true);
-    }, position);
-    const viewport = liaPage.viewportSize();
-    const x = position === 'left' ? 1 : position === 'right' ? viewport.width - 1 : viewport.width / 2;
-    const y = position === 'top' ? 1 : position === 'bottom' ? viewport.height - 1 : viewport.height / 2;
-    await liaPage.mouse.move(x, y);
-    const bar = liaPage.locator('#controlBar');
-    await expect(bar).toHaveClass(/is-revealed/);
-    await bar.hover();
-    // Model a window switch without pointerleave. Chromium can keep :hover.
-    await liaPage.evaluate(() => window.dispatchEvent(new Event('blur')));
-    await expect(bar).not.toHaveClass(/is-revealed/);
-    await expect.poll(() => barIsOffscreen(liaPage)).toBe(true);
-    expect(await liaPage.evaluate(() => isControlBarHovered)).toBe(false);
-    await liaPage.mouse.move(viewport.width / 2, viewport.height / 2);
-    await liaPage.mouse.move(x, y);
-    await expect(bar).toHaveClass(/is-revealed/);
-  });
-}
+test('auto-hide clears stale hover on window blur at every edge', async ({ liaPage }) => {
+  for (const position of ['right', 'left', 'top', 'bottom']) {
+    await test.step(position, async () => {
+      await liaPage.mouse.move(640, 360);
+      await liaPage.evaluate(async (edge) => {
+        await setControlBarPosition(edge);
+        await setAutoHideControlBarEnabled(true);
+      }, position);
+      const viewport = liaPage.viewportSize();
+      const x = position === 'left' ? 1 : position === 'right' ? viewport.width - 1 : viewport.width / 2;
+      const y = position === 'top' ? 1 : position === 'bottom' ? viewport.height - 1 : viewport.height / 2;
+      await liaPage.mouse.move(x, y);
+      const bar = liaPage.locator('#controlBar');
+      await expect(bar).toHaveClass(/is-revealed/);
+      await bar.hover();
+      // Model a window switch without pointerleave. Chromium can keep :hover.
+      await liaPage.evaluate(() => window.dispatchEvent(new Event('blur')));
+      await expect(bar).not.toHaveClass(/is-revealed/);
+      await expect.poll(() => barIsOffscreen(liaPage)).toBe(true);
+      expect(await liaPage.evaluate(() => isControlBarHovered)).toBe(false);
+      await liaPage.mouse.move(viewport.width / 2, viewport.height / 2);
+      await liaPage.mouse.move(x, y);
+      await expect(bar).toHaveClass(/is-revealed/);
+    });
+  }
+});
 
 test('auto-hide keeps open flyouts and the bar through blur and focus', async ({ liaPage }) => {
   await liaPage.evaluate(async () => {
@@ -86,33 +89,36 @@ test('unfocused documents ignore keyboard reveal and settings reapplication', as
   expect(result).toEqual({ afterEvents: false, afterApply: false });
 });
 
-for (const position of ['right', 'left', 'top', 'bottom']) {
-  test(`pointer reveal works without document focus at the ${position} edge`, async ({ liaPage }) => {
-    await liaPage.evaluate(async (edge) => {
-      await setControlBarPosition(edge);
-      await setAutoHideControlBarEnabled(true);
-      // Address-bar focus leaves the page visible but makes hasFocus false.
-      Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => false });
-      window.dispatchEvent(new Event('blur'));
-    }, position);
-    try {
-      const bar = liaPage.locator('#controlBar');
-      await expect.poll(() => barIsOffscreen(liaPage)).toBe(true);
-      const viewport = liaPage.viewportSize();
-      const x = position === 'left' ? 1 : position === 'right' ? viewport.width - 1 : viewport.width / 2;
-      const y = position === 'top' ? 1 : position === 'bottom' ? viewport.height - 1 : viewport.height / 2;
-      await liaPage.mouse.move(viewport.width / 2, viewport.height / 2);
-      await liaPage.mouse.move(x, y);
-      await expect(bar).toHaveClass(/is-revealed/);
-      await expect.poll(() => barIsOffscreen(liaPage)).toBe(false);
-      await bar.hover();
-      await expect(bar).toHaveClass(/is-revealed/);
-      expect(await liaPage.evaluate(() => document.hasFocus())).toBe(false);
-    } finally {
-      await liaPage.evaluate(() => { delete document.hasFocus; });
-    }
-  });
-}
+test('pointer reveal works without document focus at every edge', async ({ liaPage }) => {
+  for (const position of ['right', 'left', 'top', 'bottom']) {
+    await test.step(position, async () => {
+      await liaPage.mouse.move(640, 360);
+      await liaPage.evaluate(async (edge) => {
+        await setControlBarPosition(edge);
+        await setAutoHideControlBarEnabled(true);
+        // Address-bar focus leaves the page visible but makes hasFocus false.
+        Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => false });
+        window.dispatchEvent(new Event('blur'));
+      }, position);
+      try {
+        const bar = liaPage.locator('#controlBar');
+        await expect.poll(() => barIsOffscreen(liaPage)).toBe(true);
+        const viewport = liaPage.viewportSize();
+        const x = position === 'left' ? 1 : position === 'right' ? viewport.width - 1 : viewport.width / 2;
+        const y = position === 'top' ? 1 : position === 'bottom' ? viewport.height - 1 : viewport.height / 2;
+        await liaPage.mouse.move(viewport.width / 2, viewport.height / 2);
+        await liaPage.mouse.move(x, y);
+        await expect(bar).toHaveClass(/is-revealed/);
+        await expect.poll(() => barIsOffscreen(liaPage)).toBe(false);
+        await bar.hover();
+        await expect(bar).toHaveClass(/is-revealed/);
+        expect(await liaPage.evaluate(() => document.hasFocus())).toBe(false);
+      } finally {
+        await liaPage.evaluate(() => { delete document.hasFocus; });
+      }
+    });
+  }
+});
 
 test('hidden documents ignore pointer and keyboard reveal', async ({ liaPage }) => {
   await liaPage.evaluate(() => setAutoHideControlBarEnabled(true));

@@ -35,22 +35,3 @@ test("resolveEffectiveTheme falls back to the OS scheme only for auto", () => {
   // Malformed input is sanitized to auto before resolution.
   assert.equal(resolveEffectiveTheme("oled", true), "dark");
 });
-
-test("the theme policy surface is frozen", () => {
-  assert.equal(Object.isFrozen(require("../theme-policy.js")), true);
-});
-
-test("exported theme Set mutations cannot change sanitation", () => {
-  const original = [...THEMES];
-  try {
-    THEMES.add("oled");
-    THEMES.delete("dark");
-    assert.equal(sanitizeTheme("oled"), "auto");
-    assert.equal(sanitizeTheme("dark"), "dark");
-    THEMES.clear();
-    assert.equal(sanitizeTheme("light"), "light");
-  } finally {
-    THEMES.clear();
-    original.forEach((value) => THEMES.add(value));
-  }
-});

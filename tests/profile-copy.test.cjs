@@ -3,25 +3,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { extractFunction, loadFunctions, appSource } = require("./app-source-helper.cjs");
+const { extractFunction, loadFunctions } = require("./app-source-helper.cjs");
 const { copyTitle } = require("../title-policy.js");
-
-test("profile copy toast uses 3000ms plain-message configuration", () => {
-  assert.match(appSource, /const PROFILE_COPY_TIMEOUT_MS\s*=\s*3000;/);
-  assert.match(appSource, /const NOTIFICATION_EXIT_MS\s*=\s*140;/);
-  const showSrc = extractFunction("showProfileCopyNotification");
-  // Profile duplication shows a plain literal, with no copy name. Copying
-  // shortcuts to another profile passes its own message.
-  assert.match(showSrc, /showProfileCopyNotification\(message\s*=\s*"Profile duplicated\."/);
-  // Must dismiss any existing copy toast immediately before showing
-  assert.match(showSrc, /dismissProfileCopyNotification\(\{\s*immediate:\s*true\s*\}\)/);
-});
-
-test("showProfileCopyNotification does not interpolate profile name", () => {
-  const src = extractFunction("showProfileCopyNotification");
-  assert.doesNotMatch(src, /copy\.name/);
-  assert.doesNotMatch(src, /\$\{/);
-});
 
 test("switchProfile dismisses both undo and copy toasts immediately", () => {
   const src = extractFunction("switchProfile");
@@ -36,43 +19,16 @@ test("switchProfile dismisses both undo and copy toasts immediately", () => {
   assert.ok(undoIdx < copyIdx, "undo dismiss before copy dismiss");
 });
 
-test("handleDuplicateProfile shows copy toast only when the profile switch succeeds", () => {
-  const src = extractFunction("handleDuplicateProfile");
-  assert.match(src, /const copied = await switchProfile\(copy\.id/);
-  assert.match(src, /if \(copied\) showProfileCopyNotification\(\)/);
-  const switchIdx = src.indexOf("const copied = await switchProfile");
-  const toastIdx = src.indexOf("showProfileCopyNotification");
-  assert.ok(switchIdx < toastIdx, "toast after switchProfile await");
-  // No toast on early returns (limit, missing source, storage limit)
-  // The toast is after the switch, so early returns naturally skip it.
-  // Verify the function has early returns before the switch.
-  assert.match(src, /if \(state\.profiles\.length >= MAX_PROFILES\) return;/);
-  assert.match(src, /if \(!source\) return;/);
-});
-
 test("newtab.html contains profile copy notification elements with live region", () => {
   const html = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
   assert.match(html, /id="profileCopyNotification"/);
   assert.match(html, /id="profileCopyMessage"/);
-  assert.match(html, /id="profileCopyDismissButton"/);
-  assert.match(html, /id="profileCopyStatus"/);
+  assert.match(html, /id="profileCopyDismissButton"[^>]*aria-label="Dismiss notification"/);
   assert.match(html, /id="profileCopyStatus"/);
   assert.match(html, /role="status"[^>]*aria-live="polite"/);
   assert.match(html, /aria-atomic="true"/);
   // Must be hidden initially
   assert.match(html, /<div class="profile-copy-notification" id="profileCopyNotification" hidden>/);
-});
-
-test("styles.css shares transient notification shell between undo and copy", () => {
-  const css = fs.readFileSync(path.join(__dirname, "../styles.css"), "utf8");
-  assert.match(css, /\.shortcut-undo-notification,\s*\.profile-copy-notification\s*\{/);
-  assert.match(css, /\.shortcut-undo-notification\.is-leaving,\s*\.profile-copy-notification\.is-leaving/);
-  assert.match(css, /\.shortcut-undo-notification\[hidden\],\s*\.profile-copy-notification\[hidden\]/);
-  assert.match(css, /\.shortcut-undo-message,\s*\.profile-copy-message/);
-  // Both dismiss controls are the shared ghost icon button with no overrides.
-  const html = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
-  assert.match(html, /class="icon-button ghost" id="shortcutUndoDismissButton"/);
-  assert.match(html, /class="icon-button ghost" id="profileCopyDismissButton"/);
 });
 
 test("handleDuplicateProfile deep-copies tiles and toasts after switch (active profile path)", async () => {
@@ -227,15 +183,6 @@ test("handleDuplicateProfile does not toast when at profile limit or source miss
     assert.equal(toasted, false, `should not toast on ${scenario}`);
     assert.equal(switched, false, `should not switch on ${scenario}`);
   }
-});
-
-test("dismissProfileCopyNotification clears live region and supports animated exit", () => {
-  const html = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
-  // Ensure dismiss button has correct aria-label (accessibility invariant)
-  assert.match(html, /id="profileCopyDismissButton"[^>]*aria-label="Dismiss notification"/);
-  const dismissSrc = extractFunction("dismissProfileCopyNotification");
-  assert.match(dismissSrc, /profileCopyStatus\.textContent\s*=\s*""/);
-  assert.match(dismissSrc, /profileCopyTimer\.dismiss\(\{\s*immediate\s*\}\)/);
 });
 
 for (const selectionChanges of [false, true]) {

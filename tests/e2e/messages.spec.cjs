@@ -209,6 +209,8 @@ test("an Undo that fails keeps Try again on screen and reports once", async ({ l
   await openShortcutEditor(liaPage, "https://example.test/");
   await liaPage.locator("#saveTileButton").click();
   await liaPage.locator(".tile-edit").click();
+  // A fake clock skips past the notification's five seconds below.
+  await liaPage.clock.install();
   await liaPage.locator("#deleteTileButton").click();
   await failWrites(liaPage);
   await liaPage.locator("#shortcutUndoButton").click();
@@ -216,7 +218,7 @@ test("an Undo that fails keeps Try again on screen and reports once", async ({ l
   await expect(liaPage.locator("#shortcutUndoNotification .problem-mark")).toBeVisible();
   await expect(problems(liaPage)).toHaveCount(0);
   await liaPage.mouse.move(5, 5);
-  await liaPage.waitForTimeout(6000);
+  await liaPage.clock.fastForward(6000);
   await expect(liaPage.locator("#shortcutUndoNotification")).toBeVisible();
   await liaPage.evaluate(() => { saveProfileRecord = originalSave; });
   await liaPage.locator("#shortcutUndoButton").click();
@@ -249,24 +251,28 @@ test.describe("importing a configuration", () => {
     await page.locator("#importFileInput").setInputFiles({ name: "synthetic.json", mimeType: "application/json", buffer: Buffer.from(text) });
   }
 
-  for (const [how, leave] of [
-    ["Enter on Cancel", (page) => page.keyboard.press("Enter")],
-    ["Escape", (page) => page.keyboard.press("Escape")],
-    ["a click outside", (page) => page.mouse.click(5, 5)]
-  ]) {
-    test(`${how} replaces nothing and returns to Import`, async ({ liaPage }) => {
-      await chooseFile(liaPage);
-      const confirm = liaPage.locator("#importConfirmDialog");
-      await expect(confirm).toBeVisible();
-      await expect(liaPage.locator("#importDialog")).toBeHidden();
-      await expect(liaPage.locator("#importSummaryNow")).toHaveText("1 profile, 5 shortcuts");
-      await expect(liaPage.locator("#importSummaryFile")).toHaveText(/^1 profile, 2 shortcuts, exported Dec\s3,\s2026$/);
-      await leave(liaPage);
-      await expect(confirm).toBeHidden();
-      await expect(liaPage.locator("#importDialog")).toBeVisible();
-      await expect(liaPage.locator(".tile")).toHaveCount(5);
-    });
-  }
+  test("cancelling replaces nothing and returns to Import", async ({ liaPage }) => {
+    const confirm = liaPage.locator("#importConfirmDialog");
+    for (const [how, leave] of [
+      ["Enter on Cancel", (page) => page.keyboard.press("Enter")],
+      ["Escape", (page) => page.keyboard.press("Escape")],
+      ["a click outside", (page) => page.mouse.click(5, 5)]
+    ]) {
+      await test.step(how, async () => {
+        await chooseFile(liaPage);
+        await expect(confirm).toBeVisible();
+        await expect(liaPage.locator("#importDialog")).toBeHidden();
+        await expect(liaPage.locator("#importSummaryNow")).toHaveText("1 profile, 5 shortcuts");
+        await expect(liaPage.locator("#importSummaryFile")).toHaveText(/^1 profile, 2 shortcuts, exported Dec\s3,\s2026$/);
+        await leave(liaPage);
+        await expect(confirm).toBeHidden();
+        await expect(liaPage.locator("#importDialog")).toBeVisible();
+        await expect(liaPage.locator(".tile")).toHaveCount(5);
+        await liaPage.keyboard.press("Escape");
+        await expect(liaPage.locator("#importDialog")).toBeHidden();
+      });
+    }
+  });
 
   test("Export first saves the current configuration and leaves the choice open", async ({ liaPage }) => {
     await chooseFile(liaPage);

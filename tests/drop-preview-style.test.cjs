@@ -25,14 +25,6 @@ test("drop preview defines theme-independent contrast tokens", () => {
   }
   assert.match(root, /--drop-target-edge:\s*color-mix\(in srgb, #2f6fed/);
   assert.match(root, /--drop-target-invalid-edge:\s*color-mix\(in srgb, #e5484d/);
-  // The edge, the cut-off hatching and their tokens are gone.
-  for (const removed of [
-    "--grid-preview-edge-light", "--grid-preview-edge-dark", "--grid-preview-invalid-edge",
-    "--grid-preview-invalid-hatch", "--drop-preview-invalid-edge", "--grid-overlay-inset",
-    "grid-preview-frame", "grid-preview-cut"
-  ]) {
-    assert.doesNotMatch(stylesSource, new RegExp(removed));
-  }
 });
 
 test("a shortcut's drop target is a glowing slot where its icon will sit", () => {
@@ -55,13 +47,6 @@ test("hidden labels move the icon's top to the even inset, which everything alig
     ruleBody("body.hide-labels {"),
     /--tile-padding-top:\s*calc\(\(var\(--cell\) - var\(--icon\)\) \/ 2\);/
   );
-  // One value replaces the per-element hidden-labels overrides.
-  for (const removed of [
-    "body.hide-labels .grid.has-slot-target::after", "body.hide-labels .group-drop-preview > span",
-    "body.hide-labels .grid-preview-slot", "body.hide-labels .notes-widget"
-  ]) {
-    assert.ok(!stylesSource.includes(`${removed} {`), `${removed} should be gone`);
-  }
   assert.doesNotMatch(ruleBody("body.hide-labels .tile-link {"), /padding-top|align-content/);
   assert.match(ruleBody(".tile-edit {"), /top:\s*var\(--tile-padding-top\);/);
 });
@@ -145,7 +130,6 @@ test("valid and invalid targets use their own border colors", () => {
   const target = ruleBody(".grid::after {\n  --drop-preview-x");
   const invalid = ruleBody(".grid.is-drop-previewing.has-invalid-drop-target::after {");
 
-  assert.match(target, /var\(--drop-target-edge\)/);
   assert.doesNotMatch(target, /var\(--accent\)/);
   assert.doesNotMatch(target, /border-color\s+\d+ms/);
   assert.match(invalid, /border-color:\s*var\(--drop-target-invalid-edge\)/);

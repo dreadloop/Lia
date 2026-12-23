@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { extractFunction, loadFunctions } = require("./app-source-helper.cjs");
+const { loadFunctions } = require("./app-source-helper.cjs");
 const { selectIconEvictions } = require("../cache-policy.js");
 
 const ICON_URL = "https://example.test/icon.png";

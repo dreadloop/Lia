@@ -5,10 +5,6 @@ const path = require("node:path");
 const { appSource } = require("./app-source-helper.cjs");
 
 const stylesSource = fs.readFileSync(path.join(__dirname, "../styles.css"), "utf8");
-const labelColorSource = fs.readFileSync(
-  path.join(__dirname, "../label-color-policy.js"),
-  "utf8"
-);
 
 function lightRootBlock() {
   return stylesSource.slice(0, stylesSource.indexOf("@media (prefers-color-scheme: dark)"));
@@ -42,10 +38,6 @@ test("the control bar consumes theme surfaces instead of hardcoded light glass",
 
 test("new solid backgrounds default to neutral mid-gray as an intentful default", () => {
   assert.match(appSource, /const DEFAULT_SOLID_BACKGROUND_COLOR = "#808080";/);
-});
-
-test("automatic dark labels share the softer light-theme ink", () => {
-  assert.match(labelColorSource, /const DARK_LABEL_COLOR = "#252b34";/);
 });
 
 test("light secondary text stays readable on Opaque and over a mid-tone behind Glass", () => {

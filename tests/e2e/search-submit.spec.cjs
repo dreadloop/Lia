@@ -9,46 +9,45 @@ async function setPlatform(page, platform) {
   }, platform);
 }
 
-for (const [platform, modifier] of [["macOS", "Meta"], ["Windows", "Control"], ["Linux", "Control"]]) {
-  for (const mode of ["search", "chat"]) {
-    test(`${platform} modified Enter opens one background ${mode} tab and retains the draft`, async ({ liaPage, context }) => {
-      await setPlatform(liaPage, platform);
-      // Tab creation can navigate before Playwright attaches routing to the new
-      // page. Reserved example hosts keep that first request away from providers.
-      await liaPage.locator("#searchConfigButton").click();
-      await liaPage.locator("#searchEngineSelect").selectOption("custom");
-      await liaPage.locator("#customSearchUrl").fill("https://search.example/?q=%s");
-      await liaPage.locator("#customSearchName").fill("Example Search");
-      await liaPage.locator("#chatbotSelect").selectOption("custom");
-      await liaPage.locator("#customChatbotUrl").fill("https://assistant.example/?q=%s");
-      await liaPage.locator("#customChatbotName").fill("Example Assistant");
-      await liaPage.locator("#saveSearchConfigButton").click();
-      if (mode === "chat") await liaPage.locator("#chatModeButton").click();
-      const input = liaPage.locator("#searchInput");
-      await expect(input).toHaveAttribute("aria-label", mode === "chat" ? "Chat with Example Assistant" : "Search with Example Search");
-      const liaUrl = liaPage.url();
-      const count = context.pages().length;
-      await input.fill("Disposable & reusable draft");
-      await Promise.all([
-        context.waitForEvent("page"), input.press(`${modifier}+Enter`)
-      ]);
-      const host = mode === "chat" ? "assistant.example" : "search.example";
-      const destination = `https://${host}/?q=Disposable%20%26%20reusable%20draft`;
-      expect(context.pages()).toHaveLength(count + 1);
-      expect(liaPage.url()).toBe(liaUrl);
-      await expect(input).toHaveValue("Disposable & reusable draft");
-      await expect(input).toBeFocused();
-      expect(await liaPage.evaluate(async () => {
-        const self = await chrome.tabs.getCurrent();
-        const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
-        return self.id === active.id;
-      })).toBe(true);
-      await expect.poll(() => liaPage.evaluate(async (url) => {
-        const tabs = await chrome.tabs.query({ currentWindow: true });
-        return tabs.find((tab) => (tab.url || tab.pendingUrl) === url)?.active;
-      }, destination)).toBe(false);
-    });
-  }
+// Unit tests cover the modifier on every platform and both modes' URLs.
+for (const [platform, modifier, mode] of [["macOS", "Meta", "search"], ["Windows", "Control", "chat"]]) {
+  test(`${platform} modified Enter opens one background ${mode} tab and retains the draft`, async ({ liaPage, context }) => {
+    await setPlatform(liaPage, platform);
+    // Tab creation can navigate before Playwright attaches routing to the new
+    // page. Reserved example hosts keep that first request away from providers.
+    await liaPage.locator("#searchConfigButton").click();
+    await liaPage.locator("#searchEngineSelect").selectOption("custom");
+    await liaPage.locator("#customSearchUrl").fill("https://search.example/?q=%s");
+    await liaPage.locator("#customSearchName").fill("Example Search");
+    await liaPage.locator("#chatbotSelect").selectOption("custom");
+    await liaPage.locator("#customChatbotUrl").fill("https://assistant.example/?q=%s");
+    await liaPage.locator("#customChatbotName").fill("Example Assistant");
+    await liaPage.locator("#saveSearchConfigButton").click();
+    if (mode === "chat") await liaPage.locator("#chatModeButton").click();
+    const input = liaPage.locator("#searchInput");
+    await expect(input).toHaveAttribute("aria-label", mode === "chat" ? "Chat with Example Assistant" : "Search with Example Search");
+    const liaUrl = liaPage.url();
+    const count = context.pages().length;
+    await input.fill("Disposable & reusable draft");
+    await Promise.all([
+      context.waitForEvent("page"), input.press(`${modifier}+Enter`)
+    ]);
+    const host = mode === "chat" ? "assistant.example" : "search.example";
+    const destination = `https://${host}/?q=Disposable%20%26%20reusable%20draft`;
+    expect(context.pages()).toHaveLength(count + 1);
+    expect(liaPage.url()).toBe(liaUrl);
+    await expect(input).toHaveValue("Disposable & reusable draft");
+    await expect(input).toBeFocused();
+    expect(await liaPage.evaluate(async () => {
+      const self = await chrome.tabs.getCurrent();
+      const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+      return self.id === active.id;
+    })).toBe(true);
+    await expect.poll(() => liaPage.evaluate(async (url) => {
+      const tabs = await chrome.tabs.query({ currentWindow: true });
+      return tabs.find((tab) => (tab.url || tab.pendingUrl) === url)?.active;
+    }, destination)).toBe(false);
+  });
 }
 
 test("modified composition and repeated Enter are cancelled while plain Enter stays native", async ({ liaPage, context }) => {

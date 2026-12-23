@@ -19,7 +19,9 @@ module.exports = defineConfig({
   },
   reporter: process.env.CI ? [["line"], ["html", { open: "never" }]] : "line",
   use: {
-    trace: "retain-on-failure",
+    // Traces keep page snapshots but not the frame-by-frame film strip, which
+    // costs about 10% more CPU on every passing test.
+    trace: { mode: "retain-on-failure", screenshots: false, snapshots: true, sources: true },
     screenshot: "only-on-failure"
   }
 });

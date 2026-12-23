@@ -383,6 +383,14 @@ test("stored shortcut and remembered icon URLs are kept up to the URL limit", ()
   assert.equal(Object.hasOwn(tiles["long-remembered"], "lastImageUrl"), false);
 });
 
+test("sanitizeSettings keeps a known Style and resets a malformed one", () => {
+  const { policy } = createHarness();
+  assert.equal(policy.sanitizeSettings({ glassMode: "glass" }).glassMode, "glass");
+  for (const glassMode of ["frosted", 2, null]) {
+    assert.equal(policy.sanitizeSettings({ glassMode }).glassMode, "opaque");
+  }
+});
+
 test("sanitizeSettings backfills a missing retained solid color without overriding an explicit one", () => {
   const { policy } = createHarness();
 

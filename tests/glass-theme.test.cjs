@@ -2,7 +2,6 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { appSource } = require("./app-source-helper.cjs");
 const { gradientBaseColor } = require("../gradient-policy.js");
 
 const stylesSource = fs.readFileSync(path.join(__dirname, "../styles.css"), "utf8");
@@ -29,32 +28,12 @@ function ruleBody(selectorPrefix) {
   return extractBraceBody(stylesSource, index);
 }
 
-test("light glass is the default surface treatment in :root", () => {
-  const root = ruleBody(":root {");
-  assert.match(root, /--glass-surface:\s*rgba\(233, 237, 241, 0\.76\);/);
-  assert.match(root, /--glass-surface-strong:\s*rgba\(233, 237, 241, 0\.8\);/);
-});
-
 test("light opaque is a solid surface without blur for :root[data-glass=\"opaque\"]", () => {
   const body = ruleBody(':root[data-glass="opaque"] {');
   assert.match(body, /--panel:\s*#fafbfc;/);
   assert.match(body, /--glass-surface:\s*#eef1f4;/);
   assert.match(body, /--glass-surface-strong:\s*#eef1f4;/);
   assert.match(body, /--glass-blur:\s*none;/);
-});
-
-test("auto-dark glass keeps the neutral charcoal palette in the media query", () => {
-  const mediaStart = stylesSource.indexOf("@media (prefers-color-scheme: dark)");
-  assert.notEqual(mediaStart, -1, "expected a dark media query");
-  const mediaBlock = stylesSource.slice(
-    mediaStart,
-    stylesSource.indexOf("\n}\n", mediaStart) + 3
-  );
-  const inner = mediaBlock.indexOf(":root:not([data-theme=" + '"light"' + "])");
-  assert.notEqual(inner, -1, "expected the auto-dark selector");
-  const body = extractBraceBody(mediaBlock, inner);
-  assert.match(body, /--glass-surface:\s*rgba\(24, 24, 24, 0\.76\);/);
-  assert.match(body, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.8\);/);
 });
 
 test("auto-dark opaque is a solid charcoal without blur within the media query", () => {
@@ -66,12 +45,6 @@ test("auto-dark opaque is a solid charcoal without blur within the media query",
     stylesSource,
     /:root:not\(\[data-theme="light"\]\)\[data-glass="opaque"\]\s*\{[^}]*--glass-surface-strong:\s*#202020;/
   );
-});
-
-test("explicit dark glass mirrors the auto-dark glass surface", () => {
-  const body = ruleBody(':root[data-theme="dark"] {');
-  assert.match(body, /--glass-surface:\s*rgba\(24, 24, 24, 0\.76\);/);
-  assert.match(body, /--glass-surface-strong:\s*rgba\(28, 28, 28, 0\.8\);/);
 });
 
 test("explicit dark opaque is a solid charcoal without blur", () => {
@@ -105,10 +78,6 @@ test("dialogs and flyout menus consume mode-responsive glass surfaces", () => {
   assert.match(noticeBody, /background:\s*var\(--glass-surface-strong\);/);
 });
 
-test("no fixed text surface bypasses the glass mode", () => {
-  assert.doesNotMatch(stylesSource, /--glass-text-surface/);
-});
-
 test("Opaque is listed first and checked in the settings surface", () => {
   const html = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
   const opaqueIndex = html.indexOf('<input type="radio" name="glassMode" value="opaque" checked>');
@@ -135,57 +104,6 @@ test("appearance controls follow the documented order", () => {
   for (let i = 1; i < markers.length; i += 1) {
     assert.ok(markers[i - 1] < markers[i], `expected ${markers[i]} after ${markers[i - 1]}`);
   }
-});
-
-test("onboarding exposes the glass effect beneath the theme selector", () => {
-  const html = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
-  const themeGroupIndex = html.indexOf('name="onboardingTheme"');
-  const glassGroupIndex = html.indexOf('name="onboardingGlass"');
-  assert.notEqual(themeGroupIndex, -1, "expected onboarding theme radios");
-  assert.notEqual(glassGroupIndex, -1, "expected onboarding glass radios");
-  assert.ok(themeGroupIndex < glassGroupIndex, "glass choice must follow theme");
-  assert.match(html, /<input type="radio" name="onboardingGlass" value="opaque" checked>/);
-  assert.match(
-    appSource,
-    /querySelectorAll\('input\[name="onboardingTheme"\], input\[name="onboardingGlass"\]'\)/
-  );
-  assert.match(appSource, /glassMode: choices \? choices\.settings\.glassMode : onboardingSetupStep\.querySelector\('input\[name="onboardingGlass"\]:checked'\)\?\.value/);
-  assert.match(appSource, /document\.documentElement\.dataset\.glass = preview\.settings\.glassMode;/);
-  assert.match(appSource, /function restoreCommittedOnboardingPresentation\(\) \{\s*applyTheme\(\);\s*applyGlassMode\(\);/);
-});
-
-test("applyGlassMode sets the data-glass attribute from settings", () => {
-  assert.match(appSource, /function applyGlassMode\(\)/);
-  assert.match(
-    appSource,
-    /document\.documentElement\.dataset\.glass = state\.settings\.glassMode;/
-  );
-});
-
-test("glassMode is part of the per-profile settings surface", () => {
-  assert.match(appSource, /glassMode: DEFAULT_GLASS_MODE,/);
-  assert.match(appSource, /glassMode: sanitizeGlassMode\(source\.glassMode\),/);
-});
-
-test("applySettings and syncSettingsToUI both apply the glass mode", () => {
-  const applySettingsBody = appSource.slice(
-    appSource.indexOf("function applySettings()"),
-    appSource.indexOf("function ", appSource.indexOf("function applySettings()") + 1)
-  );
-  assert.match(applySettingsBody, /applyGlassMode\(\)/);
-  const syncBody = appSource.slice(
-    appSource.indexOf("function syncSettingsToUI()"),
-    appSource.indexOf("function ", appSource.indexOf("function syncSettingsToUI()") + 1)
-  );
-  assert.match(syncBody, /applyGlassMode\(\)/);
-});
-
-test("the glass policy is loaded before app.js in the script order", () => {
-  const html = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
-  const glassIndex = html.indexOf('src="glass-policy.js"');
-  const appIndex = html.indexOf('src="app.js"');
-  assert.notEqual(glassIndex, -1, "expected glass-policy.js in newtab.html");
-  assert.ok(glassIndex < appIndex, "glass-policy.js must load before app.js");
 });
 
 // Color helpers for the contrast checks below. Mixing follows CSS

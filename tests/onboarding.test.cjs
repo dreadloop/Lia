@@ -32,32 +32,7 @@ test("onboarding is installation-local and existing profile indexes suppress an 
   assert.doesNotMatch(transferRegion, /ONBOARDING_STATUS_KEY|onboardingStatus/);
 });
 
-test("quick setup persists its profile and global choices before committing live state", () => {
-  const start = appSource.indexOf("async function applyOnboardingSetup");
-  const end = appSource.indexOf("async function chooseOnboardingConnection", start);
-  const source = appSource.slice(start, end);
-  assert.ok(start >= 0 && end > start);
-  assert.match(source, /await persistProfileStorage\(\{/);
-  assert.match(source, /\[HOT_PROFILE_RECORD_KEY\]: nextProfile/);
-  assert.match(source, /\[PROFILES_ENABLED_KEY\]: profilesEnabled/);
-  assert.ok(source.indexOf("await persistProfileStorage") < source.indexOf("state.activeProfile = nextProfile"));
-});
-
-test("onboarding polish keeps the flow reversible, concise, and consistent", () => {
-  assert.match(htmlSource, /id="backOnboardingButton"[^>]*>Back<\/button>/);
-  assert.match(htmlSource, /id="backConnectedOnboardingButton"[^>]*>Back<\/button>/);
-  assert.match(htmlSource, /id="backReadyOnboardingButton"[^>]*>Back<\/button>/);
-  assert.match(htmlSource, /Search the web or prompt a chatbot/);
-  assert.match(htmlSource, /A local notepad for this profile/);
-  assert.match(htmlSource, /Create multiple shortcut layouts with different settings</);
-  assert.doesNotMatch(htmlSource, /onboarding-eyebrow|>Quick start<|>All set</);
-  assert.match(htmlSource, /You can change these settings later\./);
-  assert.match(htmlSource, /class="onboarding-heading onboarding-heading--welcome"/);
-  assert.doesNotMatch(htmlSource, /onboarding-mark/, "the ready step has no checkmark beside its title");
-  assert.match(stylesSource, /\.onboarding-heading--welcome[\s\S]*text-align: center/);
-  assert.match(htmlSource, /<small>Drag shortcuts to move them\.<\/small><small>Drag widgets by their three-dot <span class="keep-together">button <span class="three-dot-chip" aria-hidden="true">/);
-  assert.match(htmlSource, /Change the background, grid, icons, and labels in Settings\./);
-  assert.doesNotMatch(htmlSource, /Add my first shortcut|Your privacy/);
+test("accent fills share one color in both themes and carry white text", () => {
   assert.match(stylesSource, /--accent: #7f3bfe;/);
   assert.match(stylesSource, /--accent-fill: #7f3bfe;/);
   assert.equal(stylesSource.match(/--accent-fill:/g).length, 1, "both themes share one fill");
@@ -67,7 +42,6 @@ test("onboarding polish keeps the flow reversible, concise, and consistent", () 
   for (const thumb of ["-webkit-slider-thumb", "-moz-range-thumb"]) {
     assert.match(stylesSource, new RegExp(`\\.settings-range::${thumb} \\{[^}]*background: var\\(--accent-fill\\);`));
   }
-  assert.match(stylesSource, /button:focus-visible[\s\S]*outline: 2px solid var\(--accent\)/);
 });
 
 test("a fresh default profile has no shortcuts", async () => {
@@ -96,25 +70,4 @@ test("a fresh default profile has no shortcuts", async () => {
   await vm.runInContext("ensureDefaultProfile()", context);
   assert.equal(writes, 1);
   assert.equal(state.tiles, existingTiles);
-});
-
-test("setup previews remain draft-only until the atomic persistence succeeds", () => {
-  const preview = appSource.slice(
-    appSource.indexOf("function applyOnboardingPreviewPresentation"),
-    appSource.indexOf("function restoreCommittedOnboardingPresentation")
-  );
-  assert.doesNotMatch(preview, /state\.(settings|tiles|searchWidget|notesWidget|profilesEnabled)\s*=/);
-  assert.match(appSource, /function discardOnboardingDraft[\s\S]*restoreCommittedOnboardingPresentation\(\)/);
-  assert.match(appSource, /catch \(error\) \{[\s\S]*restoreCommittedOnboardingPresentation\(\)[\s\S]*Lia could not save these choices/);
-});
-
-test("onboarding completion is persisted separately from connected-feature consent", () => {
-  assert.match(
-    appSource,
-    /async function finishOnboarding[\s\S]*await storageSet\(ONBOARDING_STATUS_KEY, ONBOARDING_COMPLETED\)/
-  );
-  assert.match(
-    appSource,
-    /async function chooseOnboardingConnection[\s\S]*setConnectedFeaturesConsent\(consent/
-  );
 });

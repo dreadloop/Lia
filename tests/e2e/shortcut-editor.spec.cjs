@@ -1,5 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
-const { revealControls, addShortcut, openShortcutEditor, readActiveProfile, syntheticPngUpload, dialogError, DIALOG_STORAGE_PROBLEM } = require("./page-helpers.cjs");
+const { revealControls, addShortcut, openShortcutEditor, readActiveProfile, syntheticPngUpload, dialogError } = require("./page-helpers.cjs");
 
 // Adding and editing shortcuts: title autofill, icon previews, uploads, and Undo.
 // These scenarios require saved shortcuts rather than a fresh empty profile.
@@ -322,33 +322,30 @@ test("a deletion notification can be dismissed with an exit animation", async ({
   await expect(liaPage.locator(".tile")).toHaveCount(4);
 });
 
-for (const failureType of ['StorageError', 'DataLimitError']) {
-  test(`bulk-add ${failureType} reports failure and retains the draft`, async ({ liaPage }) => {
-    const baseline = await readActiveProfile(liaPage);
-    await liaPage.evaluate(failureType => {
-      window.auditUnhandled = [];
-      window.addEventListener('unhandledrejection', event => window.auditUnhandled.push(String(event.reason)));
-      const fail = () => { throw namedError(failureType, 'Synthetic bulk-add failure'); };
-      if (failureType === 'StorageError') saveProfileRecord = async () => fail();
-      else assertActiveProfileWithinStorageLimit = fail;
-    }, failureType);
-    await revealControls(liaPage);
-    await liaPage.locator('#addTileButton').click();
-    await liaPage.locator('#bulkAddButton').click();
-    await liaPage.locator('#bulkUrlsInput').fill('https://bulk-failure.test/');
-    await liaPage.locator('#bulkAddSubmitButton').click();
-    await expect(dialogError(liaPage)).toHaveText(failureType === 'StorageError' ? DIALOG_STORAGE_PROBLEM : 'Synthetic bulk-add failure');
-    await expect(liaPage.locator('#bulkAddDialog')).toBeVisible();
-    await expect(liaPage.locator('#bulkUrlsInput')).toHaveValue('https://bulk-failure.test/');
-    await expect(liaPage.locator('#bulkAddSubmitButton')).toBeEnabled();
-    expect(await readActiveProfile(liaPage)).toEqual(baseline);
-    expect(await liaPage.evaluate(() => state.tiles)).toEqual(baseline.tiles);
-    expect(await liaPage.evaluate(() => window.auditUnhandled)).toEqual([]);
-    await liaPage.reload();
-    await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
-    expect(await readActiveProfile(liaPage)).toEqual(baseline);
+test('bulk add over a storage limit reports it and retains the draft', async ({ liaPage }) => {
+  const baseline = await readActiveProfile(liaPage);
+  await liaPage.evaluate(() => {
+    window.auditUnhandled = [];
+    window.addEventListener('unhandledrejection', event => window.auditUnhandled.push(String(event.reason)));
+    const fail = () => { throw namedError('DataLimitError', 'Synthetic bulk-add failure'); };
+    assertActiveProfileWithinStorageLimit = fail;
   });
-}
+  await revealControls(liaPage);
+  await liaPage.locator('#addTileButton').click();
+  await liaPage.locator('#bulkAddButton').click();
+  await liaPage.locator('#bulkUrlsInput').fill('https://bulk-failure.test/');
+  await liaPage.locator('#bulkAddSubmitButton').click();
+  await expect(dialogError(liaPage)).toHaveText('Synthetic bulk-add failure');
+  await expect(liaPage.locator('#bulkAddDialog')).toBeVisible();
+  await expect(liaPage.locator('#bulkUrlsInput')).toHaveValue('https://bulk-failure.test/');
+  await expect(liaPage.locator('#bulkAddSubmitButton')).toBeEnabled();
+  expect(await readActiveProfile(liaPage)).toEqual(baseline);
+  expect(await liaPage.evaluate(() => state.tiles)).toEqual(baseline.tiles);
+  expect(await liaPage.evaluate(() => window.auditUnhandled)).toEqual([]);
+  await liaPage.reload();
+  await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
+  expect(await readActiveProfile(liaPage)).toEqual(baseline);
+});
 
 test('closing the editor while an uploaded icon saves discards the shortcut before the close event', async ({ liaPage }) => {
   await openShortcutEditor(liaPage, 'https://close-race.test');

@@ -383,7 +383,11 @@ test("a background browser search that does not start is tried again, then repor
   for (const [startsOn, expectedQueries, expectedAlerts] of [[2, 2, 0], [Infinity, 2, 1]]) {
     let calls = 0;
     const tabs = new Map();
+    // Each poll advances a fake clock, so the two 1.5-second waits cost nothing.
+    let now = 0;
     const { context, alerts, removed, created } = harness({
+      Date: { now: () => now },
+      setTimeout: (run, delay) => { now += delay; setImmediate(run); },
       state: { searchSelectionSaving: false, searchWidget: BROWSER_WIDGET },
       chrome: {
         tabs: {

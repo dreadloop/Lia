@@ -63,8 +63,9 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
     const active = await chrome.storage.local.get("liaActiveProfileId:v1");
     const profileId = active["liaActiveProfileId:v1"];
     const profile = await chrome.storage.local.get(`liaProfile:v2:${profileId}`);
-    const globals = await chrome.storage.local.get("liaProfilesEnabled:v1");
+    const globals = await chrome.storage.local.get(["liaProfilesEnabled:v1", "liaHotProfileRecord:v1"]);
     return {
+      hotProfile: globals["liaHotProfileRecord:v1"],
       profile: profile[`liaProfile:v2:${profileId}`],
       profilesEnabled: globals["liaProfilesEnabled:v1"]
     };
@@ -75,6 +76,7 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   expect(savedSetup.profile.searchWidget.engine).toBe("google");
   expect(savedSetup.profile.notesWidget.enabled).toBe(true);
   expect(savedSetup.profilesEnabled).toBe(true);
+  expect(savedSetup.hotProfile).toEqual(savedSetup.profile);
 
   await page.locator("#backConnectedOnboardingButton").click();
   await expect(page.getByRole("heading", { name: "Customize Lia" })).toBeVisible();

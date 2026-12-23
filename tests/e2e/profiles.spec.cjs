@@ -61,6 +61,7 @@ test('duplicating the active profile includes its latest Notes draft', async ({ 
     return { sourceText: source.notesWidget.text, copyText: copy.notesWidget.text, copied: copy.id !== sourceId };
   });
   expect(result).toEqual({ sourceText: 'Copy this latest draft', copyText: 'Copy this latest draft', copied: true });
+  await expect(liaPage.locator('#profileCopyMessage')).toHaveText('Profile duplicated.');
 });
 
 test("profile duplication waits for a queued rename", async ({ liaPage }) => {
