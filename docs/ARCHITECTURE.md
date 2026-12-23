@@ -2178,6 +2178,13 @@ Noise under the shadow doesn't hide them.
 - **Settings flyout.** Controls share one column set by
   `--settings-control-width`. Options that depend on the choice above them stay
   indented beneath it.
+- **Select menus.** Where the browser supports `appearance: base-select`, Lia
+  styles each `<select>`'s own menu: it matches the field's width, and its names
+  and check line up with the field's text and chevron. Older browsers keep the
+  system menu. An in-page menu, unlike a system one, lets its Escape and outside
+  press reach the page. `handleSelectMenuPress()` consumes that press and its
+  click, and the flyout Escape handler checks `hasOpenSelectMenu()`, so closing
+  a menu never closes what is behind it or uses the control under the pointer.
 - **Label shadow.** `applyTileLabelColor()` writes the label color and sets
   `data-label-tone` on the root element to `light` or `dark`. The stylesheet
   then gives labels a soft shadow in the opposite tone. The tone follows the

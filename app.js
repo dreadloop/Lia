@@ -998,6 +998,9 @@ function bindSecondaryListeners() {
   bindDialogBackdropDismiss(dialog, closeEditor);
   // Capture so a press handler that stops propagation still records it.
   document.addEventListener("pointerdown", (event) => { documentPressTarget = event.target; }, true);
+  window.addEventListener("pointerdown", handleSelectMenuPress, true);
+  window.addEventListener("click", handleSelectMenuPressClick, true);
+  window.addEventListener("keydown", () => delete document.documentElement.dataset.pointerInput, true);
   document.addEventListener("click", handleDocumentClick);
   document.addEventListener("keydown", handleControlFlyoutEscape);
   document.addEventListener("keydown", handleControlFlyoutTab);
@@ -13371,7 +13374,7 @@ function handleSearchFocusShortcut(event) {
 }
 
 function handleControlFlyoutEscape(event) {
-  if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+  if (event.key !== "Escape" || document.querySelector("dialog[open]") || hasOpenSelectMenu()) return;
   if (!widgetsMenu.hidden) {
     event.preventDefault();
     closeWidgetsMenu({ restoreFocus: true });
@@ -13494,6 +13497,50 @@ function closeFlyoutsForDrag() {
 // its click to their common ancestor. Like dialog backdrops, a flyout closes
 // only when the press also started outside it.
 let documentPressTarget = null;
+
+// A native select menu consumes the Escape or outside press that closes it.
+// The in-page menu lets both reach the page, where they would also close the
+// flyout behind it, discard a dialog's draft, or use the control under the
+// pointer. Older browsers keep native menus and reject the :open selector.
+const HAS_IN_PAGE_SELECT_MENUS = CSS.supports("appearance", "base-select")
+  && CSS.supports("selector(select:open)");
+let pressClosesSelectMenu = false;
+
+function hasOpenSelectMenu() {
+  return HAS_IN_PAGE_SELECT_MENUS && Boolean(document.querySelector("select:open"));
+}
+
+function handleSelectMenuPress(event) {
+  // Selects can match :focus-visible after a mouse press that follows keyboard
+  // use, so the stylesheet hides the rings on a closed field and on the menu's
+  // rows until the next key press.
+  document.documentElement.dataset.pointerInput = "";
+  pressClosesSelectMenu = false;
+  if (!hasOpenSelectMenu()) return;
+  const select = event.target.closest?.("select");
+  if (select) {
+    // The menu's padding targets the select itself. Pressing it would move
+    // focus off the rows, and the arrow keys would stop working.
+    const field = select.getBoundingClientRect();
+    const onField = event.clientX >= field.left && event.clientX <= field.right
+      && event.clientY >= field.top && event.clientY <= field.bottom;
+    if (event.target === select && select.matches(":open") && !onField) event.preventDefault();
+    return;
+  }
+  pressClosesSelectMenu = true;
+  // Also cancels the mousedown, which moves sliders and focus.
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+function handleSelectMenuPressClick(event) {
+  if (!pressClosesSelectMenu) return;
+  pressClosesSelectMenu = false;
+  // A press that ended without a click must not consume a later keyboard click.
+  if (event.detail === 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+}
 
 function handleDocumentClick(event) {
   const pressTarget = documentPressTarget;

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dropdown menus in Settings, Search settings, and setup now line up with their field and match Lia's theme and style, instead of using the system menu, which macOS drew off to the left. They open below the field, or above it when there's no room. The field shows a purple ring while its menu is open, and no longer keeps it after you choose an option with the mouse. The ring still shows when you use the keyboard. Browsers older than about Chromium 135 keep the system menu.
 - Importing a configuration now shows its shortcuts, icons, and background all at once, like switching profiles, instead of shortcuts first and images a moment later.
 - New profiles stay unnamed until you name them, and show their place in the list, such as "Profile 3", everywhere a profile name appears. Adding, deleting, or reordering profiles updates the number, so two new profiles never share a name. **Rename** on one opens an empty field with that name in grey. A name you save stays exactly as you typed it, and one left empty keeps the profile unnamed. Profiles you already have keep their names.
 - Duplicating a profile or shortcut now numbers the copies: "Work copy", then "Work copy 2", even when you duplicate a copy. A long name is shortened before "copy", so the suffix always stays. Before, two copies could share a name, and a long profile name lost part or all of "copy" after a reload.
