@@ -3261,6 +3261,84 @@ body::before,
   font-weight: 600;
 }
 
+/* The confirmation takes the Import dialog's place; Cancel shows it again. */
+#importDialog:has(~ #importConfirmDialog[open]),
+#importDialog:has(~ #importConfirmDialog[open])::backdrop {
+  visibility: hidden;
+}
+
+#importConfirmDialog strong {
+  overflow-wrap: anywhere;
+}
+
+/* In a narrow window Export first takes its own row above the choice. */
+#importConfirmDialog .dialog-actions {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+#importConfirmDialog .action-pair {
+  margin-left: auto;
+}
+
+.import-summary {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  border-radius: var(--radius-md);
+  background: var(--control-track);
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.import-summary > div {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 12px;
+}
+
+.import-summary dt {
+  color: var(--muted);
+}
+
+.import-summary dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.import-export-status {
+  font-size: 13px;
+}
+
+.import-export-status:empty {
+  display: none;
+}
+
+.notice-body {
+  display: grid;
+  gap: 10px;
+}
+
+.notice-body p {
+  text-wrap: pretty;
+}
+
+/* An export can leave out hundreds of images, so a long list scrolls. */
+.notice-body ul {
+  max-height: min(200px, 40vh);
+  margin: 0;
+  overflow-y: auto;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.notice-body ul:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* A labelled group of choices inside a dialog form. The legend reads like a
    field label and lines up with its neighbours. */
 .field-group {
@@ -3395,7 +3473,7 @@ body::before,
   text-wrap: balance;
 }
 
-/* An empty status line takes no space. pinWidgetSizeDialog keeps the dialog's
+/* An empty status line takes no space. pinDialogTop keeps the dialog's
    top in place, so a message grows the dialog downward and the steppers stay
    under the pointer. */
 .widget-size-status:empty {
@@ -3881,6 +3959,57 @@ textarea:focus,
   color: var(--danger);
 }
 
+/* What is wrong with one field, right under it, or with the whole action, above
+   the dialog's buttons. Both take no space while empty. */
+.field-error,
+.dialog-error,
+.confirm-dialog p.dialog-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.dialog-error,
+.confirm-dialog p.dialog-error {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.field-error:empty,
+.dialog-error:empty {
+  display: none;
+}
+
+/* A field's message sits as close to it as its label does (7px), inside the
+   wider gap between fields. */
+form > .field-error {
+  margin-top: -7px;
+}
+
+.custom-provider-fields > .field-error {
+  margin-top: -5px;
+}
+
+.widgets-menu .field-error {
+  margin-top: 4px;
+}
+
+.data-dialog > .dialog-error {
+  margin-top: 14px;
+}
+
+.text-field:has(> input[aria-invalid="true"]),
+.text-field.image-field-box:has(> input[aria-invalid="true"]):focus-within {
+  border-color: var(--danger);
+}
+
+.text-field:has(> input[aria-invalid="true"]:focus) {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent);
+}
+
 /* The settings field is 32px tall, so its parts shrink with it. */
 .settings-text-field.image-field-box {
   padding-right: 3px;
@@ -4141,6 +4270,7 @@ input[type="color"]::-webkit-color-swatch {
 }
 
 .has-fatal-startup-error main,
+.has-fatal-startup-error .problem-notification,
 .has-fatal-startup-error .background-image-layer { visibility: hidden; }
 
 /* The bulk-add entry point is an icon-only companion to the text buttons. */
@@ -4211,7 +4341,7 @@ input[type="color"]::-webkit-color-swatch {
   padding-top: 2px;
 }
 
-.data-row:last-child {
+.data-row:nth-last-child(1 of .data-row) {
   padding-bottom: 0;
 }
 
@@ -4367,6 +4497,46 @@ input[type="color"]::-webkit-color-swatch {
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A result can carry a profile's name and what to do next, so it wraps. */
+.profile-copy-message {
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  white-space: normal;
+}
+
+/* A failed Undo stays until closed, so the shortcut's name must be readable. */
+.is-problem > .shortcut-undo-message {
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  white-space: normal;
+}
+
+#profileCopyActionButton {
+  flex: 0 0 auto;
+  /* The gap Undo keeps to its Dismiss button. */
+  margin-right: -12px;
+}
+
+/* A failure has a mark before its text; other notifications have none. */
+.is-problem {
+  gap: 10px;
+  padding-left: 14px;
+}
+
+.problem-mark {
+  display: none;
+  flex: 0 0 auto;
+  color: var(--danger);
+}
+
+.is-problem > .problem-mark {
+  display: block;
+}
+
+.problem-notification > .icon-button {
+  margin-left: 4px;
 }
 
 .shortcut-undo-actions {

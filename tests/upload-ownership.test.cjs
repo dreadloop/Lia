@@ -170,7 +170,7 @@ function editorHarness({ upload, save, localIcon = { blob: {}, image: 'data:imag
     crypto: { randomUUID: () => 'new-tile' },
     document: { querySelector: () => ({ value: 'image' }) },
     findTile: id => state.tiles.find(tile => tile.id === id), normalizeUrl: value => value, canonicalShortcutUrl: value => value,
-    isAddableShortcutUrl: () => true, isHttpUrl: () => true, MAX_URL_LENGTH: 8192, MAX_SHORTCUT_TITLE_LENGTH: 48,
+    isAddableShortcutUrl: () => true, shortcutUrlProblem: () => '', isHttpUrl: () => true, MAX_URL_LENGTH: 8192, MAX_SHORTCUT_TITLE_LENGTH: 48,
     truncateCodePoints,
     isProfileAssetRef: value => value.startsWith('asset:'),
     storeProfileAssetBlob: upload || (async () => 'asset:new'),
@@ -179,7 +179,8 @@ function editorHarness({ upload, save, localIcon = { blob: {}, image: 'data:imag
     enqueueActiveProfileSave: operation => operation(),
     searchCellKeys: () => new Set(), notesCellKeys: () => new Set(), positionKey: (x,y) => `${x}:${y}`,
     findOpenPosition: occupied => [0, 1].map(x => ({ x, y: 0 })).find(pos => !occupied.has(`${pos.x}:0`)),
-    showGridFullMessage: () => alerts.push('full'), alert: text => alerts.push(text),
+    showGridFullMessage: () => alerts.push('full'), clearDialogError() {}, tileImageField: {}, setImageFieldMessage: (_field, text) => alerts.push(text), MAX_URL_LENGTH: 8192,
+    console: { error() {} }, setDialogError: text => alerts.push(text), reportProblem: text => alerts.push(text),
     assertActiveProfileWithinStorageLimit() {},
     saveProfileRecord: async profile => { if (save) await save(profile); writes.push(profile); },
     activateIconView() {}, renderChangedTiles: tiles => paints.push(...tiles), updateGridLayout() {}, closeEditor() {},
@@ -240,7 +241,7 @@ test('an icon storage failure alerts, unlocks the editor, and writes nothing', a
   await h.policy.handleSave({ preventDefault() {} });
   assert.equal(h.writes.length, 0);
   assert.equal(h.form.dataset.saving, 'false');
-  assert.deepEqual(h.alerts, ['storage full']);
+  assert.deepEqual(h.alerts, ['Lia could not save this icon. Try again, or choose another image.']);
 });
 
 test('an already stored local icon saves without writing a new asset', async () => {
@@ -291,15 +292,16 @@ test('uploaded icon write failures are surfaced by the editor instead of falling
     fields: { id: { value: '' }, title: { value: 'Title' }, url: { value: 'https://example.test' }, image: { value: '' } },
     editorLocalIcon: { blob: {}, image: 'data:image/png;base64,AA==', name: 'icon.png' },
     document: { querySelector: () => ({ value: 'image' }) },
-    findTile: () => null, canonicalShortcutUrl: value => value, isAddableShortcutUrl: () => true,
+    findTile: () => null, canonicalShortcutUrl: value => value, isAddableShortcutUrl: () => true, shortcutUrlProblem: () => '',
     truncateCodePoints: value => value, MAX_SHORTCUT_TITLE_LENGTH: 48,
     setTileEditorSaving: saving => { form.dataset.saving = String(saving); },
     storeProfileAssetBlob: async () => { throw failure; },
     persistEditorTile: async tile => { saves.push(tile); return tile; },
-    alert: text => alerts.push(text), scheduleProfileAssetCleanup() {}
+    clearDialogError() {}, tileImageField: {}, setImageFieldMessage: (_field, text) => alerts.push(text), MAX_URL_LENGTH: 8192,
+    console: { error() {} }, setDialogError: text => alerts.push(text), reportProblem: text => alerts.push(text), scheduleProfileAssetCleanup() {}
   });
   await policy.handleSave({ preventDefault() {} });
-  assert.deepEqual(alerts, ['Synthetic I/O failure']);
+  assert.deepEqual(alerts, ['Lia could not save this icon. Try again, or choose another image.']);
   assert.deepEqual(saves, []);
   assert.equal(form.dataset.saving, 'false');
 });

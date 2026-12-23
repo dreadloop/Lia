@@ -3,7 +3,8 @@ const assert = require("node:assert/strict");
 const {
   canonicalShortcutUrl,
   isSupportedShortcutUrl,
-  normalizeShortcutUrl
+  normalizeShortcutUrl,
+  shortcutUrlProblem
 } = require("../url-policy.js");
 
 const MAX_URL_LENGTH = 2048;
@@ -117,4 +118,19 @@ test("the canonical form can exceed the input, so the limit applies to it", () =
   const typed = `https://example.com/${"ä".repeat(MAX_URL_LENGTH / 2 - 20)}`;
   assert.equal(isSupported(typed), true);
   assert.equal(isSupported(canonicalShortcutUrl(typed)), false);
+});
+
+test("a link that can't be a shortcut gets the reason", () => {
+  const problem = (value) => shortcutUrlProblem(canonicalShortcutUrl(value), 40);
+  assert.equal(problem("example.com"), "");
+  assert.equal(problem("  "), "Enter a web address.");
+  for (const value of ["hello world", "http://"]) {
+    assert.equal(problem(value), "This isn't a web address. Try one like example.com.", value);
+  }
+  for (const value of ["ftp://files.example.com", "mailto:user@example.com", "chrome://extensions/"]) {
+    assert.equal(problem(value), "Shortcuts can only open http:// and https:// links.", value);
+  }
+  // The limit applies to the stored form, which can be longer than the text.
+  assert.equal(problem(`example.com/${"a".repeat(30)}`),
+    "This link is too long. Lia stores it as 50 characters, and the limit is 40.");
 });

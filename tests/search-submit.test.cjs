@@ -62,7 +62,9 @@ function harness(overrides = {}) {
       }
     },
     window: { location: { assign: (url) => assigned.push(url) } },
-    alert: (message) => alerts.push(message),
+    showProblemNotification: (message) => alerts.push(message),
+    showProfileCopyNotification: (message, { action }) => alerts.push(message, action),
+    openSearchConfigDialog() {},
     ...overrides
   });
   return {
@@ -223,7 +225,7 @@ test("tab-creation failure offers recovery without navigating or losing the draf
   await context.policy.handleSearchSubmitKeydown(keyboardEvent());
   assert.equal(assigned.length, 0);
   assert.equal(context.searchInput.value, "Keep & reuse this draft");
-  assert.deepEqual(alerts, ["Lia could not open a new tab. Try again or press Enter to open here."]);
+  assert.deepEqual(alerts, ["Lia could not open a new tab. Try again, or press Enter to open it here."]);
 });
 
 test("Browser default searches the current tab through the browser without online features", async () => {
@@ -265,7 +267,7 @@ test("a failed background browser search closes its blank tab and keeps the draf
   });
   await context.policy.handleSearchSubmitKeydown(keyboardEvent());
   assert.deepEqual(removed, [41]);
-  assert.deepEqual(alerts, ["Lia could not open a new tab. Try again or press Enter to open here."]);
+  assert.deepEqual(alerts, ["Lia could not open a new tab. Try again, or press Enter to open it here."]);
   assert.equal(context.searchInput.value, "Keep & reuse this draft");
 });
 
@@ -329,9 +331,10 @@ test("a browser without chrome.search names the fix and opens nothing", async ()
   });
   await context.policy.handleSearchSubmitKeydown(keyboardEvent());
   assert.deepEqual(created, []);
-  assert.deepEqual(alerts, [
-    "This browser doesn't let Lia search with its own engine. Choose another engine in the search settings."
-  ]);
+  const [message, action] = alerts;
+  assert.equal(message, "Lia can't use this browser's own search.");
+  assert.equal(action.label, "Choose an engine");
+  assert.equal(action.run, context.openSearchConfigDialog);
   assert.equal(context.searchInput.value, "Keep & reuse this draft");
 });
 

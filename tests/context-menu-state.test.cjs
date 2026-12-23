@@ -28,28 +28,22 @@ function profileWith({ columns = 6, rows = 3, search = false, notes = false, til
   };
 }
 
-function createHarness({ profile = profileWith(), visibility = "visible", initialStored = {}, active = true } = {}) {
+function createHarness({ profile = profileWith(), initialStored = {}, active = true } = {}) {
   const stored = new Map(Object.entries(initialStored));
   const writes = [];
-  const alerts = [];
+  const notices = [];
   const reported = [];
   const warnings = [];
-  const listeners = new Set();
   const lock = { queue: Promise.resolve() };
   const state = { activeProfileId: profile.id, activeProfile: profile };
   const controls = { failWrite: false };
-  const document = {
-    visibilityState: visibility,
-    addEventListener: (type, listener) => { if (type === "visibilitychange") listeners.add(listener); },
-    removeEventListener: (type, listener) => listeners.delete(listener)
-  };
   const harness = loadFunctions([
-    "profileGridIsFull", "syncContextMenuState", "startContextMenuStateSync", "showPendingNotice", "showPendingNoticeWhenVisible",
+    "profileGridIsFull", "syncContextMenuState", "startContextMenuStateSync", "syncPendingNotice",
     "findOpenPositionForProfile", "positionKey"
   ], {
-    state, document,
+    state,
     CONTEXT_MENU_STATE_KEY: KEY, PENDING_NOTICE_KEY: NOTICE_KEY,
-    contextMenuStateSync: Promise.resolve(), contextMenuStateSyncActive: active, pendingNoticeVisibilityHandler: null,
+    contextMenuStateSync: Promise.resolve(), contextMenuStateSyncActive: active,
     chrome: { storage: { local: {} } },
     isTile: () => true,
     sanitizeSettings: (value) => ({ ...value }),
@@ -68,14 +62,16 @@ function createHarness({ profile = profileWith(), visibility = "visible", initia
       lock.queue = run.catch(() => {});
       return run;
     },
-    alert: (message) => {
-      assert.equal(stored.has(NOTICE_KEY), false, "the notice must be removed before the alert");
-      alerts.push(message);
+    removePendingNotice: () => {},
+    showProblemNotification: (message, { onDismiss }) => {
+      const notice = { message, close: onDismiss };
+      notices.push(notice);
+      return () => notices.splice(notices.indexOf(notice), 1);
     },
     reportStorageChangeError: (error) => reported.push(error),
     console: { warn: (...args) => warnings.push(args) }
   });
-  return { ...harness, state, stored, writes, alerts, reported, warnings, listeners, document, controls };
+  return { ...harness, state, stored, writes, notices, reported, warnings, controls };
 }
 
 test("a grid with no free cell is full", () => {
@@ -152,54 +148,33 @@ test("syncing does nothing outside the installed extension", async () => {
   assert.deepEqual(h.writes, []);
 });
 
-test("a visible tab claims the notice once and removes it before alerting", async () => {
-  const h = createHarness({ initialStored: { [NOTICE_KEY]: { message: "Grid is full." } } });
-  await Promise.all([h.policy.showPendingNoticeWhenVisible(), h.policy.showPendingNoticeWhenVisible()]);
-  assert.deepEqual(h.alerts, ["Grid is full."]);
+test("a stored notice shows until it is closed, and closing it clears it for every tab", async () => {
+  const notice = { message: '"Weather" was not added because the grid is full.' };
+  const h = createHarness({ initialStored: { [NOTICE_KEY]: notice } });
+  h.policy.syncPendingNotice(notice);
+  assert.deepEqual(h.notices.map(({ message }) => message), [notice.message]);
+  assert.equal(h.stored.has(NOTICE_KEY), true, "showing it does not clear it");
+  h.notices[0].close();
+  await new Promise(setImmediate);
   assert.equal(h.stored.has(NOTICE_KEY), false);
+  // Another tab learns from the storage change.
+  h.policy.syncPendingNotice(undefined);
+  assert.deepEqual(h.notices, []);
 });
 
-test("a hidden tab waits and alerts when it becomes visible", async () => {
-  const h = createHarness({ visibility: "hidden", initialStored: { [NOTICE_KEY]: { message: "Grid is full." } } });
-  await h.policy.showPendingNoticeWhenVisible();
-  await h.policy.showPendingNoticeWhenVisible();
-  assert.deepEqual(h.alerts, []);
-  assert.equal(h.listeners.size, 1);
-  assert.equal(h.stored.has(NOTICE_KEY), true);
-
-  for (const listener of [...h.listeners]) listener();
-  assert.deepEqual(h.alerts, [], "still hidden");
-  h.document.visibilityState = "visible";
-  for (const listener of [...h.listeners]) listener();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(h.alerts, ["Grid is full."]);
-  assert.equal(h.listeners.size, 0);
+test("a newer notice replaces the one on screen", () => {
+  const h = createHarness();
+  h.policy.syncPendingNotice({ message: "one" });
+  h.policy.syncPendingNotice({ message: "two" });
+  assert.deepEqual(h.notices.map(({ message }) => message), ["two"]);
 });
 
-test("repeated drains in a hidden tab wait with one listener and alert nothing without a notice", async () => {
-  const h = createHarness({ visibility: "hidden" });
-  await h.policy.showPendingNoticeWhenVisible();
-  await h.policy.showPendingNoticeWhenVisible();
-  assert.equal(h.listeners.size, 1);
-  h.document.visibilityState = "visible";
-  for (const listener of [...h.listeners]) listener();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(h.listeners.size, 0);
-  assert.deepEqual(h.alerts, []);
-});
-
-test("a tab that loses the claim shows nothing", async () => {
-  const h = createHarness({ initialStored: { [NOTICE_KEY]: { message: "Grid is full." } } });
-  h.stored.delete(NOTICE_KEY);
-  await h.policy.showPendingNotice();
-  assert.deepEqual(h.alerts, []);
-});
-
-test("an oversized or malformed notice is removed without an alert", async () => {
-  const h = createHarness({ initialStored: { [NOTICE_KEY]: { message: "x".repeat(1_001) } } });
-  await h.policy.showPendingNotice();
-  assert.deepEqual(h.alerts, []);
-  assert.equal(h.stored.has(NOTICE_KEY), false);
+test("a missing, oversized, or malformed notice shows nothing", () => {
+  const h = createHarness();
+  for (const notice of [null, undefined, "text", {}, { message: 5 }, { message: "" }, { message: "x".repeat(1_001) }]) {
+    h.policy.syncPendingNotice(notice);
+  }
+  assert.deepEqual(h.notices, []);
 });
 
 test("nothing is written until the first view has started the sync", async () => {

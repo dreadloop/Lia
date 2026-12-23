@@ -27,7 +27,7 @@ function createPositionHarness(write) {
     "sanitizeControlBarPosition",
     "syncControlBarPositionToUI",
     "setControlBarPosition",
-    "withControlsDisabled"
+    "withControlsDisabled", "focusKeeper"
   ], {
     document: { activeElement: null, body: {} },
     CONTROL_BAR_POSITIONS,
@@ -111,7 +111,7 @@ function createAutoHideHarness(write) {
     "sanitizeAutoHideControlBar",
     "syncAutoHideControlBarToUI",
     "setAutoHideControlBarEnabled",
-    "withControlsDisabled"
+    "withControlsDisabled", "focusKeeper"
   ], {
     document: { activeElement: null, body: {} },
     AUTO_HIDE_CONTROL_BAR_KEY: "liaAutoHideControlBar:v1",

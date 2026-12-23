@@ -1,5 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
-const { readActiveProfile } = require("./page-helpers.cjs");
+const { readActiveProfile, problems, STORAGE_PROBLEM } = require("./page-helpers.cjs");
 
 // Keyboard copy and paste: Cmd/Ctrl+C copies a selection; Cmd/Ctrl+V on the
 // page pastes Lia's full copy, or plain-text links, into the open profile.
@@ -577,16 +577,10 @@ test("a failed uploaded-icon check reports the storage error and pastes nothing"
       failing ? Object.assign(new Error("Read failed"), { name: "StorageError" }) : report(operation)
     );
   }, { key: SESSION_KEY, text });
-  // The alert blocks the page, so it is dismissed as soon as it opens.
-  const alerts = [];
-  liaPage.on("dialog", (dialog) => {
-    alerts.push(dialog.message());
-    void dialog.dismiss();
-  });
   await writeClipboard(liaPage, text);
   await focusPage(liaPage);
   await pasteKeys(liaPage);
-  await expect.poll(() => alerts).toEqual([expect.stringContaining("Lia could not access browser storage.")]);
+  await expect(problems(liaPage)).toHaveText([STORAGE_PROBLEM]);
   expect((await readActiveProfile(liaPage)).tiles).toEqual([]);
 });
 
@@ -692,8 +686,6 @@ test("with Online features off pasted links keep their hostnames and look nothin
 
 test("a failed title save is reported once and saves no later titles", async ({ liaPage }) => {
   await grantClipboard(liaPage);
-  const alerts = [];
-  liaPage.on("dialog", (dialog) => { alerts.push(dialog.message()); return dialog.dismiss(); });
   await liaPage.evaluate(() => {
     // The first four titles arrive together; the rest arrive after that
     // save has failed.
@@ -719,9 +711,8 @@ test("a failed title save is reported once and saves no later titles", async ({ 
     };
     window.releaseTitles();
   });
-  await expect.poll(() => alerts.length).toBe(1);
+  await expect(problems(liaPage)).toHaveText([STORAGE_PROBLEM]);
   await liaPage.waitForTimeout(500);
-  expect(alerts).toEqual([expect.stringContaining("Lia could not access browser storage.")]);
   expect(await liaPage.evaluate(() => window.failedWrites)).toBe(1);
   expect(await titles(liaPage)).toEqual(hosts);
 });
@@ -785,10 +776,8 @@ test("titles that arrive close together share a save", async ({ liaPage }) => {
   expect(await liaPage.evaluate(() => window.titleSaves)).toBeLessThanOrEqual(2);
 });
 
-test("another tab's change while titles save keeps that change, retries, and shows no alert", async ({ liaPage, context, extensionId }) => {
+test("another tab's change while titles save keeps that change, retries, and shows no failure", async ({ liaPage, context, extensionId }) => {
   await grantClipboard(liaPage);
-  const alerts = [];
-  liaPage.on("dialog", (dialog) => { alerts.push(dialog.message()); return dialog.dismiss(); });
   await liaPage.evaluate(() => {
     const arrived = new Promise((resolve) => { window.releaseTitles = resolve; });
     lookUpShortcutTitle = async (url) => { await arrived; return `Page of ${new URL(url).hostname}`; };
@@ -817,7 +806,7 @@ test("another tab's change while titles save keeps that change, retries, and sho
 
   await expect.poll(() => titles(liaPage)).toEqual(["Renamed elsewhere", "Page of two.example"]);
   expect((await readActiveProfile(liaPage)).tiles.map((tile) => tile.title)).toEqual(["Renamed elsewhere", "Page of two.example"]);
-  expect(alerts).toEqual([]);
+  await expect(problems(liaPage)).toHaveCount(0);
 });
 
 test("saving a pasted shortcut's other fields in the editor keeps a page title that arrived meanwhile", async ({ liaPage }) => {

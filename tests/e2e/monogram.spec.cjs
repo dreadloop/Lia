@@ -388,12 +388,12 @@ test("configuration export and import preserve explicit monogram fields", async 
   await liaPage.locator("#deleteTileButton").click();
   await expect(liaPage.locator(".tile").filter({ hasText: "Mono Roundtrip" })).toHaveCount(0);
 
-  liaPage.on("dialog", async (dialog) => dialog.accept());
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();
   await liaPage.locator("#importExportButton").click();
   await liaPage.locator("#importConfigButton").click();
   await liaPage.locator("#importFileInput").setInputFiles(exportPath);
+  await liaPage.locator("#importConfirmDialog").getByRole("button", { name: "Replace everything" }).click();
 
   await expect(liaPage.locator(".tile").filter({ hasText: "Mono Roundtrip" })).toHaveCount(1);
   expect(await storedTileByTitle(liaPage, "Mono Roundtrip")).toMatchObject({

@@ -35,7 +35,7 @@ function createSwitchHarness({ loadProfileRecord, saveProfileRecords, storedActi
   };
   const context = {
     state,
-    alert: (message) => alerts.push(message),
+    showProblemNotification: (message) => alerts.push(message),
     releaseIconAtlas() {},
     clearGridDimensionPreview: () => {},
     dismissShortcutUndoNotification: () => {},

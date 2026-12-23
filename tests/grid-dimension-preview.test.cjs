@@ -369,19 +369,19 @@ test("widget visibility messages name the cause that blocks placement", () => {
   const { widgetUnavailableMessage } = loadFunctions(["widgetUnavailableMessage"]).policy;
   assert.equal(
     widgetUnavailableMessage("Notes", "3×3", "Move Search to make room", "peer"),
-    "Notes needs an available 3×3 area. Move Search to make room, or increase the grid size."
+    "Notes needs a free 3×3 area. Move Search to make room, or increase the grid size."
   );
   assert.equal(
     widgetUnavailableMessage("Search", "5×1", "Move Notes to make room", "peer"),
-    "Search needs an available 5×1 area. Move Notes to make room, or increase the grid size."
+    "Search needs a free 5×1 area. Move Notes to make room, or increase the grid size."
   );
   assert.equal(
     widgetUnavailableMessage("Notes", "3×3", "Move Search", "shortcuts"),
-    "Notes needs an available 3×3 area. Increase the grid size or remove shortcuts before showing it."
+    "Notes needs a free 3×3 area. Increase the grid size or delete shortcuts."
   );
   assert.equal(
     widgetUnavailableMessage("Notes", "3×3", "Move Search", "size"),
-    "Notes needs an available 3×3 area. Increase the grid size."
+    "Notes needs a free 3×3 area. Increase the grid size."
   );
 });
 

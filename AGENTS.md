@@ -244,8 +244,7 @@ The unseen IDs live in the installation-local `liaUnseenShortcuts:v1` key,
 capped at 625 with the oldest dropped first, never in profile records, so
 marking never triggers a cross-tab profile refresh. The key is never exported
 or imported. The mark is cosmetic: its writes never delay an add, and a failed
-write is logged, never reported through `reportStorageError` or the storage
-alert. A seen shortcut leaves storage but keeps its dot in that page until the
+write is logged, never reported through `reportStorageError` or its message. A seen shortcut leaves storage but keeps its dot in that page until the
 page unloads; dragging, opening, editing, chord-selecting, or right-clicking
 one clears it at once. Every Lia tab shows dots for IDs any tab adds, and keeps
 a dot it has drawn after another tab removes that ID, even while a profile
@@ -277,6 +276,14 @@ target, or a failed save slides it back. Nothing is saved or marked until the
 commit.
 
 (Mechanism: [ARCHITECTURE.md, Move previews](docs/ARCHITECTURE.md#move-previews).)
+
+### Messages
+
+Lia never uses browser `alert`, `confirm`, `prompt`, or form bubbles. Show a
+problem under its field, in the open dialog or menu, or as a notification. When
+the user must answer before continuing, use a Lia dialog.
+
+(Mechanism: [ARCHITECTURE.md, Messages and notifications](docs/ARCHITECTURE.md#messages-and-notifications).)
 
 ### Keyboard shortcuts sheet
 
@@ -418,9 +425,9 @@ unreferenced, then inactive-profile, then protected active or staged data.
 Cache metadata is shared across tabs. Saves merge with the stored copy instead
 of replacing it, and a tab deletes an orphaned response only after checking the
 freshly stored metadata. A failed cache metadata write must never surface
-through the single-shot storage alert, so a recoverable cache miss can never
-mask a real profile-data save failure. Do not re-route these failures to
-`reportStorageError` without a product decision.
+through `reportStorageError`, so a recoverable cache miss never claims that a
+change was not saved. Do not re-route these failures without a product
+decision.
 
 (Mechanism: [ARCHITECTURE.md, Uploaded-asset pipeline](docs/ARCHITECTURE.md#uploaded-asset-pipeline),
 [Shortcut deletion and Undo](docs/ARCHITECTURE.md#shortcut-deletion-and-undo),

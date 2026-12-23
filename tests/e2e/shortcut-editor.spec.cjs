@@ -1,5 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
-const { revealControls, addShortcut, openShortcutEditor, readActiveProfile, syntheticPngUpload } = require("./page-helpers.cjs");
+const { revealControls, addShortcut, openShortcutEditor, readActiveProfile, syntheticPngUpload, dialogError, DIALOG_STORAGE_PROBLEM } = require("./page-helpers.cjs");
 
 // Adding and editing shortcuts: title autofill, icon previews, uploads, and Undo.
 // These scenarios require saved shortcuts rather than a fresh empty profile.
@@ -114,7 +114,7 @@ test("URL prompt padding stays open after required-field validation", async ({ l
   await liaPage.evaluate(() => openUrlPrompt());
   const modal = liaPage.locator("#urlPromptDialog");
   await modal.getByRole("button", { name: "Next", exact: true }).click();
-  expect(await liaPage.locator("#urlPromptInput").evaluate(input => input.validity.valueMissing)).toBe(true);
+  await expect(liaPage.locator("#urlPromptInputError")).toHaveText("Enter a web address.");
   const bounds = await modal.boundingBox();
   await liaPage.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height - 8);
   await expect(modal).toBeVisible();
@@ -325,8 +325,6 @@ test("a deletion notification can be dismissed with an exit animation", async ({
 for (const failureType of ['StorageError', 'DataLimitError']) {
   test(`bulk-add ${failureType} reports failure and retains the draft`, async ({ liaPage }) => {
     const baseline = await readActiveProfile(liaPage);
-    const messages = [];
-    liaPage.on('dialog', async dialog => { messages.push(dialog.message()); await dialog.accept(); });
     await liaPage.evaluate(failureType => {
       window.auditUnhandled = [];
       window.addEventListener('unhandledrejection', event => window.auditUnhandled.push(String(event.reason)));
@@ -339,7 +337,7 @@ for (const failureType of ['StorageError', 'DataLimitError']) {
     await liaPage.locator('#bulkAddButton').click();
     await liaPage.locator('#bulkUrlsInput').fill('https://bulk-failure.test/');
     await liaPage.locator('#bulkAddSubmitButton').click();
-    await expect.poll(() => messages.length).toBe(1);
+    await expect(dialogError(liaPage)).toHaveText(failureType === 'StorageError' ? DIALOG_STORAGE_PROBLEM : 'Synthetic bulk-add failure');
     await expect(liaPage.locator('#bulkAddDialog')).toBeVisible();
     await expect(liaPage.locator('#bulkUrlsInput')).toHaveValue('https://bulk-failure.test/');
     await expect(liaPage.locator('#bulkAddSubmitButton')).toBeEnabled();

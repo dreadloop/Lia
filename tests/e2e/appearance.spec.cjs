@@ -1,5 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
-const { revealControls, readActiveProfile, syntheticPngUpload } = require("./page-helpers.cjs");
+const { revealControls, readActiveProfile, syntheticPngUpload, problems, STORAGE_PROBLEM } = require("./page-helpers.cjs");
 
 // Glass paints its tint as the top background layer, over the grain tile.
 function glassTint(rgba) {
@@ -509,11 +509,6 @@ for (const failureType of ["StorageError", "DataLimitError"]) {
       iconSize: state.settings.iconSize,
       profileId: state.activeProfileId
     }));
-    const alerts = [];
-    liaPage.on("dialog", async (dialog) => {
-      alerts.push(dialog.message());
-      await dialog.accept();
-    });
     await revealControls(liaPage);
     await liaPage.locator("#settingsButton").click();
     await liaPage.evaluate((failureType) => {
@@ -525,7 +520,9 @@ for (const failureType of ["StorageError", "DataLimitError"]) {
       slider.value = String(value);
       slider.dispatchEvent(new Event("input", { bubbles: true }));
     }, baseline.iconSize + 5);
-    await expect.poll(() => alerts.length).toBe(1);
+    await expect(problems(liaPage)).toHaveText([
+      failureType === "StorageError" ? STORAGE_PROBLEM : "Synthetic settings failure"
+    ]);
     await expect(liaPage.locator("#iconSizeSlider")).toHaveValue(String(baseline.iconSize));
     await expect(liaPage.locator("#iconSizeValue")).toHaveText(String(baseline.iconSize));
     const savedSize = await liaPage.evaluate(async (profileId) => {
@@ -536,7 +533,6 @@ for (const failureType of ["StorageError", "DataLimitError"]) {
     await liaPage.reload();
     await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
     expect(await liaPage.evaluate(() => state.settings.iconSize)).toBe(baseline.iconSize);
-    expect(alerts).toHaveLength(1);
   });
 }
 

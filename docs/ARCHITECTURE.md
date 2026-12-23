@@ -414,8 +414,8 @@ Save new and Save to validate the form like Save and read it through
 `readEditorDraft()` and `editorDraftTile()`, which Save shares, so a new upload
 is stored once as an asset. Save new keeps the typed name without " copy";
 Save to passes the edits to `copyShortcuts()`, whose result says the shortcut
-here is unchanged; when the destination stores nothing, it says why in an
-alert and the editor stays open with the edits. Neither writes to the original,
+here is unchanged; when the destination stores nothing, it says why in the
+editor, which stays open with the edits. Neither writes to the original,
 and Save new still adds its shortcut if another tab deletes the original while
 an upload is stored. All three wait, disabled, while a chosen icon is read.
 
@@ -439,7 +439,7 @@ size and positions before the first step, even when a later step grew the grid.
 A slider that had focus keeps it across each save through
 `withControlsDisabled`.
 Using a notification is not a click outside an open flyout
-(`handleDocumentClick`), so a grid Undo leaves the settings menu open with the
+(`handleDocumentClick`), and neither is closing a failure, so a grid Undo leaves the settings menu open with the
 sliders at the restored size, and focus returns to the slider whose dimension
 changed. If the menu was closed first, focus returns to the Settings button.
 
@@ -757,7 +757,7 @@ may overlap the other, and only a resize may slide the other (see
 `placementBlocker` classifies the cause with shortcuts ignored. It reports
 `shortcuts` if the widget would fit beside the peer where it is now, `peer` if
 both fit together only with the peer elsewhere, and `size` otherwise. The
-visibility alert and the grid-size refusal use it to name the peer instead of
+visibility message and the grid-size refusal use it to name the peer instead of
 blaming shortcuts. Notes is a profile-scoped, local-only record; its draft
 autosaves through the serialized active-profile queue, while committed state
 advances only after the profile write succeeds. Presentation-only renders never
@@ -812,7 +812,7 @@ The save-error row overlays the bottom of the card. The text area reserves
 caret keeps it above the row, and when the row appears while the caret is at
 the end of the text, the note scrolls to its new end. A transient
 text-save failure retries once after one second before exposing the local Retry
-control and storage alert. Quota, size, and unexpected errors surface
+control and the storage message. Quota, size, and unexpected errors surface
 immediately. Concurrent flushes share the result; profile transitions wait for
 the latest draft, while the delay leaves the storage queue free. A failed text
 save keeps the draft; a failed Notes drop restores the committed position.
@@ -1119,7 +1119,7 @@ such a change in this tab commits while a shared save waits, that save is
 refused and the rest of its titles save again without the changed shortcut.
 When another tab's change makes the save conflict, it waits for the refresh
 the conflict queued and tries once more; a second conflict drops those titles
-with a console warning instead of the alert that asks the user to try again,
+with a console warning instead of the message that asks the user to try again,
 because the user asked for no save. Any other failed save stops the add's
 remaining lookups and is reported once.
 
@@ -1180,7 +1180,9 @@ save: both handlers pass `retainIf` down to `persistProfileStorage`, which
 checks it under the storage lock just before writing. A write that has started
 finishes, and the view follows it. A faded Undo confirms through
 `showProfileCopyNotification`, because nothing on screen named it, and a
-failure that offers Try again brings the Undo notification back. A grid step
+failure that offers Try again brings the Undo notification back, with the
+failure mark and no countdown (`offerShortcutUndoRetry`). An Undo that can no
+longer work closes, and a failure notification says why. A grid step
 merges into a pending grid Undo only while its notification shows. There is
 no redo: the record is gone once Undo runs.
 
@@ -1255,7 +1257,7 @@ with Lia as `openerTabId`, so the tabs land in order right after Lia as
 Cmd/Ctrl-click would place them. Neither call needs the `tabs` permission. If
 `chrome.tabs.getCurrent()` fails, the tabs take Chrome's default placement. The
 first rejected `create` stops the loop without a retry, so the opened tabs stay
-and nothing opens out of order; that result shows in the notification, while
+and nothing opens out of order; that result shows as a failure, while
 full success only updates `#selectionStatus`. Like a shortcut click, Open is
 ordinary navigation: it checks no online-features consent and Lia requests
 nothing. The selection and the view stay, and focus returns to Open.
@@ -1331,7 +1333,8 @@ profile, so a deleted original cannot take a copy's icon with it. A conflict
 retries once with fresh records; a second one reaches the user, nothing is
 written, and the tab refreshes. The source record, the view, and the selection
 never change. The result reuses the profile-duplicate notification
-(`showProfileCopyNotification`); a copy from the editor closes it once the
+(`showProfileCopyNotification`), and an unreadable destination shows as a
+failure; a copy from the editor closes it once the
 result is known, so the notification is not hidden behind the modal; that
 includes too little room and an unreadable destination. A thrown error, such as
 a conflict or a failed write, leaves the editor open. There is no Undo.
@@ -1461,8 +1464,8 @@ two visible windows can mark and clear at the same moment, and the lock keeps
 one from erasing the other's change without ever waiting on a profile write.
 Nothing awaits these writes. A failed write puts its batch back ahead of any
 newer change and tries once more after a second; a second failure is logged
-with `console.warn`. Neither reaches `reportStorageError`, because a lost dot is cosmetic and must not hide
-a real save failure behind the single-shot alert.
+with `console.warn`. Neither reaches `reportStorageError`, because a lost dot
+is cosmetic and its message would say that a change may not be saved.
 
 The storage listener takes the key out of each notification before profile
 synchronization sees it, and the key's writes record no expected change for
@@ -1564,6 +1567,43 @@ focuses the control a dialog names, or the dialog itself by default:
 
 An already open dialog keeps its focus. A new dialog needs a row in the focus
 table in `tests/e2e/dialog-focus.spec.cjs`, which fails until it has one.
+
+### Messages and notifications
+
+Lia never calls `alert` or `confirm` and shows no browser form bubbles. The
+end-to-end fixture fails a test that opens a browser dialog.
+
+A message goes where the user is looking. A problem with one field sits under
+that field (`setFieldError`), marks it `aria-invalid`, and clears when the user
+types. `reportProblem` puts any other failure above the buttons of the open
+dialog (`setDialogError`), because an open modal makes the page behind it
+inert. With no dialog open, or one with no place for a message, it shows a
+notification. A dialog that gains a message keeps its top edge and grows
+downward (`growDialog`), so its fields stay under the pointer. It moves up only
+as far as it must to keep its buttons in the window.
+
+A failure notification (`showProblemNotification`) has a red mark and stays
+until the user closes it. At most three show, the oldest leaving first, and a
+failure that happens again moves to the front instead of adding a copy. The
+stored notice about pages that were not added never leaves to make room. Setup
+and the Online features dialog have their own place for a failed save and add
+no notification. After a failed save, focus returns to the button that started
+it (`focusKeeper`). A storage failure suggests reloading only as a notification,
+because a reload would lose what the user typed in an open dialog. Results
+and ordinary refusals, such as a full grid or a paste with no links, have no
+mark and use `showProfileCopyNotification`, which can carry one button. All of
+them share the stack described under [Copy and paste](#copy-and-paste).
+
+Two things happen before the user can act and must be read, so `showNotice`
+puts them in a dialog that only Close or Escape dismisses: damaged data that
+Lia repaired, shown after the first render, and an export that leaves
+something out.
+
+Importing a configuration opens `#importConfirmDialog` over the Import dialog,
+which CSS hides meanwhile. It compares the profile and shortcut counts of the
+stored data and the file, and can export the current configuration first. Only
+**Replace everything** continues; Cancel, Escape, and a click outside return to
+Import.
 
 ### Keyboard shortcuts sheet
 
@@ -1839,8 +1879,8 @@ cached it without this tab knowing yet.
 
 Cache metadata writes are disposable too. A failed write is logged to the
 console. It is not reported through
-`reportStorageError`, whose single-shot storage alert is reserved for real
-profile-data failures, so a recoverable cache miss can never mask one.
+`reportStorageError`, whose message is reserved for real profile-data
+failures.
 
 A failed read or decode deletes a cached icon, icon atlas, background, or
 background derivative as unreadable, except while the page is unloading.
@@ -2086,12 +2126,13 @@ worker for every extension storage write, and the listener returns at once for
 other keys.
 
 The menu cannot prevent a click that lands between a grid filling and the flag
-reaching the worker. In that case the drain acknowledges the request and writes
-`liaPendingNotice:v1`. After a drain triggered by a storage change, each open tab
-calls `showPendingNoticeWhenVisible`. A visible tab shows the notice now, and a
-hidden tab registers one `visibilitychange` listener and shows it when it next
-becomes visible. `showPendingNotice` reads and removes the key under the
-`lia-profile-store` lock before it calls `alert`, so only one tab shows it.
+reaching the worker. In that case `storePendingNotice` writes
+`liaPendingNotice:v1` before the drain acknowledges the request. The notice
+names one page or counts several, by request ID, so a request that is retried
+counts once. The user is on another page then, so the notice stays stored until
+they close it: `syncPendingNotice` shows it as a failure in every open tab and
+in each new one, and closing it in one tab removes the key, which closes it in
+the others.
 
 ## Visual conventions
 

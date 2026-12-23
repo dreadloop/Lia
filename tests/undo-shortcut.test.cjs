@@ -170,8 +170,6 @@ test("the undo shortcut presses Undo while the notification offers it", () => {
 test("the undo shortcut leaves the key alone when there is nothing to undo", () => {
   const cases = [
     { pending: { pendingShortcutDeletion: null, pendingLayoutUndo: null } },
-    // A failure message hides the button.
-    { button: { hidden: true } },
     // An Undo is already saving.
     { button: { disabled: true } },
     { notification: { hidden: true }, button: { disabled: true } },

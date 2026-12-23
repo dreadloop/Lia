@@ -31,7 +31,7 @@ titles and remote images.
 | `liaFailedIconUrls:v1` | Icons that failed for a lasting reason (HTTP 4xx except 408 and 429, or a rejected image), kept for 24 hours. Temporary failures stay in tab memory |
 | `liaPendingAddRequests:v1` | Context-menu requests awaiting a new-tab page |
 | `liaUnseenShortcuts:v1` | Installation-local IDs of shortcuts added but not yet seen, oldest first, capped at 625; only IDs, no titles or URLs; never exported or imported; a failed write is logged and a missing or unreadable value means none |
-| `liaPendingNotice:v1` | Deferred user notice. The tab that removes it under the profile-store lock shows it |
+| `liaPendingNotice:v1` | Which pages **Add page to Lia** could not add because the grid was full: a message with one page's title or a count, and up to 100 request IDs. Every tab shows it until the user closes it, which removes it. Never exported or imported |
 | `liaContextMenuState:v1` | Installation-local `{ profileId, full }` flag that the page rewrites when the active profile's grid gains or loses its last free cell. The service worker greys out the context-menu item while `full` is true for the active profile. Derived state, never exported or imported; a failed write is logged and a missing or unreadable value means enabled |
 | `liaCorruptProfilesBackup:v1` | Bounded recovery copy when damaged data is repaired |
 
@@ -259,7 +259,9 @@ imported profile that did not set its own theme. Older exports that carried
 `autoHideControlBar` on each profile's settings are accepted too: the active (or
 first) profile's value is promoted to the configuration root during import.
 Configuration import replaces
-the full existing configuration only after confirmation.
+the full existing configuration only after a confirmation that compares what is
+stored now with what the file holds and offers to export the current
+configuration first.
 
 Exports are sensitive backup files. They can expose browsing destinations,
 profile names, preferences, custom provider templates, and uploaded images.

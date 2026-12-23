@@ -167,10 +167,8 @@ test("Gradient and Solid color retain their own patterns across reload and save 
     await expect.poll(() => liaPage.evaluate(() => state.activeProfile.settings.bgType)).toBe(parent);
     await liaPage.evaluate(() => {
       globalThis.originalPatternSave = saveProfileRecord;
-      storageErrorReported = false;
       saveProfileRecord = async () => { throw namedError("StorageError", "Synthetic pattern save failure"); };
     });
-    liaPage.once("dialog", dialog => dialog.accept());
     await pattern.selectOption("hstripes");
     await expect(pattern).toHaveValue(expected);
     await expect(liaPage.locator("body")).toHaveClass(new RegExp(`bg-texture-${expected}`));
@@ -288,10 +286,8 @@ test("arrow keys choose gradient presets and a failed save restores the committe
 
   await liaPage.evaluate(() => {
     globalThis.originalGradientSave = saveProfileRecord;
-    storageErrorReported = false;
     saveProfileRecord = async () => { throw namedError("StorageError", "Synthetic gradient save failure"); };
   });
-  liaPage.once("dialog", dialog => dialog.accept());
   await swatch(liaPage, "Ember").click();
   await expect(liaPage.getByRole("radio", { name: "Berry" })).toBeChecked();
   await expect.poll(async () => (await artwork(liaPage)).base).toBe("rgb(22, 15, 28)");

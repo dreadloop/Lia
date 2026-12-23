@@ -1,17 +1,11 @@
 const { test, expect } = require("./fixtures.cjs");
-const { revealControls, addShortcut, openShortcutEditor, readActiveProfile } = require("./page-helpers.cjs");
+const { revealControls, addShortcut, openShortcutEditor, readActiveProfile, dialogError } = require("./page-helpers.cjs");
 
 // Configuration import and export.
 // These scenarios require saved shortcuts rather than a fresh empty profile.
 test.use({ seedShortcuts: true });
 
 test("an invalid configuration import leaves the current profile untouched", async ({ liaPage }) => {
-  let alertMessage = "";
-  liaPage.once("dialog", async (dialog) => {
-    alertMessage = dialog.message();
-    await dialog.accept();
-  });
-
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();
   await liaPage.locator("#importExportButton").click();
@@ -22,7 +16,7 @@ test("an invalid configuration import leaves the current profile untouched", asy
     buffer: Buffer.from('{"format":"not-lia","version":2}')
   });
 
-  await expect.poll(() => alertMessage).not.toBe("");
+  await expect(dialogError(liaPage)).toHaveText("This isn't a Lia export file.");
   await expect(liaPage.locator(".tile")).toHaveCount(5);
 });
 
@@ -102,15 +96,17 @@ test('confirmed configuration replacement works after reload with unopened inact
   await liaPage.reload();
   await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
   const result = await liaPage.evaluate(async payload => {
-    const messages = [], originalAlert = alert, originalConfirm = confirm;
-    globalThis.alert = message => messages.push(message);
-    globalThis.confirm = () => true;
+    const messages = [];
+    const original = { confirmConfigImport, showProfileCopyNotification, reportProblem };
+    confirmConfigImport = async () => true;
+    showProfileCopyNotification = message => messages.push(message);
+    reportProblem = message => messages.push(message);
     try {
       importKind = 'config';
       await handleImportFile(new File([JSON.stringify(payload)], 'synthetic.json', { type: 'application/json' }));
       const stored = await storageGet(profileRecordKey(payload.profiles[0].id));
       return { messages, title: stored.tiles[0].title };
-    } finally { globalThis.alert = originalAlert; globalThis.confirm = originalConfirm; }
+    } finally { ({ confirmConfigImport, showProfileCopyNotification, reportProblem } = original); }
   }, payload);
   expect(result).toEqual({ messages: ['Configuration imported.'], title: 'Imported title' });
 });
@@ -151,16 +147,18 @@ test("a cancelled configuration import keeps the existing view and reports no su
     const payload = { format: EXPORT_FORMAT, version: EXPORT_VERSION, type: "config", assets: [], profiles,
       activeProfileId: oldProfile, profilesEnabled: state.profilesEnabled,
       controlBarPosition: state.controlBarPosition, autoHideControlBar: state.autoHideControlBar };
-    const originalFlush = flushNotesDraft, originalAlert = alert, originalConfirm = confirm;
+    const originalFlush = flushNotesDraft;
     const messages = [];
     flushNotesDraft = async () => false;
-    globalThis.alert = message => messages.push(message);
-    globalThis.confirm = () => true;
+    const original = { confirmConfigImport, showProfileCopyNotification, reportProblem };
+    confirmConfigImport = async () => true;
+    showProfileCopyNotification = message => messages.push(message);
+    reportProblem = message => messages.push(message);
     try {
       openImportDialog("config");
       await handleImportFile(new File([JSON.stringify(payload)], "synthetic.json"));
       return { messages, sameProfile: state.activeProfileId === oldProfile, stillOpen: importDialog.open };
-    } finally { flushNotesDraft = originalFlush; globalThis.alert = originalAlert; globalThis.confirm = originalConfirm; }
+    } finally { flushNotesDraft = originalFlush; ({ confirmConfigImport, showProfileCopyNotification, reportProblem } = original); }
   });
   expect(result).toEqual({ messages: [], sameProfile: true, stillOpen: true });
 });
@@ -195,12 +193,15 @@ test("a configuration export round-trips multiple profiles and widget state", as
   expect(exportPath).toBeTruthy();
 
   await addShortcut(liaPage, "roundtrip-change.test", "Temporary change");
-  liaPage.on("dialog", async (dialog) => dialog.accept());
   await revealControls(liaPage);
   await liaPage.locator("#settingsButton").click();
   await liaPage.locator("#importExportButton").click();
   await liaPage.locator("#importConfigButton").click();
   await liaPage.locator("#importFileInput").setInputFiles(exportPath);
+  await expect(liaPage.locator("#importSummaryNow")).toHaveText("2 profiles, 6 shortcuts");
+  await expect(liaPage.locator("#importSummaryFile")).toHaveText(/^2 profiles, 5 shortcuts, exported /);
+  await liaPage.locator("#importConfirmDialog").getByRole("button", { name: "Replace everything" }).click();
+  await expect(liaPage.locator("#profileCopyMessage")).toHaveText("Configuration imported.");
 
   await expect.poll(() => liaPage.evaluate(async () => {
     const values = await chrome.storage.local.get("liaProfilesIndex:v3");
@@ -217,16 +218,15 @@ test("a configuration export round-trips multiple profiles and widget state", as
 test('an unsuccessful Notes save prevents an incomplete export', async ({ liaPage }) => {
   const result = await liaPage.evaluate(async () => {
     let downloaded = false;
-    const originalSave = saveProfileRecord, originalDownload = downloadExport, originalAlert = alert;
+    const originalSave = saveProfileRecord, originalDownload = downloadExport;
     saveProfileRecord = async () => { throw namedError('StorageError', 'Quota exceeded'); };
     downloadExport = () => { downloaded = true; };
-    globalThis.alert = () => {};
     try {
       state.notesDraft = 'Keep this draft';
       state.notesDraftRevision++;
       await exportConfig();
       return { downloaded, draft: state.notesDraft, committed: state.notesWidget.text, failed: state.notesSaveFailed };
-    } finally { saveProfileRecord = originalSave; downloadExport = originalDownload; globalThis.alert = originalAlert; }
+    } finally { saveProfileRecord = originalSave; downloadExport = originalDownload; }
   });
   expect(result).toEqual({ downloaded: false, draft: 'Keep this draft', committed: '', failed: true });
 });

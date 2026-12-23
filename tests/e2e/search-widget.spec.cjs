@@ -218,10 +218,8 @@ test("custom search and chatbot URLs are validated, named, and retained", async 
   await liaPage.locator("#customSearchUrl").fill("http://search.private-finder.com/?q=%s");
   await liaPage.locator("#saveSearchConfigButton").click();
   await expect(liaPage.locator("#searchConfigDialog")).toHaveAttribute("open", "");
-  await expect(liaPage.locator("#customSearchUrl")).toHaveJSProperty(
-    "validationMessage",
-    "Enter a valid HTTPS URL."
-  );
+  await expect(liaPage.locator("#customSearchUrlError")).toHaveText("Enter a valid HTTPS URL.");
+  await expect(liaPage.locator("#customSearchUrl")).toBeFocused();
 
   await liaPage.locator("#customSearchUrl").fill("https://search.private-finder.com/?q=%s");
   await expect(liaPage.locator("#customSearchName")).toHaveValue("Private Finder");

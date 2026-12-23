@@ -90,6 +90,27 @@
       && !new URL(value).hostname.includes("%");
   }
 
+  // Why a canonical URL can't be added, for the message under the field it was
+  // typed in, or "" when it can. The fields stop typing at the limit, so a
+  // link only passes it once encoded, and the message says so.
+  function shortcutUrlProblem(value, maxLength) {
+    if (!value) return "Enter a web address.";
+    if (isAddableShortcutUrl(value, maxLength)) return "";
+    if (value.length > maxLength) {
+      const [length, limit] = [value.length, maxLength].map((count) => count.toLocaleString("en-US"));
+      return `This link is too long. Lia stores it as ${length} characters, and the limit is ${limit}.`;
+    }
+    let protocol = "";
+    try {
+      ({ protocol } = new URL(value));
+    } catch {
+      // Not a URL at all.
+    }
+    return !protocol || SUPPORTED_SHORTCUT_PROTOCOLS.has(protocol)
+      ? "This isn't a web address. Try one like example.com."
+      : "Shortcuts can only open http:// and https:// links.";
+  }
+
   // The background worker caches this URL ahead of a context-menu add, so the
   // page and the worker must derive the same favicon address.
   function faviconForUrl(parsedUrl) {
@@ -103,6 +124,7 @@
     faviconForUrl,
     isAddableShortcutUrl,
     isSupportedShortcutUrl,
-    normalizeShortcutUrl
+    normalizeShortcutUrl,
+    shortcutUrlProblem
   });
 }));

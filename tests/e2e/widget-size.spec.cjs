@@ -1,5 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
-const { readActiveProfile } = require("./page-helpers.cjs");
+const { problems, readActiveProfile } = require("./page-helpers.cjs");
 
 // Resizing Search and Notes from their settings dialogs.
 test.use({ seedShortcuts: true });
@@ -498,7 +498,7 @@ test("Undo refuses once another tab changes the layout", async ({ liaPage, conte
   const changed = await storedLayout(liaPage);
 
   await liaPage.locator("#shortcutUndoButton").click();
-  await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Could not undo because the layout changed.");
+  await expect(problems(liaPage)).toHaveText(["Could not undo because the layout changed."]);
   await expect(liaPage.locator("#shortcutUndoButton")).toBeHidden();
   expect(await storedLayout(liaPage)).toEqual(changed);
 });

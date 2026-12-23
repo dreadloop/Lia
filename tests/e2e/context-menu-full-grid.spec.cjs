@@ -1,9 +1,10 @@
 const { test, expect } = require('./fixtures.cjs');
+const { problems } = require('./page-helpers.cjs');
 
 const STATE_KEY = 'liaContextMenuState:v1';
 const NOTICE_KEY = 'liaPendingNotice:v1';
 const QUEUE_KEY = 'liaPendingAddRequests:v1';
-const NOTICE = 'Grid is full. Increase the grid size in Settings before adding another shortcut.';
+const NOTICE = '"Race" was not added because the grid is full.';
 
 async function resizeGrid(page, columns, rows) {
   await page.evaluate(async ({ columns, rows }) => {
@@ -61,14 +62,6 @@ async function queueRequest(context, page) {
   }, { key: QUEUE_KEY, profileId });
 }
 
-function collectAlerts(page, alerts = []) {
-  page.on('dialog', async (dialog) => {
-    alerts.push(dialog.message());
-    await dialog.accept();
-  });
-  return alerts;
-}
-
 async function storedKey(page, key) {
   return page.evaluate(async (name) => (await chrome.storage.local.get(name))[name] ?? null, key);
 }
@@ -116,49 +109,45 @@ test('the flag is not part of the exported configuration', async ({ liaPage }) =
   expect(exported).not.toContain('"full"');
 });
 
-test('a request that races a full grid alerts once in an already-open tab', async ({ context, liaPage }) => {
-  const alerts = collectAlerts(liaPage);
+async function openSecondTab(context, extensionId) {
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/newtab.html`);
+  await page.locator('#controlBar:not(.is-loading)').waitFor();
+  return page;
+}
+
+test('a request that races a full grid says which page was not added until the notice is closed', async ({ context, liaPage }) => {
   await fillGrid(liaPage);
   await queueRequest(context, liaPage);
-  await expect.poll(() => alerts).toEqual([NOTICE]);
-  expect(await storedKey(liaPage, QUEUE_KEY)).toEqual([]);
-  expect(await storedKey(liaPage, NOTICE_KEY)).toBeNull();
-  await liaPage.waitForTimeout(500);
-  expect(alerts).toHaveLength(1);
-});
-
-test('two open tabs show the full-grid notice once between them', async ({ context, extensionId, liaPage }) => {
-  const second = await context.newPage();
-  await second.goto(`chrome-extension://${extensionId}/newtab.html`);
-  await second.locator('#controlBar:not(.is-loading)').waitFor();
-  const alerts = [];
-  collectAlerts(liaPage, alerts);
-  collectAlerts(second, alerts);
-  await fillGrid(liaPage);
-  await expect.poll(() => second.evaluate(() => state.tiles.length)).toBe(5);
-
-  await queueRequest(context, liaPage);
-  await expect.poll(() => alerts.length).toBeGreaterThan(0);
-  await liaPage.waitForTimeout(700);
-  expect(alerts).toEqual([NOTICE]);
-  expect(await storedKey(liaPage, NOTICE_KEY)).toBeNull();
-});
-
-test('a hidden tab keeps the notice until it becomes visible', async ({ context, liaPage }) => {
-  const alerts = collectAlerts(liaPage);
-  await fillGrid(liaPage);
-  await liaPage.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
-  });
-  await queueRequest(context, liaPage);
-  await expect.poll(() => storedKey(liaPage, NOTICE_KEY)).not.toBeNull();
+  await expect(problems(liaPage)).toHaveText([NOTICE]);
   await expect.poll(() => storedKey(liaPage, QUEUE_KEY)).toEqual([]);
-  expect(alerts).toEqual([]);
 
-  await liaPage.evaluate(() => {
-    delete document.visibilityState;
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
-  await expect.poll(() => alerts).toEqual([NOTICE]);
-  expect(await storedKey(liaPage, NOTICE_KEY)).toBeNull();
+  // The user may have been on another page, so a new tab still says it.
+  await liaPage.reload();
+  await expect(problems(liaPage)).toHaveText([NOTICE]);
+  await liaPage.locator('.problem-notification button').click();
+  await expect(problems(liaPage)).toHaveCount(0);
+  await expect.poll(() => storedKey(liaPage, NOTICE_KEY)).toBeNull();
+  await liaPage.reload();
+  await liaPage.locator('#controlBar:not(.is-loading)').waitFor();
+  await liaPage.waitForTimeout(300);
+  await expect(problems(liaPage)).toHaveCount(0);
+});
+
+test('closing the full-grid notice in one tab closes it in the others', async ({ context, extensionId, liaPage }) => {
+  await fillGrid(liaPage);
+  const second = await openSecondTab(context, extensionId);
+  await queueRequest(context, liaPage);
+  await expect(problems(liaPage)).toHaveText([NOTICE]);
+  await expect(problems(second)).toHaveText([NOTICE]);
+  await second.locator('.problem-notification button').click();
+  await expect(problems(liaPage)).toHaveCount(0);
+});
+
+test('pages refused one after another share one notice', async ({ context, liaPage }) => {
+  await fillGrid(liaPage);
+  await queueRequest(context, liaPage);
+  await expect(problems(liaPage)).toHaveText([NOTICE]);
+  await queueRequest(context, liaPage);
+  await expect(problems(liaPage)).toHaveText(['2 pages were not added because the grid is full.']);
 });

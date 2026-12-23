@@ -1,5 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
-const { readActiveProfile } = require("./page-helpers.cjs");
+const { readActiveProfile, dialogError } = require("./page-helpers.cjs");
 
 // Copy to: copies shortcuts from the open profile into another profile, from
 // the shortcut editor or the selection bar.
@@ -195,16 +195,11 @@ test("Save to that stores nothing keeps the editor open with its edits", async (
   await openEditorFor(liaPage, "alpha");
   const dialog = liaPage.locator("#tileDialog");
   await liaPage.locator("#tileTitle").fill("Alpha notes");
-  const alerts = [];
-  liaPage.on("dialog", async (alert) => {
-    alerts.push(alert.message());
-    await alert.accept();
-  });
 
   // Work already has the link.
   await dialog.getByRole("button", { name: "Save to", exact: true }).click();
   await liaPage.getByRole("menu", { name: "Save to profile" }).getByRole("menuitem", { name: "Work" }).click();
-  await expect.poll(() => alerts).toEqual(["Work already has this link. Nothing was saved there."]);
+  await expect(dialogError(liaPage)).toHaveText("Work already has this link. Nothing was saved there.");
   await expect(dialog).toHaveAttribute("open", "");
   await expect(liaPage.locator("#tileTitle")).toHaveValue("Alpha notes");
   await expect(dialog.getByRole("button", { name: "Save to", exact: true })).toBeEnabled();
@@ -230,8 +225,7 @@ test("Save to that stores nothing keeps the editor open with its edits", async (
   const homeBefore = await storedProfile(liaPage, home);
   await dialog.getByRole("button", { name: "Save to", exact: true }).click();
   await liaPage.getByRole("menu", { name: "Save to profile" }).getByRole("menuitem", { name: "Home" }).click();
-  await expect.poll(() => alerts.length).toBe(2);
-  expect(alerts[1]).toBe("Home has no room for this shortcut.");
+  await expect(dialogError(liaPage)).toHaveText("Home has no room for this shortcut.");
   await expect(dialog).toHaveAttribute("open", "");
   await expect(liaPage.locator("#tileTitle")).toHaveValue("Alpha notes");
 
@@ -368,18 +362,11 @@ test("a destination that keeps changing reports the conflict and copies nothing"
       return result;
     };
   }, { work });
-  const dialogs = [];
-  liaPage.on("dialog", async (dialog) => {
-    dialogs.push(dialog.message());
-    await dialog.accept();
-  });
 
   await openEditorFor(liaPage, "alpha");
   await liaPage.locator("#copyTileButton").click();
   await menu(liaPage).getByRole("menuitem", { name: "Work" }).click();
-  await expect.poll(() => dialogs).toEqual([
-    "Lia changed in another tab. This change was not saved. Wait for this page to update, then try again."
-  ]);
+  await expect(dialogError(liaPage)).toHaveText("Lia changed in another tab, so this was not saved. Try again.");
   expect((await storedProfile(liaPage, work)).tiles).toEqual([]);
   // The editor stays open for another try.
   await expect(liaPage.locator("#tileDialog")).toHaveAttribute("open", "");

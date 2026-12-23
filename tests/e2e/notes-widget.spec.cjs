@@ -1,5 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
-const { readActiveProfile } = require("./page-helpers.cjs");
+const { readActiveProfile, problems, STORAGE_PROBLEM } = require("./page-helpers.cjs");
 
 // The Notes widget: autosave, failed-save recovery, and retries.
 // These scenarios require saved shortcuts rather than a fresh empty profile.
@@ -51,11 +51,6 @@ test("Notes enables from Widgets, autosaves locally, and retains reversible colo
 });
 
 test("a failed Notes flush cannot misroute an add for a newly created external profile", async ({ liaPage }) => {
-  const alerts = [];
-  liaPage.on("dialog", async (dialog) => {
-    alerts.push(dialog.message());
-    await dialog.accept();
-  });
   const originalId = await liaPage.evaluate(async () => {
     const originalId = state.activeProfileId;
     const destination = {
@@ -102,7 +97,7 @@ test("a failed Notes flush cannot misroute an add for a newly created external p
   expect(result.indexIds).toEqual([originalId, "e2e-external-profile"]);
   expect(result.activeId).toBe("e2e-external-profile");
   expect(result.hotId).toBe(result.activeId);
-  expect(alerts).toHaveLength(1);
+  await expect(problems(liaPage)).toHaveText([STORAGE_PROBLEM]);
 });
 
 test("Notes retains a failed draft through theme and resize, and Retry persists it", async ({ liaPage }) => {
@@ -162,8 +157,6 @@ for (const failures of [1, 2]) {
       await handleNotesVisibilityChange();
       const original = saveProfileRecord;
       globalThis.notesAttempts = 0;
-      globalThis.notesAlerts = [];
-      globalThis.alert = message => notesAlerts.push(message);
       saveProfileRecord = async (...args) => {
         notesAttempts++;
         if (notesAttempts <= failures) throw Object.assign(new Error('temporary storage failure'), { name: 'StorageError' });
@@ -175,7 +168,7 @@ for (const failures of [1, 2]) {
     }, failures);
     await liaPage.waitForFunction(() => notesAttempts === 1);
     await expect(liaPage.locator('#notesSaveStatus')).toBeHidden();
-    expect(await liaPage.evaluate(() => notesAlerts)).toEqual([]);
+    await expect(problems(liaPage)).toHaveCount(0);
     // Blur and another flush share the delayed attempt; typing updates its text.
     await liaPage.locator('#notesInput').fill('Latest retry text');
     await liaPage.evaluate(() => { void flushNotesDraft().catch(reportStorageChangeError); });
@@ -183,10 +176,10 @@ for (const failures of [1, 2]) {
     expect(await liaPage.evaluate(() => notesAttempts)).toBe(2);
     if (failures === 1) {
       await expect(liaPage.locator('#notesSaveStatus')).toBeHidden();
-      expect(await liaPage.evaluate(() => notesAlerts)).toEqual([]);
+      await expect(problems(liaPage)).toHaveCount(0);
     } else {
       await expect(liaPage.locator('#notesSaveStatus')).toBeVisible();
-      expect(await liaPage.evaluate(() => notesAlerts.length)).toBe(1);
+      await expect(problems(liaPage)).toHaveText([STORAGE_PROBLEM]);
       await expect(liaPage.locator('#notesInput')).toHaveValue('Latest retry text');
       await liaPage.getByRole('button', { name: 'Retry saving Notes' }).click();
       await expect(liaPage.locator('#notesSaveStatus')).toBeHidden();

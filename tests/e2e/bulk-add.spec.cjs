@@ -1,4 +1,5 @@
 const { test, expect } = require('./fixtures.cjs');
+const { dialogError, DIALOG_STORAGE_PROBLEM } = require('./page-helpers.cjs');
 
 const HINT = 'One URL per line';
 
@@ -161,8 +162,6 @@ test('the longest bulk-add status does not resize the dialog', async ({ liaPage 
 });
 
 test('a failed bulk-add save keeps the dialog, the text, and the committed tiles', async ({ liaPage }) => {
-  const alerts = [];
-  liaPage.on('dialog', async (alert) => { alerts.push(alert.message()); await alert.accept(); });
   await liaPage.evaluate(() => {
     saveProfileRecord = async () => { throw namedError('StorageError', 'Synthetic write failure'); };
   });
@@ -170,7 +169,7 @@ test('a failed bulk-add save keeps the dialog, the text, and the committed tiles
   const text = 'https://one.test/\nftp://invalid.test/';
   await liaPage.locator('#bulkUrlsInput').fill(text);
   await liaPage.locator('#bulkAddSubmitButton').click();
-  await expect.poll(() => alerts.length).toBe(1);
+  await expect(dialogError(liaPage)).toHaveText(DIALOG_STORAGE_PROBLEM);
   await expect(liaPage.locator('#bulkAddDialog')).toBeVisible();
   await expect(liaPage.locator('#bulkUrlsInput')).toHaveValue(text);
   await expect(liaPage.locator('#bulkUrlsHint')).toHaveText(HINT);

@@ -127,6 +127,11 @@ const DIALOG_FOCUS = [
     await pressOn(page, '#importExportButton');
     await pressOn(page, '#importConfigButton');
   }],
+  ['importConfirmDialog', 'importConfirmCancel', (page) => page.evaluate(() => {
+    openImportDialog('config');
+    void confirmConfigImport({ profiles: [state.activeProfile] }, 'synthetic.json');
+  })],
+  ['noticeDialog', 'closeNoticeButton', (page) => page.evaluate(() => showNotice('Synthetic notice', ['Something happened.']))],
   ['dataTransferStatus', 'dataTransferStatus', (page) => page.evaluate(() => {
     runDataTransfer('Exporting…', () => new Promise(() => {}), { showImmediately: true });
   })],
@@ -170,6 +175,7 @@ const DIALOG_FOCUS = [
 // Confirm buttons have no IDs; these name them for the table.
 const FOCUS_TARGETS = {
   profileDeleteCancel: '#profileDeleteDialog [data-close-profile-delete]',
+  importConfirmCancel: "#importConfirmDialog button[value='cancel']",
   openSelectionCancel: "#openSelectionDialog button[value='cancel']"
 };
 

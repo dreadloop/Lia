@@ -1,5 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
-const { readActiveProfile } = require("./page-helpers.cjs");
+const { problems, readActiveProfile } = require("./page-helpers.cjs");
 
 // Undo after a grid shrink that moved shortcuts or widgets.
 
@@ -238,6 +238,6 @@ test("grid Undo refuses once another tab changes the layout", async ({ liaPage, 
   const changed = await storedLayout(liaPage);
 
   await liaPage.locator("#shortcutUndoButton").click();
-  await expect(liaPage.locator("#shortcutUndoMessage")).toHaveText("Could not undo because the layout changed.");
+  await expect(problems(liaPage)).toHaveText(["Could not undo because the layout changed."]);
   expect(await storedLayout(liaPage)).toEqual(changed);
 });

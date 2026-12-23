@@ -118,10 +118,7 @@ test("loadProfilesState batches the profile record with cache metadata when incl
 
 test("pending-add startup drain surfaces failures instead of swallowing them", () => {
   const source = extractFunction("bindSecondaryListeners");
-  assert.match(
-    source,
-    /processPendingAddRequests\(\)\.then\(showPendingNotice\)\.catch\(reportStorageChangeError\)/
-  );
+  assert.match(source, /processPendingAddRequests\(\)\.then\(.*\)\.catch\(reportStorageChangeError\)/);
   assert.doesNotMatch(source, /\.catch\(\(\) => \{\}\)/);
 });
 

@@ -1,5 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
-const { addShortcut, revealControls } = require("./page-helpers.cjs");
+const { addShortcut, revealControls, problems } = require("./page-helpers.cjs");
 
 // Newly added shortcuts show a dot before their label until they are seen.
 // The unseen IDs live in one installation-local key.
@@ -447,8 +447,6 @@ test("past 625 unseen shortcuts the oldest IDs drop first", async ({ liaPage }) 
 
 test("a failed mark write is silent and the add still succeeds", async ({ liaPage }) => {
   await setPageVisible(liaPage, false);
-  const dialogs = [];
-  liaPage.on("dialog", (dialog) => { dialogs.push(dialog.message()); void dialog.dismiss(); });
   await liaPage.evaluate((key) => {
     const original = storageSet;
     storageSet = (name, value) => (name === key
@@ -458,8 +456,7 @@ test("a failed mark write is silent and the add still succeeds", async ({ liaPag
   await addShortcut(liaPage, "https://quiet.example/", "Quiet");
   await expect(tileFor(liaPage, "Quiet")).toHaveClass(/is-new/);
   await liaPage.waitForTimeout(300);
-  expect(dialogs).toEqual([]);
-  expect(await liaPage.evaluate(() => storageErrorReported)).toBe(false);
+  await expect(problems(liaPage)).toHaveCount(0);
   expect(await storedUnseen(liaPage)).toBeUndefined();
   expect(await liaPage.evaluate(() => state.tiles.some((tile) => tile.title === "Quiet"))).toBe(true);
 });
@@ -482,8 +479,6 @@ test("a failed mark write is tried once more", async ({ liaPage }) => {
 
 test("a failed add shows no dot and stores no mark", async ({ liaPage }) => {
   await setPageVisible(liaPage, false);
-  const dialogs = [];
-  liaPage.on("dialog", (dialog) => { dialogs.push(dialog.message()); void dialog.dismiss(); });
   await liaPage.evaluate(() => {
     saveProfileRecord = async () => { throw namedError("StorageConflictError", "Lia changed in another tab.", "external-storage"); };
   });
@@ -497,7 +492,7 @@ test("a failed add shows no dot and stores no mark", async ({ liaPage }) => {
       grid.dispatchEvent(new DragEvent(type, { dataTransfer, clientX: point.x, clientY: point.y, bubbles: true, cancelable: true }));
     }
   });
-  await expect.poll(() => dialogs.length).toBe(1);
+  await expect(problems(liaPage)).toHaveText(["Lia changed in another tab."]);
   await expect(liaPage.locator(".tile")).toHaveCount(0);
   expect(await liaPage.evaluate(() => newShortcutIds.size)).toBe(0);
   expect(await storedUnseen(liaPage)).toBeUndefined();

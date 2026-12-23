@@ -303,6 +303,13 @@ Save to that stores nothing keeps the editor open with its edits.
 whose shortcut is deleted there becomes an Add that brings it back with the edits,
 and edits it again if the shortcut comes back.
 
+`tests/e2e/messages.spec.cjs` checks where Lia's messages appear (under a field,
+in the open dialog or menu, or as a notification), that failures stay until
+closed, stack to three, and never repeat, that Change grid size opens the
+setting, and the import confirmation, including Export first and every way to
+cancel. The shared fixture fails any browser test in which Lia opens a native
+`alert` or `confirm`.
+
 `tests/e2e/new-shortcut-reveal.spec.cjs` checks that on a grid larger than
 the window, the Add dialog and bulk add scroll the board to show the shortcut
 they add.
@@ -603,8 +610,12 @@ Chromium version and list any checks you could not perform:
   and verify subsequent saves finish; restore the tab and check its complete view.
   Automated regressions suspend frame callbacks and control visibility explicitly.
 - Export and re-import one profile.
-- Export a full configuration, change data, import it, confirm the overwrite,
-  and compare the restored state.
+- Export a full configuration, change data, and import it. Check the
+  counts, select **Export first**, then **Replace everything**, and compare the
+  restored state.
+- Save an invalid link in the shortcut editor, add to a full grid, and import
+  a file that is not a Lia export. Each message appears in Lia's own style beside
+  what caused it, in both themes, with every button in view in a short window.
 - Open two Lia tabs, change data in one, and confirm the other synchronizes.
 - Test remote images online, then open a new tab offline and confirm cached
   content behaves as documented.
@@ -653,6 +664,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Copy to another profile | `shortcut-copy-policy.js`, `app.js`, `newtab.html`, `styles.css` | context-menu writes to inactive profiles, asset cleanup, cross-tab conflicts, `tests/e2e/shortcut-copy.spec.cjs` |
 | Copy and paste | `shortcut-copy-policy.js`, `app.js` | selection keys, bulk add, active-profile saves, asset cleanup, `tests/e2e/shortcut-paste.spec.cjs` |
 | New shortcut marks | `new-shortcut-policy.js`, `app.js`, `styles.css`, `newtab.html` | every add path, Undo, imports, tile drag and selection, cross-tab sync, `tests/e2e/new-shortcut-mark.spec.cjs` |
+| Messages and notifications | `app.js`, `newtab.html`, `styles.css` | every dialog and menu that reports a problem, the notification stack, `tests/e2e/messages.spec.cjs` |
 | Move previews | `app.js`, `styles.css` | Search, Notes, and group drags, widget size drafts, grid slider scrub and release, cancel and failed saves, `tests/e2e/move-preview.spec.cjs` |
 | Widget edge resize | `widget-layout-policy.js`, `app.js`, `styles.css`, `newtab.html` | the resize cursor, and no edge cursor during other drags and selection, pushing and moving the other widget (corner pushes, moves over shortcuts, dragging back), Undo and Cmd+Z, Escape and blur cancels, a release after another tab changed the layout, auto-scroll, the settings Size controls, the settings buttons' click areas, `tests/e2e/widget-edge-resize.spec.cjs` |
 | Moved shortcut marks | `widget-layout-policy.js`, `app.js`, `styles.css`, `newtab.html` | grid resize, widget resize and drop, Search and Notes toggles, group drop, Undo, `tests/moved-shortcut-marks.test.cjs`, `tests/e2e/moved-shortcut-mark.spec.cjs` |

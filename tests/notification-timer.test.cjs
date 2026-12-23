@@ -59,6 +59,7 @@ function createHarness() {
     profileCopyNotification: notifications.copy,
     profileCopyMessage: fakeElement(),
     profileCopyStatus: fakeElement(),
+    profileCopyActionButton: fakeElement(),
     labelShortcutUndoButton: () => {},
     showStackedNotification: (element) => { element.hidden = false; },
     removeStackedNotification: (element) => removed.push(element),
@@ -276,4 +277,37 @@ test("each notification keeps its own countdown", () => {
   harness.advance(3000);
   assert.equal(leaving(copy), true);
   assert.equal(leaving(undo), false);
+});
+
+test("a held notification outlasts hover and its old countdown until it starts again", () => {
+  const h = createHarness();
+  h.showUndo();
+  vm.runInContext("shortcutUndoTimer.hold()", h.sandbox);
+  h.notifications.undo.emit("pointerenter");
+  h.notifications.undo.emit("pointerleave");
+  h.advance(60_000);
+  assert.equal(h.notifications.undo.hidden, false);
+  assert.equal(leaving(h.notifications.undo), false);
+  h.showUndo();
+  h.advance(6_000);
+  assert.equal(h.notifications.undo.hidden, true);
+});
+
+test("a result with a button lasts 5 seconds, and its button closes it before acting", () => {
+  const h = createHarness();
+  const events = [];
+  h.sandbox.showProfileCopyNotification("The grid is full.", {
+    action: { label: "Change grid size", run: () => events.push(leaving(h.notifications.copy)) }
+  });
+  h.flushMicrotasks();
+  assert.equal(h.sandbox.profileCopyActionButton.hidden, false);
+  assert.equal(h.sandbox.profileCopyActionButton.textContent, "Change grid size");
+  h.advance(4_900);
+  assert.equal(leaving(h.notifications.copy), false);
+  h.sandbox.profileCopyActionButton.onclick({});
+  assert.deepEqual(events, [true]);
+  h.advance(200);
+  // The next result has no button.
+  h.showCopy();
+  assert.equal(h.sandbox.profileCopyActionButton.hidden, true);
 });

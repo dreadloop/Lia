@@ -71,7 +71,19 @@ function syntheticPngUpload(name = 'synthetic.png') {
   ) };
 }
 
+const STORAGE_PROBLEM = "Browser storage failed, so your last change may not be saved. Reload this tab, then try again.";
+// Reloading would lose what was typed, so a dialog does not suggest it.
+const DIALOG_STORAGE_PROBLEM = "Browser storage failed, so this may not be saved. Try again.";
+
+// The failure notifications on the page, oldest first.
+const problems = (page) => page.locator(".problem-notification .profile-copy-message");
+const dialogError = (page) => page.locator("dialog[open] .dialog-error:not(:empty)");
+
 module.exports = {
+  STORAGE_PROBLEM,
+  DIALOG_STORAGE_PROBLEM,
+  dialogError,
+  problems,
   revealControls,
   addShortcut,
   openShortcutEditor,

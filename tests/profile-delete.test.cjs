@@ -70,7 +70,7 @@ function createDeleteHarness({
       state.activeProfile = candidate;
     },
     renderProfilesMenu: () => {},
-    alert: message => alerts.push(message),
+    setDialogError: message => alerts.push(message),
     scheduleProfileAssetCleanup: () => {}
   };
   vm.createContext(context);
@@ -161,13 +161,14 @@ test("deleting the active profile explains itself when no other profile can open
     }
   });
 
-  await context.handleDeleteProfile("A");
+  // false keeps the dialog open, with the reason in it.
+  assert.equal(await context.handleDeleteProfile("A"), false);
 
   assert.equal(state.activeProfileId, "A");
   assert.deepEqual(commits, []);
   assert.deepEqual(removedRecords, []);
   assert.equal(alerts.length, 1);
-  assert.match(alerts[0], /could not delete this profile/);
+  assert.match(alerts[0], /This profile was not deleted/);
 });
 
 test("a newer switch while a fallback loads stops the delete without a message", async () => {

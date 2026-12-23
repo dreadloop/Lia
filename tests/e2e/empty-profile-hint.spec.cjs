@@ -1,4 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
+const { problems, STORAGE_PROBLEM } = require("./page-helpers.cjs");
 
 const key = "liaEmptyProfileHintDismissed:v1";
 const hint = page => page.locator("#emptyProfileHint");
@@ -112,13 +113,11 @@ test("dismissal persists across reload, profiles, and tabs without entering expo
   });
   expect(JSON.stringify(payload)).not.toContain(key);
   await liaPage.evaluate(async ({ payload, key }) => {
-    const confirmImport = confirm;
-    globalThis.confirm = () => true;
-    try {
-      importKind = "config";
-      await handleImportFile(new File([JSON.stringify({ ...payload, [key]: false })], "synthetic.json", { type: "application/json" }));
-    } finally { globalThis.confirm = confirmImport; }
+    importKind = "config";
+    void handleImportFile(new File([JSON.stringify({ ...payload, [key]: false })], "synthetic.json", { type: "application/json" }));
   }, { payload, key });
+  await liaPage.locator("#importConfirmDialog").getByRole("button", { name: "Replace everything" }).click();
+  await expect(liaPage.locator("#profileCopyNotification")).toContainText("Configuration imported");
   await expect(hint(liaPage)).toBeHidden();
   expect(await liaPage.evaluate(key => storageGet(key), key)).toBe(true);
   await other.close();
@@ -139,12 +138,9 @@ test("failed dismissal keeps the hint visible and allows retry", async ({ liaPag
   await dismiss.click();
   await expect(dismiss).toBeDisabled();
   await expect(hint(liaPage)).toBeVisible();
-  const alert = liaPage.waitForEvent("dialog");
   const rejectedWrite = liaPage.evaluate(() => { rejectHintWrite(); });
-  const dialog = await alert;
-  expect(dialog.message()).toContain("Lia could not access browser storage");
-  await dialog.accept();
   await rejectedWrite;
+  await expect(problems(liaPage)).toHaveText([STORAGE_PROBLEM]);
   await expect(dismiss).toBeEnabled();
   await expect(hint(liaPage)).toBeVisible();
   expect(await liaPage.evaluate(key => storageGet(key), key)).not.toBe(true);

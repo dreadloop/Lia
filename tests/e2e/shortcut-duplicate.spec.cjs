@@ -1,5 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
-const { readActiveProfile } = require("./page-helpers.cjs");
+const { readActiveProfile, dialogError } = require("./page-helpers.cjs");
 
 // Fills every free cell except `leaveFree`, keeping Search where it is.
 // Returns the grid size so the test can name cells.
@@ -46,13 +46,8 @@ test("a duplicate lands in the free cell nearest its original", async ({ liaPage
 test("duplicating on a full grid shows the grid-full message and adds nothing", async ({ liaPage }) => {
   await fillGrid(liaPage, []);
   const before = (await readActiveProfile(liaPage)).tiles.length;
-  const message = liaPage.waitForEvent("dialog").then(async (dialog) => {
-    const text = dialog.message();
-    await dialog.accept();
-    return text;
-  });
   await duplicateAt(liaPage, 0, 0);
-  expect(await message).toMatch(/^Grid is full\./);
+  await expect(dialogError(liaPage)).toHaveText("The grid is full. Increase the grid size in Settings, or delete a shortcut.");
   expect((await readActiveProfile(liaPage)).tiles.length).toBe(before);
 });
 
@@ -97,13 +92,8 @@ test("Save new with an invalid URL says so and keeps the editor open", async ({ 
   await edit.locator("xpath=ancestor::*[contains(@class, 'tile')][1]").hover();
   await edit.click();
   await liaPage.locator("#tileUrl").fill("ftp://site.test/");
-  const message = liaPage.waitForEvent("dialog").then(async (alert) => {
-    const text = alert.message();
-    await alert.accept();
-    return text;
-  });
   await liaPage.locator("#tileDialog").getByRole("button", { name: "Save new", exact: true }).click();
-  expect(await message).toMatch(/^Enter an HTTP\(S\) shortcut URL/);
+  await expect(liaPage.locator("#tileUrlError")).toHaveText("Shortcuts can only open http:// and https:// links.");
   await expect(liaPage.locator("#tileDialog")).toHaveAttribute("open", "");
   expect((await readActiveProfile(liaPage)).tiles).toEqual(before);
 });

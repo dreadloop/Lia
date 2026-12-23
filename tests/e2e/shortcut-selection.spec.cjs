@@ -403,7 +403,6 @@ test("a failed group move or delete leaves every shortcut where it was", async (
   await chordClick(liaPage, "alpha", "beta");
   const alpha = await center(liaPage, "alpha");
   const beta = await center(liaPage, "beta");
-  liaPage.on("dialog", (dialog) => dialog.dismiss());
   await liaPage.evaluate(() => {
     globalThis.restoreWrite = storageSetItems;
     storageSetItems = async () => { throw namedError("StorageError", "Synthetic group failure"); };
@@ -513,7 +512,6 @@ test("deleting focused shortcuts moves focus to Undo, and undoing a group move r
 
 test("the bar's Delete button hands focus to Undo, or keeps it after a failed delete", async ({ liaPage }) => {
   await seedGrid(liaPage, [["alpha", 0, 0], ["beta", 1, 0], ["gamma", 2, 0]]);
-  liaPage.on("dialog", (dialog) => dialog.dismiss());
   await chordClick(liaPage, "alpha");
   await liaPage.locator("#deleteSelectionButton").focus();
   await liaPage.evaluate(() => {

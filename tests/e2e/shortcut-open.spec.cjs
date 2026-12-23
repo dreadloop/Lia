@@ -1,5 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
-const { readActiveProfile } = require("./page-helpers.cjs");
+const { problems, readActiveProfile } = require("./page-helpers.cjs");
 
 // Open in the selection bar opens every selected shortcut in a background
 // tab, in reading order, right after Lia's tab.
@@ -179,9 +179,7 @@ test("Open stops at the first tab that fails and reports how many opened", async
 
   await openButton(liaPage).click();
 
-  await expect(liaPage.locator("#profileCopyMessage"))
-    .toHaveText("Opened 3 of 5 shortcuts. Lia could not open the rest.");
-  await expect(liaPage.locator("#profileCopyNotification")).toBeVisible();
+  await expect(problems(liaPage)).toHaveText(["Opened 3 of 5 shortcuts. Lia could not open the rest."]);
   // No retry, and nothing after the failure.
   expect(await liaPage.evaluate(() => window.tabCreateCalls())).toBe(4);
   // A tab whose load the test aborted reports no address until its error page
@@ -241,7 +239,7 @@ test("a new window that fails to open opens nothing and says so", async ({ liaPa
     chrome.tabs.create = () => Promise.reject(new Error("Tabs must not be used"));
   });
   await openButton(liaPage).click({ modifiers: ["Shift"] });
-  await expect(liaPage.locator("#profileCopyMessage")).toHaveText("Lia could not open your shortcuts.");
+  await expect(problems(liaPage)).toHaveText(["Lia could not open your shortcuts."]);
   expect(await otherWindows(liaPage)).toEqual([]);
   expect(await liaPage.evaluate(() => state.selection.size)).toBe(3);
 });

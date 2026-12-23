@@ -1,4 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
+const { problems } = require("./page-helpers.cjs");
 
 async function openFreshPage(context, extensionId) {
   const page = context.pages()[0] || await context.newPage();
@@ -43,6 +44,23 @@ test("engine selection stays local and survives local-only onboarding with Searc
   // Observe deferred work as well as the synchronous choice handlers.
   await page.waitForTimeout(500);
   expect(requests).toEqual([]);
+});
+
+test("a failed setup save shows only in its step, and Enter tries again", async ({ context, extensionId }) => {
+  const page = await openFreshPage(context, extensionId);
+  await page.locator("#startOnboardingButton").click();
+  await page.evaluate(() => {
+    window.originalWrite = storageSetItems;
+    storageSetItems = async () => { throw namedError("StorageError", "Synthetic setup failure"); };
+  });
+  const next = page.locator("#onboardingSetupStep").getByRole("button", { name: "Continue" });
+  await next.click();
+  await expect(page.locator("#onboardingSetupError")).toHaveText("Lia could not save these choices. Try again.");
+  await expect(problems(page)).toHaveCount(0);
+  await expect(next).toBeFocused();
+  await page.evaluate(() => { storageSetItems = originalWrite; });
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#onboardingConnectedStep")).toBeVisible();
 });
 
 test("a pending or failed setup write cannot commit the engine and keeps the choice for retry", async ({ context, extensionId }) => {
@@ -120,11 +138,11 @@ test("onboarding imports keep custom search providers and separate connected-fea
     } }],
     activeProfileId: state.activeProfileId, profilesEnabled: false
   }));
-  page.on("dialog", dialog => dialog.accept());
   await page.locator("#importOnboardingButton").click();
   await page.locator("#importFileInput").setInputFiles({
     name: "synthetic-setup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(payload))
   });
+  await page.locator("#importConfirmDialog").getByRole("button", { name: "Replace everything" }).click();
   await expect(page.locator("#onboardingConnectedStep")).toBeVisible();
   expect(await storedEngine(page)).toBe("custom");
   expect(await page.evaluate(async () => (await chrome.storage.local.get("liaConnectedFeaturesConsent:v1"))["liaConnectedFeaturesConsent:v1"])).toBeUndefined();

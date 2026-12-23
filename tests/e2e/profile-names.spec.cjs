@@ -1,5 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
-const { revealControls } = require("./page-helpers.cjs");
+const { revealControls, problems } = require("./page-helpers.cjs");
 
 // Unnamed profiles, which show their place in the list, and numbered copies.
 test.use({ seedShortcuts: true });
@@ -103,8 +103,6 @@ test("a name is permanent once saved, and an empty one keeps the profile unnamed
 test("naming the open profile in one tab does not block a save in another", async ({ context, extensionId, liaPage }) => {
   await addProfiles(liaPage, 1);
   const otherTab = await openLia(context, extensionId);
-  const messages = [];
-  otherTab.on("dialog", (dialog) => { messages.push(dialog.message()); void dialog.accept(); });
   expect(await otherTab.evaluate(() => state.activeProfile.unnamed)).toBe(true);
 
   await liaPage.evaluate(() => renameProfile(state.activeProfileId, "Profile 2"));
@@ -113,7 +111,7 @@ test("naming the open profile in one tab does not block a save in another", asyn
     state.settings.iconSize = 80;
     await saveSettings();
   });
-  expect(messages).toEqual([]);
+  await expect(problems(otherTab)).toHaveCount(0);
   expect(await storedMarkers(liaPage)).toEqual([false, false]);
 });
 
@@ -122,10 +120,10 @@ test("unnamed profiles survive a configuration export and import, and a single p
   const result = await liaPage.evaluate(async () => {
     const files = [];
     const messages = [];
-    const original = { downloadExport, alert: globalThis.alert, confirm: globalThis.confirm };
+    const original = { downloadExport, confirmConfigImport, showProfileCopyNotification };
     downloadExport = (payload, filename) => files.push({ payload: JSON.parse(JSON.stringify(payload)), filename });
-    globalThis.alert = (message) => messages.push(message);
-    globalThis.confirm = () => true;
+    showProfileCopyNotification = (message) => messages.push(message);
+    confirmConfigImport = async () => true;
     const importFile = async (kind, payload) => {
       importKind = kind;
       await handleImportFile(new File([JSON.stringify(payload)], "synthetic.json", { type: "application/json" }));
@@ -151,9 +149,7 @@ test("unnamed profiles survive a configuration export and import, and a single p
         olderMarkers: state.profiles.map((profile) => profile.unnamed === true)
       };
     } finally {
-      downloadExport = original.downloadExport;
-      globalThis.alert = original.alert;
-      globalThis.confirm = original.confirm;
+      ({ downloadExport, confirmConfigImport, showProfileCopyNotification } = original);
     }
   });
   expect(result).toEqual({
@@ -162,7 +158,7 @@ test("unnamed profiles survive a configuration export and import, and a single p
     afterConfig: ["Default", "Profile 2"],
     afterProfile: ["Default", "Profile 2", "Profile 3"],
     markers: [false, true, true],
-    messages: ["Configuration imported.", 'Profile "Profile 3" imported.', "Configuration imported."],
+    messages: ["Configuration imported.", 'Imported "Profile 3". Turn on Enable profiles in Settings to open it.', "Configuration imported."],
     olderMarkers: [false, false]
   });
 });

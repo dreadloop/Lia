@@ -173,11 +173,13 @@ test("declining destructive configuration import leaves existing data untouched"
     validateProfileExport: () => {
       throw new Error("profile validation should not run");
     },
-    confirm: () => false,
+    importDialog: {},
+    clearDialogError() {},
+    confirmConfigImport: async () => false,
     applyImportedConfig: async () => {
       applications += 1;
     },
-    alert: () => {
+    reportProblem: () => {
       alerts += 1;
     },
     importFileInput: { value: "selected" }
@@ -199,17 +201,42 @@ test("declining destructive configuration import leaves existing data untouched"
   assert.equal(context.importFileInput.value, "");
 });
 
-test("export warnings name unreadable profiles with correct plurals and keep the image copy", () => {
-  const alerts = [];
-  const { policy } = loadFunctions(["reportExportWarnings"], { alert: (message) => alerts.push(message) });
+test("an incomplete export lists every missing part, and a complete one says nothing", () => {
+  const notices = [];
+  const { policy } = loadFunctions(["reportExportWarnings"], {
+    showNotice: (title, _paragraphs, items) => notices.push([title, ...items])
+  });
   policy.reportExportWarnings([], 0);
+  assert.deepEqual(notices, []);
   policy.reportExportWarnings([], 1);
-  policy.reportExportWarnings([], 2);
-  policy.reportExportWarnings(['Background in profile "A"'], 1);
-  assert.equal(alerts[0], "1 profile could not be read and is not in this backup.");
-  assert.equal(alerts[1], "2 profiles could not be read and are not in this backup.");
-  assert.equal(alerts.length, 3);
-  assert.match(alerts[2], /^1 profile could not be read and is not in this backup\.\n\nExport created with one missing uploaded image\./);
+  policy.reportExportWarnings(['Background of profile "A"'], 2);
+  assert.deepEqual(notices, [
+    ["This export is incomplete", "1 profile that could not be read"],
+    ["This export is incomplete", "2 profiles that could not be read", 'Background of profile "A"']
+  ]);
+});
+
+test("the import summary counts profiles and shortcuts and skips an unreadable date", () => {
+  const { importSummary } = loadFunctions(["importSummary"], { Date }).policy;
+  assert.equal(importSummary(1, 1), "1 profile, 1 shortcut");
+  assert.equal(importSummary(3, 1200, "2026-12-03T12:00:00.000Z"), "3 profiles, 1,200 shortcuts, exported Dec\u00a03,\u00a02026");
+  for (const exportedAt of ["not a date", 5, null, {}]) {
+    assert.equal(importSummary(2, 0, exportedAt), "2 profiles, 0 shortcuts");
+  }
+});
+
+test("a wrong import file says what it is and where it belongs", () => {
+  const { policy, ...sandbox } = loadFunctions(["validateExportHeader"], {
+    EXPORT_FORMAT: "lia-export", EXPORT_VERSION: 2, importReturnToOnboarding: false, Error
+  });
+  const file = (overrides) => ({ format: "lia-export", version: 2, type: "config", ...overrides });
+  policy.validateExportHeader(file(), "config");
+  for (const payload of [null, {}, [], file({ format: "other" }), file({ type: "bookmarks" })]) {
+    assert.throws(() => policy.validateExportHeader(payload, "config"), /This isn't a Lia export file\./);
+  }
+  assert.throws(() => policy.validateExportHeader(file({ version: 9 }), "config"), /made by a version of Lia/);
+  assert.throws(() => policy.validateExportHeader(file(), "profile"), /Import it under Everything instead/);
+  assert.throws(() => policy.validateExportHeader(file({ type: "profile" }), "config"), /Import it under One profile instead/);
 });
 
 test('size labels use decimal MB matching the enforced byte limits', () => {
@@ -313,7 +340,9 @@ test("a configuration import cancelled by Notes cannot announce success or advan
   const { policy } = loadFunctions(["handleImportFile"], {
     importKind: "config", importReturnToOnboarding: true,
     MAX_IMPORT_FILE_BYTES: 1000, LARGE_TRANSFER_INDICATOR_BYTES: 1000,
-    importFileInput: input, confirm: () => true, alert: message => alerts.push(message),
+    importFileInput: input, importDialog: {}, clearDialogError() {},
+    confirmConfigImport: async () => true,
+    reportProblem: message => alerts.push(message), showProfileCopyNotification: message => alerts.push(message),
     runDataTransfer: async (_message, operation) => operation(),
     validateConfigExport: payload => payload, applyImportedConfig: async () => false,
     closeImportDialog: () => assert.fail("A cancelled import must stay open"),
@@ -324,20 +353,20 @@ test("a configuration import cancelled by Notes cannot announce success or advan
   assert.equal(input.value, "");
 });
 
-test("a configuration import lets its board paint before announcing success", async () => {
+test("a configuration import announces success once its dialog has closed", async () => {
   const events = [];
   const { policy } = loadFunctions(["handleImportFile"], {
     importKind: "config", importReturnToOnboarding: false,
     MAX_IMPORT_FILE_BYTES: 1000, LARGE_TRANSFER_INDICATOR_BYTES: 1000,
-    importFileInput: {}, confirm: () => true, alert: (message) => events.push(message),
+    importFileInput: {}, importDialog: {}, clearDialogError() {},
+    confirmConfigImport: async () => true, showProfileCopyNotification: (message) => events.push(message),
     runDataTransfer: async (_message, operation) => operation(),
     validateConfigExport: (payload) => payload,
     applyImportedConfig: async () => { events.push("commit"); return true; },
-    scheduleProfileViewCommit: async (commit) => { events.push("frame"); commit(); },
     closeImportDialog: () => events.push("close")
   });
   await policy.handleImportFile({ size: 2, text: async () => "{}" });
-  assert.deepEqual(events, ["commit", "frame", "Configuration imported.", "close"]);
+  assert.deepEqual(events, ["commit", "close", "Configuration imported."]);
 });
 
 test("a blocked Notes flush cancels configuration replacement before entering its save queue", async () => {

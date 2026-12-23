@@ -13,7 +13,7 @@ for (const name of ['StorageError', 'DataLimitError']) {
     const input = { value: 'https://example.test/' };
     let writes = 0;
     const { policy } = loadFunctions(['handleBulkAdd', 'saveTiles', 'rebaseTileChanges'], {
-      state, bulkAddSubmitButton: button, bulkUrlsInput: input,
+      state, bulkAddSubmitButton: button, bulkUrlsInput: input, bulkAddDialog: {}, clearDialogError() {}, focusKeeper: () => () => {},
       occupiedGridPositions: () => new Set(), canonicalShortcutUrl: value => value,
       parseUrl: value => new URL(value), isAddableShortcutUrl: () => true,
       searchCellKeys: () => new Set(), notesCellKeys: () => new Set(),

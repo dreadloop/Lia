@@ -36,8 +36,6 @@ test("the editor adds a shortcut URL up to the limit", async ({ liaPage }) => {
 });
 
 test("the editor keeps an icon URL up to the limit and rejects a longer one", async ({ liaPage }) => {
-  const alerts = [];
-  liaPage.on("dialog", async (dialog) => { alerts.push(dialog.message()); await dialog.accept(); });
   const longest = urlOfLength(LIMIT, "https://icons.example/");
   await openShortcutEditor(liaPage, "https://icon-limit.example/");
   await liaPage.locator("#sourceImage").check();
@@ -53,8 +51,7 @@ test("the editor keeps an icon URL up to the limit and rejects a longer one", as
   await liaPage.locator("#tileImage").evaluate((input, max) => { input.maxLength = max; }, LIMIT * 2);
   await liaPage.locator("#tileImage").fill(`${longest}a`);
   await liaPage.locator("#saveTileButton").click();
-  await expect.poll(() => alerts.length).toBe(1);
-  expect(alerts[0]).toBe("Enter an HTTP(S) icon URL no longer than 8,192 characters.");
+  await expect(liaPage.locator("#tileImageField .image-field-hint")).toHaveText("This image link has 8,193 characters. The limit is 8,192.");
 });
 
 test("a context-menu add up to the limit is added and a longer one is not", async ({ liaPage }) => {

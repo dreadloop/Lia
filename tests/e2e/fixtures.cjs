@@ -41,6 +41,11 @@ const test = base.extend({
       const pageErrors = [];
       const trackPageErrors = (page) => {
         page.on("pageerror", (error) => pageErrors.push(error));
+        // Lia shows its own messages, never the browser's alert or confirm.
+        page.on("dialog", async (dialog) => {
+          pageErrors.push(new Error(`Browser ${dialog.type()}: ${dialog.message()}`));
+          await dialog.dismiss();
+        });
       };
       context.pages().forEach(trackPageErrors);
       context.on("page", trackPageErrors);

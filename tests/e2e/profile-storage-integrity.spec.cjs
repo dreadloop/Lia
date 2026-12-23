@@ -1,4 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
+const { problems, dialogError } = require("./page-helpers.cjs");
 
 const INDEX_KEY = "liaProfilesIndex:v3";
 const HOT_KEY = "liaHotProfileRecord:v1";
@@ -74,24 +75,19 @@ test("an unreadable inactive profile is reported by export and switching, not dr
 }) => {
   const { first, second } = await addSecondProfile(liaPage);
   await liaPage.evaluate((id) => chrome.storage.local.set({ [`liaProfile:v2:${id}`]: "damaged" }), second);
-  const dialogs = [];
-  liaPage.on("dialog", async (dialog) => {
-    dialogs.push(dialog.message());
-    await dialog.accept();
-  });
-
   await liaPage.locator("#controlBar").hover();
   await liaPage.locator("#settingsButton").click();
   await liaPage.locator("#importExportButton").click();
   const downloadPromise = liaPage.waitForEvent("download");
   await liaPage.locator("#exportConfigButton").click();
   const exported = JSON.parse(require("node:fs").readFileSync(await (await downloadPromise).path(), "utf8"));
-  await expect.poll(() => dialogs).toEqual(["1 profile could not be read and is not in this backup."]);
+  await expect(liaPage.getByRole("alertdialog", { name: "This export is incomplete" })).toBeVisible();
+  await expect(liaPage.locator("#noticeBody li")).toHaveText(["1 profile that could not be read"]);
+  await liaPage.locator("#closeNoticeButton").click();
   expect(exported.profiles.map((profile) => profile.id)).toEqual([first]);
 
-  dialogs.length = 0;
   await liaPage.evaluate((id) => switchProfile(id), second);
-  expect(dialogs).toEqual(["Lia could not open this profile. Its saved data may be damaged."]);
+  await expect(problems(liaPage)).toHaveText(["Lia could not open this profile. Its saved data may be damaged."]);
   expect(await liaPage.evaluate(() => state.activeProfileId)).toBe(first);
   expect(await liaPage.evaluate(async () => (await chrome.storage.local.get("liaActiveProfileId:v1"))["liaActiveProfileId:v1"])).toBe(first);
 });
@@ -99,23 +95,23 @@ test("an unreadable inactive profile is reported by export and switching, not dr
 test("deleting the open profile skips a damaged neighbor, and says so when none is left", async ({ liaPage }) => {
   const { first, second } = await addSecondProfile(liaPage);
   await liaPage.evaluate(() => handleAddProfile());
-  const messages = [];
-  liaPage.on("dialog", (dialog) => { messages.push(dialog.message()); void dialog.accept(); });
   const deleteOpenProfile = async () => {
     await liaPage.evaluate(() => openProfileDeleteDialog(state.activeProfileId));
     await liaPage.locator("#confirmProfileDeleteButton").click();
-    await expect(liaPage.locator("#profileDeleteDialog")).toBeHidden();
-    return liaPage.evaluate(() => ({ active: state.activeProfileId, ids: state.profiles.map((p) => p.id) }));
   };
+  const profiles = () => liaPage.evaluate(() => ({ active: state.activeProfileId, ids: state.profiles.map((p) => p.id) }));
 
   await liaPage.evaluate((id) => chrome.storage.local.set({ [`liaProfile:v2:${id}`]: "damaged" }), second);
-  expect(await deleteOpenProfile()).toEqual({ active: first, ids: [first, second] });
-  expect(messages).toEqual([]);
+  await deleteOpenProfile();
+  await expect(liaPage.locator("#profileDeleteDialog")).toBeHidden();
+  expect(await profiles()).toEqual({ active: first, ids: [first, second] });
 
-  expect(await deleteOpenProfile()).toEqual({ active: first, ids: [first, second] });
-  expect(messages).toEqual([
-    "Lia could not delete this profile because no other profile could be opened. Your other saved data may be damaged. Add a new profile, then delete this one."
-  ]);
+  await deleteOpenProfile();
+  await expect(dialogError(liaPage)).toHaveText(
+    "This profile was not deleted, because Lia could not open another one to replace it. Add a new profile, then delete this one."
+  );
+  await expect(liaPage.locator("#confirmProfileDeleteButton")).toBeEnabled();
+  expect(await profiles()).toEqual({ active: first, ids: [first, second] });
 });
 
 test.describe("with saved shortcuts", () => {

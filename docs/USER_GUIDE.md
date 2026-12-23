@@ -135,7 +135,8 @@ opening Lia drains it before older additions are displaced by new ones.
 
 When the active profile's grid has no free cell, the menu item is greyed out and
 reads **Add page to Lia (grid is full)**. If the grid fills just after you open
-the menu, Lia shows the "Grid is full" message in the next Lia tab you view.
+the menu, Lia says which page was not added and keeps the message in every Lia
+tab until you close it.
 
 ### Drop a link
 
@@ -610,8 +611,10 @@ The dialog has two rows, each with **Import** and **Export**:
 
 - **Everything → Export** downloads every profile and indicates which profile
   is active.
-- **Everything → Import** validates the file, then asks before replacing all
+- **Everything → Import** checks the file, then asks before replacing all
   existing Lia profiles, shortcuts, Notes text, settings, and uploaded images.
+  It shows how many profiles and shortcuts you have now and how many the file
+  holds. **Export first** saves your current configuration before you decide.
 - **One profile → Export** downloads only the active profile.
 - **One profile → Import** adds a copy with new internal IDs and a unique name.
   It does not replace the existing configuration.
@@ -632,7 +635,7 @@ existing configuration. Select the file again after synchronization to retry.
 
 Keep exports private: they contain your shortcut URLs, profile names,
 preferences, and uploaded images. A full configuration import cannot be undone,
-so export a backup first.
+so select **Export first** when Lia asks, unless you already have a backup.
 
 ## Keyboard shortcuts
 

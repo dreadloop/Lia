@@ -1,4 +1,5 @@
 const { test, expect } = require("./fixtures.cjs");
+const { problems } = require("./page-helpers.cjs");
 
 async function setPlatform(page, platform) {
   await page.evaluate((platform) => {
@@ -78,13 +79,8 @@ test("failed background-tab creation retains Lia and provides recovery", async (
   const count = context.pages().length;
   const url = liaPage.url();
   await input.fill("Keep this draft");
-  const dialogMessage = liaPage.waitForEvent("dialog").then(async (dialog) => {
-    const message = dialog.message();
-    await dialog.dismiss();
-    return message;
-  });
-  const [message] = await Promise.all([dialogMessage, input.press("Meta+Enter")]);
-  expect(message).toBe("Lia could not open a new tab. Try again or press Enter to open here.");
+  await input.press("Meta+Enter");
+  await expect(problems(liaPage)).toHaveText(["Lia could not open a new tab. Try again, or press Enter to open it here."]);
   expect(context.pages()).toHaveLength(count);
   expect(liaPage.url()).toBe(url);
   await expect(input).toHaveValue("Keep this draft");

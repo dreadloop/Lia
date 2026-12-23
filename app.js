@@ -52,6 +52,7 @@ const BACKGROUND_RESPONSE_CACHE_NAME = "lia-backgrounds-v2";
 const BACKGROUND_DERIVATIVE_URL_PREFIX = "https://lia-background-derivatives.invalid/v1/";
 const FAILED_ICON_URLS_KEY = "liaFailedIconUrls:v1";
 const PENDING_NOTICE_KEY = "liaPendingNotice:v1";
+const MAX_PENDING_NOTICE_REQUESTS = 100;
 const CONTEXT_MENU_STATE_KEY = "liaContextMenuState:v1";
 const PENDING_ADD_REQUESTS_KEY = "liaPendingAddRequests:v1";
 const ICON_CACHE_TTL = 7 * 24 * 60 * 60 * 1000; // 1 week in ms
@@ -178,7 +179,8 @@ const {
   faviconForUrl,
   isAddableShortcutUrl: shortcutUrlIsAddable,
   isSupportedShortcutUrl: shortcutUrlIsSupported,
-  normalizeShortcutUrl
+  normalizeShortcutUrl,
+  shortcutUrlProblem
 } = globalThis.LiaUrlPolicy;
 const {
   MAX_SHORTCUT_TITLE_LENGTH,
@@ -703,6 +705,9 @@ const gridPreviewWarning = document.querySelector("#gridPreviewWarning");
 const profileCopyNotification = document.querySelector("#profileCopyNotification");
 const profileCopyMessage = document.querySelector("#profileCopyMessage");
 const profileCopyStatus = document.querySelector("#profileCopyStatus");
+const profileCopyActionButton = document.querySelector("#profileCopyActionButton");
+const problemStatus = document.querySelector("#problemStatus");
+const problemTemplate = document.querySelector("#problemTemplate");
 const profileCopyDismissButton = document.querySelector("#profileCopyDismissButton");
 const importExportButton = document.querySelector("#importExportButton");
 const keyboardHelpButton = document.querySelector("#keyboardHelpButton");
@@ -725,6 +730,16 @@ const exportConfigButton = document.querySelector("#exportConfigButton");
 const exportProfileButton = document.querySelector("#exportProfileButton");
 const importConfigButton = document.querySelector("#importConfigButton");
 const importProfileButton = document.querySelector("#importProfileButton");
+const importConfirmDialog = document.querySelector("#importConfirmDialog");
+const importConfirmFile = document.querySelector("#importConfirmFile");
+const importSummaryNow = document.querySelector("#importSummaryNow");
+const importSummaryFile = document.querySelector("#importSummaryFile");
+const importExportStatus = document.querySelector("#importExportStatus");
+const importExportFirstButton = document.querySelector("#importExportFirstButton");
+const noticeDialog = document.querySelector("#noticeDialog");
+const noticeTitle = document.querySelector("#noticeTitle");
+const noticeBody = document.querySelector("#noticeBody");
+const closeNoticeButton = document.querySelector("#closeNoticeButton");
 const dataTransferStatus = document.querySelector("#dataTransferStatus");
 const dataTransferStatusMessage = document.querySelector("#dataTransferStatusMessage");
 const titleAutofillStatus = document.querySelector("#titleAutofillStatus");
@@ -779,7 +794,7 @@ const shortcutUndoTimer = createNotificationTimer(shortcutUndoNotification, {
   onExpire: () => fadeShortcutUndoNotification(),
   onFinish: () => {
     shortcutUndoMessage.textContent = "";
-    shortcutUndoButton.hidden = false;
+    shortcutUndoNotification.classList.remove("is-problem");
     shortcutUndoButton.disabled = false;
     labelShortcutUndoButton("Undo");
   }
@@ -789,6 +804,8 @@ const profileCopyTimer = createNotificationTimer(profileCopyNotification, {
   onExpire: () => dismissProfileCopyNotification(),
   onFinish: () => {
     profileCopyMessage.textContent = "";
+    profileCopyActionButton.hidden = true;
+    profileCopyActionButton.onclick = null;
   }
 });
 let editorIconPreviewRequestId = 0;
@@ -807,7 +824,7 @@ grid.insertBefore(controlBar, shortcutList);
 addEventListener("unhandledrejection", (event) => {
   if (event.reason?.name === "DataLimitError" || event.reason?.name === "StorageConflictError") {
     event.preventDefault();
-    alert(event.reason.message);
+    reportProblem(event.reason.message);
     return;
   }
   if (event.reason?.name !== "StorageError") return;
@@ -817,7 +834,7 @@ addEventListener("unhandledrejection", (event) => {
 
 init().catch((error) => {
   if (error?.name === "StorageError") {
-    reportStorageError(error);
+    console.error(error);
     showFatalStartupError("Lia could not load its saved data. Reload this tab to try again.");
   } else if (error?.name === "DataLimitError") {
     showFatalStartupError(error.message);
@@ -969,6 +986,7 @@ async function init() {
       // New shortcut marks change no profile data and never refresh the view.
       const { [UNSEEN_SHORTCUTS_KEY]: unseenChange, ...changes } = allChanges;
       if (unseenChange) handleUnseenShortcutsStorageChange(unseenChange);
+      if (changes[PENDING_NOTICE_KEY]) syncPendingNotice(changes[PENDING_NOTICE_KEY].newValue);
       if (!Object.keys(changes).length) return;
       if (changes[PROFILES_INDEX_KEY] && state.profileRecordCleanupCandidates.size) {
         void removeUnreferencedProfileRecords([]).catch(error => console.warn("Unable to retry deferred profile cleanup", error));
@@ -1014,7 +1032,12 @@ function bindSecondaryListeners() {
   setupControlBarAutoHide();
   document.querySelectorAll("dialog").forEach((modal) => {
     modal.addEventListener("close", hideControlBarAfterModal);
+    modal.addEventListener("close", () => resetDialogMessages(modal));
   });
+  for (const output of document.querySelectorAll(".field-error")) {
+    const input = document.getElementById(output.id.replace(/Error$/, ""));
+    input.addEventListener("input", () => clearFieldError(input));
+  }
   settingsButton.addEventListener("click", toggleSettingsMenu);
   widgetsButton.addEventListener("click", toggleWidgetsMenu);
   startOnboardingButton.addEventListener("click", openOnboardingSetup);
@@ -1039,7 +1062,8 @@ function bindSecondaryListeners() {
   onboardingProfilesToggle.addEventListener("change", handleOnboardingPreviewChange);
   onboardingSetupStep.addEventListener("submit", (event) => {
     event.preventDefault();
-    void applyOnboardingSetup().catch(reportStorageChangeError);
+    // The step already shows why it failed.
+    void applyOnboardingSetup().catch((error) => console.error(error));
   });
   localOnboardingButton.addEventListener("click", () => {
     void chooseOnboardingConnection(CONNECTED_FEATURES_DECLINED);
@@ -1126,6 +1150,13 @@ function bindSecondaryListeners() {
     if (!importReturnToOnboarding || dataTransferInProgress) return;
     importReturnToOnboarding = false;
     showOnboardingStep("welcome");
+  });
+  importConfirmDialog.addEventListener("cancel", preventDialogCloseDuringDataTransfer);
+  bindDialogBackdropDismiss(importConfirmDialog, () => {
+    if (!dataTransferInProgress) importConfirmDialog.close();
+  });
+  importExportFirstButton.addEventListener("click", () => {
+    void exportBeforeImport().catch(reportStorageChangeError);
   });
   dataTransferStatus.addEventListener("cancel", (event) => event.preventDefault());
   bulkAddForm.addEventListener("submit", (event) => {
@@ -1313,7 +1344,11 @@ function bindSecondaryListeners() {
   }
   monitorBackgroundResolution();
   addEventListener("resize", drawGradientBackground);
-  addEventListener("resize", repinWidgetSizeDialogs);
+  addEventListener("resize", () => {
+    repinDialogTops();
+    // A narrower window wraps a notification onto more lines.
+    layoutNotificationStack();
+  });
   addEventListener("online", retryTemporaryIconFailures);
   document.addEventListener("visibilitychange", recoverGradientCanvas);
 
@@ -1403,12 +1438,13 @@ function bindSecondaryListeners() {
       .catch(reportStorageChangeError);
   }
   // Also acknowledges requests that the startup drain added before rendering.
-  void processPendingAddRequests().then(showPendingNotice).catch(reportStorageChangeError);
+  void processPendingAddRequests().then(async () => syncPendingNotice(await storageGet(PENDING_NOTICE_KEY))).catch(reportStorageChangeError);
   if (state.shouldShowOnboarding) {
     void startOnboarding();
   } else if (!state.connectedFeaturesConsent) {
     showConnectedFeaturesDialog();
   }
+  showProfileRecoveryNotice();
 }
 
 function bindLinkDropListeners() {
@@ -1536,7 +1572,7 @@ async function refineShortcutTitles(tiles) {
         if (error?.name !== "StorageConflictError") throw error;
         // Another tab changed this profile. Retry once after the refresh the
         // conflict queued. Nobody asked for these titles, so a second
-        // conflict drops them without the alert that asks to try again.
+        // conflict drops them without the message that asks to try again.
         if (conflictRetries++ < 1) {
           await storageChangeProcessing;
           continue;
@@ -1994,9 +2030,6 @@ async function processExternalStorageChanges(changes) {
   }
   if (changes[PENDING_ADD_REQUESTS_KEY]) {
     await processPendingAddRequests();
-    // The drain may have found the grid full after a right-click that the
-    // greyed-out menu could not prevent. Any open tab may claim the notice.
-    await showPendingNoticeWhenVisible().catch(reportStorageChangeError);
   }
 }
 
@@ -2247,7 +2280,7 @@ function scheduleProfileViewCommit(commit) {
 function reportStorageChangeError(error) {
   if (error?.name === "DataLimitError" || error?.name === "StorageConflictError"
       || error?.name === "AssetReadError") {
-    alert(error.message);
+    reportProblem(error.message);
     return;
   }
   if (error?.name === "StorageError") reportStorageError(error);
@@ -2262,13 +2295,11 @@ function chromeStorageError(operation) {
   return error;
 }
 
-let storageErrorReported = false;
-
 function reportStorageError(error) {
   console.error(error);
-  if (storageErrorReported) return;
-  storageErrorReported = true;
-  alert("Lia could not access browser storage. Saved data may be unavailable and recent changes may not be saved. Reload this tab and try again.");
+  // Reloading would lose what the user typed in an open dialog.
+  if (setDialogError("Browser storage failed, so this may not be saved. Try again.")) return;
+  showProblemNotification("Browser storage failed, so your last change may not be saved. Reload this tab, then try again.");
 }
 
 function profileRecordKey(profileId) {
@@ -2640,7 +2671,7 @@ async function materializeProfileAssetsForExport(profile, context) {
       copy.settings.bgAssetId = await exportAssetIdForRef(copy.settings.bgVal, context);
       copy.settings.bgVal = "";
     } catch {
-      context.warnings.push(`Background in profile "${copy.name}"`);
+      context.warnings.push(`Background of profile "${copy.name}"`);
       copy.settings = { ...copy.settings, bgType: "default", bgVal: "" };
       delete copy.settings.bgAssetId;
     }
@@ -2651,7 +2682,7 @@ async function materializeProfileAssetsForExport(profile, context) {
         tile.imageAssetId = await exportAssetIdForRef(tile.image, context);
         tile.image = "";
       } catch {
-        context.warnings.push(`Shortcut "${tile.title}" in profile "${copy.name}"`);
+        context.warnings.push(`Icon of "${tile.title}" in profile "${copy.name}"`);
         const parsedUrl = parseUrl(tile.url);
         tile.image = parsedUrl ? faviconForUrl(parsedUrl) : "";
         delete tile.imageAssetId;
@@ -2956,7 +2987,7 @@ async function drainPendingAddRequestsUnlocked({ startup = false } = {}) {
 
     const acknowledgedIds = [];
     const addedShortcutIds = [];
-    let gridWasFull = false;
+    const refusedRequests = [];
     const changedProfiles = new Map();
     const loadedProfiles = new Map();
     const baselineProfiles = new Map();
@@ -2996,6 +3027,8 @@ async function drainPendingAddRequestsUnlocked({ startup = false } = {}) {
       // same queued request twice when it is retried.
       if (profile.tiles.some((tile) => tile.pendingAddRequestId === request.id)) continue;
 
+      const requestTitle = [...request.title.trim()].slice(0, MAX_SHORTCUT_TITLE_LENGTH).join("")
+        || titleFromUrl(parsedUrl);
       const tiles = Array.isArray(profile.tiles) ? profile.tiles.filter(isTile) : [];
       const profileSettings = sanitizeSettings(profile.settings);
       const profileSearchWidget = sanitizeSearchWidget(profile.searchWidget, profileSettings);
@@ -3007,13 +3040,13 @@ async function drainPendingAddRequestsUnlocked({ startup = false } = {}) {
         profileNotesWidget
       );
       if (!position) {
-        gridWasFull = true;
+        refusedRequests.push({ id: request.id, title: requestTitle });
         continue;
       }
 
       const added = {
         ...createTileFromUrl(parsedUrl, position, url),
-        title: [...request.title.trim()].slice(0, MAX_SHORTCUT_TITLE_LENGTH).join("") || titleFromUrl(parsedUrl),
+        title: requestTitle,
         pendingAddRequestId: request.id
       };
       addedShortcutIds.push(added.id);
@@ -3066,11 +3099,7 @@ async function drainPendingAddRequestsUnlocked({ startup = false } = {}) {
           .catch(reportStorageChangeError);
       }
       if (!startup) renderProfilesMenu();
-      if (gridWasFull) {
-        await storageSet(PENDING_NOTICE_KEY, {
-          message: "Grid is full. Increase the grid size in Settings before adding another shortcut."
-        });
-      }
+      if (refusedRequests.length) await storePendingNotice(refusedRequests);
       // Acknowledging wakes the background worker, which can take a while, so
       // startup sends it without waiting. A request it misses stays queued; the
       // post-render drain finds its shortcut already present and acknowledges it.
@@ -3636,7 +3665,7 @@ async function writeUnseenShortcutChanges(retry = false) {
       return writeUnseenShortcutChanges(true);
     }
     // Deliberately not reportStorageError: a lost mark must never raise the
-    // storage alert or hide a real profile save failure.
+    // storage message or hide a real profile save failure.
     console.warn("Unable to update new shortcut marks", error);
   }
 }
@@ -3811,8 +3840,7 @@ function updateCustomProviderFields() {
     fields.hidden = !active;
     nameInput.disabled = !active;
     urlInput.disabled = !active;
-    urlInput.required = active;
-    if (!active) urlInput.setCustomValidity("");
+    if (!active) clearFieldError(urlInput);
   }
 }
 
@@ -3822,7 +3850,6 @@ function initializeCustomProviderInputs(kind, name, url) {
   urlInput.value = url || "";
   const derivedName = customProviderNameFromUrl(url);
   nameInput.dataset.customized = String(Boolean(name && name !== derivedName));
-  urlInput.setCustomValidity("");
 }
 
 function handleCustomProviderNameInput(event) {
@@ -3832,7 +3859,6 @@ function handleCustomProviderNameInput(event) {
 function handleCustomProviderUrlInput(event) {
   const kind = event.currentTarget === customSearchUrlInput ? "search" : "chatbot";
   const { nameInput, urlInput } = customProviderInputs(kind);
-  urlInput.setCustomValidity("");
   if (nameInput.dataset.customized === "true") return;
   nameInput.value = customProviderNameFromUrl(urlInput.value);
 }
@@ -3841,9 +3867,9 @@ function validateCustomProviderInput(kind) {
   const { nameInput, select, urlInput } = customProviderInputs(kind);
   if (select.value !== CUSTOM_PROVIDER_ID) return true;
   const error = customProviderUrlError(urlInput.value);
-  urlInput.setCustomValidity(error);
   if (error) {
-    urlInput.reportValidity();
+    setFieldError(urlInput, error);
+    urlInput.focus();
     return false;
   }
   if (!nameInput.value.trim()) {
@@ -4128,15 +4154,30 @@ function prepareWidgetLayoutRecord(profile, candidate) {
   return { ...profile, tiles, searchWidget, notesWidget };
 }
 
-function widgetUnavailableMessage(name, area, movePeerAdvice, blocker) {
-  const need = `${name} needs an available ${area} area.`;
-  if (blocker === "peer") return `${need} ${movePeerAdvice}, or increase the grid size.`;
+function widgetUnavailableMessage(name, area, movePeerAdvice, blocker, canGrow = true) {
+  const need = `${name} needs a free ${area} area.`;
+  if (blocker === "peer") return `${need} ${movePeerAdvice}${canGrow ? ", or increase the grid size" : ""}.`;
   if (blocker === "size") return `${need} Increase the grid size.`;
-  return `${need} Increase the grid size or remove shortcuts before showing it.`;
+  return `${need} ${canGrow ? "Increase the grid size or delete shortcuts" : "Delete shortcuts to make room"}.`;
+}
+
+// Says under a Widgets menu switch why it turned back off, or clears both
+// messages. The menu grows downward, so the switches stay under the pointer,
+// unless it would cover a bottom bar or leave the window.
+function showWidgetUnavailable(toggle = null, message = "") {
+  for (const each of [showSearchWidgetToggle, showNotesWidgetToggle]) {
+    fieldErrorOf(each).textContent = each === toggle ? message : "";
+  }
+  if (widgetsMenu.hidden) return;
+  if (state.controlBarPosition === "bottom"
+      || widgetsMenu.getBoundingClientRect().bottom > window.innerHeight - 12) {
+    positionControlFlyout(widgetsMenu);
+  }
 }
 
 async function handleSearchVisibilityChange() {
   const enabled = showSearchWidgetToggle.checked;
+  showWidgetUnavailable();
   if (enabled === state.searchWidget.enabled) return;
   const candidate = { ...state.searchWidget, enabled };
   const tiles = state.tiles;
@@ -4152,7 +4193,7 @@ async function handleSearchVisibilityChange() {
     );
     if (!placement) {
       showSearchWidgetToggle.checked = false;
-      alert(widgetUnavailableMessage(
+      showWidgetUnavailable(showSearchWidgetToggle, widgetUnavailableMessage(
         "Search",
         `${candidate.width}×1`,
         "Move Notes to make room",
@@ -4160,7 +4201,8 @@ async function handleSearchVisibilityChange() {
           candidate.width, SEARCH_WIDGET_HEIGHT,
           state.notesWidget, state.notesWidget.width, state.notesWidget.height,
           gridBounds()
-        )
+        ),
+        gridCanGrow()
       ));
       return;
     }
@@ -4355,6 +4397,7 @@ async function saveNotesDraftWithRetry() {
 
 async function handleNotesVisibilityChange() {
   const enabled = showNotesWidgetToggle.checked;
+  showWidgetUnavailable();
   if (enabled === state.notesWidget.enabled) return;
   try {
     if (!enabled && !await flushNotesDraft()) {
@@ -4378,7 +4421,7 @@ async function handleNotesVisibilityChange() {
     );
     if (!placement) {
       showNotesWidgetToggle.checked = false;
-      alert(widgetUnavailableMessage(
+      showWidgetUnavailable(showNotesWidgetToggle, widgetUnavailableMessage(
         "Notes",
         `${candidate.width}×${candidate.height}`,
         "Move Search to make room",
@@ -4386,7 +4429,8 @@ async function handleNotesVisibilityChange() {
           candidate.width, candidate.height,
           state.searchWidget, state.searchWidget.width, SEARCH_WIDGET_HEIGHT,
           gridBounds()
-        )
+        ),
+        gridCanGrow()
       ));
       return;
     }
@@ -4523,28 +4567,11 @@ function openWidgetSizeEditor(kind) {
   pinWidgetSizeDialog(kind);
 }
 
-// The status line takes no space while it is empty, so the dialog has no blank
-// band above its buttons. A message then makes the dialog taller, and a
-// centered dialog would shift the steppers under the pointer between presses,
-// so the dialog keeps the top it opened at and grows downward instead.
+// The size status takes no space while it is empty, so the dialog has no blank
+// band above its buttons. Pinning keeps the steppers under the pointer when a
+// message appears between presses.
 function pinWidgetSizeDialog(kind) {
-  const dialog = widgetSizeEditors[kind].field.closest("dialog");
-  dialog.classList.remove("is-top-pinned");
-  dialog.style.setProperty("--pinned-top", `${dialog.getBoundingClientRect().top}px`);
-  dialog.classList.add("is-top-pinned");
-}
-
-function unpinWidgetSizeDialog(kind) {
-  const dialog = widgetSizeEditors[kind].field.closest("dialog");
-  dialog.classList.remove("is-top-pinned");
-  dialog.style.removeProperty("--pinned-top");
-}
-
-// A window resize centers an open dialog again before pinning it.
-function repinWidgetSizeDialogs() {
-  for (const kind of Object.keys(widgetSizeEditors)) {
-    if (widgetSizeDrafts[kind]) pinWidgetSizeDialog(kind);
-  }
+  pinDialogTop(widgetSizeEditors[kind].field.closest("dialog"));
 }
 
 // A save ends the draft before rendering its own commit, so that commit is
@@ -4556,7 +4583,6 @@ function endWidgetSizeDraft(kind) {
 
 function closeWidgetSizeEditor(kind) {
   endWidgetSizeDraft(kind);
-  unpinWidgetSizeDialog(kind);
   clearShortcutMovePreview();
   // The preview may have slid the other widget too.
   renderNotesWidget();
@@ -4905,6 +4931,8 @@ async function handleNotesConfigSave(event) {
   event.preventDefault();
   if (notesConfigForm.dataset.saving === "true") return;
   const candidate = sanitizeNotesWidget({ ...state.notesWidget, ...notesConfigFormAppearance() }, gridBounds());
+  clearDialogError(notesConfigDialog);
+  const restoreFocus = focusKeeper([saveNotesConfigButton]);
   notesConfigForm.dataset.saving = "true";
   saveNotesConfigButton.disabled = true;
   resetNotesConfigButton.disabled = true;
@@ -4941,6 +4969,7 @@ async function handleNotesConfigSave(event) {
     notesConfigForm.dataset.saving = "false";
     saveNotesConfigButton.disabled = false;
     resetNotesConfigButton.disabled = false;
+    restoreFocus();
   }
 }
 
@@ -5434,7 +5463,7 @@ async function handleSearchSubmit(event, { openInNewTab = false } = {}) {
     try {
       await openBackgroundSearchTab(submission.url);
     } catch {
-      alert("Lia could not open a new tab. Try again or press Enter to open here.");
+      showProblemNotification("Lia could not open a new tab. Try again, or press Enter to open it here.");
     }
   } else {
     window.location.assign(submission.url);
@@ -5477,7 +5506,9 @@ async function openBackgroundSearchTab(url) {
 // in an inactive blank tab that Lia opens first.
 async function openBrowserSearch(text, { openInNewTab = false } = {}) {
   if (typeof chrome.search?.query !== "function") {
-    alert("This browser doesn't let Lia search with its own engine. Choose another engine in the search settings.");
+    showProfileCopyNotification("Lia can't use this browser's own search.", {
+      action: { label: "Choose an engine", run: openSearchConfigDialog }
+    });
     return;
   }
   if (!openInNewTab) {
@@ -5487,7 +5518,7 @@ async function openBrowserSearch(text, { openInNewTab = false } = {}) {
         ? { text, disposition: "CURRENT_TAB" }
         : { text, tabId: tab.id });
     } catch {
-      alert("Lia could not open the search. Try again.");
+      showProblemNotification("Lia could not open the search. Try again.");
     }
     return;
   }
@@ -5511,7 +5542,7 @@ async function openBrowserSearch(text, { openInNewTab = false } = {}) {
       backgroundSearchTabIds.delete(tab.id);
       chrome.tabs.remove(tab.id).catch(() => {});
     }
-    alert("Lia could not open a new tab. Try again or press Enter to open here.");
+    showProblemNotification("Lia could not open a new tab. Try again, or press Enter to open it here.");
   }
 }
 
@@ -5762,6 +5793,7 @@ async function applyOnboardingSetup() {
   if (!candidate) return;
   const profileId = state.activeProfileId;
   const controls = [...onboardingSetupStep.querySelectorAll("button, input, select")];
+  const restoreFocus = focusKeeper(controls);
   controls.forEach((control) => { control.disabled = true; });
   const superseded = () => {
     throw namedError("StorageConflictError", "Lia changed before these choices could be saved. Review the current setup and try again.", "onboarding-superseded");
@@ -5809,15 +5841,19 @@ async function applyOnboardingSetup() {
     }, superseded);
   } catch (error) {
     restoreCommittedOnboardingPresentation();
-    onboardingSetupError.textContent = "Lia could not save these choices. Try again.";
+    onboardingSetupError.textContent = error?.name === "StorageConflictError" || error?.name === "DataLimitError"
+      ? error.message
+      : "Lia could not save these choices. Try again.";
     onboardingSetupError.hidden = false;
     throw error;
   } finally {
     controls.forEach((control) => { control.disabled = false; });
+    restoreFocus();
   }
 }
 
 async function chooseOnboardingConnection(consent) {
+  const restoreFocus = focusKeeper([localOnboardingButton, connectedOnboardingButton]);
   localOnboardingButton.disabled = true;
   connectedOnboardingButton.disabled = true;
   onboardingConnectedError.hidden = true;
@@ -5826,6 +5862,7 @@ async function chooseOnboardingConnection(consent) {
   });
   localOnboardingButton.disabled = false;
   connectedOnboardingButton.disabled = false;
+  restoreFocus();
   if (!saved) return;
   onboardingReadyMessage.textContent = consent === CONNECTED_FEATURES_DECLINED
     ? localOnlyReadyMessage()
@@ -5912,6 +5949,7 @@ async function setConnectedFeaturesConsent(candidate, { errorElement = connected
     syncConnectedFeaturesToUI();
     return Boolean(consent);
   }
+  const restoreFocus = focusKeeper([connectedFeaturesToggle, acceptConnectedFeaturesButton, declineConnectedFeaturesButton]);
   connectedFeaturesToggle.disabled = true;
   acceptConnectedFeaturesButton.disabled = true;
   declineConnectedFeaturesButton.disabled = true;
@@ -5932,14 +5970,21 @@ async function setConnectedFeaturesConsent(candidate, { errorElement = connected
     return true;
   } catch (error) {
     syncConnectedFeaturesToUI();
-    errorElement.textContent = "Lia could not save this choice. Try again.";
-    errorElement.hidden = false;
-    reportStorageChangeError(error);
+    // The dialog shows the failure itself. Turned off in Settings, there is no
+    // dialog to show it in.
+    if (errorElement.closest("dialog").open) {
+      console.error(error);
+      errorElement.textContent = "Lia could not save this choice. Try again.";
+      errorElement.hidden = false;
+    } else {
+      reportStorageChangeError(error);
+    }
     return false;
   } finally {
     connectedFeaturesToggle.disabled = false;
     acceptConnectedFeaturesButton.disabled = false;
     declineConnectedFeaturesButton.disabled = false;
+    restoreFocus();
   }
 }
 
@@ -6080,6 +6125,7 @@ function resetSearchConfigForm() {
 async function handleSearchConfigSave(event) {
   event.preventDefault();
   if (searchConfigForm.dataset.saving === "true") return;
+  clearDialogError(searchConfigDialog);
   if (!validateCustomProviderInput("search") || !validateCustomProviderInput("chatbot")) return;
   const customSearchSelected = searchEngineSelect.value === CUSTOM_PROVIDER_ID;
   const customChatbotSelected = chatbotSelect.value === CUSTOM_PROVIDER_ID;
@@ -6101,6 +6147,7 @@ async function handleSearchConfigSave(event) {
       : state.searchWidget.customChatbotUrl
   }, gridBounds());
 
+  const restoreFocus = focusKeeper([saveSearchConfigButton]);
   searchConfigForm.dataset.saving = "true";
   saveSearchConfigButton.disabled = true;
   resetSearchConfigButton.disabled = true;
@@ -6125,6 +6172,7 @@ async function handleSearchConfigSave(event) {
     searchConfigForm.dataset.saving = "false";
     saveSearchConfigButton.disabled = false;
     resetSearchConfigButton.disabled = false;
+    restoreFocus();
   }
 }
 
@@ -7664,7 +7712,7 @@ function scheduleIconCacheSave() {
  * tab's memory without writing. The merge takes its own Web Lock instead of the
  * profile lock, so these frequent, disposable writes never wait on profile
  * saves, imports, or switches. Failed reads and writes are logged. Cache
- * metadata is recoverable, so they never reach the single-shot storage alert
+ * metadata is recoverable, so they never reach the storage message
  * reserved for real profile-data failures. See AGENTS.md.
  */
 function cacheMetadataKind(name) {
@@ -10314,19 +10362,30 @@ function syncAutoHideControlBarToUI() {
 // held focus and nothing else claimed it during the task, refocus the selected
 // radio, or else the control that had focus.
 async function withControlsDisabled(controls, task) {
-  const focused = document.activeElement;
-  const hadFocus = controls.includes(focused);
+  const restoreFocus = focusKeeper(controls);
   for (const control of controls) control.disabled = true;
   try {
     return await task();
   } finally {
     for (const control of controls) control.disabled = false;
+    restoreFocus();
+  }
+}
+
+// Call before disabling `controls`, and the returned function once they are
+// enabled again. In a closed dialog the control cannot take focus, so it
+// stays where closing put it.
+function focusKeeper(controls) {
+  const focused = document.activeElement;
+  const hadFocus = controls.includes(focused);
+  return () => {
     const focusLost = !document.activeElement || document.activeElement === document.body;
     if (hadFocus && focusLost) {
-      (controls.find((control) => control.checked && control.type === "radio") ?? focused)
-        .focus({ preventScroll: true });
+      const selected = focused.type === "radio"
+        && controls.find((control) => control.checked && control.type === "radio" && control.name === focused.name);
+      (selected || focused).focus({ preventScroll: true });
     }
-  }
+  };
 }
 
 async function setAutoHideControlBarEnabled(value) {
@@ -10486,6 +10545,106 @@ function showModalDialog(modal, { focus = modal } = {}) {
   if (modal.open) return;
   modal.showModal();
   focus.focus({ preventScroll: true });
+}
+
+// ── Messages in dialogs ─────────────────────────────────────────────────
+
+// An open modal makes the page behind it inert, so a problem that happens
+// while one is open shows inside it: under the field it is about, or above
+// the dialog's buttons.
+
+// A centered dialog that grows would move its controls under the pointer, so
+// it keeps the top it had and grows downward instead.
+function pinDialogTop(modal) {
+  modal.classList.remove("is-top-pinned");
+  modal.style.setProperty("--pinned-top", `${modal.getBoundingClientRect().top}px`);
+  modal.classList.add("is-top-pinned");
+}
+
+// A window resize centers an open dialog again before pinning it.
+function repinDialogTops() {
+  for (const modal of document.querySelectorAll("dialog.is-top-pinned[open]")) pinDialogTop(modal);
+}
+
+// Runs `change`, which adds a message to `modal`. The dialog moves up only as
+// far as it must to keep its buttons in the window.
+function growDialog(modal, change) {
+  if (!modal?.open) {
+    change();
+    return;
+  }
+  if (!modal.classList.contains("is-top-pinned")) pinDialogTop(modal);
+  change();
+  const overflow = modal.scrollHeight - modal.clientHeight;
+  if (overflow <= 0) return;
+  const top = parseFloat(modal.style.getPropertyValue("--pinned-top"));
+  modal.style.setProperty("--pinned-top", `${Math.max(14, top - overflow)}px`);
+}
+
+function fieldErrorOf(input) {
+  return document.getElementById(`${input.id}Error`);
+}
+
+// Typing in the field clears its message.
+function setFieldError(input, message) {
+  const output = fieldErrorOf(input);
+  growDialog(input.closest("dialog"), () => { output.textContent = message; });
+  input.setAttribute("aria-invalid", "true");
+  output.scrollIntoView({ block: "nearest" });
+}
+
+function clearFieldError(input) {
+  fieldErrorOf(input).textContent = "";
+  input.removeAttribute("aria-invalid");
+}
+
+// Shows `message` in the front dialog that has room for one. Returns whether
+// one did. The next attempt and closing the dialog clear it.
+function setDialogError(message) {
+  const output = [...document.querySelectorAll("dialog[open] .dialog-error")].at(-1);
+  if (!output) return false;
+  growDialog(output.closest("dialog"), () => { output.textContent = message; });
+  output.scrollIntoView({ block: "nearest" });
+  return true;
+}
+
+function clearDialogError(modal) {
+  modal.querySelector(".dialog-error").textContent = "";
+}
+
+function resetDialogMessages(modal) {
+  modal.classList.remove("is-top-pinned");
+  modal.style.removeProperty("--pinned-top");
+  for (const output of modal.querySelectorAll(".field-error, .dialog-error")) output.textContent = "";
+  for (const input of modal.querySelectorAll("[aria-invalid]")) input.removeAttribute("aria-invalid");
+}
+
+function reportProblem(message) {
+  if (!setDialogError(message)) showProblemNotification(message);
+}
+
+// For something that already happened and must be read before going on.
+function showNotice(title, paragraphs, items = []) {
+  noticeTitle.textContent = title;
+  noticeBody.replaceChildren(...paragraphs.map((text) => {
+    const paragraph = document.createElement("p");
+    paragraph.textContent = text;
+    return paragraph;
+  }));
+  if (items.length) {
+    const list = document.createElement("ul");
+    list.setAttribute("aria-labelledby", noticeTitle.id);
+    for (const text of items) {
+      const item = document.createElement("li");
+      item.textContent = text;
+      list.append(item);
+    }
+    noticeBody.append(list);
+  }
+  showModalDialog(noticeDialog, { focus: closeNoticeButton });
+  // Older browsers don't let the keyboard reach a scrolling list by itself.
+  const list = noticeBody.querySelector("ul");
+  if (list && list.scrollHeight > list.clientHeight) list.tabIndex = 0;
 }
 
 // Chained dialogs (Add, then the editor; data, then import) keep one opener.
@@ -10709,7 +10868,9 @@ function dataTransferErrorMessage(error, fallback) {
   return error instanceof Error ? error.message : fallback;
 }
 
+/** Returns whether the file was created. */
 async function exportConfig() {
+  clearDialogError(dataDialog);
   try {
     const context = createExportAssetContext();
     let unreadableProfiles = 0;
@@ -10738,15 +10899,19 @@ async function exportConfig() {
       },
       { showImmediately: estimatedExportAssetBytes(state.profiles) > LARGE_TRANSFER_INDICATOR_BYTES }
     );
+    inheritDialogOpener(noticeDialog, dataDialog);
     closeDataDialog();
     reportExportWarnings(context.warnings, unreadableProfiles);
+    return true;
   } catch (error) {
-    alert(dataTransferErrorMessage(error, "Lia could not create the configuration export."));
+    reportProblem(dataTransferErrorMessage(error, "Lia could not create the configuration export."));
+    return false;
   }
 }
 
 async function exportProfile() {
   if (!state.activeProfile) return;
+  clearDialogError(dataDialog);
   const context = createExportAssetContext();
   try {
     await runDataTransfer(
@@ -10771,10 +10936,11 @@ async function exportProfile() {
         ]) > LARGE_TRANSFER_INDICATOR_BYTES
       }
     );
+    inheritDialogOpener(noticeDialog, dataDialog);
     closeDataDialog();
     reportExportWarnings(context.warnings);
   } catch (error) {
-    alert(dataTransferErrorMessage(error, "Lia could not create the profile export."));
+    reportProblem(dataTransferErrorMessage(error, "Lia could not create the profile export."));
   }
 }
 
@@ -10806,21 +10972,13 @@ function estimatedExportAssetBytes(summaries) {
 }
 
 function reportExportWarnings(warnings, unreadableProfileCount = 0) {
-  const sections = [];
+  const items = [...warnings];
   if (unreadableProfileCount) {
-    sections.push(unreadableProfileCount === 1
-      ? "1 profile could not be read and is not in this backup."
-      : `${unreadableProfileCount} profiles could not be read and are not in this backup.`);
+    items.unshift(unreadableProfileCount === 1
+      ? "1 profile that could not be read"
+      : `${unreadableProfileCount} profiles that could not be read`);
   }
-  if (warnings.length) {
-    const shown = warnings.slice(0, 5).map((warning) => `• ${warning}`).join("\n");
-    const remainder = warnings.length > 5 ? `\n• …and ${warnings.length - 5} more` : "";
-    sections.push(
-      `Export created with ${warnings.length === 1 ? "one missing uploaded image" : `${warnings.length} missing uploaded images`}. `
-      + `The exported file uses default icons or backgrounds for:\n\n${shown}${remainder}`
-    );
-  }
-  if (sections.length) alert(sections.join("\n\n"));
+  if (items.length) showNotice("This export is incomplete", ["Lia created the file, but it leaves out:"], items);
 }
 
 async function runDataTransfer(message, operation, { showImmediately = false } = {}) {
@@ -10834,8 +10992,9 @@ async function runDataTransfer(message, operation, { showImmediately = false } =
     importConfigButton,
     importProfileButton,
     importDropzone,
-    ...document.querySelectorAll("[data-close-data-dialog], [data-close-import-dialog]")
+    ...document.querySelectorAll("[data-close-data-dialog], [data-close-import-dialog], #importConfirmDialog button")
   ];
+  const focused = controls.find((control) => control === document.activeElement);
   controls.forEach((control) => {
     control.disabled = true;
   });
@@ -10860,12 +11019,18 @@ async function runDataTransfer(message, operation, { showImmediately = false } =
     controls.forEach((control) => {
       control.disabled = false;
     });
+    // Disabling a control drops its focus. After an error the dialog is still
+    // open, so the keyboard continues from the same control.
+    if (focused?.closest("dialog[open]")) focused.focus({ preventScroll: true });
     dataTransferInProgress = false;
   }
 }
 
 async function handleImportFile(file) {
   if (!file || !importKind) return;
+  clearDialogError(importDialog);
+  let result = "";
+  let resultMs;
   try {
     if (file.size > MAX_IMPORT_FILE_BYTES) {
       throw new Error(`Import files must be ${formatByteLimit(MAX_IMPORT_FILE_BYTES)} or smaller.`);
@@ -10884,7 +11049,7 @@ async function handleImportFile(file) {
         try {
           payload = JSON.parse(text);
         } catch {
-          throw new Error("This is not a valid Lia export file.");
+          throw new Error("This isn't a Lia export file.");
         }
         return requestedKind === "config"
           ? validateConfigExport(payload)
@@ -10893,21 +11058,15 @@ async function handleImportFile(file) {
       { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
     );
     if (requestedKind === "config") {
-      const shouldOverwrite = confirm(
-        "Importing will replace your entire configuration. This cannot be undone. Continue?"
-      );
-      if (!shouldOverwrite) return;
+      if (!await confirmConfigImport(imported, file.name)) return;
       const committed = await runDataTransfer(
         "Importing configuration…",
         () => applyImportedConfig(imported),
         { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
       );
       if (!committed) return;
-      if (!importReturnToOnboarding) {
-        // The alert stops the page, so let the imported board paint first.
-        await scheduleProfileViewCommit(() => {});
-        alert("Configuration imported.");
-      }
+      // Setup goes on to its next step instead, which shows it worked.
+      if (!importReturnToOnboarding) result = "Configuration imported.";
     } else {
       if (state.profiles.length >= MAX_PROFILES) {
         throw new Error(`Lia supports up to ${MAX_PROFILES} profiles. Delete a profile before importing another.`);
@@ -10937,26 +11096,81 @@ async function handleImportFile(file) {
         { showImmediately: file.size > LARGE_TRANSFER_INDICATOR_BYTES }
       );
       renderProfilesMenu();
-      alert(`Profile "${profileDisplayName(profile)}" imported.`);
+      result = `Imported "${profileDisplayName(profile)}". ${state.profilesEnabled
+        ? "Open it from Profiles."
+        : "Turn on Enable profiles in Settings to open it."}`;
+      // It says what to do next, so it stays as long as one with a button.
+      resultMs = SHORTCUT_UNDO_TIMEOUT_MS;
     }
     const continueOnboarding = requestedKind === "config" && importReturnToOnboarding;
     importReturnToOnboarding = false;
     closeImportDialog();
+    if (result) showProfileCopyNotification(result, { duration: resultMs });
     if (continueOnboarding) {
       onboardingUsedSetup = false;
       showOnboardingStep("connected");
     }
   } catch (error) {
-    alert(dataTransferErrorMessage(error, "The selected file could not be imported."));
+    reportProblem(dataTransferErrorMessage(error, "The selected file could not be imported."));
   } finally {
     importFileInput.value = "";
   }
 }
 
+// The dialog takes the Import dialog's place. Resolves true only for Replace
+// everything; every other way out returns to Import.
+async function confirmConfigImport(imported, fileName) {
+  const profiles = await loadAllProfileRecords();
+  const shortcutsIn = (records) => records.reduce((total, { tiles }) => total + tiles.length, 0);
+  importConfirmFile.textContent = fileName;
+  importSummaryNow.textContent = importSummary(state.profiles.length, shortcutsIn(profiles));
+  importSummaryFile.textContent = importSummary(
+    imported.profiles.length, shortcutsIn(imported.profiles), imported.exportedAt
+  );
+  importExportStatus.textContent = "";
+  // Escape and the backdrop close without a value; a stale one must not count.
+  importConfirmDialog.returnValue = "";
+  return new Promise((resolve) => {
+    importConfirmDialog.addEventListener("close", () => {
+      resolve(importConfirmDialog.returnValue === "replace");
+    }, { once: true });
+    showModalDialog(importConfirmDialog, { focus: importConfirmDialog.querySelector("button[value='cancel']") });
+  });
+}
+
+function importSummary(profileCount, shortcutCount, exportedAt) {
+  const count = (value, noun) => `${value.toLocaleString("en-US")} ${noun}${value === 1 ? "" : "s"}`;
+  const summary = `${count(profileCount, "profile")}, ${count(shortcutCount, "shortcut")}`;
+  const time = typeof exportedAt === "string" ? Date.parse(exportedAt) : NaN;
+  if (!Number.isFinite(time)) return summary;
+  const date = new Date(time).toLocaleDateString("en-US", { dateStyle: "medium" }).replaceAll(" ", "\u00a0");
+  return `${summary}, exported ${date}`;
+}
+
+async function exportBeforeImport() {
+  clearDialogError(importConfirmDialog);
+  importExportStatus.textContent = "";
+  if (!await exportConfig()) return;
+  growDialog(importConfirmDialog, () => {
+    importExportStatus.textContent = "Export created. Check that it's in your downloads before you replace everything.";
+  });
+}
+
 function validateExportHeader(payload, type) {
-  if (!payload || typeof payload !== "object" || payload.format !== EXPORT_FORMAT || payload.version !== EXPORT_VERSION || payload.type !== type) {
-    throw new Error(`Select a valid Lia ${type === "config" ? "configuration" : "profile"} export file.`);
+  if (payload?.format !== EXPORT_FORMAT || !["config", "profile"].includes(payload.type)) {
+    throw new Error("This isn't a Lia export file.");
   }
+  if (payload.version !== EXPORT_VERSION) {
+    throw new Error("This export was made by a version of Lia that this one can't read.");
+  }
+  if (payload.type === type) return;
+  if (type === "profile") {
+    throw new Error("This file holds a full configuration, not one profile. Import it under Everything instead.");
+  }
+  // Setup imports only a full configuration.
+  throw new Error(`This file holds one profile, not a full configuration. ${importReturnToOnboarding
+    ? "Finish setup, then import it from Settings."
+    : "Import it under One profile instead."}`);
 }
 
 function hydrateImportedAssets(payload, rawProfiles) {
@@ -11211,6 +11425,7 @@ function validateConfigExport(payload) {
     ? payload.autoHideControlBar === true
     : resolveImportedAutoHideControlBar(payload.profiles, activeProfileId);
   return {
+    exportedAt: payload.exportedAt,
     profiles,
     activeProfileId,
     profilesEnabled: payload.profilesEnabled === true,
@@ -11924,14 +12139,23 @@ function storedValueFitsWithinBytes(value, limit) {
   return true;
 }
 
-let profileRecoveryReported = false;
+let profileRecovery = null;
 
+// Damaged data is found while profiles load, before the first render. The
+// notice waits for the complete page to show behind it.
 function reportProfileRecovery(backupPreserved) {
-  if (profileRecoveryReported) return;
-  profileRecoveryReported = true;
-  alert(backupPreserved
-    ? "Lia found damaged profile data and repaired what it could. It kept the original data in browser storage as a recovery backup."
-    : "Lia found oversized or damaged profile data and repaired what it could. The original data was too large to back up safely.");
+  profileRecovery ??= { backupPreserved, shown: false };
+}
+
+function showProfileRecoveryNotice() {
+  if (!profileRecovery || profileRecovery.shown) return;
+  profileRecovery.shown = true;
+  showNotice("Lia repaired damaged data", [
+    "Some saved data was damaged, so shortcuts or settings may be missing.",
+    profileRecovery.backupPreserved
+      ? "The original is kept in browser storage as a recovery backup."
+      : "The original was too large to keep as a backup."
+  ]);
 }
 
 function profileIndexValue(profiles = state.profiles) {
@@ -12080,7 +12304,7 @@ async function persistProfileStorage(requestedItems, {
         storageChangeProcessing = storageChangeProcessing
           .then(() => processExternalStorageChanges({ [PROFILES_INDEX_KEY]: { newValue: true } }))
           .catch(reportStorageChangeError);
-        throw namedError("StorageConflictError", "Lia changed in another tab. This change was not saved. Wait for this page to update, then try again.", "external-storage");
+        throw namedError("StorageConflictError", "Lia changed in another tab, so this was not saved. Try again.", "external-storage");
       }
       // A tab may still display the previous selection while another tab has
       // switched. Saving that profile must not replace the new selection's mirror.
@@ -12485,6 +12709,7 @@ function toggleWidgetsMenu() {
 function closeWidgetsMenu({ restoreFocus = false } = {}) {
   if (widgetsMenu.hidden) return;
   widgetsMenu.hidden = true;
+  showWidgetUnavailable();
   widgetsButton.setAttribute("aria-expanded", "false");
   if (restoreFocus) widgetsButton.focus({ preventScroll: true });
   scheduleControlBarHide();
@@ -13097,9 +13322,7 @@ async function switchProfile(profileId, {
       || await loadProfileRecord(profileId);
     if (switchRequestId !== profileSwitchRequestId) return false;
     if (!newProfile) {
-      // A direct alert, not reportStorageError: its single-shot latch would
-      // silence a later real storage failure, and this is specific to one profile.
-      alert("Lia could not open this profile. Its saved data may be damaged.");
+      showProblemNotification("Lia could not open this profile. Its saved data may be damaged.");
       return false;
     }
     const destination = prepareProfileView(newProfile);
@@ -13376,6 +13599,7 @@ async function renameProfile(profileId, newName) {
   });
 }
 
+// Returns false when it said why the profile stays, so the dialog stays too.
 async function handleDeleteProfile(profileId) {
   dismissShortcutUndoNotification({ immediate: true });
   await Promise.all([activeProfileSaveOperation, profileSwitchStorageOperation]);
@@ -13415,8 +13639,8 @@ async function handleDeleteProfile(profileId) {
       if (fallback) break;
     }
     if (!fallback) {
-      alert("Lia could not delete this profile because no other profile could be opened. Your other saved data may be damaged. Add a new profile, then delete this one.");
-      return;
+      setDialogError("This profile was not deleted, because Lia could not open another one to replace it. Add a new profile, then delete this one.");
+      return false;
     }
     const destination = prepareProfileView(fallback);
     const stageToken = stageIconView(destination.tiles);
@@ -13487,10 +13711,10 @@ function closeProfileDeleteDialog() {
 async function confirmProfileDeletion() {
   const profileId = profileDeleteDialog.dataset.profileId;
   if (!profileId || confirmProfileDeleteButton.disabled) return;
+  clearDialogError(profileDeleteDialog);
   confirmProfileDeleteButton.disabled = true;
   try {
-    await handleDeleteProfile(profileId);
-    closeProfileDeleteDialog();
+    if (await handleDeleteProfile(profileId) !== false) closeProfileDeleteDialog();
   } finally {
     confirmProfileDeleteButton.disabled = false;
   }
@@ -13498,7 +13722,7 @@ async function confirmProfileDeletion() {
 
 async function handleDuplicateProfile(profileId) {
   if (profileId === state.activeProfileId && !await flushNotesDraft()) {
-    alert(state.activeProfileId === profileId
+    showProblemNotification(state.activeProfileId === profileId
       ? "Notes could not be saved. Use Retry in Notes before duplicating this profile."
       : "The profile changed before it could be duplicated. Try again.");
     return;
@@ -13806,7 +14030,8 @@ function handleDocumentClick(event) {
   // A notification reports what the user just did, often in an open flyout:
   // a Columns or Rows change offers its Undo while Settings is open. Using the
   // notification continues that work, so it closes nothing.
-  if (!isOutside(shortcutUndoNotification, profileCopyNotification)) return;
+  if (!isOutside(shortcutUndoNotification, profileCopyNotification)
+      || [event.target, pressTarget].some((target) => target?.closest?.(".problem-notification"))) return;
   if (!searchProviderMenu.hidden && isOutside(searchProviderMenu, searchModeButton, chatModeButton)) {
     closeSearchProviderMenu();
   }
@@ -14953,7 +15178,7 @@ async function openSelectedShortcuts(event) {
     });
     const message = openResultMessage(opened, urls.length, { inWindow });
     if (opened === urls.length) selectionStatus.textContent = message;
-    else showProfileCopyNotification(message);
+    else showProblemNotification(message);
     if (!openSelectionButton.closest("[hidden]")) openSelectionButton.focus({ preventScroll: true });
   } finally {
     state.selectionOpening = false;
@@ -15218,12 +15443,21 @@ function closeUrlPrompt() {
 urlPromptForm?.addEventListener("submit", (e) => {
   e.preventDefault();
   const raw = urlPromptInput.value.trim();
-  if (!raw) return;
-  const url = normalizeUrl(raw);
-  if (!isAddableShortcutUrl(url)) {
-    alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_URL_LENGTH.toLocaleString("en-US")} characters.`);
+  clearDialogError(urlPromptDialog);
+  const problem = shortcutUrlProblem(canonicalShortcutUrl(raw), MAX_URL_LENGTH);
+  if (problem) {
+    setFieldError(urlPromptInput, problem);
+    urlPromptInput.focus();
     return;
   }
+  // Another tab can fill the grid meanwhile. Say so before this closes, so
+  // the address isn't lost.
+  const nextPosition = findOpenPosition();
+  if (!nextPosition) {
+    showGridFullMessage();
+    return;
+  }
+  const url = normalizeUrl(raw);
   inheritDialogOpener(dialog, urlPromptDialog);
   closeUrlPrompt();
 
@@ -15231,11 +15465,6 @@ urlPromptForm?.addEventListener("submit", (e) => {
   const initialTitle = parsedUrl ? titleFromUrl(parsedUrl) : url;
   const faviconUrl = parsedUrl ? faviconForUrl(parsedUrl) : "";
 
-  const nextPosition = findOpenPosition();
-  if (!nextPosition) {
-    showGridFullMessage();
-    return;
-  }
   const syntheticTile = {
     id: "",
     title: initialTitle,
@@ -15606,22 +15835,34 @@ function currentEditorSession() {
   return () => dialog.open && state.activeProfileId === profileId && editorSessionId === sessionId;
 }
 
-// Reads the form the way Save stores it. Returns null, after saying what to
-// fix where there is something to say, when the form cannot be stored.
+// Reads the form the way Save stores it. When it cannot be stored, marks every
+// field to fix, focuses the first, and returns null.
 function readEditorDraft() {
+  clearDialogError(dialog);
   // The limit applies to the stored form, which can be longer than the input.
   const url = canonicalShortcutUrl(fields.url.value.trim());
-  if (!isAddableShortcutUrl(url)) {
-    alert(`Enter an HTTP(S) shortcut URL no longer than ${MAX_URL_LENGTH.toLocaleString("en-US")} characters.`);
-    return null;
-  }
   const title = truncateCodePoints(fields.title.value.trim(), MAX_SHORTCUT_TITLE_LENGTH);
-  if (!title) return null;
   const source = document.querySelector('input[name="imageSource"]:checked').value;
   const localIcon = source === "image" ? editorLocalIcon : null;
   const image = source === "image" && !localIcon ? fields.image.value.trim() : "";
+  const invalid = [];
+  if (!title) {
+    setFieldError(fields.title, "Enter a name.");
+    invalid.push(fields.title);
+  }
+  const urlProblem = shortcutUrlProblem(url, MAX_URL_LENGTH);
+  if (urlProblem) {
+    setFieldError(fields.url, urlProblem);
+    invalid.push(fields.url);
+  }
   if (image && (image.length > MAX_URL_LENGTH || !isHttpUrl(image))) {
-    alert(`Enter an HTTP(S) icon URL no longer than ${MAX_URL_LENGTH.toLocaleString("en-US")} characters.`);
+    setImageFieldMessage(tileImageField, image.length > MAX_URL_LENGTH
+      ? `This image link has ${image.length.toLocaleString("en-US")} characters. The limit is ${MAX_URL_LENGTH.toLocaleString("en-US")}.`
+      : "Enter an image link that starts with http:// or https://.", { invalid: true });
+    invalid.push(fields.image);
+  }
+  if (invalid.length) {
+    invalid[0].focus();
     return null;
   }
   return {
@@ -15644,7 +15885,10 @@ async function editorDraftTile(draft, isCurrent) {
     try {
       uploadedImage = await storeProfileAssetBlob(draft.localIcon.blob);
     } catch (error) {
-      if (isCurrent()) alert(error instanceof Error ? error.message : "Lia could not save the selected icon.");
+      console.error("Failed to store an uploaded icon", error);
+      if (isCurrent()) {
+        setImageFieldMessage(tileImageField, "Lia could not save this icon. Try again, or choose another image.");
+      }
       return { tile: null, uploadedImage };
     }
     if (!isCurrent()) return { tile: null, uploadedImage };
@@ -15860,10 +16104,12 @@ function createNotificationTimer(notification, { duration, onExpire, onFinish })
   let exitTimerId = 0;
   let startedAt = 0;
   let remainingMs = 0;
+  let held = false;
 
   function stop() {
     clearTimeout(timerId);
     timerId = 0;
+    held = false;
     startedAt = 0;
     remainingMs = 0;
   }
@@ -15877,7 +16123,7 @@ function createNotificationTimer(notification, { duration, onExpire, onFinish })
   }
 
   function resume() {
-    if (notification.hidden || notification.classList.contains("is-leaving") || timerId) return;
+    if (notification.hidden || notification.classList.contains("is-leaving") || timerId || held) return;
     if (remainingMs <= 0) {
       onExpire();
       return;
@@ -15895,6 +16141,12 @@ function createNotificationTimer(notification, { duration, onExpire, onFinish })
     queueMicrotask(() => {
       if (notification.matches(":hover") || notification.contains(document.activeElement)) pause();
     });
+  }
+
+  // Keeps it up until the user closes it or it starts again.
+  function hold() {
+    stop();
+    held = true;
   }
 
   // Ends the exit at once.
@@ -15929,7 +16181,7 @@ function createNotificationTimer(notification, { duration, onExpire, onFinish })
     });
   }
 
-  return { start, pause, dismiss, finish, bindPauseListeners };
+  return { start, pause, hold, dismiss, finish, bindPauseListeners };
 }
 
 // One Undo restores every shortcut a single delete removed. `entries` holds
@@ -15948,7 +16200,6 @@ function showShortcutUndoNotification(entries, profileId, assetSnapshots = []) {
   shortcutUndoStatus.textContent = `Deleted ${deletedShortcutsLabel(entries, false)}. Undo is available for five seconds.`;
   labelShortcutUndoButton("Undo");
   shortcutUndoButton.disabled = false;
-  shortcutUndoButton.hidden = false;
   showStackedNotification(shortcutUndoNotification);
   startShortcutUndoTimer();
 }
@@ -15988,23 +16239,100 @@ function finishShortcutUndoDismissal() {
   shortcutUndoTimer.finish();
 }
 
+// The Undo can't work any more, so its notification gives way to the reason.
 function showShortcutUndoFailure(message) {
   dismissShortcutUndoNotification({ immediate: true });
+  showProblemNotification(message);
+}
+
+// The Undo failed but can still work, so it stays, with the failure mark,
+// until the user tries again or closes it.
+function offerShortcutUndoRetry(message, status) {
+  reshowShortcutUndoNotification();
+  shortcutUndoNotification.classList.add("is-problem");
   shortcutUndoMessage.textContent = message;
-  shortcutUndoStatus.textContent = message;
-  shortcutUndoButton.hidden = true;
-  showStackedNotification(shortcutUndoNotification);
-  startShortcutUndoTimer();
+  shortcutUndoStatus.textContent = `${status}. Try again.`;
+  labelShortcutUndoButton("Try again");
+  shortcutUndoButton.disabled = false;
+  shortcutUndoTimer.hold();
+  layoutNotificationStack();
 }
 
 // Also reports the result of copying shortcuts to another profile or to the
-// clipboard, a paste, and an Open that could not open every selected shortcut.
-function showProfileCopyNotification(message = "Profile duplicated.") {
+// clipboard, a paste, an import, and a full grid. `action` adds a button and the time to press it;
+// `status` is what a screen reader hears when the button's place can't tell it
+// what to do.
+function showProfileCopyNotification(message = "Profile duplicated.", {
+  action = null, status = message, duration = action ? SHORTCUT_UNDO_TIMEOUT_MS : PROFILE_COPY_TIMEOUT_MS
+} = {}) {
   dismissProfileCopyNotification({ immediate: true });
   profileCopyMessage.textContent = message;
-  profileCopyStatus.textContent = message;
+  profileCopyStatus.textContent = status;
+  if (action) {
+    profileCopyActionButton.textContent = action.label;
+    profileCopyActionButton.hidden = false;
+    profileCopyActionButton.onclick = (event) => {
+      dismissProfileCopyNotification();
+      action.run(event);
+    };
+  }
   showStackedNotification(profileCopyNotification);
-  profileCopyTimer.start();
+  profileCopyTimer.start(duration);
+}
+
+// Failures, from oldest to newest, keyed by message. A failure has a mark and
+// stays until the user closes it, because it can happen while they look
+// elsewhere. An ordinary refusal, such as a full grid, is not one.
+const problemNotifications = new Map();
+const MAX_PROBLEM_NOTIFICATIONS = 3;
+
+const problemsToAnnounce = new Set();
+
+// The region announces a repeated message only if it was empty in between.
+// Failures in the same frame are announced together, or the last would win.
+function announceProblem(message) {
+  problemStatus.textContent = "";
+  if (!problemsToAnnounce.size) {
+    requestAnimationFrame(() => {
+      problemStatus.textContent = [...problemsToAnnounce].join(" ");
+      problemsToAnnounce.clear();
+    });
+  }
+  problemsToAnnounce.add(message);
+}
+
+// Returns the function that removes it. A failure that happens again moves to
+// the front instead of stacking a copy.
+function showProblemNotification(message, { onDismiss = () => {}, keep = false } = {}) {
+  announceProblem(message);
+  const repeated = problemNotifications.get(message);
+  if (repeated) {
+    repeated.remove();
+  } else if (problemNotifications.size >= MAX_PROBLEM_NOTIFICATIONS) {
+    [...problemNotifications.values()].find((entry) => !entry.keep).remove();
+  }
+  const notification = problemTemplate.content.firstElementChild.cloneNode(true);
+  notification.querySelector(".profile-copy-message").textContent = message;
+  const timer = createNotificationTimer(notification, { onFinish: () => notification.remove() });
+  const entry = {
+    notification,
+    keep,
+    remove(options = { immediate: true }) {
+      if (problemNotifications.get(message) !== entry) return;
+      problemNotifications.delete(message);
+      timer.dismiss(options);
+    }
+  };
+  const dismissButton = notification.querySelector("button");
+  dismissButton.setAttribute("aria-label", `Dismiss notification: ${message}`);
+  dismissButton.addEventListener("click", () => {
+    entry.remove({});
+    onDismiss();
+  });
+  problemNotifications.set(message, entry);
+  problemStatus.before(notification);
+  showStackedNotification(notification);
+  return entry.remove;
 }
 
 function dismissProfileCopyNotification({ immediate = false } = {}) {
@@ -16124,12 +16452,12 @@ function fadedShortcutUndoCurrent() {
 }
 
 // What Cmd/Ctrl+Z would undo right now: the notification's Undo while it
-// shows, or the faded one while the board is unchanged. Nothing while the
-// notification reports a failure or an Undo is saving.
+// shows, or the faded one while the board is unchanged. Nothing while an Undo
+// is saving.
 function shortcutUndoAvailable() {
   if (!pendingLayoutUndo && !pendingShortcutDeletion) return false;
   if (shortcutUndoRunning || shortcutUndoButton.disabled) return false;
-  return shortcutUndoShowing() ? !shortcutUndoButton.hidden : fadedShortcutUndoCurrent();
+  return shortcutUndoShowing() || fadedShortcutUndoCurrent();
 }
 
 // Cmd/Ctrl+Z presses the notification's Undo. Like a click on the
@@ -16228,15 +16556,12 @@ async function handleUndoShortcutDeletion() {
   } catch (error) {
     if (error?.name === "AbortError") return;
     if (pendingShortcutDeletion === pending) {
-      reshowShortcutUndoNotification();
-      shortcutUndoMessage.textContent = `Could not restore ${deletedShortcutsLabel(missing, true)}`;
-      shortcutUndoStatus.textContent = `Could not restore ${deletedShortcutsLabel(missing, false)}. Try again.`;
-      labelShortcutUndoButton("Try again");
-      shortcutUndoButton.disabled = false;
-      startShortcutUndoTimer();
+      offerShortcutUndoRetry(
+        `Could not restore ${deletedShortcutsLabel(missing, true)}`,
+        `Could not restore ${deletedShortcutsLabel(missing, false)}`
+      );
     }
-    if (error?.name === "StorageError") reportStorageError(error);
-    else console.error("Failed to restore deleted shortcuts", error);
+    console.error("Failed to restore deleted shortcuts", error);
   }
 }
 
@@ -16344,7 +16669,6 @@ function offerLayoutUndo(kind, before, after, profileId, groupIds = []) {
   shortcutUndoStatus.textContent = `${message}. Undo is available for five seconds.`;
   labelShortcutUndoButton("Undo");
   shortcutUndoButton.disabled = false;
-  shortcutUndoButton.hidden = false;
   showStackedNotification(shortcutUndoNotification);
   startShortcutUndoTimer();
 }
@@ -16437,15 +16761,9 @@ async function handleUndoWidgetLayout() {
   } catch (error) {
     if (error?.name === "StorageConflictError") return stale();
     if (pendingLayoutUndo === pending) {
-      reshowShortcutUndoNotification();
-      shortcutUndoMessage.textContent = "Could not undo";
-      shortcutUndoStatus.textContent = "Could not undo. Try again.";
-      labelShortcutUndoButton("Try again");
-      shortcutUndoButton.disabled = false;
-      startShortcutUndoTimer();
+      offerShortcutUndoRetry("Could not undo", "Could not undo");
     }
-    if (error?.name === "StorageError") reportStorageError(error);
-    else console.error("Failed to undo a widget layout change", error);
+    console.error("Failed to undo a widget layout change", error);
   } finally {
     state.selectionGroupMoveTargets = null;
   }
@@ -16460,7 +16778,6 @@ async function handleDuplicate() {
   const opened = findTile(id);
   if (!opened) return;
   const edited = editorHasEdits();
-  if (edited && !form.reportValidity()) return;
   const draft = edited ? readEditorDraft() : null;
   if (edited && !draft) return;
   if (!nearestFreeCell(findTile(id), occupiedGridPositions(), gridBounds())) {
@@ -16676,7 +16993,6 @@ function handleCopyToMenuClick(event) {
 async function copyFromEditor(ids, destinationId) {
   if (form.dataset.saving === "true" || editorLocalIconLoading) return;
   const edited = editorHasEdits();
-  if (edited && !form.reportValidity()) return;
   const draft = edited ? readEditorDraft() : null;
   if (edited && !draft) return;
   const session = editorSessionId;
@@ -16706,7 +17022,7 @@ async function copyFromEditor(ids, destinationId) {
 // Reports the result and returns whether it did and how many shortcuts it
 // copied. `edits` replace the copied shortcut's saved fields, for Save to.
 // When Save to stores nothing the editor stays open, so the reason shows in
-// an alert, as Save's do, instead of a notification behind the dialog.
+// it, as Save's do, instead of a notification behind the dialog.
 async function copyShortcuts(ids, destinationId, edits = null) {
   const result = await copyShortcutsToProfile(ids, destinationId, edits);
   if (result.status === "stale") return { reported: false, copied: 0 };
@@ -16724,7 +17040,8 @@ async function copyShortcuts(ids, destinationId, edits = null) {
       edited: Boolean(edits)
     }, result.name);
   }
-  if (edits && !copied) alert(message);
+  if (edits && !copied) setDialogError(message);
+  else if (result.status === "unreadable") showProblemNotification(message);
   else showProfileCopyNotification(message);
   return { reported: true, copied };
 }
@@ -16766,7 +17083,7 @@ async function copyShortcutsToProfileUnlocked(sourceProfileId, ids, destinationI
       storageChangeProcessing = storageChangeProcessing
         .then(() => processExternalStorageChanges({ [PROFILES_INDEX_KEY]: { newValue: true } }))
         .catch(reportStorageChangeError);
-      throw namedError("StorageConflictError", "Lia changed in another tab. This change was not saved. Wait for this page to update, then try again.", "external-storage");
+      throw namedError("StorageConflictError", "Lia changed in another tab, so this was not saved. Try again.", "external-storage");
     }
 
     const rawDestination = stored[destinationKey];
@@ -17065,10 +17382,20 @@ function animateDuplicateEmerging(copyElement, originalElement) {
   animation.addEventListener("cancel", settle);
 }
 
+let restoreEditorFocus = () => {};
+
 function setTileEditorSaving(saving) {
   form.dataset.saving = String(saving);
+  if (saving) {
+    clearDialogError(dialog);
+    restoreEditorFocus = focusKeeper([saveButton, duplicateButton, copyTileButton, deleteButton]);
+  }
   deleteButton.disabled = saving;
   syncEditorStoreButtons();
+  if (!saving) {
+    restoreEditorFocus();
+    restoreEditorFocus = () => {};
+  }
 }
 
 // Save, Duplicate and Copy to wait while the editor saves and while a chosen
@@ -17139,6 +17466,8 @@ async function handleBulkAdd(event) {
     .filter(Boolean);
 
   if (urls.length === 0) return;
+  clearDialogError(bulkAddDialog);
+  const restoreFocus = focusKeeper([bulkAddSubmitButton]);
   bulkAddSubmitButton.disabled = true;
 
   try {
@@ -17198,6 +17527,7 @@ async function handleBulkAdd(event) {
     bulkUrlsInput.focus();
   } finally {
     bulkAddSubmitButton.disabled = false;
+    restoreFocus();
   }
 }
 
@@ -17344,8 +17674,30 @@ function occupiedGridPositions(
   return occupied;
 }
 
+function gridCanGrow() {
+  return state.settings.columns < MAX_GRID_DIMENSION || state.settings.rows < MAX_GRID_DIMENSION;
+}
+
 function showGridFullMessage() {
-  alert("Grid is full. Increase the grid size in Settings before adding another shortcut.");
+  if (!gridCanGrow()) {
+    const message = "The grid is full and can't get any larger. Delete a shortcut to make room.";
+    if (!setDialogError(message)) showProfileCopyNotification(message, { duration: SHORTCUT_UNDO_TIMEOUT_MS });
+    return;
+  }
+  const advice = "The grid is full. Increase the grid size in Settings, or delete a shortcut.";
+  if (setDialogError(advice)) return;
+  showProfileCopyNotification("The grid is full.", {
+    status: advice,
+    action: { label: "Change grid size", run: openGridSizeSettings }
+  });
+}
+
+function openGridSizeSettings(event) {
+  if (settingsMenu.hidden) toggleSettingsMenu();
+  applyControlBarAutoHide();
+  document.querySelector("#layoutSettingsTitle").scrollIntoView({ block: "center" });
+  // A keyboard press continues on the first slider.
+  if (event.detail === 0) settingsElement("columnsInput").focus({ preventScroll: true });
 }
 
 // Chromium keeps a scroll-driven animation's last value when its scroller
@@ -17473,11 +17825,20 @@ function syncImageFieldClear(root) {
     && !root.querySelector(".image-field-box > input").value;
 }
 
-function setImageFieldMessage(root, message) {
+// `invalid` marks the typed text itself as wrong, not a rejected image that
+// left the field as it was.
+function setImageFieldMessage(root, message, { invalid = false } = {}) {
   const hint = root.querySelector(".image-field-hint");
-  hint.textContent = message || IMAGE_FIELD_HINT;
-  if (message) hint.dataset.tone = "error";
-  else delete hint.dataset.tone;
+  const input = root.querySelector(".image-field-box > input");
+  if (invalid) input.setAttribute("aria-invalid", "true");
+  else input.removeAttribute("aria-invalid");
+  if (!message) {
+    hint.textContent = IMAGE_FIELD_HINT;
+    delete hint.dataset.tone;
+    return;
+  }
+  hint.dataset.tone = "error";
+  growDialog(root.closest("dialog"), () => { hint.textContent = message; });
 }
 
 async function handleEditorLocalIcon(file) {
@@ -17918,33 +18279,47 @@ function normalizeTileImage(value, trustedUploadedIcons = null) {
   throw new Error("The export file contains an invalid or oversized shortcut image.");
 }
 
-async function showPendingNotice() {
-  // Reading and removing under the profile-store lock lets exactly one tab
-  // claim the notice. The alert runs after the lock is released.
-  const notice = await withProfileStorageLock(async () => {
-    const stored = await storageGet(PENDING_NOTICE_KEY);
-    if (stored == null) return null;
-    await storageRemove(PENDING_NOTICE_KEY);
-    return stored;
-  });
-  if (typeof notice?.message === "string" && notice.message.length <= 1_000) alert(notice.message);
+// Pages that Add page to Lia could not add, because the grid was full after a
+// right-click that the greyed-out menu could not prevent. The user is on
+// another page then, so the notice stays stored until they close it.
+function storePendingNotice(requests) {
+  // Two tabs can refuse different requests at once, and neither may drop the
+  // other's. The lock is the one that closing the notice takes too.
+  return withProfileStorageLock(() => mergePendingNotice(requests));
 }
 
-let pendingNoticeVisibilityHandler = null;
+async function mergePendingNotice(requests) {
+  const stored = await storageGet(PENDING_NOTICE_KEY);
+  const known = Array.isArray(stored?.requestIds)
+    ? stored.requestIds.filter((id) => typeof id === "string" && id.length <= MAX_STORED_ID_LENGTH)
+    : [];
+  // A request that is retried counts once.
+  const requestIds = [...new Set([...known, ...requests.map(({ id }) => id)])].slice(-MAX_PENDING_NOTICE_REQUESTS);
+  await storageSet(PENDING_NOTICE_KEY, {
+    message: requestIds.length === 1
+      ? `"${requests[0].title}" was not added because the grid is full.`
+      : `${requestIds.length} pages were not added because the grid is full.`,
+    requestIds
+  });
+}
 
-/** Shows a waiting notice now in a visible tab, or when a hidden tab is next shown. */
-async function showPendingNoticeWhenVisible() {
-  if (document.visibilityState === "visible") return showPendingNotice();
-  if (pendingNoticeVisibilityHandler) return undefined;
-  const handler = () => {
-    if (document.visibilityState !== "visible") return;
-    document.removeEventListener("visibilitychange", handler);
-    pendingNoticeVisibilityHandler = null;
-    showPendingNotice().catch(reportStorageChangeError);
-  };
-  pendingNoticeVisibilityHandler = handler;
-  document.addEventListener("visibilitychange", handler);
-  return undefined;
+let removePendingNotice = () => {};
+
+// Every open tab shows the stored notice, and closing it in one tab closes it
+// in all of them.
+function syncPendingNotice(notice) {
+  removePendingNotice();
+  removePendingNotice = () => {};
+  if (typeof notice?.message !== "string" || !notice.message || notice.message.length > 1_000) return;
+  removePendingNotice = showProblemNotification(notice.message, {
+    // It stays stored, so newer failures must not push it off the screen.
+    keep: true,
+    onDismiss: () => {
+      withProfileStorageLock(() => storageRemove(PENDING_NOTICE_KEY)).catch((error) => {
+        console.warn("Unable to clear a closed notice", error);
+      });
+    }
+  });
 }
 
 /** Starts keeping the context-menu state current once the first view is up. */

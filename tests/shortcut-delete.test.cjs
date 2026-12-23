@@ -260,7 +260,7 @@ test("a failed undo write does not restore the rendered shortcut and remains ret
     assetSnapshots: []
   };
   let rendered = false;
-  let storageErrors = 0;
+  const retries = [];
   const shortcutUndoButton = { disabled: false, textContent: "Undo" };
   const shortcutUndoMessage = { textContent: "" };
   const shortcutUndoStatus = { textContent: "" };
@@ -273,9 +273,7 @@ test("a failed undo write does not restore the rendered shortcut and remains ret
     shortcutUndoShowing: () => true,
     reshowShortcutUndoNotification() {},
     confirmFadedShortcutUndo() {},
-    labelShortcutUndoButton: (text) => {
-      shortcutUndoButton.textContent = text;
-    },
+    offerShortcutUndoRetry: (message) => retries.push(message),
     state: {
       activeProfileId: "profile-1",
       tiles: []
@@ -295,17 +293,12 @@ test("a failed undo write does not restore the rendered shortcut and remains ret
       rendered = true;
     },
     tileElements: new Map(),
-    startShortcutUndoTimer: () => {},
-    reportStorageError: () => {
-      storageErrors += 1;
-    },
-    console
+    // The retry already says it failed, so nothing else may report it.
+    reportStorageError: () => assert.fail("one failure must not show two messages"),
+    console: { error() {} }
   });
 
   await harness.policy.handleUndoShortcutDeletion();
   assert.equal(rendered, false);
-  assert.equal(shortcutUndoButton.disabled, false);
-  assert.equal(shortcutUndoButton.textContent, "Try again");
-  assert.equal(shortcutUndoMessage.textContent, "Could not restore \"Deleted\"");
-  assert.equal(storageErrors, 1);
+  assert.deepEqual(retries, ["Could not restore \"Deleted\""]);
 });

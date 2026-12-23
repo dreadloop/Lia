@@ -26,7 +26,7 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     'processExternalStorageChanges', 'retainExternalStorageChanges', 'synchronizeExternalStorageChanges',
     'processPendingAddRequests', 'drainPendingAddRequests', 'drainPendingAddRequestsUnlocked',
     'enqueueActiveProfileSave', 'isPendingAddRequest', 'findOpenPositionForProfile',
-    'positionKey', 'renderNotesWidget', 'applyNotesAppearance', 'normalizeProfilesIndex', 'unnamedMarker'
+    'positionKey', 'storePendingNotice', 'mergePendingNotice', 'renderNotesWidget', 'applyNotesAppearance', 'normalizeProfilesIndex', 'unnamedMarker'
   ], {
     renderEmptyProfileHint() {}, reapplyWidgetPreviews() {},
     EMPTY_PROFILE_HINT_DISMISSED_KEY: "emptyHint",
@@ -48,13 +48,14 @@ function createHarness({ notesResult = true, notesError = null } = {}) {
     clearGridDimensionPreview() {}, loadExternalProfileStateCandidate: async () => controls.refreshCandidateId
       ? { activeProfile: records.get(controls.refreshCandidateId) } : null,
     reportStorageChangeError: (error) => errors.push(error),
-    showPendingNoticeWhenVisible: async () => { events.push('notice'); },
+    MAX_PENDING_NOTICE_REQUESTS: 100, withProfileStorageLock: (operation) => operation(),
     storageGet: async key => {
+      if (key === 'notice') return controls.notice;
       if (!key.startsWith('profile:')) return queue;
       const id = key.slice('profile:'.length);
       return controls.unreadable?.has(id) ? undefined : records.get(id);
     },
-    storageSet: async () => {},
+    storageSet: async (key, value) => { if (key === 'notice') controls.notice = value; },
     storageGetItems: async () => ({ profilesIndex: [...records.keys()].map(id => ({ id })), activeProfile: controls.storedActiveId }),
     loadProfileRecord: async (id) => records.get(id),
     sanitizeProfileRecord: raw => raw,
@@ -100,8 +101,7 @@ for (const outcome of ['rejection', 'superseded']) {
     assert.equal(h.state.notesDraft, 'unsaved draft');
     assert.equal(h.notesInput.value, 'unsaved draft');
     assert.equal(h.queue.length, 0);
-    // The drain finishes before the notice check runs.
-    assert.deepEqual(h.events, ['save', 'ack', 'notice']);
+    assert.deepEqual(h.events, ['save', 'ack']);
     assert.deepEqual(h.errors, outcome === 'rejection' ? [error] : []);
   });
 }
@@ -261,6 +261,23 @@ test('batch capacity counts previous additions and preserves successful requests
   assert.equal(h.queue.length, 0);
 });
 
+test('a page that does not fit is named, later ones are counted, and a retry counts once', async () => {
+  const h = createHarness();
+  h.records.get('a').settings = { columns: 1, rows: 1 };
+  const [first] = h.queue;
+  h.queue.push({ ...first, id: 'request-2', title: ' Weather ' });
+  h.controls.failAck = true;
+  await h.policy.processPendingAddRequests();
+  assert.equal(h.controls.notice.message, '"Weather" was not added because the grid is full.');
+  // The request is still queued, so the next drain refuses it again.
+  h.controls.failAck = false;
+  await h.policy.processPendingAddRequests();
+  assert.equal(h.controls.notice.message, '"Weather" was not added because the grid is full.');
+  h.queue.push({ ...first, id: 'request-3', title: 'News' });
+  await h.policy.processPendingAddRequests();
+  assert.equal(h.controls.notice.message, '2 pages were not added because the grid is full.');
+});
+
 for (const failSave of [false, true]) {
   test(`pending-add drain uses the imported store after replacement (${failSave ? 'failed save remains queued' : 'saved and acknowledged'})`, async () => {
     const h = createHarness();
@@ -300,12 +317,3 @@ for (const failSave of [false, true]) {
     assert.deepEqual(h.events, failSave ? ['save', 'save', 'ack'] : ['save', 'ack']);
   });
 }
-
-test('a drain triggered by a storage change offers the pending notice after acknowledging', async () => {
-  const h = createHarness();
-  await h.policy.processExternalStorageChanges({ pendingAdds: { newValue: h.queue } });
-  assert.deepEqual(h.events, ['save', 'ack', 'notice']);
-  const unrelated = createHarness();
-  await unrelated.policy.processExternalStorageChanges({ profilesEnabled: { newValue: true } });
-  assert.deepEqual(unrelated.events, []);
-});

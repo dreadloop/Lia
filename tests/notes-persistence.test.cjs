@@ -184,7 +184,8 @@ test("a failed Notes appearance save restores the committed dialog controls", as
     "notesAppearance",
     "notesConfigFormAppearance",
     "handleNotesConfigSave"
-  ], {
+  ], {    focusKeeper: () => () => {},
+
     state,
     notesColorModeInputs,
     notesTextSizeInputs,
@@ -195,6 +196,7 @@ test("a failed Notes appearance save restores the committed dialog controls", as
     resetNotesConfigButton,
     sanitizeNotesWidget: (widget) => ({ ...widget }),
     gridBounds: () => ({ columns: 12, rows: 6 }),
+    clearDialogError() {},
     persistWidgetLayout: async () => { throw failure; },
     persistUndoableWidgetLayout: (kind, persist, prepare) => persist(prepare),
     renderNotesWidget: () => { throw new Error("must not render an uncommitted color"); },

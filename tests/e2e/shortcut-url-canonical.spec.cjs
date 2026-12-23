@@ -69,14 +69,11 @@ test('bulk add stores a typed Unicode host the same way as the editor', async ({
 });
 
 test('the editor rejects a URL whose canonical form exceeds the limit', async ({ liaPage }) => {
-  const alerts = [];
-  liaPage.on('dialog', async (dialog) => { alerts.push(dialog.message()); await dialog.accept(); });
   await openAddEditor(liaPage, 'https://example.test/');
   // 1,400 two-byte characters fit in the input but become 8,400 characters once encoded.
   await liaPage.locator('#tileUrl').fill(`https://example.test/${'ä'.repeat(1400)}`);
   await liaPage.locator('#saveTileButton').click();
-  await expect.poll(() => alerts.length).toBe(1);
-  expect(alerts[0]).toBe('Enter an HTTP(S) shortcut URL no longer than 8,192 characters.');
+  await expect(liaPage.locator('#tileUrlError')).toHaveText('This link is too long. Lia stores it as 8,421 characters, and the limit is 8,192.');
   expect(await storedUrls(liaPage)).toEqual([]);
 });
 
@@ -105,14 +102,12 @@ test('embedded credentials stay in the stored URL but reach no title or icon req
 // Chromium percent-encodes a space in a host instead of rejecting it, which
 // Node does not, so only a browser test can cover this.
 test('text with a space in the host is refused when typed, edited, added in bulk, or pasted', async ({ liaPage }) => {
-  const alerts = [];
-  liaPage.on('dialog', async (dialog) => { alerts.push(dialog.message()); await dialog.accept(); });
   expect(await liaPage.evaluate(() => new URL('https://hello world').hostname)).toBe('hello%20world');
 
   await liaPage.locator('#addTileButton').click();
   await liaPage.locator('#urlPromptInput').fill('hello world');
   await liaPage.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect.poll(() => alerts.length).toBe(1);
+  await expect(liaPage.locator('#urlPromptInputError')).toHaveText("This isn't a web address. Try one like example.com.");
   await expect(liaPage.locator('#urlPromptDialog')).toHaveAttribute('open', '');
   await expect(liaPage.locator('#urlPromptInput')).toHaveValue('hello world');
 
@@ -128,7 +123,7 @@ test('text with a space in the host is refused when typed, edited, added in bulk
   await liaPage.locator('.tile-edit').click();
   await liaPage.locator('#tileUrl').fill('my site.com');
   await liaPage.locator('#saveTileButton').click();
-  await expect.poll(() => alerts.length).toBe(2);
+  await expect(liaPage.locator('#tileUrlError')).toHaveText("This isn't a web address. Try one like example.com.");
   await expect(liaPage.locator('#tileDialog')).toHaveAttribute('open', '');
   await liaPage.keyboard.press('Escape');
 

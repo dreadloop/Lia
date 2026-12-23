@@ -43,17 +43,19 @@
               <div class="settings-row">
                 <span id="showSearchWidgetLabel">Search</span>
                 <label class="switch">
-                  <input id="showSearchWidgetToggle" type="checkbox" aria-labelledby="showSearchWidgetLabel">
+                  <input id="showSearchWidgetToggle" type="checkbox" aria-labelledby="showSearchWidgetLabel" aria-describedby="showSearchWidgetToggleError">
                   <span class="slider"></span>
                 </label>
               </div>
+              <p class="field-error" id="showSearchWidgetToggleError" role="alert"></p>
               <div class="settings-row">
                 <span id="showNotesWidgetLabel">Notes</span>
                 <label class="switch">
-                  <input id="showNotesWidgetToggle" type="checkbox" aria-labelledby="showNotesWidgetLabel">
+                  <input id="showNotesWidgetToggle" type="checkbox" aria-labelledby="showNotesWidgetLabel" aria-describedby="showNotesWidgetToggleError">
                   <span class="slider"></span>
                 </label>
               </div>
+              <p class="field-error" id="showNotesWidgetToggleError" role="alert"></p>
             </div>
           </div>
           <div class="settings">
@@ -420,9 +422,11 @@
           <span>Website URL</span>
           <span class="text-field">
             <input id="urlPromptInput" name="url" type="text" autocomplete="url"
-                   placeholder="example.com" required>
+                   placeholder="example.com" aria-required="true" aria-describedby="urlPromptInputError">
           </span>
         </label>
+        <p class="field-error" id="urlPromptInputError" role="alert"></p>
+        <p class="dialog-error" role="alert"></p>
         <menu class="dialog-actions">
           <button class="text-button bulk-add-button" id="bulkAddButton" type="button" aria-label="Add multiple shortcuts" title="Add multiple shortcuts">
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -509,16 +513,19 @@
           </span>
           <span class="text-field">
             <input id="tileTitle" name="title" autocomplete="off" maxlength="48"
-                   aria-describedby="titleAutofillStatus" required>
+                   aria-describedby="titleAutofillStatus tileTitleError" aria-required="true">
           </span>
+          <p class="field-error" id="tileTitleError" role="alert"></p>
         </div>
 
         <label>
           <span>Link</span>
           <span class="text-field">
-            <input id="tileUrl" name="url" autocomplete="url" placeholder="https://example.com" required>
+            <input id="tileUrl" name="url" autocomplete="url" placeholder="https://example.com"
+                   aria-required="true" aria-describedby="tileUrlError">
           </span>
         </label>
+        <p class="field-error" id="tileUrlError" role="alert"></p>
 
         <fieldset class="field-group">
           <legend>Icon</legend>
@@ -581,6 +588,7 @@
           <p class="image-field-hint" id="tileImageHint" aria-live="polite">Paste or drop an image, or choose a file.</p>
         </div>
 
+        <p class="dialog-error" role="alert"></p>
         <menu class="dialog-actions">
           <div class="action-pair">
             <!-- Takes the place of the buttons beside it, which hide while it shows. -->
@@ -615,6 +623,7 @@
         </label>
         <span class="dialog-note field-hint" id="bulkUrlsHint" role="status">One URL per line</span>
 
+        <p class="dialog-error" role="alert"></p>
         <menu class="dialog-actions">
           <div class="action-pair">
             <button class="text-button" data-close-bulk-dialog type="button">Cancel</button>
@@ -628,6 +637,7 @@
       <form method="dialog">
         <h2 id="profileDeleteTitle">Delete profile?</h2>
         <p>This permanently deletes <strong id="profileDeleteName"></strong> and its associated data.</p>
+        <p class="dialog-error" role="alert"></p>
         <menu class="dialog-actions">
           <div class="action-pair">
             <button class="text-button" data-close-profile-delete type="button">Cancel</button>
@@ -676,6 +686,7 @@
           <button class="text-button" id="exportProfileButton" type="button" aria-label="Export the current profile">Export</button>
         </div>
       </div>
+      <p class="dialog-error" role="alert"></p>
     </dialog>
 
     <dialog class="keyboard-help-dialog" id="keyboardHelpDialog" aria-labelledby="keyboardHelpTitle" tabindex="-1">
@@ -700,6 +711,41 @@
         <span id="importDropzoneMessage">Drop a configuration file here or choose a file.</span>
         <small>JSON files only, up to 150 MB</small>
       </button>
+      <p class="dialog-error" role="alert"></p>
+    </dialog>
+
+    <dialog class="confirm-dialog" id="importConfirmDialog" aria-labelledby="importConfirmTitle" aria-describedby="importConfirmText">
+      <form method="dialog">
+        <h2 id="importConfirmTitle">Replace everything?</h2>
+        <p id="importConfirmText">Importing <strong id="importConfirmFile"></strong> permanently deletes your current profiles, shortcuts, notes, images, and settings.</p>
+        <dl class="import-summary">
+          <div><dt>Now</dt><dd id="importSummaryNow"></dd></div>
+          <div><dt>This file</dt><dd id="importSummaryFile"></dd></div>
+        </dl>
+        <p class="import-export-status" id="importExportStatus" role="status"></p>
+        <p class="dialog-error" role="alert"></p>
+        <menu class="dialog-actions">
+          <button class="text-button ghost" id="importExportFirstButton" type="button">Export first</button>
+          <div class="action-pair">
+            <button class="text-button" type="submit" value="cancel">Cancel</button>
+            <button class="text-button danger" type="submit" value="replace">Replace everything</button>
+          </div>
+        </menu>
+      </form>
+    </dialog>
+
+    <!-- Something that already happened and must be read, so only Close or
+         Escape dismisses it, never a press beside it. -->
+    <dialog class="confirm-dialog" id="noticeDialog" role="alertdialog" aria-labelledby="noticeTitle" aria-describedby="noticeBody">
+      <form method="dialog">
+        <h2 id="noticeTitle"></h2>
+        <div class="notice-body" id="noticeBody"></div>
+        <menu class="dialog-actions">
+          <div class="action-pair">
+            <button class="text-button primary" id="closeNoticeButton" type="submit">Close</button>
+          </div>
+        </menu>
+      </form>
     </dialog>
 
     <dialog class="data-transfer-status" id="dataTransferStatus" aria-labelledby="dataTransferStatusMessage" tabindex="-1">
@@ -737,9 +783,11 @@
             <span class="text-field">
               <input id="customSearchUrl" type="text"
                      inputmode="url" autocomplete="off" spellcheck="false"
-                     placeholder="https://example.com/search?q=%s">
+                     placeholder="https://example.com/search?q=%s"
+                     aria-required="true" aria-describedby="customSearchUrlError">
             </span>
           </label>
+          <p class="field-error" id="customSearchUrlError" role="alert"></p>
           <span class="dialog-note">
             Use <code>%s</code> where the search text should appear. HTTPS only.
           </span>
@@ -763,9 +811,11 @@
             <span class="text-field">
               <input id="customChatbotUrl" type="text"
                      inputmode="url" autocomplete="off" spellcheck="false"
-                     placeholder="https://example.com/chat?q=%s">
+                     placeholder="https://example.com/chat?q=%s"
+                     aria-required="true" aria-describedby="customChatbotUrlError">
             </span>
           </label>
+          <p class="field-error" id="customChatbotUrlError" role="alert"></p>
           <span class="dialog-note">
             Use <code>%s</code> for the prompt. HTTPS only.
           </span>
@@ -795,6 +845,7 @@
           <span class="visually-hidden" id="searchSizeAnnouncement" role="status"></span>
         </fieldset>
 
+        <p class="dialog-error" role="alert"></p>
         <menu class="dialog-actions">
           <button class="text-button ghost quiet" id="resetSearchConfigButton" type="button"
                   title="Restore the default search engine, chatbot, and width">Restore defaults</button>
@@ -872,6 +923,7 @@
           </div>
           <span class="visually-hidden" id="notesSizeAnnouncement" role="status"></span>
         </fieldset>
+        <p class="dialog-error" role="alert"></p>
         <menu class="dialog-actions">
           <button class="text-button ghost quiet" id="resetNotesConfigButton" type="button"
                   title="Restore the default background, text size, and size">Restore defaults</button>
@@ -1024,6 +1076,7 @@
     </dialog>
 
     <div class="shortcut-undo-notification" id="shortcutUndoNotification" hidden>
+      <svg class="problem-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>
       <span class="shortcut-undo-message" id="shortcutUndoMessage"></span>
       <div class="shortcut-undo-actions">
         <button class="text-button shortcut-undo-button" id="shortcutUndoButton" type="button">Undo</button>
@@ -1047,12 +1100,23 @@
     <span id="tileMovedDescription" hidden>Moved</span>
     <div class="profile-copy-notification" id="profileCopyNotification" hidden>
       <span class="profile-copy-message" id="profileCopyMessage"></span>
+      <button class="text-button shortcut-undo-button" id="profileCopyActionButton" type="button" hidden></button>
       <button class="icon-button ghost" id="profileCopyDismissButton" type="button" aria-label="Dismiss notification" title="Dismiss">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
     <span class="visually-hidden" id="profileCopyStatus" role="status" aria-live="polite" aria-atomic="true"></span>
 
+    <span class="visually-hidden" id="problemStatus" role="alert"></span>
+    <template id="problemTemplate">
+      <div class="profile-copy-notification problem-notification is-problem">
+        <svg class="problem-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>
+        <span class="profile-copy-message"></span>
+        <button class="icon-button ghost" type="button" aria-label="Dismiss notification" title="Dismiss">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+    </template>
     <template id="threeDotChipTemplate"><span class="three-dot-chip" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/></svg></span></template>
     <template id="tileTemplate">
       <article class="tile" role="listitem">

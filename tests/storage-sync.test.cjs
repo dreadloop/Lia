@@ -591,11 +591,11 @@ test("renderBackground reuses the existing decoded background when the config is
 });
 
 test("reportStorageChangeError surfaces data-limit and storage errors like the global handler", () => {
-  const alerts = [];
+  const problems = [];
   const reported = [];
   const logged = [];
   const harness = loadFunctions(["reportStorageChangeError"], {
-    alert: (message) => alerts.push(message),
+    reportProblem: (message) => problems.push(message),
     reportStorageError: (error) => reported.push(error),
     console: {
       error: (message, error) => logged.push([message, error])
@@ -605,7 +605,7 @@ test("reportStorageChangeError surfaces data-limit and storage errors like the g
   const dataLimit = new Error("limit message");
   dataLimit.name = "DataLimitError";
   harness.policy.reportStorageChangeError(dataLimit);
-  assert.deepEqual(alerts, ["limit message"]);
+  assert.deepEqual(problems, ["limit message"]);
 
   const storage = new Error("storage failed");
   storage.name = "StorageError";

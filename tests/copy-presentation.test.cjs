@@ -15,9 +15,11 @@ function importHarness(validate = value => value) {
     importFileInput: input,
     runDataTransfer: async (_message, operation) => operation(),
     validateConfigExport: validate,
-    confirm: () => { confirmations += 1; return true; },
+    importDialog: {},
+    clearDialogError() {},
+    confirmConfigImport: async () => { confirmations += 1; return true; },
     applyImportedConfig: async () => { writes += 1; return false; },
-    alert: message => alerts.push(message)
+    reportProblem: message => alerts.push(message)
   });
   return { policy, alerts, input, counts: () => ({ confirmations, writes }) };
 }
@@ -25,7 +27,7 @@ function importHarness(validate = value => value) {
 test("malformed import JSON gets a readable error without exposing file content or changing data", async () => {
   const harness = importHarness();
   await harness.policy.handleImportFile({ size: 20, text: async () => '{"private note": invalid}' });
-  assert.deepEqual(harness.alerts, ["This is not a valid Lia export file."]);
+  assert.deepEqual(harness.alerts, ["This isn't a Lia export file."]);
   assert.deepEqual(harness.counts(), { confirmations: 0, writes: 0 });
   assert.equal(harness.input.value, "");
 });
@@ -64,7 +66,10 @@ for (const operation of ["exportConfig", "exportProfile", "handleImportFile"]) {
       profileSummaryFromRecord: () => ({}),
       estimatedExportAssetBytes: () => 0,
       runDataTransfer: async () => { throw failure; },
-      alert: message => alerts.push(message),
+      dataDialog: {},
+      importDialog: {},
+      clearDialogError() {},
+      reportProblem: message => alerts.push(message),
       console: { error: error => diagnostics.push(error) }
     });
     await policy[operation]({ size: 2, text: async () => "{}" });
