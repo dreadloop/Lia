@@ -754,8 +754,9 @@ below.
   and storage failures.
 - Update README, user, architecture, data/privacy, and agent documents
   only where behavior changed.
-- Update `CHANGELOG.md`: fold the relevant `Unreleased` entries into the new
-  version section.
+- Update `CHANGELOG.md`: move the `Unreleased` entries into the new version
+  section, and combine related ones. Open the release notes with a short list
+  of highlights.
 - Review the diff for generated exports, browsing data, uploaded assets,
   temporary files, and unrelated changes.
 - Extract the exact ZIP into a temporary directory, load that directory as an

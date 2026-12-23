@@ -507,8 +507,10 @@ with the globals consumed by `app.js`.
 7. Update user, architecture, data, or agent documentation when its
    claims changed. A new, removed, or changed key or hidden gesture also
    updates the Keyboard shortcuts sheet (see the invariant above).
-8. For a user-visible behavior change, add one line under `## Unreleased` in
-   `CHANGELOG.md`.
+8. For a user-visible behavior change, add an entry of at most two short
+   sentences under the matching feature heading in `## Unreleased` in
+   `CHANGELOG.md`, with the most noticeable changes first. If it changes
+   something unreleased, update that entry instead of adding another.
 9. If a change alters anything shown in a README image (`docs/images/`),
    recapture that image in the same change following
    [docs/images/CAPTURE.md](docs/images/CAPTURE.md), or say in the handoff
