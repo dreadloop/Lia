@@ -58,8 +58,10 @@ cwebp -quiet -q 92 -resize 1860 0 -metadata none shot.png -o new-tab-light.webp
 Draw the pointer in the page (an absolutely positioned SVG arrow) and move it in small steps, taking a screenshot per frame. Drag IMDb onto NASA, pause on the result, open the profiles menu, and choose Work. Build the GIF with:
 
 ```sh
-gifski --fps 14 --width 960 --quality 90 -o arrange-and-switch.gif frames/*.png
+gifski --fps 14 --width 960 --quality 90 --motion-quality 100 -o arrange-and-switch.gif frames/*.png
 ```
+
+A lower motion quality leaves faint copies of the drag slots on the background.
 
 ## Before committing
 
