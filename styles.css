@@ -2287,28 +2287,31 @@ textarea::placeholder {
 }
 
 /* Notes text sizes, chosen in Notes settings. Larger text gets slightly
-   tighter lines and a little more room at the edges. */
+   tighter lines and a little more room at the edges. The block padding is
+   smaller than the inline padding by the space the line height leaves above
+   the first line, so the text sits as far from the top as from the left. */
 .notes-widget {
   --notes-font-size: 14px;
   --notes-line-height: 1.55;
-  --notes-padding-block: 22px;
+  --notes-padding-block: 17px;
   --notes-padding-inline: 22px;
 }
 .notes-widget[data-text-size="small"] {
   --notes-font-size: 11px;
   --notes-line-height: 1.5;
-  --notes-padding-block: 18px;
+  --notes-padding-block: 15px;
   --notes-padding-inline: 18px;
 }
 .notes-widget[data-text-size="large"] {
   --notes-font-size: 17px;
   --notes-line-height: 1.45;
+  --notes-padding-block: 20px;
   --notes-padding-inline: 24px;
 }
 .notes-widget[data-text-size="extra-large"] {
   --notes-font-size: 20px;
   --notes-line-height: 1.4;
-  --notes-padding-block: 24px;
+  --notes-padding-block: 21px;
   --notes-padding-inline: 26px;
 }
 
