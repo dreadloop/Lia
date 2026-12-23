@@ -1578,10 +1578,11 @@ dialog .segmented span {
 }
 
 /* Selected shortcuts get an accent ring that follows the icon's shape and a
-   filled check on the icon's corner. The icon artwork itself never changes. */
+   filled check on the icon's corner. The icon artwork itself never changes. The
+   ring ends 1px above the label, which sits 5px below the icon. */
 .tile.is-selected .icon-art {
-  outline: 2.5px solid var(--accent-fill);
-  outline-offset: 3px;
+  outline: 2px solid var(--accent-fill);
+  outline-offset: 2px;
 }
 
 /* White with a dark edge reads over light and dark wallpapers alike. */

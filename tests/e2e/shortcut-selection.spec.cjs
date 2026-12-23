@@ -687,3 +687,17 @@ test("an open Copy to menu keeps the undo key", async ({ liaPage }) => {
   await expect(liaPage.locator('.tile[data-id="gamma"]')).toHaveCount(0);
   await expect(menu).toBeVisible();
 });
+
+test("a selected shortcut's ring stays clear of its label", async ({ liaPage }) => {
+  await seedGrid(liaPage, [["a", 0, 0]]);
+  await chordClick(liaPage, "a");
+  await expect(liaPage.locator(".tile.is-selected")).toHaveCount(1);
+  const gap = await liaPage.evaluate(() => {
+    const icon = document.querySelector(".tile.is-selected .icon-art");
+    const label = document.querySelector(".tile.is-selected .tile-title");
+    const { outlineWidth, outlineOffset } = getComputedStyle(icon);
+    const ringBottom = icon.getBoundingClientRect().bottom + parseFloat(outlineWidth) + parseFloat(outlineOffset);
+    return label.getBoundingClientRect().top - ringBottom;
+  });
+  expect(gap).toBeGreaterThan(0.5);
+});
