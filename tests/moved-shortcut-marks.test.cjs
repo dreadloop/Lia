@@ -58,7 +58,6 @@ function createMarkHarness({ newIds = [] } = {}) {
     movedShortcutMarks: new Set(),
     newShortcutIds: new Set(newIds),
     seenNewShortcutIds: new Set(),
-    drawnNewShortcutIds: new Set(),
     storedUnseenShortcutIds: new Set(),
     pendingUnseenShortcutChanges: new Map(),
     clearedNewShortcutIds: new Set(),

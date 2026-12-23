@@ -1431,10 +1431,11 @@ dots. Imports, profile duplication, Undo restores, and every move go through
 none of these.
 
 The page keeps four sets. `newShortcutIds` holds the IDs that show a dot. It
-starts from the stored list, read in the startup batch, and lasts for the
-page's lifetime, across profile switches. `storedUnseenShortcutIds` is the
+starts from the stored list, read in the startup batch, and unseen IDs stay in
+it across profile switches. `storedUnseenShortcutIds` is the
 stored list as this page last read, wrote, or heard of it; it can lag behind a
-write in flight, so a clear always queues its removal. `seenNewShortcutIds` holds IDs this page counted as seen, and
+write in flight, so a clear always queues its removal. `seenNewShortcutIds` holds IDs that are seen but
+still show their dot here, and
 `clearedNewShortcutIds` holds IDs it cleared at once or saw deleted, which a
 storage notification never marks again.
 
@@ -1474,15 +1475,20 @@ is cosmetic and its message would say that a change may not be saved.
 The storage listener takes the key out of each notification before profile
 synchronization sees it, and the key's writes record no expected change for
 `filterExpectedLocalStorageChanges`. An ID that another tab added joins
-`newShortcutIds` unless this page cleared it. An ID another tab removed keeps
-its dot until this page unloads if this page has drawn it, as
-`drawnNewShortcutIds` records, even when a profile switch has since taken the
-tile off the page. One this page never drew loses its dot, so a shortcut
-another tab deleted and restored with Undo does not appear new here after a
-profile switch. A tab opened later reads
+`newShortcutIds` unless this page cleared it. An ID another tab removed
+counts as seen. If its tile is on this page, the ID joins `seenNewShortcutIds`
+and keeps its dot; otherwise it leaves `newShortcutIds` at once, so the
+shortcut does not appear new here after a profile switch. A tab opened later reads
 the list without it and shows no dot. The startup batch reads the list before
 the listener exists, so `refreshUnseenShortcuts` reads it once more right
 after the listener is attached and applies the difference the same way.
+
+When a profile switch commits, `commitProfileView` calls
+`clearSeenShortcutMarks` in the same frame, before it renders the destination.
+It clears every ID in `seenNewShortcutIds` and every moved mark, which leaves
+what a reload would show. The layout Undo that could take those marks back is
+dismissed in the same commit. Failed and cancelled switches never reach that
+code, and refreshes of the open profile skip it.
 
 A shortcut Lia moved to make room gets the `is-moved` class, which draws the
 same dot in amber (`--moved-mark`), with "Moved" in place of "New" for screen
@@ -1490,7 +1496,8 @@ readers. `syncMovedShortcutMark` runs from `syncNewShortcutMark`, so every
 render applies it, and it leaves the class off while the ID is in
 `newShortcutIds`, so a shortcut that is both shows only the blue dot. The amber
 rule also excludes `.is-new`, so blue wins even if both classes were present. The marks live only in the page's `movedShortcutMarks` set,
-which is never stored or shared, so other tabs and reloads show none.
+which is never stored or shared and is emptied by a completed profile switch,
+so other tabs and reloads show none.
 
 `offerLayoutUndo` is the one place every committed grid resize, group drop,
 and widget resize or drop passes through, so it diffs the before and after

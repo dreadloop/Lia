@@ -441,14 +441,15 @@ Chromium version and list any checks you could not perform:
   a second tab (no dots), then reload the first (no dots). Drag, edit,
   chord-select, open, and right-click a new shortcut, and open the menu on one
   with the menu key; each dot disappears at once. Copy to another profile,
-  switch there, and confirm the copies' dots.
+  switch there, and confirm the copies' dots. Wait a second, switch away and
+  back, and confirm they are gone.
 - Shrink the grid, resize Notes and Search into shortcuts, drop a widget and a
   selected group onto shortcuts, and turn Search and Notes on over shortcuts.
   Each shortcut Lia moved shows an amber dot where the blue one sits, in both
   themes, with a long title, and with labels hidden; the dragged group and a
   plain swap show none. Undo removes only that action's dots. Touch a marked
-  shortcut the ways that clear a blue dot; its dot goes. A second tab and a
-  reload show no amber dots.
+  shortcut the ways that clear a blue dot; its dot goes. A second tab, a
+  reload, and a switch to another profile and back show no amber dots.
 - Duplicate a shortcut with an uploaded icon and open the profile in two tabs.
   Delete one copy in each tab, keep the second Undo focused, and dismiss the
   first Undo. Restore the second shortcut and reload; its icon must survive.

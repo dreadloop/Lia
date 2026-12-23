@@ -209,6 +209,7 @@ test("a profile view changes live state only inside one animation frame", async 
   };
   const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
     clearSelection() {},
+    clearSeenShortcutMarks: () => events.push("marks"),
     suppressPositionTransitionsUntilPaint() {},
     document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
     cancelAnimationFrame() {},
@@ -258,6 +259,7 @@ test("a profile view changes live state only inside one animation frame", async 
   assert.equal(state.settings.profile, "B");
   assert.equal(state.tiles[0].id, "B-tile");
   assert.deepEqual(events, [
+    "marks",
     "icons",
     "assets",
     "icon-urls",
@@ -285,6 +287,7 @@ test("a superseded profile view cannot commit inside its animation frame", async
   };
   const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
     clearSelection() {},
+    clearSeenShortcutMarks: () => events.push("marks"),
     suppressPositionTransitionsUntilPaint() {},
     document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
     cancelAnimationFrame() {},
@@ -344,6 +347,7 @@ test("a successful profile view commit clears the search draft and departing con
   const closed = [];
   const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
     clearSelection() {},
+    clearSeenShortcutMarks() {},
     suppressPositionTransitionsUntilPaint() {},
     document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
     cancelAnimationFrame() {},
@@ -409,6 +413,7 @@ test("a superseded profile view leaves the search draft and open controls untouc
   const closed = [];
   const harness = loadFunctions(["commitProfileView", "scheduleProfileViewCommit"], {
     clearSelection() {},
+    clearSeenShortcutMarks() {},
     suppressPositionTransitionsUntilPaint() {},
     document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} },
     cancelAnimationFrame() {},
@@ -614,7 +619,7 @@ test("both same-profile refreshes and switches cancel a drag before committing t
   for (const nextId of ["A", "B"]) {
     const state = { activeProfileId: "A", dragging: {} };
     const { policy } = loadFunctions(["commitProfileView"], {
-      state, editorSessionId: 0, clearSelection() {}, suppressPositionTransitionsUntilPaint() {},
+      state, editorSessionId: 0, clearSelection() {}, clearSeenShortcutMarks() {}, suppressPositionTransitionsUntilPaint() {},
       scheduleProfileViewCommit: async callback => callback(),
       cancelGridDrags: () => { assert.equal(state.activeProfileId, "A"); state.dragging = null; },
       activateIconView() {}, replaceActiveIconAtlas() {}, releaseInactiveProfileAssetObjectUrls() {},

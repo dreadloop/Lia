@@ -4,7 +4,8 @@ const { test, expect } = require("./fixtures.cjs");
 const PRIMARY = process.platform === "darwin" ? "Meta" : "Control";
 
 // Shortcuts Lia moves to make room show an amber dot in the page where they
-// moved, until they are touched, the action is undone, or the page reloads.
+// moved, until they are touched, the action is undone, the user switches
+// profiles, or the page reloads.
 
 // An 8×4 grid with a full top row and four shortcuts below it. A one-column
 // shrink moves grid-7, the last shortcut of the top row.

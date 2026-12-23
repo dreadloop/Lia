@@ -246,11 +246,14 @@ The unseen IDs live in the installation-local `liaUnseenShortcuts:v1` key,
 capped at 625 with the oldest dropped first, never in profile records, so
 marking never triggers a cross-tab profile refresh. The key is never exported
 or imported. The mark is cosmetic: its writes never delay an add, and a failed
-write is logged, never reported through `reportStorageError` or its message. A seen shortcut leaves storage but keeps its dot in that page until the
-page unloads; dragging, opening, editing, chord-selecting, or right-clicking
-one clears it at once. Every Lia tab shows dots for IDs any tab adds, and keeps
-a dot it has drawn after another tab removes that ID, even while a profile
-switch has taken the tile off the page.
+write is logged, never reported through `reportStorageError` or its message. A seen shortcut leaves storage but keeps its dot in that page until a
+profile switch completes or the page unloads; dragging, opening, editing, chord-selecting, or right-clicking
+one clears it at once. Every Lia tab shows dots for IDs any tab adds. An ID
+another tab removes counts as seen: its dot stays while its shortcut is on
+screen here, and goes at once if the shortcut is in another profile. A
+completed profile switch clears every seen dot and every amber dot, as a
+reload does, and keeps dots not seen yet; a failed or cancelled switch and a
+refresh of the open profile clear nothing.
 
 A shortcut that Lia moves to make room shows an amber dot (`--moved-mark`) in
 the same place, in that page only. A smaller grid, a widget resize or drop
@@ -258,7 +261,7 @@ that moves shortcuts, turning Search or Notes on in Settings or the setup
 step, and a group drop (the shortcuts it displaces, never the group) mark what
 moved. A swap of two shortcuts, whether or not the dragged one is selected,
 imports, profile switches, load repairs, and Undo never mark. Nothing is
-stored, so a reload or another tab shows no amber dot. The acts that clear a
+stored, so a reload, another tab, or a return to the profile shows no amber dot. The acts that clear a
 new dot clear it; a later move adds marks rather than replacing them, and Undo
 takes back only the marks of the action it undoes. A shortcut that is both new
 and moved shows only the blue dot.

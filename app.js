@@ -3452,16 +3452,14 @@ const UNSEEN_SHORTCUTS_RETRY_MS = 1000;
 const NEW_SHORTCUT_VISIBLE_RATIO = 0.5;
 
 // IDs that show the dot in this page. A seen shortcut leaves storage but keeps
-// its dot here until the page unloads, across profile switches too.
+// its dot here until the user switches profiles or the page unloads.
 const newShortcutIds = new Set();
 // IDs this page cleared at once or saw deleted. A storage notification never
 // marks them again.
 const clearedNewShortcutIds = new Set();
-// IDs this page counted as seen and removed from storage.
+// IDs that are seen but still show their dot here: this page counted them as
+// seen, or another tab took them out of storage.
 const seenNewShortcutIds = new Set();
-// IDs whose dot this page has drawn. Another tab's clear leaves their dots,
-// even after a profile switch has taken the tile off the page.
-const drawnNewShortcutIds = new Set();
 // The stored list as this page last read, wrote, or heard of it.
 let storedUnseenShortcutIds = new Set();
 // Marks and clears not yet written, by ID, in the order they happened.
@@ -3499,7 +3497,7 @@ function clearNewShortcuts(ids) {
   clearMovedShortcuts(ids);
   for (const id of ids) {
     const shown = newShortcutIds.delete(id);
-    drawnNewShortcutIds.delete(id);
+    seenNewShortcutIds.delete(id);
     if (!shown && !storedUnseenShortcutIds.has(id) && !pendingUnseenShortcutChanges.has(id)) continue;
     clearedNewShortcutIds.add(id);
     cancelNewShortcutSeenTimer(id);
@@ -3522,10 +3520,16 @@ function clearAllNewShortcuts() {
   clearNewShortcuts([...newShortcutIds, ...storedUnseenShortcutIds, ...movedShortcutMarks]);
 }
 
+// A completed profile switch clears what a reload would: every moved mark, and
+// every new mark already seen. New marks not seen yet stay.
+function clearSeenShortcutMarks() {
+  clearNewShortcuts(seenNewShortcutIds);
+  clearMovedShortcuts([...movedShortcutMarks]);
+}
+
 // The dot appears and goes without animation.
 function syncNewShortcutMark(element, id) {
   const marked = newShortcutIds.has(id);
-  if (marked) drawnNewShortcutIds.add(id);
   if (element.classList.contains("is-new") !== marked) {
     element.classList.toggle("is-new", marked);
     syncTileDescription(element);
@@ -3595,10 +3599,9 @@ function markNewShortcutSeen(id) {
   queueUnseenShortcutChange(id, "remove");
 }
 
-// Another tab's write adds its IDs here. A removed ID keeps its dot when this
-// page has drawn it, as every dot stays until it is touched or the page
-// reloads. One this page never drew loses it, so a shortcut deleted and
-// restored by Undo elsewhere is not new here later.
+// Another tab's write adds its IDs here. An ID it removed counts as seen: a
+// shortcut on this page keeps its dot until it is touched, the user switches
+// profiles, or the page reloads. One in another profile loses it now.
 function handleUnseenShortcutsStorageChange(change) {
   const stored = sanitizeUnseenShortcutIds(change.newValue);
   storedUnseenShortcutIds = new Set(stored);
@@ -3608,10 +3611,11 @@ function handleUnseenShortcutsStorageChange(change) {
     const element = tileElements.get(id);
     if (element) syncNewShortcutMark(element, id);
   }
-  for (const id of newShortcutIds) {
-    if (storedUnseenShortcutIds.has(id) || drawnNewShortcutIds.has(id)
+  for (const id of sanitizeUnseenShortcutIds(change.oldValue)) {
+    if (storedUnseenShortcutIds.has(id) || !newShortcutIds.has(id)
         || pendingUnseenShortcutChanges.get(id) === "add") continue;
-    newShortcutIds.delete(id);
+    if (tileElements.has(id)) seenNewShortcutIds.add(id);
+    else newShortcutIds.delete(id);
   }
 }
 
@@ -3679,8 +3683,9 @@ function withUnseenShortcutsLock(operation) {
 //
 // A shortcut that Lia moved to make room for something else shows an amber dot
 // before its label, in this page only, until the user touches it the same ways
-// that clear a new mark or the page unloads. Nothing is stored, so reloads and
-// other tabs never show it. A new mark outranks it on the same shortcut.
+// that clear a new mark, a profile switch completes, or the page unloads.
+// Nothing is stored, so reloads and other tabs never show it. A new mark
+// outranks it on the same shortcut.
 
 const movedShortcutMarks = new Set();
 
@@ -13526,6 +13531,7 @@ function commitProfileView(profile, view, {
       // still in flight would leave it disabled.
       if (dialog.open) closeEditor();
       clearSelection();
+      clearSeenShortcutMarks();
       // A save queued before the switch can offer Undo for the departing
       // profile while the destination preloads, after the switch dismissed it.
       dismissShortcutUndoNotification({ immediate: true });

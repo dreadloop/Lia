@@ -94,8 +94,8 @@ of adding a shortcut marks it, including **Duplicate**, dropping a link, and
 profile, and **Undo** do not.
 
 A shortcut counts as seen once it has been on screen for about a second. Its
-dot stays until you reload or close the tab, so you can look around first, but
-a new tab no longer shows it. Opening, dragging, editing, selecting, or
+dot stays until you switch profiles or reload or close the tab, so you can look
+around first, but a new tab no longer shows it. Opening, dragging, editing, selecting, or
 right-clicking a shortcut clears its dot at once. Shortcuts copied to another profile keep
 their dots until you switch to that profile and see them.
 
@@ -107,8 +107,8 @@ smaller, resize or drop Search or Notes onto shortcuts, turn Search or Notes
 on, or drop a group of shortcuts onto others. Swapping one shortcut with
 another doesn't mark them.
 
-The amber dot shows only in that tab and goes away when you reload it, or when
-you open, drag, edit, select, or right-click the shortcut. **Undo** removes the
+The amber dot shows only in that tab and goes away when you reload it or
+switch profiles, or when you open, drag, edit, select, or right-click the shortcut. **Undo** removes the
 dots it added. A shortcut that is also new shows the blue dot.
 
 ### Add many URLs

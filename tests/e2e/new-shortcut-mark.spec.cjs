@@ -282,7 +282,7 @@ test.describe("never marking", () => {
   });
 });
 
-test("a shortcut counts as seen after a second on screen in a visible tab and keeps its dot until the page unloads", async ({ liaPage }) => {
+test("a shortcut counts as seen after a second on screen in a visible tab and keeps its dot until a profile switch or reload", async ({ liaPage }) => {
   await setPageVisible(liaPage, false);
   await addShortcut(liaPage, "https://seen.example/", "Seen");
   const tile = tileFor(liaPage, "Seen");
@@ -297,15 +297,55 @@ test("a shortcut counts as seen after a second on screen in a visible tab and ke
   await expect.poll(() => storedUnseen(liaPage), { timeout: 3000 }).toEqual([]);
   await expect(tile).toHaveClass(/is-new/);
 
-  // A switch away and back keeps the dot in this page.
-  const { work, source } = await setupProfiles(liaPage);
-  await liaPage.evaluate((id) => switchProfile(id), work);
-  await liaPage.evaluate((id) => switchProfile(id), source);
-  await expect(tile).toHaveClass(/is-new/);
-
   await liaPage.reload();
   await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
   await expect(liaPage.locator(".tile.is-new")).toHaveCount(0);
+});
+
+test("a completed profile switch clears seen dots and moved dots and keeps unseen ones", async ({ liaPage }) => {
+  const { work, source } = await setupProfiles(liaPage);
+  await seed(liaPage, [["seen", 0, 0], ["unseen", 1, 0], ["moved", 2, 0], ["both", 3, 0]]);
+  await liaPage.evaluate(() => markNewShortcuts(["seen"]));
+  await expect.poll(() => liaPage.evaluate(() => seenNewShortcutIds.has("seen"))).toBe(true);
+  await setPageVisible(liaPage, false);
+  await liaPage.evaluate(() => {
+    markNewShortcuts(["unseen", "both"]);
+    markMovedShortcuts(["moved", "both"]);
+  });
+  const marks = () => liaPage.evaluate(() => Object.fromEntries(["new", "moved"].map((kind) =>
+    [kind, [...document.querySelectorAll(`.tile.is-${kind}`)].map((tile) => tile.dataset.id).sort()])));
+  const before = { new: ["both", "seen", "unseen"], moved: ["moved"] };
+  expect(await marks()).toEqual(before);
+
+  // A failed save, a cancelled switch, and a refresh of the open profile are
+  // not completed switches.
+  const failure = await liaPage.evaluate(async (work) => {
+    const originals = [saveProfileRecords, saveProfilesIndex];
+    saveProfileRecords = saveProfilesIndex = async () => { throw namedError("StorageError", "Synthetic failure"); };
+    try {
+      return await switchProfile(work).then(() => null, (error) => error.message);
+    } finally {
+      [saveProfileRecords, saveProfilesIndex] = originals;
+    }
+  }, work);
+  expect(failure).toBe("Synthetic failure");
+  expect(await marks()).toEqual(before);
+  const cancelled = await liaPage.evaluate(async ({ work, source }) => {
+    const pending = switchProfile(work);
+    await switchProfile(source);
+    return pending;
+  }, { work, source });
+  expect(cancelled).toBe(false);
+  expect(await marks()).toEqual(before);
+  await liaPage.evaluate(() => commitProfileView(state.activeProfile, prepareProfileView(state.activeProfile)));
+  expect(await marks()).toEqual(before);
+
+  expect(await liaPage.evaluate((id) => switchProfile(id), work)).toBe(true);
+  expect(await liaPage.evaluate((id) => switchProfile(id), source)).toBe(true);
+  expect(await marks()).toEqual({ new: ["both", "unseen"], moved: [] });
+  // Touching the blue dot reveals no amber one behind it.
+  await liaPage.evaluate(() => clearNewShortcuts(["both"]));
+  expect(await marks()).toEqual({ new: ["unseen"], moved: [] });
 });
 
 test("a shortcut scrolled less than half into view does not count as seen", async ({ liaPage }) => {
@@ -595,7 +635,7 @@ test.describe("across tabs", () => {
     await expect(other.locator(".tile.is-new")).toHaveCount(0);
   });
 
-  test("a dot this tab drew stays when another tab clears it while this tab shows another profile", async ({ liaPage, context, extensionId }) => {
+  test("a dot another tab clears stays on screen here until a profile switch", async ({ liaPage, context, extensionId }) => {
     await setPageVisible(liaPage, false);
     const { source, work } = await setupProfiles(liaPage);
     const other = await openLia(context, extensionId, { hidden: true });
@@ -603,15 +643,30 @@ test.describe("across tabs", () => {
     const id = await tileFor(liaPage, "Drawn").getAttribute("data-id");
     await expect(tileFor(liaPage, "Drawn")).toHaveClass(/is-new/);
 
-    // Before a second passes here, this tab switches away and the other tab
-    // counts the shortcut as seen, which takes it out of storage.
-    await liaPage.evaluate((work) => switchProfile(work), work);
-    await expect(liaPage.locator(`.tile[data-id="${id}"]`)).toHaveCount(0);
+    // The other tab counts the shortcut as seen, which takes it out of storage.
+    await expect.poll(() => storedUnseen(liaPage)).toEqual([id]);
     await other.evaluate((key) => chrome.storage.local.set({ [key]: [] }), UNSEEN_KEY);
     await expect.poll(() => liaPage.evaluate(() => storedUnseenShortcutIds.size)).toBe(0);
-
-    await liaPage.evaluate((source) => switchProfile(source), source);
     await expect(tileFor(liaPage, "Drawn")).toHaveClass(/is-new/);
+
+    await liaPage.evaluate((work) => switchProfile(work), work);
+    await liaPage.evaluate((source) => switchProfile(source), source);
+    await expect(tileFor(liaPage, "Drawn")).not.toHaveClass(/is-new/);
+  });
+
+  test("a dot another tab clears while this tab shows another profile is gone on return", async ({ liaPage, context, extensionId }) => {
+    await setPageVisible(liaPage, false);
+    const { source, work } = await setupProfiles(liaPage);
+    const other = await openLia(context, extensionId, { hidden: true });
+    await addShortcut(liaPage, "https://away.example/", "Away");
+    const id = await tileFor(liaPage, "Away").getAttribute("data-id");
+    await expect.poll(() => storedUnseen(liaPage)).toEqual([id]);
+    await liaPage.evaluate((work) => switchProfile(work), work);
+    await other.evaluate((key) => chrome.storage.local.set({ [key]: [] }), UNSEEN_KEY);
+    await expect.poll(() => liaPage.evaluate(() => storedUnseenShortcutIds.size)).toBe(0);
+    await liaPage.evaluate((source) => switchProfile(source), source);
+    await expect(tileFor(liaPage, "Away")).toHaveCount(1);
+    await expect(tileFor(liaPage, "Away")).not.toHaveClass(/is-new/);
   });
 
   test("concurrent marks from two tabs merge", async ({ liaPage, context, extensionId }) => {
