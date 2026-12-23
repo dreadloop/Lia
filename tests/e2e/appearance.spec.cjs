@@ -496,6 +496,8 @@ test("a malformed HTTP background prefix is rejected without breaking settings o
   await expect(liaPage.locator("#bgStatus")).toHaveText(
     "Enter a valid HTTP(S) background URL."
   );
+  // The error takes the hint's place instead of adding a line under it.
+  await expect(liaPage.locator("#bgImageHint")).toBeHidden();
   await expect.poll(async () => (await readActiveProfile(liaPage)).settings.bgVal).toBe("");
 
   await liaPage.reload();

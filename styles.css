@@ -785,6 +785,17 @@ dialog .segmented span {
   color: var(--muted);
 }
 
+/* The arrow's artwork stops short of its box, so it is pulled out to line up
+   with the controls above it. */
+.settings-row-trail svg {
+  margin-right: -4px;
+}
+
+/* Two lines of text fit the shared row height with less padding. */
+.settings-row--stacked {
+  padding-block: 4px;
+}
+
 .settings-row--stacked > div {
   display: grid;
   gap: 2px;
@@ -4037,6 +4048,16 @@ form > .field-error {
   height: 24px;
   padding: 0 9px;
   font-size: 12px;
+  line-height: 1;
+}
+
+/* An error takes the hint's place, so the row doesn't grow by a second line. */
+.settings-background-config:has(#bgStatus[data-tone="error"]:not([hidden])) #bgImageHint {
+  display: none;
+}
+
+.settings-background-config:has(#bgStatus[data-tone="error"]:not([hidden])) #bgStatus {
+  margin-top: 0;
 }
 
 @property --scroll-fade-start {
@@ -4813,6 +4834,7 @@ body.has-shortcut-selection :is(.shortcut-undo-notification, .profile-copy-notif
 
 .settings-range {
   flex: 1;
+  margin: 0;
   -webkit-appearance: none;
   appearance: none;
   height: 4px;
