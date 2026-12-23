@@ -2185,6 +2185,10 @@ Noise under the shadow doesn't hide them.
   press reach the page. `handleSelectMenuPress()` consumes that press and its
   click, and the flyout Escape handler checks `hasOpenSelectMenu()`, so closing
   a menu never closes what is behind it or uses the control under the pointer.
+- **Field captions.** Clicking the caption of a text field, menu, or picker does
+  nothing; `keepFieldCaptionInert()` cancels the browser's label activation. The
+  `<label>` elements stay for accessible names. Switch, checkbox, and radio
+  labels stay clickable.
 - **Label shadow.** `applyTileLabelColor()` writes the label color and sets
   `data-label-tone` on the root element to `light` or `dark`. The stylesheet
   then gives labels a soft shadow in the opposite tone. The tone follows the

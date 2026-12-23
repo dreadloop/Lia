@@ -1001,6 +1001,7 @@ function bindSecondaryListeners() {
   window.addEventListener("pointerdown", handleSelectMenuPress, true);
   window.addEventListener("click", handleSelectMenuPressClick, true);
   window.addEventListener("keydown", () => delete document.documentElement.dataset.pointerInput, true);
+  document.addEventListener("click", keepFieldCaptionInert);
   document.addEventListener("click", handleDocumentClick);
   document.addEventListener("keydown", handleControlFlyoutEscape);
   document.addEventListener("keydown", handleControlFlyoutTab);
@@ -13540,6 +13541,15 @@ function handleSelectMenuPressClick(event) {
   if (event.detail === 0) return;
   event.preventDefault();
   event.stopPropagation();
+}
+
+// A field's caption is only its name: clicking it must not focus the field or
+// open its menu or picker. Switches, checkboxes, and radio choices keep their
+// labels clickable, because there the label is part of the control.
+function keepFieldCaptionInert(event) {
+  const control = event.target.closest?.("label")?.control;
+  if (!control || control.contains(event.target) || control.matches('[type="checkbox"], [type="radio"]')) return;
+  event.preventDefault();
 }
 
 function handleDocumentClick(event) {
