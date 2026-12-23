@@ -162,45 +162,9 @@
     return blocked ? null : { tiles: nextTiles, changedTiles };
   }
 
-  // Covered shortcuts pair with free cells in on-screen reading order, so
-  // the array order they happen to be stored in never reshuffles them.
-  function collidingTilesInReadingOrder(tiles, cells) {
-    return tiles
-      .filter((tile) => cells.has(positionKey(tile.x, tile.y)))
-      .sort((left, right) => left.y - right.y || left.x - right.x);
-  }
-
-  function relocateCoveredTiles(tiles, widget, peerCells, bounds, width, height) {
-    const targetCells = rectangleCellKeys(widget, width, height);
-    const colliding = collidingTilesInReadingOrder(tiles, targetCells);
-    if (!colliding.length) return { tiles: tiles.map((tile) => ({ ...tile })), changedTiles: [] };
-    const occupied = new Set(peerCells);
-    for (const tile of tiles) {
-      if (!targetCells.has(positionKey(tile.x, tile.y))) occupied.add(positionKey(tile.x, tile.y));
-    }
-    for (const key of targetCells) occupied.add(key);
-    const destinations = [];
-    for (let y = 0; y < bounds.rows && destinations.length < colliding.length; y += 1) {
-      for (let x = 0; x < bounds.columns && destinations.length < colliding.length; x += 1) {
-        const key = positionKey(x, y);
-        if (occupied.has(key)) continue;
-        occupied.add(key);
-        destinations.push({ x, y });
-      }
-    }
-    if (destinations.length !== colliding.length) return null;
-    const destinationById = new Map(colliding.map((tile, index) => [tile.id, destinations[index]]));
-    const changedTiles = [];
-    const nextTiles = tiles.map((tile) => {
-      const destination = destinationById.get(tile.id);
-      if (!destination) return { ...tile };
-      const moved = { ...tile, ...destination };
-      changedTiles.push(moved);
-      return moved;
-    });
-    return { tiles: nextTiles, changedTiles };
-  }
-
+  // Places a widget that leaves no spot behind: one just turned on, or one whose
+  // stored place needs repair. It keeps its place if it can, and the shortcuts
+  // it covers move to the nearest empty cells, as they do for a resize.
   function findRectanglePlacement(tiles, widget, peerCells, bounds, width, height) {
     const candidates = [];
     const retained = rectangleFits(widget, width, height, bounds)
@@ -210,7 +174,7 @@
       const retainedCells = rectangleCellKeys({ ...retained, enabled: true }, width, height);
       if (![...retainedCells].some((key) => peerCells.has(key))) {
         const nextWidget = { ...widget, enabled: true, ...retained };
-        const relocated = relocateCoveredTiles(tiles, nextWidget, peerCells, bounds, width, height);
+        const relocated = relocateTilesToNearest(tiles, new Set([...retainedCells, ...peerCells]), bounds);
         if (relocated) return { ...relocated, widget: nextWidget };
       }
     }
@@ -234,7 +198,7 @@
       const cells = rectangleCellKeys({ ...candidate, enabled: true }, width, height);
       if ([...cells].some((key) => peerCells.has(key))) continue;
       const nextWidget = { ...widget, enabled: true, ...candidate };
-      const relocated = relocateCoveredTiles(tiles, nextWidget, peerCells, bounds, width, height);
+      const relocated = relocateTilesToNearest(tiles, new Set([...cells, ...peerCells]), bounds);
       if (relocated) return { ...relocated, widget: nextWidget };
     }
     return null;

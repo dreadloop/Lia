@@ -217,7 +217,7 @@ exercises. These suites are good starting points:
 | `notes-persistence.test.cjs` | Notes drafts, silent retry, and failed-save recovery |
 | `search-policy.test.cjs` | Search providers, sanitation, and rectangular occupancy and relocation |
 | `duplicate-placement.test.cjs` | Nearest free cell for a duplicated shortcut: tie-breaking, widget footprints, and a full grid |
-| `widget-resize.test.cjs` | Widget size bounds, growth direction, sliding the other widget, edge-drag resizes that push or move the other widget and stop only when nothing fits, and nearest-cell shortcut moves (shared with grid shrinks) |
+| `widget-resize.test.cjs` | Widget size bounds, growth direction, sliding the other widget, edge-drag resizes that push or move the other widget and stop only when nothing fits, and nearest-cell shortcut moves (shared with grid shrinks and turning a widget on) |
 | `widget-layout-undo.test.cjs` | Layout snapshots for widget move, resize, and grid-shrink Undo: what counts as a change, side-effect counts, and restoring positions without other fields |
 | `import-export.test.cjs` | Export version 2, asset deduplication, and transfer limits |
 | `icon-pipeline.test.cjs` | Remote-icon limits and cache-maintenance protections |

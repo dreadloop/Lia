@@ -444,8 +444,8 @@ can't, or the grid has no room, the size stays as it is and the line under
 Search and Notes cannot overlap. Dragging one never moves the other; only a
 resize can slide it aside (see below). A valid widget move may relocate only
 shortcuts covered by that widget into cells it vacated, and those shortcuts
-keep their arrangement. Resizing the widget or shrinking the grid moves
-them to the nearest empty cells instead. Lia rejects a move or grid size that
+keep their arrangement. Turning a widget on, resizing it, or shrinking the grid
+moves them to the nearest empty cells instead. Lia rejects a move or grid size that
 cannot preserve all visible widgets and shortcuts. On a short grid, a Search
 bar on a middle row can leave no room for Notes at its size. Lia then names
 Search and suggests moving it. Notes text stays in local profile storage and is

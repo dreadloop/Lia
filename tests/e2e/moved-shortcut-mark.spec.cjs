@@ -43,6 +43,11 @@ async function setColumns(page, value) {
 
 const movedIds = (page) => page.locator(".tile.is-moved").evaluateAll((tiles) => tiles.map((tile) => tile.dataset.id).sort());
 
+const cellsOf = (page, ...ids) => page.evaluate((ids) => ids.map((id) => {
+  const { x, y } = state.tiles.find((tile) => tile.id === id);
+  return [x, y];
+}), ids);
+
 const undoToast = (page) => page.locator("#shortcutUndoNotification");
 
 async function center(page, id) {
@@ -184,16 +189,18 @@ test("a group drop marks the shortcuts it displaced, not the group, until Undo",
   expect(await movedIds(liaPage)).toEqual([]);
 });
 
-test("turning Notes or Search on marks the shortcuts it covered and offers no Undo", async ({ liaPage }) => {
+test("turning Notes or Search on moves the shortcuts it covered to the nearest empty cells, marks them, and offers no Undo", async ({ liaPage }) => {
   await gridFixture(liaPage);
   await turnOn(liaPage, "notes", { x: 0, y: 1, width: 2, height: 2 });
   await expect.poll(() => movedIds(liaPage)).toEqual(["grid-8", "grid-9"]);
+  expect(await cellsOf(liaPage, "grid-8", "grid-9")).toEqual([[0, 3], [2, 2]]);
   await expect(undoToast(liaPage)).toBeHidden();
 
   await gridFixture(liaPage);
   await liaPage.evaluate(() => clearMovedShortcuts([...movedShortcutMarks]));
   await turnOn(liaPage, "search", { x: 0, y: 1, width: 4 });
   await expect.poll(() => movedIds(liaPage)).toEqual(["grid-10", "grid-11", "grid-8", "grid-9"]);
+  expect(await cellsOf(liaPage, "grid-8", "grid-9", "grid-10", "grid-11")).toEqual([[0, 2], [1, 2], [2, 2], [4, 1]]);
   await expect(undoToast(liaPage)).toBeHidden();
 });
 
@@ -207,6 +214,7 @@ test("turning Notes on in the setup step marks the shortcuts it covered", async 
     await applyOnboardingSetup();
   });
   await expect.poll(() => movedIds(liaPage)).toEqual(["grid-8", "grid-9"]);
+  expect(await cellsOf(liaPage, "grid-8", "grid-9")).toEqual([[0, 3], [2, 2]]);
 });
 
 test("a widget resize marks the shortcuts it moved until Undo", async ({ liaPage }) => {

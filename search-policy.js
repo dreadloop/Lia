@@ -6,7 +6,7 @@
   const policy = factory(urlPolicy, layoutPolicy);
   if (typeof module === "object" && module.exports) module.exports = policy;
   else root.LiaSearchPolicy = policy;
-}(typeof globalThis === "object" ? globalThis : this, ({ MAX_URL_LENGTH }, { swapCoveredTiles }) => {
+}(typeof globalThis === "object" ? globalThis : this, ({ MAX_URL_LENGTH }, { relocateTilesToNearest, swapCoveredTiles }) => {
   const DEFAULT_SEARCH_WIDGET_WIDTH = 5;
   // Four cells is the narrowest bar whose controls all fit at the smallest
   // icon size, with room left to type.
@@ -272,14 +272,6 @@
     return cells;
   }
 
-  // Covered shortcuts pair with vacated cells in on-screen reading order, so
-  // the array order they happen to be stored in never reshuffles them.
-  function collidingTilesInReadingOrder(tiles, cells) {
-    return tiles
-      .filter((tile) => cells.has(positionKey(tile.x, tile.y)))
-      .sort((left, right) => left.y - right.y || left.x - right.x);
-  }
-
   function profileLayoutHasSpace(tiles, widget, bounds) {
     const width = searchWidgetWidth(widget);
     const reserved = widget?.enabled ? width * SEARCH_WIDGET_HEIGHT : 0;
@@ -291,46 +283,12 @@
       && tiles.length + reserved <= bounds.columns * bounds.rows;
   }
 
-  function firstAvailablePositions(tiles, widget, bounds, count) {
-    const occupied = new Set(tiles.map((tile) => positionKey(tile.x, tile.y)));
-    for (const key of searchCellKeys(widget)) occupied.add(key);
-    const positions = [];
-    for (let y = 0; y < bounds.rows && positions.length < count; y += 1) {
-      for (let x = 0; x < bounds.columns && positions.length < count; x += 1) {
-        const key = positionKey(x, y);
-        if (occupied.has(key)) continue;
-        occupied.add(key);
-        positions.push({ x, y });
-      }
-    }
-    return positions;
-  }
-
   function relocateTilesOutOfSearch(tiles, widget, bounds) {
     if (!widget.enabled) return { tiles: tiles.map((tile) => ({ ...tile })), changedTiles: [] };
     if (!searchPositionFits(widget, bounds) || !profileLayoutHasSpace(tiles, widget, bounds)) {
       return null;
     }
-    const searchCells = searchCellKeys(widget);
-    const colliding = collidingTilesInReadingOrder(tiles, searchCells);
-    if (!colliding.length) {
-      return { tiles: tiles.map((tile) => ({ ...tile })), changedTiles: [] };
-    }
-    const stationary = tiles.filter((tile) => !searchCells.has(positionKey(tile.x, tile.y)));
-    const destinations = firstAvailablePositions(stationary, widget, bounds, colliding.length);
-    if (destinations.length !== colliding.length) return null;
-    const destinationById = new Map(
-      colliding.map((tile, index) => [tile.id, destinations[index]])
-    );
-    const changedTiles = [];
-    const nextTiles = tiles.map((tile) => {
-      const destination = destinationById.get(tile.id);
-      if (!destination) return { ...tile };
-      const moved = { ...tile, ...destination };
-      changedTiles.push(moved);
-      return moved;
-    });
-    return { tiles: nextTiles, changedTiles };
+    return relocateTilesToNearest(tiles, searchCellKeys(widget), bounds);
   }
 
   function normalizeSearchLayout(tiles, widget, bounds) {

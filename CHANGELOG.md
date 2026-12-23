@@ -52,6 +52,7 @@
 - A search opened in a background tab lands right after Lia's tab instead of at the end of the window.
 - The search engine menu no longer overlaps the search bar. The bar's buttons and the sliders in Settings show the same highlight and purple focus ring as other controls.
 - Notes text starts as far from the top of the note as from its left edge.
+- Turning Search or Notes on moves the shortcuts it covers to the nearest empty cells, instead of the first ones from the top left.
 - Notes keeps the same spacing to shortcuts as they keep with each other.
 - Search and Notes no longer slide into place when a tab opens or you switch profiles, and Search no longer briefly shows the previous profile's mode.
 - Search settings no longer mention signing in to a chatbot, and a long provider name fades out instead of being cut off.

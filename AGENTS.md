@@ -130,10 +130,11 @@ current edges, so dragging back undoes a push or a move. Only when no place
 fits it does the edge stop at it, in red. Release saves both widgets
 in one record only if both still sit where the drag started, and Escape cancels
 it. Edges draw nothing; only the resize cursor shows on them,
-and not during another drag or a selection box. Resizing a widget and shrinking the grid
-are the deliberate exceptions to moving covered shortcuts only into vacated
-cells. Shortcuts a resized widget covers move to the nearest empty cells, the
-board behind the dialog shows where, and its status line says how many move. Growth first
+and not during another drag or a selection box. Turning a widget on, resizing one,
+and shrinking the grid vacate no matching spot, so they are the deliberate
+exceptions to moving covered shortcuts only into vacated cells: those shortcuts
+move to the nearest empty cells. For a resize, the board behind the dialog shows
+where, and its status line says how many move. Growth first
 fills completely empty rows or columns beside the widget. A widget grows away
 from the other one when it can. Only when every position the resize allows
 overlaps the other widget does that widget slide, whole and in one straight

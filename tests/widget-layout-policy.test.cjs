@@ -175,7 +175,7 @@ test("nudging Notes over shortcuts keeps their order", () => {
   assert.equal(screenGrid(result.tiles, 2, 3), "Aa/Bb/Cc");
 });
 
-test("enabling Notes keeps relocated shortcuts in on-screen order whatever the array order", () => {
+test("enabling Notes moves covered shortcuts to the nearest empty cells whatever the array order", () => {
   const bounds = { columns: 6, rows: 4 };
   const widget = { ...policy.createDefaultNotesWidget(bounds), enabled: true, x: 0, y: 0 };
   const tiles = [
@@ -186,7 +186,7 @@ test("enabling Notes keeps relocated shortcuts in on-screen order whatever the a
   );
   assert.deepEqual({ x: placement.widget.x, y: placement.widget.y }, { x: 0, y: 0 });
   const byId = Object.fromEntries(placement.tiles.map((item) => [item.id, `${item.x},${item.y}`]));
-  assert.deepEqual(byId, { A: "3,0", B: "4,0", C: "5,0", D: "3,1" });
+  assert.deepEqual(byId, { A: "3,0", B: "3,1", C: "4,0", D: "0,3" });
 });
 
 test("placementBlocker names the cause when a 3x3 widget has no placement", () => {

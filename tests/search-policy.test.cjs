@@ -226,7 +226,7 @@ test("legacy widgets gain chat defaults and discard the removed opening preferen
   });
 });
 
-test("enabling search relocates only colliding shortcuts", () => {
+test("enabling search moves only colliding shortcuts, to the nearest empty cells", () => {
   const widget = createDefaultSearchWidget(bounds);
   const result = relocateTilesOutOfSearch([
     tile("stationary", 0, 0),
@@ -236,8 +236,8 @@ test("enabling search relocates only colliding shortcuts", () => {
 
   assert.deepEqual(result.tiles, [
     tile("stationary", 0, 0),
-    tile("left", 1, 0),
-    tile("right", 2, 0)
+    tile("left", 3, 1),
+    tile("right", 7, 1)
   ]);
 });
 
@@ -342,14 +342,14 @@ test("a search drop keeps covered shortcuts in on-screen order whatever the arra
   }
 });
 
-test("enabling search keeps relocated shortcuts in on-screen order whatever the array order", () => {
+test("enabling search gives the same result whatever the array order", () => {
   const layoutBounds = { columns: 8, rows: 4 };
   const widget = { ...createDefaultSearchWidget(layoutBounds), x: 0, y: 0 };
   const tiles = [tile("E", 4, 0), tile("B", 1, 0), tile("D", 3, 0), tile("A", 0, 0), tile("C", 2, 0)];
   const result = relocateTilesOutOfSearch(tiles, widget, layoutBounds);
   assert.deepEqual(
     screenOrder(result.tiles),
-    ["A@5,0", "B@6,0", "C@7,0", "D@0,1", "E@1,1"]
+    ["E@5,0", "A@0,1", "B@1,1", "C@2,1", "D@3,1"]
   );
 });
 

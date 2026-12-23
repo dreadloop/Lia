@@ -477,11 +477,14 @@ interaction-generation guards prevent stale previews from committing.
 Search and Notes are rectangular occupants, not shortcuts. Every path that
 places shortcuts must reserve both visible widget footprints. That includes
 shortcut creation, Undo, context-menu additions, grid resizing, profile loading
-and copying, recovery, and imports. A widget drop or enablement moves only the
-shortcuts that the widget now covers, into cells it vacated or free cells, and
-never shuffles unrelated shortcuts. Resizing a widget and shrinking the grid
-are the places where shortcuts go elsewhere: they move to the nearest empty
-cells (see [Widget sizes](#widget-sizes)).
+and copying, recovery, and imports. Only shortcuts that a widget now
+covers move, never unrelated ones. A dropped widget or group leaves a spot
+behind, so it swaps with the shortcuts it covers (see
+[Search widget](#search-widget)). Turning a widget on, resizing one, shrinking
+the grid, and repairing an overlapping layout on load or import leave no such
+spot, so `relocateTilesToNearest` moves the shortcuts to the nearest empty cells
+(see [Widget sizes](#widget-sizes)). Load repair clears Search first and Notes
+second, so a shortcut in a damaged record can move twice.
 
 ### Widget sizes
 
@@ -693,10 +696,8 @@ widget's previous rectangle, so they keep their arrangement and moving the
 widget straight back restores them. `swapCells` in `widget-layout-policy.js`
 pairs all newly covered cells, empty ones included, with the vacated cells in
 reading order, so when the two rectangles overlap the shortcuts still keep their
-order. Notes and group drops use the same rule. Enabling or relocating either
-widget leaves no matching spot, so it pairs displaced shortcuts, sorted by row,
-then column, with free cells in that order, whatever their stored array order. Moves, search/chat mode
-changes, and quick-provider changes are prepared as candidate profile updates
+order. Notes and group drops use the same rule. Moves, search/chat
+mode changes, and quick-provider changes are prepared as candidate profile updates
 and committed only after storage succeeds.
 
 Search submission waits for an in-flight mode or provider save and cancels if
