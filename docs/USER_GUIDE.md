@@ -581,7 +581,8 @@ color, grid, icon and label settings, and background. The profile menu can:
 - add a blank profile;
 - rename a profile;
 - duplicate a profile and its settings;
-- drag profiles into a new order;
+- drag a profile by its handle into a new order (**Esc**, or letting go well away from
+  the menu, puts it back);
 - delete a profile after confirmation.
 
 A new profile has no name of its own yet, so it shows its place in the list, such

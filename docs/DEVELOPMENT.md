@@ -248,8 +248,9 @@ nothing when only empty cells go, and refuses once another tab changed the layou
 invalid links, occupied and widget targets, text-field drops, drags that start in a
 flyout, preview cleanup, and failed writes.
 
-`tests/e2e/profiles-menu.spec.cjs` checks profile row drag-reorder (menu stays open,
-stored and rendered order change) and keyboard rename: Escape cancels without closing
+`tests/e2e/profiles-menu.spec.cjs` checks profile row drag-reorder (the preview,
+stored and rendered order, Escape, a release away from the menu, a failed save, a
+change from another tab, and scrolling a short menu) and keyboard rename: Escape cancels without closing
 the menu, composing Enter is ignored, Enter saves, and focus returns to the rename
 button. IME composition is simulated with synthetic key events.
 

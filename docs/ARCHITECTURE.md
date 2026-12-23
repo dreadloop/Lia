@@ -1089,8 +1089,8 @@ shortcut, Search, and Notes occupancy, and maps the pointer to the cell that
 contains it. The preview clears when a drag leaves the window (`dragleave` with
 no `relatedTarget`), on drop, drag end, and window blur, and while the pointer
 is over a native text field. Drags that start in the control bar or one of its
-flyouts, such as text selected in the background URL field or a profile reorder,
-are never link drops, so they cannot close their own flyout or add a shortcut.
+flyouts, such as text selected in the background URL field, are never link
+drops, so they cannot close their own flyout or add a shortcut.
 The preview uses the shared grid classes; a valid target is persisted through
 the active-profile save queue and rendered as one changed tile after the write
 succeeds. With Online features on, a dropped shortcut then takes its page title
@@ -1685,6 +1685,23 @@ controls, open dialogs, and drags. With two or more profiles,
 screen readers announce its keys; the menu shows no key labels. Lia once stored an on/off switch in `liaProfileKeyboardShortcuts:v1`;
 `loadProfilesState` reads it in its startup batch and removes it when present,
 logging a failed removal so the next load tries again.
+
+Profile rows reorder with pointer events, not the browser's native drag.
+`handleProfilesListPointerDown` records where each row sits in the list, and
+`profileDropIndex` picks the held row's place from those fixed positions:
+another row gives way once the held row's leading edge passes its middle. Only
+the rows' `translate` changes during the drag, so the DOM order and
+`state.profiles` keep the saved order. The held row stays within the list,
+returns to its own place while the pointer is more than
+`PROFILE_DRAG_AWAY_DISTANCE` outside the menu, and scrolls a menu too tall for
+the window. On release, `reorderProfiles` saves while the rows settle, and
+`renderProfilesMenu` waits for both; a failed save slides the rows back. A row
+that settles under the pointer keeps its hover fill through the re-render
+(`is-hovered`), so its color does not flash, and the menu shows the handle's
+cursor (`is-over-handle`) until then. Escape, window blur, a hidden tab, a
+cancelled pointer, and a keyboard click, which does nothing else, slide the row
+home. A render from anything else during the hold, such as another tab renaming
+a profile, ends the drag at once.
 
 The fixed `/` shortcut focuses the visible search input only while the page is
 idle. It is suppressed for editable targets, modifiers, composition, repeats,

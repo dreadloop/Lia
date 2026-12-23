@@ -124,6 +124,11 @@ const SUPPORTED_ICON_TYPES = new Set([
   "image/vnd.microsoft.icon"
 ]);
 const MAX_PROFILES = 5;
+// Matches the row transition in styles.css (.profiles-list.is-reordering).
+const PROFILE_DRAG_SETTLE_MS = 240;
+// How far outside the menu a held profile row has to go before it returns to
+// its own place, so a loose drag along the list still counts.
+const PROFILE_DRAG_AWAY_DISTANCE = 64;
 const LOCAL_STORAGE_CHANGE_TTL_MS = 10_000;
 const EXPORT_FORMAT = "lia-export";
 const EXPORT_VERSION = 2;
@@ -376,6 +381,7 @@ const state = {
   searchDragging: null,
   notesDragging: null,
   widgetResizing: null,
+  profileDragging: null,
   dropPreviewKey: "",
   dropPreviewTargets: [],
   shortcutMovePreview: { moves: new Map(), origin: { x: 0, y: 0 }, markedIds: null, holds: 0 },
@@ -746,7 +752,6 @@ let backgroundLocalImageRequest = "";
 let titleFetchController = null;
 let titleFetchRequestId = 0;
 let titleInputRevision = 0;
-let draggedProfileId = null;
 let importKind = null;
 let importReturnToOnboarding = false;
 let onboardingUsedSetup = false;
@@ -1346,10 +1351,7 @@ function bindSecondaryListeners() {
   // per-row/per-button handlers, which matters when the menu rebuilds on every
   // profile operation (rename, duplicate, delete, reorder).
   profilesList.addEventListener("click", handleProfilesListClick);
-  profilesList.addEventListener("dragstart", handleProfilesListDragStart);
-  profilesList.addEventListener("dragend", handleProfilesListDragEnd);
-  profilesList.addEventListener("dragover", handleProfilesListDragOver);
-  profilesList.addEventListener("drop", handleProfilesListDrop);
+  profilesList.addEventListener("pointerdown", handleProfilesListPointerDown);
 
   // Add profile button
   addProfileButton.addEventListener("click", handleAddProfile);
@@ -1413,9 +1415,9 @@ function bindLinkDropListeners() {
   const isExcludedDropTarget = (target) => target instanceof Element && Boolean(target.closest(
     "input, textarea, [contenteditable], dialog, #controlBar"
   ));
-  // Text selected in a flyout field and profile reorders are plain-text drags
-  // too. They must not close their own flyout or add a shortcut. The flyouts
-  // live outside #controlBar, so each is checked.
+  // Text selected in a flyout field is a plain-text drag too. It must not
+  // close its own flyout or add a shortcut. The flyouts live outside
+  // #controlBar, so each is checked.
   let dragStartedInControls = false;
   document.addEventListener("dragstart", (event) => {
     const source = event.target instanceof Node ? event.target : null;
@@ -12459,6 +12461,7 @@ function toggleProfilesMenu() {
     renderProfilesMenu();
     positionControlFlyout(profilesMenu);
   } else {
+    abandonProfileDrag();
     profilesMenu.hidden = true;
   }
   profilesButton.setAttribute("aria-expanded", String(willOpen));
@@ -12487,6 +12490,7 @@ function closeWidgetsMenu({ restoreFocus = false } = {}) {
 }
 
 function closeProfilesMenu({ restoreFocus = false } = {}) {
+  abandonProfileDrag();
   profilesMenu.hidden = true;
   profilesButton.setAttribute("aria-expanded", "false");
   if (restoreFocus) profilesButton.focus({ preventScroll: true });
@@ -12524,49 +12528,285 @@ function handleProfilesListClick(event) {
   if (profileId) void switchProfile(profileId).catch(reportStorageChangeError);
 }
 
-function handleProfilesListDragStart(event) {
+// A press on a row's handle. The row lifts once the pointer moves, then follows
+// it while the other rows slide to show the order a release would save.
+function handleProfilesListPointerDown(event) {
   const handle = event.target.closest(".profile-drag-handle");
-  if (!handle) return;
+  if (!handle || event.button !== 0 || !event.isPrimary || state.profileDragging) return;
   const row = handle.closest(".profile-row");
-  if (!row) return;
-  row.classList.add("dragging");
-  draggedProfileId = row.dataset.profileId;
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", draggedProfileId);
+  const rows = [...profilesList.children];
+  const listTop = profilesList.getBoundingClientRect().top;
+  // Where each row sits in the list before anything moves. Positions are
+  // relative to the list, so scrolling the menu does not change them.
+  const slots = rows.map((item) => {
+    const { top, height } = item.getBoundingClientRect();
+    return { top: top - listTop, height };
+  });
+  const from = rows.indexOf(row);
+  const listeners = new AbortController();
+  const drag = {
+    handle,
+    row,
+    rows,
+    slots,
+    from,
+    to: from,
+    pointerId: event.pointerId,
+    canHover: event.pointerType !== "touch",
+    startX: event.clientX,
+    startY: event.clientY,
+    clientX: event.clientX,
+    clientY: event.clientY,
+    grabOffset: event.clientY - listTop - slots[from].top,
+    lifted: false,
+    away: false,
+    returnTimer: 0,
+    settling: false,
+    renderPending: false,
+    listeners
+  };
+  state.profileDragging = drag;
+  try {
+    handle.setPointerCapture(event.pointerId);
+  } catch {
+    // A pointer that already went away ends the drag on its own events.
   }
+  const { signal } = listeners;
+  const forThisPointer = (listener) => (pointerEvent) => {
+    if (pointerEvent.pointerId === drag.pointerId) listener(pointerEvent);
+  };
+  document.addEventListener("pointermove", forThisPointer(handleProfileDragMove), { signal });
+  document.addEventListener("pointerup", forThisPointer(() => releaseProfileDrag()), { signal });
+  document.addEventListener("pointercancel", forThisPointer(cancelProfileDrag), { signal });
+  profilesMenu.addEventListener("scroll", () => { if (drag.lifted) updateProfileDrag(); }, { signal });
+  // A hidden or unfocused window may never hear the release, so the drag ends.
+  addEventListener("blur", cancelProfileDrag, { signal });
+  document.addEventListener("visibilitychange", cancelProfileDrag, { signal });
+  // A click during a drag comes from the keyboard. It only ends the drag: the
+  // control it landed on could switch profiles or open a dialog.
+  document.addEventListener("click", (clickEvent) => {
+    if (drag.lifted) {
+      clickEvent.preventDefault();
+      clickEvent.stopImmediatePropagation();
+    }
+    cancelProfileDrag();
+  }, { signal, capture: true });
 }
 
-function handleProfilesListDragEnd() {
-  draggedProfileId = null;
-  profilesList.querySelectorAll(".profile-row").forEach((item) => {
-    item.classList.remove("dragging", "drag-over");
+function handleProfileDragMove(event) {
+  const drag = state.profileDragging;
+  drag.clientX = event.clientX;
+  drag.clientY = event.clientY;
+  if (!drag.lifted) {
+    if (pointerTravel(drag.startX, drag.startY, event) < 3) return;
+    drag.lifted = true;
+    profilesList.classList.add("is-reordering");
+    drag.row.classList.add("is-lifted");
+  }
+  updateProfileDrag();
+}
+
+function updateProfileDrag() {
+  const drag = state.profileDragging;
+  const { slots, from } = drag;
+  const menu = profilesMenu.getBoundingClientRect();
+  const away = drag.clientX < menu.left - PROFILE_DRAG_AWAY_DISTANCE
+    || drag.clientX > menu.right + PROFILE_DRAG_AWAY_DISTANCE
+    || drag.clientY < menu.top - PROFILE_DRAG_AWAY_DISTANCE
+    || drag.clientY > menu.bottom + PROFILE_DRAG_AWAY_DISTANCE;
+  if (away !== drag.away) {
+    // The row glides home and back to the pointer instead of jumping.
+    drag.away = away;
+    clearTimeout(drag.returnTimer);
+    drag.row.classList.add("is-returning");
+    if (!away) {
+      drag.returnTimer = setTimeout(() => drag.row.classList.remove("is-returning"), PROFILE_DRAG_SETTLE_MS);
+    }
+  }
+  if (away) {
+    drag.to = from;
+    placeProfileRows(drag, from);
+    return;
+  }
+  const last = slots.at(-1);
+  const pointerTop = drag.clientY - drag.grabOffset - profilesList.getBoundingClientRect().top;
+  const top = Math.min(Math.max(pointerTop, slots[0].top), last.top + last.height - slots[from].height);
+  drag.to = profileDropIndex(slots, from, top);
+  placeProfileRows(drag, drag.to, top);
+
+  // In a window too short for the whole menu, a row held past its edge scrolls
+  // it. The scroll event runs this again, so it continues until the row fits
+  // inside the menu's padding, where its shadow is not cut off.
+  const row = drag.row.getBoundingClientRect();
+  const inset = parseFloat(getComputedStyle(profilesMenu).paddingTop);
+  const overflow = Math.max(0, row.bottom + inset - menu.bottom) || Math.min(0, row.top - inset - menu.top);
+  if (overflow) profilesMenu.scrollTop += Math.sign(overflow) * Math.min(Math.ceil(Math.abs(overflow)), 10);
+}
+
+// The place in the list a row held at `top` would take: another row gives way
+// once the held row's leading edge passes its middle.
+function profileDropIndex(slots, from, top) {
+  const bottom = top + slots[from].height;
+  let index = from;
+  slots.forEach((slot, other) => {
+    const middle = slot.top + slot.height / 2;
+    if (other > from && bottom > middle) index = Math.max(index, other);
+    if (other < from && top < middle) index = Math.min(index, other);
+  });
+  return index;
+}
+
+// The same for the held row's handle. Rows only move vertically, so the handle
+// keeps its left and right edges and its place within the row.
+function pointerOverProfileHandle(drag, index) {
+  const handle = drag.handle.getBoundingClientRect();
+  const top = profilesList.getBoundingClientRect().top + restingProfileRowTop(drag, index)
+    + handle.top - drag.row.getBoundingClientRect().top;
+  return drag.clientX >= handle.left && drag.clientX < handle.right
+    && drag.clientY >= top && drag.clientY < top + handle.height;
+}
+
+function restingProfileRowTop({ slots, from }, to) {
+  return to > from ? slots[to].top + slots[to].height - slots[from].height : slots[to].top;
+}
+
+// Shows the order with the held row moved to `to`, with that row at `top`, or
+// resting in its new place when no `top` is given.
+function placeProfileRows(drag, to, top = restingProfileRowTop(drag, to)) {
+  const { rows, slots, from } = drag;
+  const held = slots[from];
+  const step = held.height + (slots.length > 1 ? slots[1].top - slots[0].top - slots[0].height : 0);
+  rows.forEach((row, index) => {
+    let offset = 0;
+    if (index === from) offset = top - held.top;
+    else if (index > from && index <= to) offset = -step;
+    else if (index < from && index >= to) offset = step;
+    row.style.translate = `0 ${offset}px`;
   });
 }
 
-function handleProfilesListDragOver(event) {
-  const row = event.target.closest(".profile-row");
-  if (!row || !draggedProfileId || draggedProfileId === row.dataset.profileId) return;
-  event.preventDefault();
-  event.dataTransfer.dropEffect = "move";
-  profilesList.querySelectorAll(".profile-row.drag-over").forEach((r) => r.classList.remove("drag-over"));
-  row.classList.add("drag-over");
+// Ends the held state: the row settles into `to` while the new order saves.
+// The menu re-renders only after both, so the slide is never cut short. A
+// failed save slides every row back.
+async function releaseProfileDrag(to = state.profileDragging.to) {
+  const drag = state.profileDragging;
+  stopProfileDragInput(drag);
+  if (!drag.lifted) {
+    state.profileDragging = null;
+    return;
+  }
+  drag.settling = true;
+  drag.row.classList.remove("is-lifted", "is-returning");
+  drag.row.classList.add("is-settling");
+  profilesList.classList.add("is-settling");
+  // The list ignores the pointer until the rows are replaced, so the row takes
+  // its hover fill here, and the menu behind it the handle's cursor. Otherwise
+  // the fill would fade to none and back, and the arrow would show in between.
+  let restingIndex = to;
+  const updateHover = (event) => {
+    if (event) {
+      drag.clientX = event.clientX;
+      drag.clientY = event.clientY;
+    }
+    const hovered = drag.canHover && pointerOverProfileSlot(drag, restingIndex);
+    drag.row.classList.toggle("is-hovered", hovered);
+    profilesMenu.classList.toggle("is-over-handle", hovered && pointerOverProfileHandle(drag, restingIndex));
+  };
+  const hoverTracking = new AbortController();
+  document.addEventListener("pointermove", updateHover, { signal: hoverTracking.signal });
+  const settle = (index) => {
+    restingIndex = index;
+    updateHover();
+    placeProfileRows(drag, index);
+    return new Promise((resolve) => {
+      setTimeout(resolve, reducedMotionQuery?.matches ? 0 : PROFILE_DRAG_SETTLE_MS);
+    });
+  };
+  let settled = settle(to);
+  if (to !== drag.from) {
+    try {
+      await reorderProfiles(drag.row.dataset.profileId, drag.rows[to].dataset.profileId);
+    } catch (error) {
+      reportStorageChangeError(error);
+      settled = settle(drag.from);
+    }
+  }
+  await settled;
+  hoverTracking.abort();
+  // Closing the menu ended this drag, and opening it again rendered new rows.
+  if (state.profileDragging !== drag) return;
+  const hovered = drag.row.classList.contains("is-hovered");
+  const handleFocused = document.activeElement === drag.handle;
+  state.profileDragging = null;
+  clearProfileDragStyles(drag);
+  if (drag.renderPending) renderProfilesMenu();
+  const row = [...profilesList.children].find((item) => item.dataset.profileId === drag.row.dataset.profileId);
+  if (drag.renderPending && handleFocused) {
+    row?.querySelector(".profile-drag-handle")?.focus({ preventScroll: true });
+  }
+  if (row && hovered) {
+    // The browser notices a row under a still pointer only a moment later. By
+    // the pointer's next move, its own hover state is right.
+    row.classList.add("is-hovered");
+    // The render already laid the new row out, so the fill would fade in.
+    for (const animation of row.getAnimations()) animation.finish();
+    document.addEventListener("pointermove", () => row.classList.remove("is-hovered"), { once: true });
+  }
 }
 
-function handleProfilesListDrop(event) {
-  const row = event.target.closest(".profile-row");
-  if (!row || !draggedProfileId) return;
-  event.preventDefault();
-  row.classList.remove("drag-over");
-  const targetProfileId = row.dataset.profileId;
-  if (draggedProfileId !== targetProfileId) {
-    void reorderProfiles(draggedProfileId, targetProfileId).catch(reportStorageChangeError);
-  }
+// Whether the pointer is over the place the held row rests in at `index`.
+function pointerOverProfileSlot(drag, index) {
+  const list = profilesList.getBoundingClientRect();
+  const top = list.top + restingProfileRowTop(drag, index);
+  return drag.clientX >= list.left && drag.clientX < list.right
+    && drag.clientY >= top && drag.clientY < top + drag.slots[drag.from].height;
+}
+
+function profileRowHeld() {
+  return Boolean(state.profileDragging?.lifted && !state.profileDragging.settling);
+}
+
+function cancelProfileDrag() {
+  const drag = state.profileDragging;
+  if (!drag || drag.settling) return;
+  // The pointer may still be down. Its release must not click what is under it.
+  if (drag.lifted) suppressCancelledDragClick(drag.pointerId);
+  void releaseProfileDrag(drag.from);
+}
+
+// Ends a drag at once, without a slide, when its rows are about to go away. A
+// save already started carries on.
+function abandonProfileDrag() {
+  const drag = state.profileDragging;
+  if (!drag) return;
+  if (profileRowHeld()) suppressCancelledDragClick(drag.pointerId);
+  stopProfileDragInput(drag);
+  state.profileDragging = null;
+  clearProfileDragStyles(drag);
+}
+
+function stopProfileDragInput(drag) {
+  drag.listeners.abort();
+  clearTimeout(drag.returnTimer);
+  if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
+}
+
+function clearProfileDragStyles(drag) {
+  profilesList.classList.remove("is-reordering", "is-settling");
+  profilesMenu.classList.remove("is-over-handle");
+  drag.row.classList.remove("is-lifted", "is-returning", "is-settling", "is-hovered");
+  for (const row of drag.rows) row.style.translate = "";
 }
 
 function renderProfilesMenu() {
   updateProfileSwitcher();
   if (profilesMenu.hidden) return;
+  if (state.profileDragging?.settling) {
+    state.profileDragging.renderPending = true;
+    return;
+  }
+  // The list changed under a held row, such as from another tab.
+  abandonProfileDrag();
   const atLimit = state.profiles.length >= MAX_PROFILES;
   const fragment = document.createDocumentFragment();
   // Option/Alt + 1–5 picks a profile by its place in this list. With one
@@ -12633,7 +12873,6 @@ function renderProfilesMenu() {
       const dragHandle = document.createElement("button");
       dragHandle.className = "profile-drag-handle";
       dragHandle.type = "button";
-      dragHandle.draggable = true;
       dragHandle.setAttribute("aria-label", `Drag ${name} to reorder profiles`);
       dragHandle.title = "Drag to reorder";
       dragHandle.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/></svg>`;
@@ -13327,7 +13566,8 @@ function profileIdForKeyboardShortcut(event, profiles) {
 
 function handleProfileKeyboardShortcut(event) {
   if (!state.profilesEnabled
-      || document.querySelector("dialog[open]") || state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing) return;
+      || document.querySelector("dialog[open]") || state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing
+      || profileRowHeld()) return;
   const profileId = profileIdForKeyboardShortcut(event, state.profiles);
   if (!profileId) return;
 
@@ -13379,6 +13619,10 @@ function handleControlFlyoutEscape(event) {
   if (!widgetsMenu.hidden) {
     event.preventDefault();
     closeWidgetsMenu({ restoreFocus: true });
+  } else if (profileRowHeld()) {
+    // Cancel only the drag; the menu stays open.
+    event.preventDefault();
+    cancelProfileDrag();
   } else if (!profilesMenu.hidden) {
     event.preventDefault();
     closeProfilesMenu({ restoreFocus: true });
@@ -15897,7 +16141,7 @@ function handleUndoShortcutKeydown(event) {
   if (document.querySelector("dialog[open]")
       || !copyToMenu.hidden || !searchProviderMenu.hidden
       || state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture
-      || state.gridDimensionPreview || state.heldGridDimensionPreview) return;
+      || state.profileDragging || state.gridDimensionPreview || state.heldGridDimensionPreview) return;
   if (!shortcutUndoAvailable()) {
     endStaleFadedShortcutUndo();
     return;

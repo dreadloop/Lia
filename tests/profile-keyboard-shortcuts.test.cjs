@@ -85,7 +85,8 @@ function createHandlerHarness(stateOverrides = {}) {
   const harness = loadFunctions([
     "isEditableKeyboardTarget",
     "profileIdForKeyboardShortcut",
-    "handleProfileKeyboardShortcut"
+    "handleProfileKeyboardShortcut",
+    "profileRowHeld"
   ], {
     state,
     document: { querySelector: () => null },
@@ -111,10 +112,10 @@ test("Alt plus a number switches profiles only while profiles are on", () => {
   assert.equal(off.calls.prevented, 0);
 });
 
-for (const kind of ["dragging", "searchDragging", "notesDragging"]) {
+for (const kind of ["dragging", "searchDragging", "notesDragging", "profileDragging"]) {
   test(`profile hotkeys stay inactive during ${kind}`, () => {
-    const state = { profilesEnabled: true, [kind]: {} };
-    const { policy } = loadFunctions(["handleProfileKeyboardShortcut"], {
+    const state = { profilesEnabled: true, [kind]: { lifted: true } };
+    const { policy } = loadFunctions(["handleProfileKeyboardShortcut", "profileRowHeld"], {
       state, document: { querySelector: () => null },
       profileIdForKeyboardShortcut: () => assert.fail("An active drag must block profile switching")
     });

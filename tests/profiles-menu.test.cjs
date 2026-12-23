@@ -4,8 +4,7 @@ const { loadFunctions } = require("./app-source-helper.cjs");
 const { FakeElement, createFakeDocument } = require("./fake-dom.cjs");
 
 const DELEGATED_FUNCTIONS = [
-  "renderProfilesMenu", "profileDisplayName", "handleProfilesListClick", "handleProfilesListDragStart",
-  "handleProfilesListDragEnd", "handleProfilesListDragOver", "handleProfilesListDrop"
+  "renderProfilesMenu", "profileDisplayName", "handleProfilesListClick"
 ];
 
 // Builds the profiles flyout on a fake DOM and runs the real render and
@@ -19,7 +18,7 @@ function menuHarness({ profileCount = 3, activeIndex = 0, functions = DELEGATED_
   const profiles = Array.from({ length: profileCount }, (_, index) => ({ id: `p${index + 1}`, name: `Profile ${index + 1}` }));
   const calls = {
     appends: [], fragments: 0, positioned: [], renamed: [], duplicated: [], deleted: [],
-    switched: [], reordered: [], reported: []
+    switched: [], reported: []
   };
   const originalAppend = profilesList.append.bind(profilesList);
   profilesList.append = (...nodes) => { calls.appends.push(nodes.length); originalAppend(...nodes); };
@@ -35,14 +34,14 @@ function menuHarness({ profileCount = 3, activeIndex = 0, functions = DELEGATED_
   };
   const context = {
     state: { profiles, activeProfileId: profiles[activeIndex].id },
-    MAX_PROFILES: 5, document, profilesMenu, profilesList, addProfileButton, draggedProfileId: null,
+    MAX_PROFILES: 5, document, profilesMenu, profilesList, addProfileButton,
+    abandonProfileDrag() {},
     updateProfileSwitcher() {},
     positionControlFlyout: (menu) => calls.positioned.push({ menu, rows: profilesList.children.length }),
     startInlineRename: (row, profile) => calls.renamed.push({ row, profile }),
     handleDuplicateProfile: settle("duplicate", (id) => calls.duplicated.push(id)),
     openProfileDeleteDialog: (id, event, button) => calls.deleted.push({ id, event, button }),
     switchProfile: settle("switch", (id) => calls.switched.push(id)),
-    reorderProfiles: settle("reorder", (from, to) => calls.reordered.push([from, to])),
     reportStorageChangeError: (error) => calls.reported.push(error),
     ...overrides.context
   };
@@ -207,103 +206,18 @@ test("delegated action clicks stop propagation so the document handler cannot cl
   assert.equal(rowClick.stopped, 0, "row-level clicks still reach the document handler");
 });
 
-test("dragging a row's handle marks the row and records the dragged profile", () => {
-  const h = menuHarness();
-  h.policy.renderProfilesMenu();
-  const dataTransfer = { setData(type, value) { this.data = [type, value]; } };
-  h.policy.handleProfilesListDragStart(h.event(h.row(1).querySelector(".profile-drag-handle"), { dataTransfer }));
-  assert.equal(h.sandbox.draggedProfileId, "p2");
-  assert.equal(h.row(1).classList.contains("dragging"), true);
-  assert.equal(dataTransfer.effectAllowed, "move");
-  assert.deepEqual(dataTransfer.data, ["text/plain", "p2"]);
-});
-
-test("dragging from anywhere but a row's handle starts nothing", () => {
-  const h = menuHarness();
-  h.policy.renderProfilesMenu();
-  h.policy.handleProfilesListDragStart(h.event(h.row(1).querySelector(".profile-row-name")));
-  h.policy.handleProfilesListDragStart(h.event(h.profilesList));
-  assert.equal(h.sandbox.draggedProfileId, null);
-  assert.equal(h.row(1).classList.contains("dragging"), false);
-});
-
-test("ending a drag clears the dragged profile and every drag class", () => {
-  const h = menuHarness();
-  h.policy.renderProfilesMenu();
-  h.sandbox.draggedProfileId = "p1";
-  h.row(0).classList.add("dragging");
-  h.row(1).classList.add("drag-over");
-  h.row(2).classList.add("dragging", "drag-over");
-  h.policy.handleProfilesListDragEnd();
-  assert.equal(h.sandbox.draggedProfileId, null);
-  assert.deepEqual(h.rows().map((node) => node.className), ["profile-row active", "profile-row", "profile-row"]);
-});
-
-test("dragging over another row accepts the drop and highlights only that row", () => {
-  const h = menuHarness();
-  h.policy.renderProfilesMenu();
-  h.sandbox.draggedProfileId = "p1";
-  const over = (index) => {
-    const dataTransfer = {};
-    const hover = h.event(h.row(index).querySelector(".profile-row-name"), { dataTransfer });
-    h.policy.handleProfilesListDragOver(hover);
-    return { hover, dataTransfer };
-  };
-  const first = over(1);
-  assert.equal(first.hover.prevented, 1);
-  assert.equal(first.dataTransfer.dropEffect, "move");
-  over(2);
-  assert.deepEqual(h.rows().map((node) => node.classList.contains("drag-over")), [false, false, true]);
-});
-
-test("dragging over the dragged row, outside the rows, or with no drag is ignored", () => {
-  const h = menuHarness();
-  h.policy.renderProfilesMenu();
-  h.sandbox.draggedProfileId = "p1";
-  const ignored = [h.event(h.row(0), { dataTransfer: {} }), h.event(h.profilesList, { dataTransfer: {} })];
-  h.sandbox.draggedProfileId = null;
-  ignored.push(h.event(h.row(1), { dataTransfer: {} }));
-  h.sandbox.draggedProfileId = "p1";
-  h.policy.handleProfilesListDragOver(ignored[0]);
-  h.policy.handleProfilesListDragOver(ignored[1]);
-  h.sandbox.draggedProfileId = null;
-  h.policy.handleProfilesListDragOver(ignored[2]);
-  assert.deepEqual(ignored.map((hover) => hover.prevented), [0, 0, 0]);
-  assert.equal(h.rows().some((node) => node.classList.contains("drag-over")), false);
-});
-
-test("dropping on another row reorders the profiles and reports a failure", async () => {
-  const failure = new Error("reorder failed");
-  const h = menuHarness({ overrides: { failures: { reorder: failure } } });
-  h.policy.renderProfilesMenu();
-  h.sandbox.draggedProfileId = "p1";
-  h.row(2).classList.add("drag-over");
-  const drop = h.event(h.row(2).querySelector(".profile-row-name"));
-  h.policy.handleProfilesListDrop(drop);
-  await settled();
-  assert.equal(drop.prevented, 1);
-  assert.equal(h.row(2).classList.contains("drag-over"), false);
-  assert.deepEqual(h.calls.reordered, [["p1", "p3"]]);
-  assert.deepEqual(h.calls.reported, [failure]);
-});
-
-test("dropping a profile on its own row reorders nothing", () => {
-  const h = menuHarness();
-  h.policy.renderProfilesMenu();
-  h.sandbox.draggedProfileId = "p2";
-  h.policy.handleProfilesListDrop(h.event(h.row(1)));
-  assert.deepEqual(h.calls.reordered, []);
-});
-
-test("a drop with no drag in progress is ignored", () => {
-  const h = menuHarness();
-  h.policy.renderProfilesMenu();
-  h.row(1).classList.add("drag-over");
-  const drop = h.event(h.row(1));
-  h.policy.handleProfilesListDrop(drop);
-  assert.equal(drop.prevented, 0);
-  assert.deepEqual(h.calls.reordered, []);
-  assert.equal(h.row(1).classList.contains("drag-over"), true);
+test("a held row takes another's place once its leading edge passes that row's middle", () => {
+  const { policy } = loadFunctions(["profileDropIndex"], {});
+  const slots = [0, 42, 84, 126].map((top) => ({ top, height: 38 }));
+  // Row 2 starts at 42, so its bottom edge is at 80. Row 3's middle is 103.
+  assert.equal(policy.profileDropIndex(slots, 1, 42), 1);
+  assert.equal(policy.profileDropIndex(slots, 1, 65), 1);
+  assert.equal(policy.profileDropIndex(slots, 1, 66), 2);
+  assert.equal(policy.profileDropIndex(slots, 1, 126), 3);
+  // Row 1's middle is 19.
+  assert.equal(policy.profileDropIndex(slots, 1, 19), 1);
+  assert.equal(policy.profileDropIndex(slots, 1, 18), 0);
+  assert.equal(policy.profileDropIndex(slots, 3, 0), 0);
 });
 
 test("starting a rename swaps in the field, re-anchors the flyout, then focuses the input", () => {

@@ -77,34 +77,218 @@ test("a composing Enter does not save a profile rename, and a real Enter does", 
   expect(storedNames[1]).toBe("Composed name");
 });
 
-test("dragging a profile row's handle reorders profiles and keeps the menu open", async ({ liaPage }) => {
+// Presses a row's handle and returns its center, leaving the button down.
+async function grabRow(page, rowIndex) {
+  const box = await page.locator(".profile-row").nth(rowIndex).locator(".profile-drag-handle").boundingBox();
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  return point;
+}
+const rowStep = (page) => page.locator(".profile-row")
+  .evaluateAll((rows) => rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top);
+// Row IDs from top to bottom as they look right now, not as the DOM orders them.
+const visibleProfileOrder = (page) => page.locator(".profile-row").evaluateAll((rows) => rows
+  .map((row) => ({ id: row.dataset.profileId, top: row.getBoundingClientRect().top }))
+  .sort((one, other) => one.top - other.top)
+  .map(({ id }) => id));
+async function expectNoProfileDrag(page) {
+  await expect.poll(() => page.evaluate(() => state.profileDragging)).toBeNull();
+  await expect(page.locator(".profiles-list:is(.is-reordering, .is-settling), .profile-row:is(.is-lifted, .is-settling)")).toHaveCount(0);
+  expect(await page.locator(".profile-row").evaluateAll((rows) => rows.map((row) => row.style.translate)))
+    .toEqual(await page.locator(".profile-row").evaluateAll((rows) => rows.map(() => "")));
+}
+
+test("a held profile row previews the order that its release saves", async ({ liaPage }) => {
   await openProfilesMenuWith(liaPage, 3);
-  const storedBefore = await storedProfileOrder(liaPage);
-  const renderedBefore = await renderedProfileOrder(liaPage);
-  expect(renderedBefore).toEqual(storedBefore);
+  const [first, second, third] = await storedProfileOrder(liaPage);
+  const step = await rowStep(liaPage);
 
-  await liaPage.locator(".profile-row").nth(0).locator(".profile-drag-handle")
-    .dragTo(liaPage.locator(".profile-row").nth(2));
+  const point = await grabRow(liaPage, 0);
+  await liaPage.mouse.move(point.x, point.y + step, { steps: 5 });
+  await expect(liaPage.locator(".profile-row.is-lifted")).toHaveAttribute("data-profile-id", first);
+  await expect.poll(() => visibleProfileOrder(liaPage)).toEqual([second, first, third]);
+  // Past the last row, the held row stops at the end of the list.
+  await liaPage.mouse.move(point.x, point.y + step * 2 + 30, { steps: 5 });
+  await expect.poll(() => visibleProfileOrder(liaPage)).toEqual([second, third, first]);
+  expect(await storedProfileOrder(liaPage)).toEqual([first, second, third]);
 
+  await liaPage.mouse.up();
+  await expect.poll(() => storedProfileOrder(liaPage)).toEqual([second, third, first]);
+  await expectNoProfileDrag(liaPage);
+  expect(await renderedProfileOrder(liaPage)).toEqual([second, third, first]);
   await expect(liaPage.locator("#profilesMenu")).toBeVisible();
-  const expected = [storedBefore[1], storedBefore[2], storedBefore[0]];
-  await expect.poll(() => storedProfileOrder(liaPage)).toEqual(expected);
-  await expect.poll(() => renderedProfileOrder(liaPage)).toEqual(expected);
-  await expect(liaPage.locator("#profilesMenu")).toBeVisible();
-  expect(await liaPage.evaluate(() => draggedProfileId)).toBeNull();
+  await expect(liaPage.locator(".profile-row").nth(2).locator(".profile-drag-handle")).toBeFocused();
+
+  // Upward, from the new order.
+  const last = await grabRow(liaPage, 2);
+  await liaPage.mouse.move(last.x, last.y - step * 2, { steps: 5 });
+  await liaPage.mouse.up();
+  await expect.poll(() => storedProfileOrder(liaPage)).toEqual([first, second, third]);
+  await expectNoProfileDrag(liaPage);
 });
 
-test("a profile drag dropped outside the rows clears its drag state and changes nothing", async ({ liaPage }) => {
+test("a dropped profile row goes straight to its hover color and cursor, or to none once the pointer leaves", async ({ liaPage }) => {
   await openProfilesMenuWith(liaPage, 3);
-  const storedBefore = await storedProfileOrder(liaPage);
+  const step = await rowStep(liaPage);
+  // Records the moved row's fill, and the cursor under the pointer, on every
+  // frame across the menu's re-render.
+  const recordFrames = (x, y) => liaPage.evaluate(({ id, x, y }) => {
+    window.fillAlphas = [];
+    window.settledCursors = new Set();
+    const sample = () => {
+      const row = profilesList.querySelector(`[data-profile-id="${id}"]`);
+      const parts = getComputedStyle(row).backgroundColor.match(/[\d.]+(?:e-?\d+)?/g).map(Number);
+      window.fillAlphas.push(parts.length === 4 ? parts[3] : 1);
+      if (!profileRowHeld()) {
+        window.settledCursors.add(getComputedStyle(document.elementFromPoint(x, y)).cursor);
+      }
+      if (window.fillAlphas.length < 45) requestAnimationFrame(sample);
+    };
+    sample();
+  }, { id: movedId, x, y });
+  const recorded = async () => {
+    await expect.poll(() => liaPage.evaluate(() => window.fillAlphas.length)).toBe(45);
+    return liaPage.evaluate(() => window.fillAlphas);
+  };
+  const [movedId] = await storedProfileOrder(liaPage);
 
-  await liaPage.locator(".profile-row").nth(0).locator(".profile-drag-handle")
-    .dragTo(liaPage.locator("#addProfileButton"));
+  let point = await grabRow(liaPage, 0);
+  await liaPage.mouse.move(point.x, point.y + step, { steps: 5 });
+  await recordFrames(point.x, point.y + step);
+  await liaPage.mouse.up();
+  const kept = await recorded();
+  await expectNoProfileDrag(liaPage);
+  expect(await liaPage.evaluate(() => [...window.settledCursors])).toEqual(["grab"]);
+  expect(kept.at(-1)).toBeGreaterThan(0.05);
+  expect(Math.min(...kept)).toBeGreaterThan(kept.at(-1) - 0.01);
+  await liaPage.mouse.move(5, 5);
+  await expect.poll(() => liaPage.locator(".profile-row").nth(1)
+    .evaluate((row) => getComputedStyle(row).backgroundColor)).toMatch(/, 0\)$|\/ 0\)$/);
 
+  point = await grabRow(liaPage, 1);
+  await liaPage.mouse.move(point.x, point.y - step, { steps: 5 });
+  await recordFrames(5, 5);
+  await liaPage.mouse.up();
+  await liaPage.mouse.move(5, 5);
+  expect((await recorded()).at(-1)).toBe(0);
+  await expectNoProfileDrag(liaPage);
+  await expect(liaPage.locator(".profile-row.is-hovered, .is-over-handle")).toHaveCount(0);
+});
+
+test("Escape and a release far from the menu each leave the profile order alone", async ({ liaPage }) => {
+  await openProfilesMenuWith(liaPage, 3);
+  const before = await storedProfileOrder(liaPage);
+  const step = await rowStep(liaPage);
+
+  let point = await grabRow(liaPage, 0);
+  await liaPage.mouse.move(point.x, point.y + step * 2, { steps: 5 });
+  await liaPage.keyboard.press("Escape");
+  await expectNoProfileDrag(liaPage);
+  // The release over another row neither switches profile nor closes the menu.
+  const activeBefore = await liaPage.evaluate(() => state.activeProfileId);
+  await liaPage.mouse.move(point.x - 120, point.y + step, { steps: 2 });
+  await liaPage.mouse.up();
   await expect(liaPage.locator("#profilesMenu")).toBeVisible();
-  await expect(liaPage.locator(".profile-row.dragging, .profile-row.drag-over")).toHaveCount(0);
-  expect(await liaPage.evaluate(() => draggedProfileId)).toBeNull();
-  expect(await storedProfileOrder(liaPage)).toEqual(storedBefore);
+
+  point = await grabRow(liaPage, 0);
+  await liaPage.mouse.move(point.x, point.y + step * 2, { steps: 5 });
+  const menu = await liaPage.locator("#profilesMenu").boundingBox();
+  await liaPage.mouse.move(menu.x - 100, point.y + step * 2, { steps: 5 });
+  await expect.poll(() => visibleProfileOrder(liaPage)).toEqual(before);
+  await liaPage.mouse.up();
+  await expectNoProfileDrag(liaPage);
+  await expect(liaPage.locator("#profilesMenu")).toBeVisible();
+  expect(await storedProfileOrder(liaPage)).toEqual(before);
+  expect(await renderedProfileOrder(liaPage)).toEqual(before);
+  expect(await liaPage.evaluate(() => state.activeProfileId)).toBe(activeBefore);
+
+  await liaPage.keyboard.press("Escape");
+  await expect(liaPage.locator("#profilesMenu")).toBeHidden();
+});
+
+test("a key press on another control, or a lost window, only ends a held profile drag", async ({ liaPage }) => {
+  await openProfilesMenuWith(liaPage, 3);
+  const before = await storedProfileOrder(liaPage);
+  const step = await rowStep(liaPage);
+  // The last profile added is the open one, so Enter on another name would switch.
+  const activeBefore = await liaPage.evaluate(() => state.activeProfileId);
+  const endings = [
+    async () => {
+      await liaPage.locator(".profile-row-name").nth(1).focus();
+      await liaPage.keyboard.press("Enter");
+    },
+    () => liaPage.evaluate(() => { window.dispatchEvent(new Event("blur")); })
+  ];
+  for (const endDrag of endings) {
+    const point = await grabRow(liaPage, 0);
+    await liaPage.mouse.move(point.x, point.y + step, { steps: 5 });
+    await expect(liaPage.locator(".profile-row.is-lifted")).toHaveCount(1);
+    await endDrag();
+    await expectNoProfileDrag(liaPage);
+    await liaPage.mouse.up();
+    await expect(liaPage.locator("#profilesMenu")).toBeVisible();
+    expect(await liaPage.evaluate(() => state.activeProfileId)).toBe(activeBefore);
+    expect(await storedProfileOrder(liaPage)).toEqual(before);
+  }
+});
+
+test("a failed profile reorder slides back and reports the error", async ({ liaPage }) => {
+  await openProfilesMenuWith(liaPage, 3);
+  const before = await storedProfileOrder(liaPage);
+  const step = await rowStep(liaPage);
+  await liaPage.evaluate(() => {
+    window.reportedErrors = [];
+    reportStorageChangeError = (error) => window.reportedErrors.push(error.message);
+    persistProfileStorage = async () => { throw new Error("reorder failed"); };
+  });
+  const point = await grabRow(liaPage, 0);
+  await liaPage.mouse.move(point.x, point.y + step * 2, { steps: 5 });
+  await liaPage.mouse.up();
+  await expect.poll(() => liaPage.evaluate(() => window.reportedErrors)).toEqual(["reorder failed"]);
+  await expectNoProfileDrag(liaPage);
+  expect(await visibleProfileOrder(liaPage)).toEqual(before);
+  expect(await storedProfileOrder(liaPage)).toEqual(before);
+});
+
+test("a list change from another tab ends a held profile drag", async ({ context, liaPage }) => {
+  await openProfilesMenuWith(liaPage, 3);
+  const before = await storedProfileOrder(liaPage);
+  const step = await rowStep(liaPage);
+  const other = await context.newPage();
+  await other.goto(liaPage.url());
+  await other.waitForFunction(() => state.profiles.length === 3);
+  await liaPage.bringToFront();
+
+  const point = await grabRow(liaPage, 0);
+  await liaPage.mouse.move(point.x, point.y + step * 2, { steps: 5 });
+  await other.evaluate((id) => renameProfile(id, "Renamed elsewhere"), before[1]);
+  await expect.poll(() => rowNames(liaPage)).toContain("Renamed elsewhere");
+  await expectNoProfileDrag(liaPage);
+  await liaPage.mouse.up();
+  await expect(liaPage.locator("#profilesMenu")).toBeVisible();
+  expect(await storedProfileOrder(liaPage)).toEqual(before);
+});
+
+test("holding a profile row at the edge of a short menu scrolls it", async ({ liaPage }) => {
+  await openProfilesMenuWith(liaPage, 5);
+  const before = await storedProfileOrder(liaPage);
+  await liaPage.setViewportSize({ width: 900, height: 230 });
+  await expect.poll(() => liaPage.locator("#profilesMenu")
+    .evaluate((menu) => menu.scrollHeight - menu.clientHeight)).toBeGreaterThan(40);
+  await liaPage.locator("#profilesMenu").evaluate((menu) => { menu.scrollTop = 0; });
+  const point = await grabRow(liaPage, 0);
+  const menu = await liaPage.locator("#profilesMenu").boundingBox();
+  await liaPage.mouse.move(point.x, menu.y + menu.height, { steps: 5 });
+  await expect.poll(() => visibleProfileOrder(liaPage)).toEqual([...before.slice(1), before[0]]);
+  // The held row stops inside the menu's edge, with room for its shadow.
+  await expect.poll(() => liaPage.evaluate(() => {
+    const row = document.querySelector(".profile-row.is-lifted").getBoundingClientRect();
+    return Math.round(profilesMenu.getBoundingClientRect().bottom - row.bottom);
+  })).toBeGreaterThanOrEqual(10);
+  expect(await liaPage.locator("#profilesMenu").evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await liaPage.mouse.up();
+  await expect.poll(() => storedProfileOrder(liaPage)).toEqual([...before.slice(1), before[0]]);
 });
 
 test("a profile row's duplicate and delete buttons each act once per click", async ({ liaPage }) => {

@@ -55,6 +55,30 @@ test("the undo key restores a deleted shortcut and leaves focus where it was", a
   await expect(liaPage.locator(".tile")).toHaveCount(5);
 });
 
+test("the undo key waits while a profile row is held", async ({ liaPage }) => {
+  await liaPage.evaluate(async () => {
+    await storageSet(PROFILES_ENABLED_KEY, true);
+    state.profilesEnabled = true;
+    updateProfilesVisibility();
+    const [first] = state.profiles;
+    await handleAddProfile();
+    await switchProfile(first.id);
+  });
+  await expect(liaPage.locator(".tile")).toHaveCount(5);
+  await deleteShortcut(liaPage, "GitHub");
+  await liaPage.locator("#profilesButton").click();
+  await liaPage.locator(".profile-drag-handle").first().hover();
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(300, 300, { steps: 3 });
+  await expect.poll(() => liaPage.evaluate(() => Boolean(state.profileDragging?.lifted))).toBe(true);
+  await pressUndoExpectingNothing(liaPage);
+  await expect(tile(liaPage, "GitHub")).toHaveCount(0);
+  await liaPage.mouse.up();
+  await expect.poll(() => liaPage.evaluate(() => state.profileDragging)).toBeNull();
+  await liaPage.keyboard.press(UNDO);
+  await expect(tile(liaPage, "GitHub")).toHaveCount(1);
+});
+
 test("the undo key from the notification itself moves focus to what it restored", async ({ liaPage }) => {
   await deleteShortcut(liaPage, "GitHub");
   await liaPage.locator("#shortcutUndoButton").focus();
