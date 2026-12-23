@@ -60,6 +60,7 @@
 - New profiles are named by their place in the list, such as "Profile 3", until you name them.
 - Copies of profiles and shortcuts are numbered, such as "Work copy 2", and long names no longer lose "copy".
 - The settings panel's first heading names the profile you're editing.
+- **Add profile** has the same fill as other buttons.
 - Deleting the open profile when the one next to it is damaged now opens the nearest working profile. If there is none, Lia says why it wasn't deleted.
 
 ### Backgrounds

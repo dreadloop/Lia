@@ -1045,11 +1045,6 @@ dialog .segmented span {
 .settings-action {
   width: 100%;
   min-height: 34px;
-  background: var(--panel-soft);
-}
-
-.settings-action:hover {
-  background: color-mix(in srgb, var(--ink) 6%, var(--panel-soft));
 }
 
 .settings-action:disabled {
@@ -1059,19 +1054,13 @@ dialog .segmented span {
 
 .settings-action:disabled:hover {
   border-color: var(--line);
-  background: var(--panel-soft);
-}
-
-/* Import or export closes the Settings flyout. A solid gray bar there was the
-   loudest thing in the flyout, so it takes the raised control fill like other
-   buttons and a lighter weight that keeps it from reading as the main action. */
-#importExportButton {
   background: var(--panel);
-  font-weight: 500;
 }
 
-#importExportButton:hover {
-  background: color-mix(in srgb, var(--ink) 6%, var(--panel));
+/* Import or export closes the Settings flyout. A lighter weight keeps it from
+   reading as the main action. */
+#importExportButton {
+  font-weight: 500;
 }
 
 .board-wrap {
