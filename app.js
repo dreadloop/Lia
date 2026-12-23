@@ -4002,20 +4002,22 @@ function renderSearchProviderMenu(mode) {
 
 function positionSearchProviderMenu() {
   if (searchProviderMenu.hidden) return;
-  // Anchor to the whole Search/Chat switch rather than the pressed button, so
-  // the menu opens in the same place in both modes.
-  const anchorRect = searchModeSwitch.getBoundingClientRect();
+  // Line up with the whole Search/Chat switch rather than the pressed button,
+  // so the menu opens in the same place in both modes, and clear the whole bar,
+  // which is taller than the switch.
+  const switchRect = searchModeSwitch.getBoundingClientRect();
+  const barRect = searchForm.getBoundingClientRect();
   const menuRect = searchProviderMenu.getBoundingClientRect();
   const margin = 12;
-  const gap = 8;
+  const gap = 6;
   const left = Math.min(
     window.innerWidth - menuRect.width - margin,
-    Math.max(margin, anchorRect.left)
+    Math.max(margin, switchRect.left)
   );
-  const below = anchorRect.bottom + gap;
+  const below = barRect.bottom + gap;
   const top = below + menuRect.height <= window.innerHeight - margin
     ? below
-    : Math.max(margin, anchorRect.top - menuRect.height - gap);
+    : Math.max(margin, barRect.top - menuRect.height - gap);
   searchProviderMenu.style.left = `${left}px`;
   searchProviderMenu.style.top = `${top}px`;
 }

@@ -1924,7 +1924,6 @@ body.hide-labels .tile-title {
 }
 
 .search-widget-mode:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--ink) 42%, transparent);
   outline-offset: 1px;
 }
 
@@ -2176,7 +2175,6 @@ textarea::placeholder {
 }
 
 .search-widget-submit:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--ink) 42%, transparent);
   outline-offset: 1px;
 }
 
@@ -2199,7 +2197,7 @@ textarea::placeholder {
 
 .search-widget-config:hover,
 .search-widget-config:focus-visible {
-  background: color-mix(in srgb, var(--panel) 56%, transparent);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
   color: var(--ink);
 }
 
@@ -4845,7 +4843,9 @@ body.has-shortcut-selection :is(.shortcut-undo-notification, .profile-copy-notif
 }
 
 .settings-range:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: none;
 }
 
 .settings-range::-moz-range-thumb {

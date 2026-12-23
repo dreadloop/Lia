@@ -47,6 +47,7 @@
 - Notes and Search settings no longer save over changes made in another tab.
 - Both settings dialogs fit in short windows with **Save** and **Cancel** in view. The **Not saved** row no longer covers the line you're typing in Notes.
 - A search opened in a background tab lands right after Lia's tab instead of at the end of the window.
+- The search engine menu no longer overlaps the search bar. The bar's buttons and the sliders in Settings show the same highlight and purple focus ring as other controls.
 - Notes keeps the same spacing to shortcuts as they keep with each other.
 - Search and Notes no longer slide into place when a tab opens or you switch profiles, and Search no longer briefly shows the previous profile's mode.
 - Search settings no longer mention signing in to a chatbot, and a long provider name fades out instead of being cut off.

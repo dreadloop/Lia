@@ -190,6 +190,28 @@ test("search and chat provider menus open at the same place under the mode switc
   expect(chatLeft).toBeCloseTo(searchLeft, 1);
 });
 
+test("the provider menu keeps a gap from the bar, below it and above it", async ({ liaPage }) => {
+  const gaps = () => liaPage.evaluate(() => {
+    const bar = searchForm.getBoundingClientRect();
+    const menu = searchProviderMenu.getBoundingClientRect();
+    return { below: menu.top - bar.bottom, above: bar.top - menu.bottom };
+  });
+  await liaPage.locator("#searchModeButton").click();
+  await expect(liaPage.locator("#searchProviderMenu")).toBeVisible();
+  expect((await gaps()).below).toBeGreaterThan(3);
+  await liaPage.keyboard.press("Escape");
+
+  await liaPage.evaluate(async () => {
+    await persistWidgetLayout({ searchWidget: { ...state.searchWidget, y: gridBounds().rows - 1 } });
+    renderSearchWidget();
+    renderTiles();
+  });
+  await expect(liaPage.locator("#searchWidget")).not.toHaveClass(/is-sliding/);
+  await liaPage.locator("#searchModeButton").click();
+  await expect(liaPage.locator("#searchProviderMenu")).toBeVisible();
+  expect((await gaps()).above).toBeGreaterThan(3);
+});
+
 test("chat provider changes only after the settings are confirmed", async ({
   liaPage
 }) => {
