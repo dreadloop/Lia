@@ -158,10 +158,10 @@ See [GitHub preparation](docs/DEVELOPMENT.md#github-preparation) for that workfl
 The [documentation index](docs/README.md) explains which source is authoritative
 when documentation and code disagree.
 
-## AI-assisted development
+## AI use
 
-AI coding tools helped write and review this project's code, tests, and
-documentation. dreadloop directs the work and is responsible for the result.
+This project was written entirely by AI. I made most of the product and design
+calls, but I haven't read or written a single line in this repo... except this one.
 
 ## License
 
