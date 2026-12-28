@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-28)
 
 ### Before you update
 
 - **Export your configuration first, then import it after updating.** Lia now keeps one extension ID wherever its folder is, so this update starts it empty once. After that, moving the folder keeps your data.
+- The extensions page still lists the old copy of Lia, turned off. Remove it once your import looks right, because removing it deletes its data.
 
 ### Shortcuts and icons
 

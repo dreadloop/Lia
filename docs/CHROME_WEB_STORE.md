@@ -89,7 +89,7 @@ page is unavailable.
 
 ## Manual publication record
 
-- [x] Version metadata aligned at `1.1.1` in the manifest and npm metadata.
+- [x] Version metadata aligned at `1.2.0` in the manifest and npm metadata.
 - [x] MIT license and local support/security guidance included in the source.
 - [x] Allowlisted package generation and archive inspection automated.
 - [x] Manifest icon set includes a padded, transparent 128×128 store icon.

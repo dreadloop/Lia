@@ -7,7 +7,7 @@ optional profiles.
 Lia is plain HTML, CSS, and JavaScript packaged as a Manifest V3 extension. It
 has no build step, runtime dependencies, analytics, or tracking code.
 
-The current version is **1.1.1**. Download the extension ZIP from
+The current version is **1.2.0**. Download the extension ZIP from
 [GitHub Releases](https://github.com/dreadloop/Lia/releases/latest). This is a
 personal project maintained in a private repository; downloads require repository
 access.
@@ -49,7 +49,7 @@ Shortcut destinations are intentionally limited to valid HTTP and HTTPS URLs.
 Lia targets desktop Chromium-based browsers, including Chrome, Edge, and Brave,
 with Chromium 111 or newer.
 
-1. Download and extract `lia-1.1.1.zip` from GitHub Releases. You can also
+1. Download and extract `lia-1.2.0.zip` from GitHub Releases. You can also
    download and extract this repository, or clone it.
 2. Open your browser's extensions page: `chrome://extensions` in Chrome or
    Chromium, `edge://extensions` in Edge, or `brave://extensions` in Brave.
@@ -64,9 +64,19 @@ moving the folder or loading a newer copy from another folder keeps your data.
 Removing Lia from the extensions page deletes its data, so export your
 configuration first.
 
-Lia 1.1.1 and earlier took the ID from the folder instead. The first time you
-load a newer version, Lia starts with no data: export your configuration from
-the older version first, then import it into the new one.
+Lia 1.1.1 and earlier took the ID from the folder instead, so updating from one
+of them starts Lia with no data, once:
+
+1. In the older version, open **Settings → Import or export…** and export
+   everything.
+2. Replace the files, reload Lia, and open a new tab.
+3. Select **Import configuration** and choose the exported file.
+4. The extensions page still lists the older copy, turned off. Remove it once
+   your import looks right, because removing it deletes its data.
+
+If you updated before exporting, put the older version's files back in the same
+folder and select **Load unpacked** again. Your data is still there unless you
+removed the older copy.
 
 ## Use Lia
 
