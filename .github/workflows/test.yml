@@ -1,8 +1,10 @@
 name: Tests
 
-# Runs only for version tags and on demand. The browser suite takes about 20
-# minutes, and this private repository's Actions minutes are limited; run
-# `npm run test:all` locally for everyday changes.
+# Runs only for version tags and on demand. The browser suite takes about 45
+# runner minutes, and this private repository's Actions minutes are limited; run
+# `npm run test:all` locally for everyday changes. Together the jobs cover
+# everything in `npm run release:check`. The browser tests are split into shards
+# so that each one finishes well inside the time limit.
 on:
   push:
     tags: ['v*']
@@ -16,9 +18,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:syntax
+      - run: npm run test:coverage
+      - run: npm run release:package
+      - run: npm run release:verify
+
+  browser:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -30,11 +54,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run release:check
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/

@@ -352,9 +352,10 @@ round gets the full 30 seconds. To reproduce a suspected flake, run it with
 `--repeat-each` while a full `npm run test:e2e` runs beside it; busy-loop CPU
 load alone did not trigger the failures fixed this way.
 
-The GitHub Actions workflow runs the release gate (`npm run release:check`)
-when a `v*` tag is pushed, or when started from the repository's Actions tab
-(`gh workflow run Tests`). Ordinary pushes and pull requests do not run it,
+The GitHub Actions workflow runs every check in the release gate
+(`npm run release:check`) when a `v*` tag is pushed, or when started from the
+repository's Actions tab (`gh workflow run Tests`). One job runs everything
+except the browser tests, which are split across three more. Ordinary pushes and pull requests do not run it,
 because Actions minutes are limited; run `npm run test:all` locally instead.
 On CI, Playwright uses two workers to match the runner's two CPU cores and
 retries a failed browser test once. A test that passes only on the retry is
