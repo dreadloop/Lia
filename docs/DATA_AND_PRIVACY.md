@@ -415,7 +415,9 @@ it, since another tab may have saved it a moment before it can be referenced.
 Cleanup and profile writes share a cross-tab storage lock. While shortcut Undo
 is available, Lia retains its uploaded icon bytes in that page's memory. Undo
 restores those bytes with the shortcut in one storage write, even if another
-tab cleaned up the original. Dismissing Undo releases the retained copy.
+tab cleaned up the original. Lia releases the
+retained copy when the Undo ends. Closing its notification does not end it while
+the board is unchanged.
 Deleting a remote cache entry does not delete the shortcut that refers to its
 URL.
 

@@ -1165,21 +1165,22 @@ button's `title` and `aria-keyshortcuts` name the key. An Undo moves focus to
 what it restored only when focus was on the notification or nowhere
 (`shortcutUndoFocusMayMove`); otherwise the status region reports the result.
 
-The pending record outlives the notification. When its timer runs out,
-`fadeShortcutUndoNotification` hides it with `keepUndo`, so neither the record
-nor its uploaded icon snapshots are released. The key then applies only while
+The pending record outlives the notification. When its timer runs out
+(`fadeShortcutUndoNotification`) or the user closes it with its button or
+Escape (`closeShortcutUndoNotification`), it hides with `keepUndo`, so neither
+the record nor its uploaded icon snapshots are released, unless the board has
+already moved past it. The key then applies only while
 `fadedShortcutUndoCurrent` holds: same profile, and the committed layout
 snapshot equals the record's `after` (a deletion stores the layout it left,
 like a layout Undo). `endStaleFadedShortcutUndo` runs after every save through
 `enqueueActiveProfileSave` and after every batch of changes from another tab,
 and drops a faded record whose test fails, with its asset cleanup. So any later
 layout change ends it, even one that is later reversed; edits outside the
-layout, such as a title, icon, or Notes text, do not. A new Undo offer, the
-close button (a choice not to undo), a configuration import, a profile switch,
-and a `pagehide` that unloads the page end it as before. A page kept in the
+layout, such as a title, icon, or Notes text, do not. A new Undo offer, a
+configuration import, a profile switch, and a `pagehide` that unloads the page end it as before. A page kept in the
 back/forward cache keeps it, because the page comes back unchanged and the
-save's baseline check still catches another tab's write. The close button, a
-new offer, an import, and a profile switch also cancel an Undo still waiting to
+save's baseline check still catches another tab's write. Closing the
+notification during the save, a new offer, an import, and a profile switch also cancel an Undo still waiting to
 save: both handlers pass `retainIf` down to `persistProfileStorage`, which
 checks it under the storage lock just before writing. A write that has started
 finishes, and the view follows it. A faded Undo confirms through
@@ -1604,6 +1605,20 @@ because a reload would lose what the user typed in an open dialog. Results
 and ordinary refusals, such as a full grid or a paste with no links, have no
 mark and use `showProfileCopyNotification`, which can carry one button. All of
 them share the stack described under [Copy and paste](#copy-and-paste).
+
+Escape (`handleNotificationEscape`) clicks the close button of the notification
+that has focus, or else of the newest one, so key and button always do the
+same. One press closes one notification, and key repeat closes none, because a
+failure must not go unread. The handler is registered after the other Escape
+handlers and skips an event they used or any state in
+`selectionShortcutsBlocked`: dialogs, menus, drags, and a selection come first,
+and text fields keep the key. After Escape, focus that was inside the closed
+notification moves to the newest one left, or to the first shortcut. On an empty
+board it moves nowhere: focusing Add would slide an auto-hidden control bar out.
+Enter or Space on a close button also moves focus to the newest notification
+left (`handleNotificationCloseClick`), but after the last one it moves nowhere,
+so a second Enter cannot open a shortcut. A pointer click moves no focus, and a
+held Enter closes only one.
 
 Two things happen before the user can act and must be read, so `showNotice`
 puts them in a dialog that only Close or Escape dismisses: damaged data that

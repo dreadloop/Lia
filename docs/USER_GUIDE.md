@@ -184,8 +184,7 @@ text-drop behavior.
   place when that's still free. Undo your edits and the buttons read **Duplicate**
   and **Copy to** again.
 - After deleting a shortcut, select **Undo** in the notification within five
-  seconds to restore it, or dismiss the notification with its close button.
-  The notification pauses while hovered or keyboard-focused. You can also
+  seconds to restore it. The notification pauses while hovered or keyboard-focused. You can also
   press **Cmd+Z** (**Ctrl+Z** on Windows and Linux), even after the
   notification has gone (see [Undo with the keyboard](#undo-with-the-keyboard)).
 
@@ -219,14 +218,22 @@ that a drop, a resize, a group move, or a smaller grid changed. Hover over
   change in this tab, as long as the board still looks the way that change left
   it. Any later move, add, delete, or grid change ends it, even if you put
   things back afterward, and so do switching profiles, importing a
-  configuration, closing the notification with its close button, and closing or
-  reloading the tab. A short notification then says what came back.
+  configuration, and closing or reloading the tab. Closing the notification
+  yourself doesn't end it, unless the Undo is still saving: then closing
+  cancels it. A short notification then says what came back.
 - While you type in Notes, Search, or any other text box, the key undoes your
   typing as usual, and the board stays as it is.
 - An open dialog, such as the shortcut editor, keeps the key to itself, and so
   do the Copy to and search engine menus and a drag that is still in progress. Settings and other panels can stay
   open: undoing a Columns or Rows change leaves Settings open.
 - There is no redo.
+
+### Close notifications with the keyboard
+
+Press **Escape** to close the notification that has keyboard focus, or otherwise
+the newest one. Each press closes one. If a drag, a menu, a dialog, or a selection is
+active, Escape ends that first. In a text box, Escape leaves notifications
+alone.
 
 Reordering shortcuts, widgets, and profiles currently requires a pointer.
 Keyboard access remains available for opening shortcuts and their settings,
@@ -654,7 +661,7 @@ are hidden, and profile switching while profiles are off.
 | Undo the last change | Cmd+Z | Ctrl+Z |
 | Paste links as shortcuts | Cmd+V | Ctrl+V |
 | Switch profiles | Option+1 to Option+5 | Alt+1 to Alt+5 |
-| Cancel a drag or close a menu | Esc | Esc |
+| Cancel a drag, or close a menu or notification | Esc | Esc |
 
 ### Mouse
 

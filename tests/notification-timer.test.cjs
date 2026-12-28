@@ -64,7 +64,10 @@ function createHarness() {
     showStackedNotification: (element) => { element.hidden = false; },
     removeStackedNotification: (element) => removed.push(element),
     scheduleProfileAssetCleanup: (ref) => cleaned.push(ref),
-    undoAssetRefs: (pending) => pending?.refs || []
+    undoAssetRefs: (pending) => pending?.refs || [],
+    shortcutUndoRunning: false,
+    boardUnchanged: true,
+    fadedShortcutUndoCurrent: () => sandbox.boardUnchanged
   });
   vm.runInContext([
     declaration(/^const SHORTCUT_UNDO_TIMEOUT_MS = .*;$/m),
@@ -78,6 +81,7 @@ function createHarness() {
       "pauseShortcutUndoTimer",
       "dismissShortcutUndoNotification",
       "fadeShortcutUndoNotification",
+      "closeShortcutUndoNotification",
       "finishShortcutUndoDismissal",
       "showProfileCopyNotification",
       "dismissProfileCopyNotification"
@@ -157,14 +161,32 @@ test("Undo fades after 5 seconds and keeps what it would undo", () => {
   assert.deepEqual(harness.cleaned, []);
 });
 
-test("closing Undo ends it and releases its icons", () => {
-  const harness = createHarness();
-  harness.showUndo();
-  harness.sandbox.dismissShortcutUndoNotification();
-  assert.equal(harness.sandbox.pendingShortcutDeletion, null);
-  assert.deepEqual(harness.cleaned, ["icon"]);
-  harness.advance(140);
-  assert.equal(harness.notifications.undo.hidden, true);
+for (const [name, hide] of [
+  ["closing", (harness) => harness.sandbox.closeShortcutUndoNotification()],
+  ["fading", (harness) => harness.advance(5000)]
+]) {
+  for (const unchanged of [true, false]) {
+    test(`${name} ${unchanged ? "keeps an Undo that still applies" : "ends an Undo the board has moved past and releases its icons"}`, () => {
+      const harness = createHarness();
+      harness.showUndo();
+      harness.sandbox.boardUnchanged = unchanged;
+      hide(harness);
+      assert.equal(Boolean(harness.sandbox.pendingShortcutDeletion), unchanged);
+      assert.deepEqual(harness.cleaned, unchanged ? [] : ["icon"]);
+      harness.advance(140);
+      assert.equal(harness.notifications.undo.hidden, true);
+    });
+  }
+}
+
+test("closing cancels an Undo that is still saving, but running out of time does not", () => {
+  for (const [hide, kept] of [["closeShortcutUndoNotification", false], ["fadeShortcutUndoNotification", true]]) {
+    const harness = createHarness();
+    harness.showUndo();
+    harness.sandbox.shortcutUndoRunning = true;
+    harness.sandbox[hide]();
+    assert.equal(Boolean(harness.sandbox.pendingShortcutDeletion), kept, hide);
+  }
 });
 
 for (const [pause, resume, flag] of [

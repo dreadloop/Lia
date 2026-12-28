@@ -305,7 +305,8 @@ and edits it again if the shortcut comes back.
 
 `tests/e2e/messages.spec.cjs` checks where Lia's messages appear (under a field,
 in the open dialog or menu, or as a notification), that failures stay until
-closed, stack to three, and never repeat, that Change grid size opens the
+closed, stack to three, and never repeat, that Escape closes one notification
+at a time after menus and selections, that Change grid size opens the
 setting, and the import confirmation, including Export first and every way to
 cancel. The shared fixture fails any browser test in which Lia opens a native
 `alert` or `confirm`.
@@ -316,7 +317,7 @@ they add.
 
 `tests/e2e/shortcut-undo-assets.spec.cjs` checks shared uploaded icons across
 two tabs, durable Undo restoration after cache removal, failed-write retry,
-final dismissal cleanup, both storage-lock orderings, and queued cancellation.
+cleanup once a closed Undo ends, both storage-lock orderings, and queued cancellation.
 
 `tests/e2e/profile-asset-cleanup.spec.cjs` deletes shortcuts with uploaded icons,
 closes the page before idle cleanup can run, and checks that the next startup

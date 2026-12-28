@@ -25,7 +25,7 @@
         { action: "Undo the last change", keys: [["Mod", "Z"]], highlight: true },
         { action: "Paste links as shortcuts", keys: [["Mod", "V"]] },
         { action: "Switch profiles", keys: [["Alt", "1"], ["Alt", "5"]], join: "to", requires: "profileSwitching" },
-        { action: "Cancel a drag or close a menu", keys: [["Escape"]] }
+        { action: "Cancel a drag, or close a menu or notification", keys: [["Escape"]] }
       ]
     },
     {

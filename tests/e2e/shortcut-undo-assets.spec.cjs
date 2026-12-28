@@ -139,13 +139,18 @@ test("a failed Undo batch preserves its uploaded snapshot and retries without a 
   await expectDurableRestoration(second, source);
 });
 
-test("dismissing the final Undo releases an unused uploaded original", async ({ liaPage }) => {
+test("closing the final Undo keeps an uploaded original until the board changes", async ({ liaPage }) => {
   const source = await seedSharedUploadedIcon(liaPage);
   await deleteShortcut(liaPage, "undo-first");
   await deleteShortcut(liaPage, "undo-last");
   expect(await durableRecord(liaPage, source.key)).toEqual(source.record);
   await liaPage.locator("#shortcutUndoDismissButton").click();
   await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden();
+  await liaPage.evaluate(() => cleanupProfileAssets());
+  expect(await durableRecord(liaPage, source.key)).toEqual(source.record);
+  await liaPage.evaluate(() => saveTiles([
+    { id: "later", title: "Later", url: "https://example.test/later", image: "", x: 0, y: 0 }
+  ]));
   await expect.poll(() => durableRecord(liaPage, source.key), pollOptions).toBeNull();
   await expect.poll(() => liaPage.evaluate(async ref => {
     const cache = await getProfileAssetCache();

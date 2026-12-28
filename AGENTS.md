@@ -163,11 +163,12 @@ While something is selected, a plain click on a shortcut or empty board space
 ends the selection and otherwise behaves as it always does, so a shortcut still
 opens. With nothing selected and no chord held,
 every click, modifier click, drag, pan, link drop, and keyboard shortcut must
-behave exactly as before, with three approved exceptions: Cmd/Ctrl+V on the page
+behave exactly as before, with four approved exceptions: Cmd/Ctrl+V on the page
 pastes links (see Copy and paste), Cmd/Ctrl+Z outside text fields presses
 the Undo notification's Undo, also after the notification has faded while the
 board is unchanged (see Shortcut deletion and Undo in docs/ARCHITECTURE.md),
-and `?` opens the Keyboard shortcuts sheet (see below).
+`?` opens the Keyboard shortcuts sheet (see below), and Escape outside text
+fields closes one notification (see Messages).
 
 Open in the selection bar opens every selected HTTP(S) shortcut in a
 background tab, at the address a click would use, in reading order, directly
@@ -287,6 +288,12 @@ commit.
 Lia never uses browser `alert`, `confirm`, `prompt`, or form bubbles. Show a
 problem under its field, in the open dialog or menu, or as a notification. When
 the user must answer before continuing, use a Lia dialog.
+
+Escape closes the focused notification, or else the newest, one per press
+(never on key repeat), and only when no dialog, menu, drag, or selection uses
+the key. It does exactly what the close button does. Closing the Undo
+notification keeps its Undo for Cmd/Ctrl+Z while the board is unchanged, as a
+fade does. Closing while that Undo is saving cancels it.
 
 (Mechanism: [ARCHITECTURE.md, Messages and notifications](docs/ARCHITECTURE.md#messages-and-notifications).)
 

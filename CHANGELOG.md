@@ -30,7 +30,7 @@
 ### Grid and dragging
 
 - **Undo** now also covers moving or resizing Search or Notes when that moved something else, and shrinking the grid. If it fails, it stays on screen with **Try again**.
-- **Cmd+Z** (**Ctrl+Z** on Windows and Linux) does the same as **Undo**, even after the notification has gone.
+- **Cmd+Z** (**Ctrl+Z** on Windows and Linux) does the same as **Undo**, even after the notification has gone or you close it.
 - Dragging Search, Notes, or several shortcuts now shows where everything will land before you let go. So does moving the **Columns** or **Rows** slider.
 - Shortcuts that Search or Notes lands on now trade places with it and keep their arrangement, instead of packing together. Moving the widget straight back restores them.
 - Empty cells show as soft slots and the drop target glows, instead of lines across the whole grid.
@@ -88,6 +88,7 @@
 ### Keyboard and menus
 
 - Press **?** or select **Settings → Keyboard shortcuts** to see every key and mouse gesture. Setup teaches a few of them too.
+- **Escape** closes the newest notification, one per press.
 - Clicking the name of a text box, dropdown menu, or color field no longer focuses or opens it. Switches and choices still respond to their labels.
 - The highlighted row in the Profiles and search engine menus is easier to see in dark themes.
 - Opening a dialog from the keyboard no longer puts a focus ring on its **×** button.

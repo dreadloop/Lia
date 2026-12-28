@@ -336,7 +336,8 @@ test("a pasted uploaded icon whose asset was cleaned up falls back to the favico
 
   await liaPage.keyboard.press("Delete");
   await expect(liaPage.locator('.tile[data-id="alpha"]')).toHaveCount(0);
-  await liaPage.locator("#shortcutUndoDismissButton").click();
+  // While the Undo lasts, it keeps the asset.
+  await liaPage.evaluate(() => dismissShortcutUndoNotification());
   const key = await liaPage.evaluate((ref) => profileAssetStorageKey(profileAssetId(ref)), ref);
   await liaPage.evaluate(() => cleanupProfileAssets());
   expect(await liaPage.evaluate((key) => storageGet(key), key)).toBeNull();

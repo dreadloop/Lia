@@ -1183,8 +1183,13 @@ function bindSecondaryListeners() {
   dialog.addEventListener("close", () => closeCopyToMenu());
   shortcutUndoButton.addEventListener("click", runShortcutUndo);
   document.addEventListener("keydown", handleUndoShortcutKeydown);
+  // After every other Escape handler, so a drag, selection, or menu gets the
+  // key first.
+  document.addEventListener("keydown", handleNotificationEscape);
+  document.addEventListener("keydown", ignoreHeldNotificationClose);
+  document.addEventListener("click", handleNotificationCloseClick);
   labelShortcutUndoButton("Undo");
-  shortcutUndoDismissButton.addEventListener("click", () => dismissShortcutUndoNotification());
+  shortcutUndoDismissButton.addEventListener("click", closeShortcutUndoNotification);
   deleteSelectionButton.addEventListener("click", () => {
     void deleteSelectedShortcuts().catch(reportStorageChangeError);
   });
@@ -16105,6 +16110,54 @@ function layoutNotificationStack() {
   }
 }
 
+function newestNotification() {
+  return notificationStack.findLast((notification) => !notification.classList.contains("is-leaving"));
+}
+
+// Escape presses the close button of the notification that has focus, or else
+// of the newest one. Each press closes one, so holding the key cannot clear
+// failures nobody has read. It gives way wherever the selection keys do, so
+// text fields, dialogs, menus, and drags keep their own Escape.
+function handleNotificationEscape(event) {
+  if (event.key !== "Escape" || event.repeat || selectionShortcutsBlocked(event)) return;
+  const focused = notificationStack.find((notification) => notification.contains(document.activeElement));
+  const notification = focused && !focused.classList.contains("is-leaving") ? focused : newestNotification();
+  if (!notification) return;
+  event.preventDefault();
+  notificationCloseButton(notification).click();
+  // Hiding the focused button would drop focus to the page.
+  if (focused && !focusNewestNotification()) grid.querySelector(".tile-link")?.focus({ preventScroll: true });
+}
+
+function focusNewestNotification() {
+  const notification = newestNotification();
+  if (!notification) return false;
+  notificationCloseButton(notification).focus({ preventScroll: true });
+  return true;
+}
+
+function closeButtonNotification(target) {
+  return notificationStack.find((notification) => notificationCloseButton(notification).contains(target));
+}
+
+// Enter or Space on a close button moves on to the newest notification left.
+// After the last one, focus goes nowhere, so another Enter cannot open a
+// shortcut. A pointer click, which has a click count, moves no focus.
+function handleNotificationCloseClick(event) {
+  const closed = closeButtonNotification(event.target);
+  if (closed && event.detail === 0 && closed.contains(document.activeElement)) focusNewestNotification();
+}
+
+// A held Enter clicks again on every repeat, which would close each
+// notification that focus moves to.
+function ignoreHeldNotificationClose(event) {
+  if (event.key === "Enter" && event.repeat && closeButtonNotification(event.target)) event.preventDefault();
+}
+
+function notificationCloseButton(notification) {
+  return notification.querySelector(".icon-button");
+}
+
 // Timing for a bottom-edge notification: a countdown that hover and focus
 // pause, and a short exit before it leaves the stack. The caller owns what the
 // notification says and offers.
@@ -16238,10 +16291,15 @@ function dismissShortcutUndoNotification({ cleanup = true, immediate = false, ke
 
 // The notification's time ran out. Its Undo stays for Cmd/Ctrl+Z until the
 // board changes, another action offers its own Undo, the profile switches, or
-// the page closes. The close button is a choice not to undo, so it ends the
-// Undo, and cancels one that is still saving.
+// the page closes. One the board has already moved past ends here.
 function fadeShortcutUndoNotification() {
-  dismissShortcutUndoNotification({ keepUndo: true });
+  dismissShortcutUndoNotification({ keepUndo: shortcutUndoRunning || fadedShortcutUndoCurrent() });
+}
+
+// The close button and Escape only put the message away, so the Undo stays as
+// it does after a fade. Closing during an Undo's save cancels that Undo.
+function closeShortcutUndoNotification() {
+  dismissShortcutUndoNotification({ keepUndo: !shortcutUndoRunning && fadedShortcutUndoCurrent() });
 }
 
 function finishShortcutUndoDismissal() {
@@ -16721,8 +16779,8 @@ async function handleUndoWidgetLayout() {
         ? { ...restored, columns: pending.before.columns, rows: pending.before.rows }
         : restored;
     }, {
-      // The close button, a new offer, an import, or a profile switch cancels
-      // an Undo still waiting to save.
+      // Closing the notification, a new offer, an import, or a profile switch
+      // cancels an Undo still waiting to save.
       retainIf: () => pendingLayoutUndo === pending && state.activeProfileId === pending.profileId
     });
     if (changed) return stale();

@@ -192,12 +192,29 @@ test("a faded Undo ends once the board changes", async ({ liaPage }) => {
   await expect(tile(liaPage, "GitHub")).toHaveCount(0);
 });
 
-test("closing the notification ends its Undo", async ({ liaPage }) => {
+for (const [name, close] of [
+  ["the close button", (page) => page.locator("#shortcutUndoDismissButton").click()],
+  ["Escape", (page) => page.keyboard.press("Escape")]
+]) {
+  test(`closing the notification with ${name} keeps its Undo for the key`, async ({ liaPage }) => {
+    await deleteShortcut(liaPage, "GitHub");
+    await liaPage.locator("#shortcutUndoButton").focus();
+    await close(liaPage);
+    await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden();
+    await liaPage.keyboard.press(UNDO);
+    await expect(tile(liaPage, "GitHub")).toHaveCount(1);
+    await expect(liaPage.locator("#profileCopyMessage")).toHaveText('Restored "GitHub".');
+  });
+}
+
+test("closing a notification whose board has moved on ends its Undo", async ({ liaPage }) => {
   await deleteShortcut(liaPage, "GitHub");
-  await liaPage.locator("#shortcutUndoDismissButton").click();
-  await expect(liaPage.locator("#shortcutUndoNotification")).toBeHidden();
-  await pressUndoExpectingNothing(liaPage);
-  await expect(tile(liaPage, "GitHub")).toHaveCount(0);
+  await liaPage.locator("#shortcutUndoButton").focus();
+  await liaPage.evaluate(() => saveTiles(state.tiles.map((entry) => (
+    entry.title === "Google" ? { ...entry, y: entry.y + 1 } : entry
+  ))));
+  await liaPage.keyboard.press("Escape");
+  expect(await liaPage.evaluate(() => pendingShortcutDeletion)).toBeNull();
 });
 
 test("the undo key still undoes a grid change after its notification fades", async ({ liaPage }) => {

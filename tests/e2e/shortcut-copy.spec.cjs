@@ -297,8 +297,8 @@ test("a copied uploaded icon keeps its asset after the original is deleted", asy
   await openEditorFor(liaPage, "uploaded");
   await liaPage.locator("#deleteTileButton").click();
   await expect(liaPage.locator('.tile[data-id="uploaded"]')).toHaveCount(0);
-  // Dismissing Undo runs the cleanup that would delete an unreferenced asset.
-  await liaPage.locator("#shortcutUndoDismissButton").click();
+  // Ending the Undo runs the cleanup that would delete an unreferenced asset.
+  await liaPage.evaluate(() => dismissShortcutUndoNotification());
   await liaPage.evaluate(() => cleanupProfileAssets());
   expect(await liaPage.evaluate((key) => storageGet(key), key)).not.toBeNull();
 

@@ -302,3 +302,104 @@ test.describe("importing a configuration", () => {
     await expect(liaPage.locator("#importConfirmDialog")).toBeHidden();
   });
 });
+
+test.describe("Escape and notifications", () => {
+  test.use({ seedShortcuts: true });
+
+  test("Escape closes the newest notification, one per press", async ({ liaPage }) => {
+    await liaPage.evaluate(() => {
+      document.activeElement?.blur();
+      for (const text of ["one", "two", "three"]) showProblemNotification(text);
+    });
+    await liaPage.keyboard.press("Escape");
+    await expect(problems(liaPage)).toHaveText(["one", "two"]);
+
+    // Holding the key closes no more than the first press does.
+    await liaPage.keyboard.down("Escape");
+    await liaPage.keyboard.down("Escape");
+    await liaPage.keyboard.down("Escape");
+    await liaPage.keyboard.up("Escape");
+    await expect(problems(liaPage)).toHaveText(["one"]);
+    expect(await liaPage.evaluate(() => document.activeElement === document.body)).toBe(true);
+
+    await liaPage.keyboard.press("Escape");
+    await expect(problems(liaPage)).toHaveCount(0);
+    // With none left, the key is the browser's again.
+    expect(await liaPage.evaluate(() => document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    ))).toBe(true);
+  });
+
+  test("Escape closes the focused notification and keeps focus on the page", async ({ liaPage }) => {
+    await liaPage.evaluate(() => {
+      for (const text of ["one", "two", "three"]) showProblemNotification(text);
+    });
+    const close = (name) => liaPage.getByRole("button", { name: `Dismiss notification: ${name}` });
+    await close("one").focus();
+    await liaPage.keyboard.press("Escape");
+    await expect(problems(liaPage)).toHaveText(["two", "three"]);
+    await expect(close("three")).toBeFocused();
+    await liaPage.keyboard.press("Escape");
+    await expect(close("two")).toBeFocused();
+    await liaPage.keyboard.press("Escape");
+    await expect(problems(liaPage)).toHaveCount(0);
+    await expect(liaPage.locator(".tile-link").first()).toBeFocused();
+  });
+
+  test("Enter and Space on a close button move to the next notification, and a held Enter closes one", async ({ liaPage }) => {
+    await liaPage.evaluate(() => {
+      for (const text of ["one", "two", "three"]) showProblemNotification(text);
+    });
+    const close = (name) => liaPage.getByRole("button", { name: `Dismiss notification: ${name}` });
+    await close("one").focus();
+    await liaPage.keyboard.down("Enter");
+    await expect(close("three")).toBeFocused();
+    await liaPage.keyboard.down("Enter");
+    await liaPage.keyboard.down("Enter");
+    await liaPage.keyboard.up("Enter");
+    await expect(problems(liaPage)).toHaveText(["two", "three"]);
+
+    await liaPage.keyboard.press("Space");
+    await expect(problems(liaPage)).toHaveText(["two"]);
+    await expect(close("two")).toBeFocused();
+
+    // After the last one, another Enter must not open a shortcut.
+    await liaPage.keyboard.press("Enter");
+    await expect(problems(liaPage)).toHaveCount(0);
+    expect(await liaPage.evaluate(() => document.activeElement === document.body)).toBe(true);
+  });
+
+  test("clicking a close button with the mouse moves no focus", async ({ liaPage }) => {
+    await liaPage.evaluate(() => { for (const text of ["one", "two"]) showProblemNotification(text); });
+    await liaPage.getByRole("button", { name: "Dismiss notification: two" }).click();
+    await expect(problems(liaPage)).toHaveText(["one"]);
+    expect(await liaPage.evaluate(() => document.activeElement === document.body)).toBe(true);
+  });
+
+  test("a menu, a selection, a dialog, and a text field use Escape before notifications", async ({ liaPage }) => {
+    await liaPage.evaluate(() => showProblemNotification("one"));
+    await liaPage.locator("#settingsButton").click();
+    await liaPage.keyboard.press("Escape");
+    await expect(liaPage.locator("#settingsMenu")).toBeHidden();
+    await expect(problems(liaPage)).toHaveCount(1);
+
+    await liaPage.evaluate(() => setSelection([state.tiles[0].id]));
+    await liaPage.keyboard.press("Escape");
+    expect(await liaPage.evaluate(() => state.selection.size)).toBe(0);
+    await expect(problems(liaPage)).toHaveCount(1);
+
+    await liaPage.evaluate(() => openEditor(state.tiles[0]));
+    await liaPage.keyboard.press("Escape");
+    await expect(liaPage.locator("#tileDialog")).toBeHidden();
+    await expect(problems(liaPage)).toHaveCount(1);
+
+    await liaPage.locator("#searchInput").focus();
+    await liaPage.keyboard.press("Escape");
+    await liaPage.waitForTimeout(200);
+    await expect(problems(liaPage)).toHaveCount(1);
+
+    await liaPage.locator(".tile-link").first().focus();
+    await liaPage.keyboard.press("Escape");
+    await expect(problems(liaPage)).toHaveCount(0);
+  });
+});
