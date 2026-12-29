@@ -114,6 +114,7 @@ test("a failure stays, never repeats, and no more than three show", async ({ lia
   await expect(problems(liaPage)).toHaveText(["two", "three", "one"]);
   const bottoms = await liaPage.locator(".problem-notification").evaluateAll((elements) => elements.map((element) => element.style.getPropertyValue("--notice-stack")));
   expect(bottoms.at(-1)).toBe("0px");
+  await expect(liaPage.locator("#problemStatus")).toHaveText("one two three");
   await liaPage.evaluate(() => showProblemNotification("four"));
   await expect(problems(liaPage)).toHaveText(["three", "one", "four"]);
   await expect(liaPage.locator("#problemStatus")).toHaveText("four");

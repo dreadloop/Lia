@@ -3287,15 +3287,6 @@ body::before,
 }
 
 /* In a narrow window Export first takes its own row above the choice. */
-#importConfirmDialog .dialog-actions {
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-
-#importConfirmDialog .action-pair {
-  margin-left: auto;
-}
-
 .import-summary {
   display: grid;
   gap: 6px;
@@ -4264,7 +4255,11 @@ input[type="color"]::-webkit-color-swatch {
   border: 0;
 }
 
+/* A wide system font, as on many Linux desktops, can make the buttons wider
+   than the dialog. They wrap then, instead of pushing its content past the edge. */
 .dialog-actions {
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin: 4px 0 0;
   padding: 0;
 }
@@ -4273,8 +4268,8 @@ input[type="color"]::-webkit-color-swatch {
   gap: 8px;
 }
 
-/* A lone group of actions sits at the trailing edge. */
-.dialog-actions > .action-pair:only-child {
+/* The last group of actions sits at the trailing edge, alone or wrapped. */
+.dialog-actions > .action-pair:last-child {
   margin-left: auto;
 }
 

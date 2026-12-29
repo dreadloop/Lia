@@ -449,9 +449,9 @@ test("a narrow bar falls back to the provider name and fades one that still clip
     slider.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
-  await useProvider("Private Finder Plus");
-  await expect.poll(placeholderState).toEqual({ placeholder: "Private Finder Plus", clipped: false, fadeEnd: "0px" });
-  await expect(input).toHaveAttribute("aria-label", "Search with Private Finder Plus");
+  await useProvider("Private Finder");
+  await expect.poll(placeholderState).toEqual({ placeholder: "Private Finder", clipped: false, fadeEnd: "0px" });
+  await expect(input).toHaveAttribute("aria-label", "Search with Private Finder");
 
   const longName = "Acme Internal Knowledge Base Hub"; // 32 characters, the limit
   await useProvider(longName);
