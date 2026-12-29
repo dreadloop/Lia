@@ -1,7 +1,6 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { chromium } = require("@playwright/test");
 
 const extensionPath = process.env.LIA_EXTENSION_PATH
   ? path.resolve(process.env.LIA_EXTENSION_PATH)
@@ -525,6 +524,9 @@ async function resetGeneratedCaches(serviceWorker) {
 async function main() {
   const unknownScenarios = [...selectedScenarioIds].filter((id) => !allScenarios.some((scenario) => scenario.id === id));
   if (unknownScenarios.length) throw new Error(`Unknown scenarios: ${unknownScenarios.join(", ")}`);
+  // Loaded here because the unit tests import this file, and they must run
+  // without installing packages.
+  const { chromium } = require("@playwright/test");
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "lia-perf-"));
   let context;
   try {
