@@ -5,7 +5,7 @@ permalink: /privacy/
 
 # Lia privacy policy
 
-Last updated: December 19, 2026
+Last updated: December 28, 2026
 
 Lia is a browser new-tab extension. It has no accounts, analytics, advertising,
 tracking, or Lia-operated collection server. Profiles, shortcuts, Notes text,
@@ -60,9 +60,9 @@ does not operate a service that receives it.
 
 ## Contact
 
-Questions and privacy requests can be opened through the public repository's
-support channel once it is published. Security-sensitive reports should use
-the repository's private reporting channel described in the
-[security policy](../SECURITY.md). Do not include private browsing data,
-configuration exports, uploaded assets, or
+Open questions and privacy requests in
+[Lia's issue tracker](https://github.com/dreadloop/Lia/issues). Issues are
+public. Security-sensitive reports should use the repository's private reporting
+channel described in the [security policy](../SECURITY.md). Do not include
+private browsing data, configuration exports, uploaded assets, or
 undisclosed vulnerabilities in a public issue.

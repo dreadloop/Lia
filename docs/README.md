@@ -12,7 +12,8 @@ description everywhere.
 | [Development](DEVELOPMENT.md) | Local workflow, testing, manual QA, and releases |
 | [Regression checklist](REGRESSION_CHECKLIST.md) | What to verify for each area a change touches |
 | [Chrome Web Store](CHROME_WEB_STORE.md) | Optional future store submission guidance |
-| [Privacy policy](PRIVACY.md) | User-facing privacy policy source for future publication |
+| [Privacy policy](PRIVACY.md) | User-facing privacy policy |
+| [Contributing](../CONTRIBUTING.md) | How to report bugs, suggest ideas, and send code |
 | [Support](../SUPPORT.md) | Safe support-reporting guidance |
 | [Security policy](../SECURITY.md) | Private vulnerability-reporting guidance |
 | [License](../LICENSE) | MIT license and copyright notice |

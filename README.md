@@ -9,8 +9,8 @@ has no build step, runtime dependencies, analytics, or tracking code.
 
 The current version is **1.2.0**. Download the extension ZIP from
 [GitHub Releases](https://github.com/dreadloop/Lia/releases/latest). This is a
-personal project maintained in a private repository; downloads require repository
-access.
+personal project; see [Contributing](CONTRIBUTING.md) before you open an issue or
+a pull request.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/new-tab-dark.webp">
@@ -147,13 +147,13 @@ and Git metadata. Review its contents for private data before sharing it.
 See the [development guide](docs/DEVELOPMENT.md#release-checklist) for the
 checks that still require a real browser or store account.
 
-A GitHub source backup does not require a store submission or release ZIP.
-See [GitHub preparation](docs/DEVELOPMENT.md#github-preparation) for that workflow.
+Before pushing, follow [GitHub preparation](docs/DEVELOPMENT.md#github-preparation).
 
 ## Documentation
 
 - [Privacy policy](docs/PRIVACY.md)
 - [Chrome Web Store submission guide](docs/CHROME_WEB_STORE.md)
+- [Contributing](CONTRIBUTING.md)
 - [Support](SUPPORT.md)
 - [Security policy](SECURITY.md)
 - [Changelog](CHANGELOG.md)
@@ -161,7 +161,7 @@ See [GitHub preparation](docs/DEVELOPMENT.md#github-preparation) for that workfl
 | Audience | Start here |
 | --- | --- |
 | Lia users | [User guide](docs/USER_GUIDE.md) |
-| Contributors | [Development guide](docs/DEVELOPMENT.md) |
+| Contributors | [Contributing](CONTRIBUTING.md) and the [development guide](docs/DEVELOPMENT.md) |
 | Maintainers | [Architecture](docs/ARCHITECTURE.md) and [data model](docs/DATA_AND_PRIVACY.md) |
 | Coding agents | [AGENTS.md](AGENTS.md) |
 

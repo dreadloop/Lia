@@ -1,8 +1,8 @@
 # Chrome Web Store submission
 
-This is optional guidance for a future store release. A GitHub source backup
-does not require a store listing, promotional assets, or a hosted privacy
-policy. See [GitHub preparation](DEVELOPMENT.md#github-preparation) first.
+This is optional guidance for a future store release. A GitHub release does not
+require a store listing or promotional assets. See
+[GitHub preparation](DEVELOPMENT.md#github-preparation) first.
 
 Use this document to complete the Privacy practices dashboard and store
 listing. Recheck the final package and current dashboard wording before every
@@ -73,8 +73,8 @@ see the [official user-data FAQ](https://developer.chrome.com/docs/webstore/user
 transfer of information complies with the Chrome Web Store User Data Policy,
 including its Limited Use requirements.”
 
-**Privacy policy URL:** Deferred until the public repository exists. Publish
-`docs/PRIVACY.md` at an anonymously reachable HTTPS URL, verify it while signed
+**Privacy policy URL:** Use `docs/PRIVACY.md` at an anonymously reachable HTTPS
+URL, such as its page in the public GitHub repository. Verify it while signed
 out, and enter that exact URL. Do not insert a placeholder or submit while the
 page is unavailable.
 
@@ -109,4 +109,4 @@ page is unavailable.
 
 Store screenshots, promotional artwork, the hosted privacy endpoint, dashboard
 record, upload, and submission are separate from local packaging and GitHub
-backup.
+releases.

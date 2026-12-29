@@ -2,15 +2,13 @@
 
 ## Supported version
 
-Security fixes target the current source version. If versioned releases are
-published, fixes will target the latest release.
+Security fixes go into the latest release. Older releases don't get them.
 
 ## Reporting a vulnerability
 
-If the public repository has private security reporting enabled, use its
-**Security → Report a vulnerability** control. A private reporting channel
-must be configured before inviting public vulnerability reports. Until then,
-do not post an undisclosed vulnerability in a public issue.
+Use **Report a vulnerability** on the repository's
+[Security page](https://github.com/dreadloop/Lia/security). Only the maintainer
+sees the report. Do not post an undisclosed vulnerability in a public issue.
 
 Include a concise description, affected version, reproduction steps, and
 impact. Do not include real browsing data, Lia configuration exports, uploaded

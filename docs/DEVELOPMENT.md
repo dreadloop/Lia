@@ -355,14 +355,14 @@ load alone did not trigger the failures fixed this way.
 The GitHub Actions workflow runs every check in the release gate
 (`npm run release:check`) when a `v*` tag is pushed, or when started from the
 repository's Actions tab (`gh workflow run Tests`). One job runs everything
-except the browser tests, which are split across three more. Ordinary pushes and pull requests do not run it,
-because Actions minutes are limited; run `npm run test:all` locally instead.
-On CI, Playwright uses two workers to match the runner's two CPU cores and
-retries a failed browser test once. A test that passes only on the retry is
-reported as flaky; check the run's flaky list before publishing a release, and
-fix any test that keeps appearing there. Local runs never retry. The
-workflow retains Playwright screenshots and traces for 14 days when a browser
-test fails.
+except the browser tests, which are split across three more. Ordinary pushes and
+pull requests do not run it, because the browser tests take 35 to 45 runner
+minutes; run `npm run test:all` locally instead. On CI, Playwright uses two
+workers, because six timed out on a two-core runner, and retries a failed
+browser test once. A test that passes only on the retry is reported as flaky;
+check the run's flaky list before publishing a release, and fix any test that
+keeps appearing there. Local runs never retry. The workflow retains Playwright
+screenshots and traces for 14 days when a browser test fails.
 
 Coverage percentages currently describe only directly imported policy modules.
 Functions evaluated from `app.js` and real-browser execution are not included,
@@ -728,7 +728,7 @@ accept version 2 only.
 
 ## Release checklist
 
-This checklist is for distributing an extension archive. For a source backup,
+This checklist is for distributing an extension archive. For an ordinary push,
 use [GitHub preparation](#github-preparation). Store-only steps are identified
 below.
 
@@ -769,21 +769,22 @@ below.
   and complete the live store dashboard, screenshot, and promotional-asset
   checklist before upload.
 
-## Private GitHub downloads
+## GitHub releases
 
-A private release pairs a version tag with the runtime ZIP and `SHA256SUMS`.
+A GitHub release pairs a version tag with the runtime ZIP and `SHA256SUMS`.
 GitHub's automatic source archives include development files; use the attached
-`lia-<version>.zip` for installation. Downloads require repository access.
+`lia-<version>.zip` for installation.
 
 - Commit the release documentation and changelog, then run the release gate and
   build from that exact commit. Review the outgoing history, tag identity,
   release notes, archive contents, and metadata for privacy.
 - Create an annotated version tag pointing to the reviewed commit, and push the
   commit and tag. The tag starts GitHub CI; verify that it passes before
-  creating the release. Keep the repository private.
+  creating the release.
 - Create a draft with the verified ZIP and `SHA256SUMS`. Include the minimum
   Chromium version, extraction and **Load unpacked** steps, and manual update
-  instructions that match the README, including its same-folder warning.
+  instructions that match the README, including the export step for updates from
+  1.1.1 or earlier.
 - Download the draft assets into a new directory. Verify their checksums, exact
   bytes, archive contents, and an extracted-extension smoke test before
   publishing the authorized release.
@@ -796,11 +797,11 @@ shasum -a 256 -c SHA256SUMS
 
 ## GitHub preparation
 
-A private source repository is a backup and a second source of truth. It does
-not back up browser-local profiles, Notes, or uploaded images. Keep Lia
-configuration exports separately and privately when those need a backup.
+The repository does not back up browser-local profiles, Notes, or uploaded
+images. Keep Lia configuration exports separately and privately when those need
+a backup.
 
-Before the first push, or changing repository visibility:
+Assume that anything pushed is public and permanent. Before pushing:
 
 - Inspect the exact refs and all reachable history that will be transferred,
   including old file contents, commit messages, author and committer identities,
@@ -821,7 +822,6 @@ Before the first push, or changing repository visibility:
   temporary directory and verify that the documented installation and test
   commands work from that clone.
 
-Before making the repository public, review the outgoing history and files
-again, configure private vulnerability reporting, and verify the README,
-support guidance, and license. A public release tag, store listing, promotional
-assets, and extra support infrastructure are optional separate decisions.
+When the repository becomes public, turn on private vulnerability reporting,
+which [SECURITY.md](../SECURITY.md) relies on. Then check the README, a release
+download, and the support links while signed out.

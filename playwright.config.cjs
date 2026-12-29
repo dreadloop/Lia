@@ -6,10 +6,10 @@ module.exports = defineConfig({
   forbidOnly: Boolean(process.env.CI),
   // Each test launches its own browser with a disposable profile, so files
   // run in parallel. Tests within a file stay in order: some measure timing or
-  // layout and fail under the extra load of splitting them. GitHub's runner for
-  // private repositories has two CPU cores; six browsers there time out.
+  // layout and fail under the extra load of splitting them. Six
+  // browsers timed out on a two-core GitHub runner, so CI uses two.
   workers: process.env.CI ? 2 : 6,
-  // CI is the release check on a slow two-core runner, where some timing-heavy
+  // CI is the release check on a slow runner, where some timing-heavy
   // tests can fail by chance. One retry keeps that from blocking a release; the
   // report lists such tests as flaky. Local runs never retry.
   retries: process.env.CI ? 1 : 0,

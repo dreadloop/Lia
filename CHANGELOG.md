@@ -188,7 +188,7 @@
 
 ## 1.0.0 (2026-10-11)
 
-First private GitHub release. The extension ZIP includes the runtime files and
+First GitHub release. The extension ZIP includes the runtime files and
 MIT license; installation and updates use the browser's **Load unpacked** flow.
 
 - Retain uploaded icon bytes while shortcut Undo is available, restore originals atomically with shortcuts, and serialize cleanup with cross-tab profile writes.
