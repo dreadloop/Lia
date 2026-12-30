@@ -179,6 +179,7 @@ function tileLifecycleHarness() {
     tileChildRefs,
     renderEmptyProfileHint() {},
     syncSelectionWithTiles() {},
+    syncTour() {},
     syncEditorWithBoard() {},
     stopWatchingNewShortcut() {},
     clearNewShortcuts() {},

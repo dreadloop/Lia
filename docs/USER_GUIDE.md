@@ -27,8 +27,17 @@ be changed later under **Settings → System | Settings**.
 The final setup screen points out Lia's shortcut, widget, organization, and
 appearance controls, along with the keys and drags that have no button, such as
 pasting links and resizing Search and Notes. Select **More hidden actions**
-there to see a few more, such as selecting several shortcuts, and **See all
-keyboard shortcuts** for the complete list (see [Keyboard shortcuts](#keyboard-shortcuts)).
+there to see a few more, such as selecting several shortcuts, and **Open
+Help** for the complete list (see [Help and keyboard shortcuts](#help-and-keyboard-shortcuts)).
+
+Select **Take the tour** there to set up your page with help, or **Start using
+Lia** to go straight to it. The tour shows one instruction at a time at the
+bottom of the page: add a few sites, swap two shortcuts, move several together,
+resize Search, and choose a background. Everything you do is kept. Select
+**Skip step** to move on, or **End tour** (the ×) to close it. Reloading or
+closing the tab also ends the tour. To start it later, open **Help**
+(press **?**) and select **Take the tour**.
+
 The first profile starts without shortcuts. Empty profiles show a tip about the
 ways to add shortcuts: **+**, the website context menu, and dropping or pasting
 links. Select **Dismiss tip** to hide it for every profile on this installation. The tip stays
@@ -516,7 +525,7 @@ Open **Settings**:
   Theme and appearance carry per profile.
 - Under **System | Settings**, enable profiles, toggle control-bar
   **auto-hide**, place the control bar along the top, right, bottom, or left
-  edge, open the import or export tools, and open **Keyboard shortcuts**. These
+  edge, open the import or export tools, and open **Help**. These
   preferences apply across profiles; the control bar defaults to the right
   edge, and auto-hide defaults off.
 
@@ -644,10 +653,10 @@ Keep exports private: they contain your shortcut URLs, profile names,
 preferences, and uploaded images. A full configuration import cannot be undone,
 so select **Export first** when Lia asks, unless you already have a backup.
 
-## Keyboard shortcuts
+## Help and keyboard shortcuts
 
 Press **?** on the page, outside text fields, dialogs, open menus, and drags,
-or select **Settings → Keyboard shortcuts**, to see the list below in Lia.
+or select **Settings → Help**, to see the list below in Lia.
 The list there shows your platform's keys.
 It leaves out Search while it is hidden, Search and Notes gestures while both
 are hidden, and profile switching while profiles are off.
@@ -656,7 +665,7 @@ are hidden, and profile switching while profiles are off.
 
 | Action | Mac | Windows and Linux |
 | --- | --- | --- |
-| Show keyboard shortcuts | ? | ? |
+| Open Help | ? | ? |
 | Focus Search | / | / |
 | Undo the last change | Cmd+Z | Ctrl+Z |
 | Paste links as shortcuts | Cmd+V | Ctrl+V |

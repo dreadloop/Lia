@@ -57,6 +57,7 @@ function createHarness({ write, validate = () => {}, enqueue } = {}) {
     "settingsSnapshotsMatch"
   ], {
     DEFAULT_SETTINGS,
+    syncTour() {},
     state,
     URL,
     ...themePolicy, ...gradientPolicy, ...glassPolicy, ...labelPolicy,

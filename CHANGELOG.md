@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Setup
+
+- **Take the tour**, on the last setup screen, helps you add your first sites, arrange them, resize Search, and choose a background on your own page. You can start it later from **Help**.
+- The **Keyboard shortcuts** window is now called **Help**. Press **?** or select **Settings → Help** to open it.
+
 ## 1.2.0 (2026-12-28)
 
 ### Before you update

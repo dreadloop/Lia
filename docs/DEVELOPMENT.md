@@ -408,6 +408,10 @@ Chromium version and list any checks you could not perform:
   and forward. Confirm the choice survives, saves on Continue, and remains after
   reload. Check both themes and keyboard access. Local-only setup must retain
   the engine without enabling searches; importing must keep the saved provider.
+- On the last setup screen, select Take the tour and do each step. Repeat with
+  Search off, with Notes on and Search off, and after adding one site only, and
+  confirm the count matches the steps shown. Check a narrow window, a control bar
+  at the bottom, and Auto-hide control bar.
 - Existing data loads with shortcuts, labels, icons, and background appearing
   together on the first grid render.
 - Add a bare hostname and confirm it becomes HTTPS.
@@ -690,7 +694,8 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Move previews | `app.js`, `styles.css` | Search, Notes, and group drags, widget size drafts, grid slider scrub and release, cancel and failed saves, `tests/e2e/move-preview.spec.cjs` |
 | Widget edge resize | `widget-layout-policy.js`, `app.js`, `styles.css`, `newtab.html` | the resize cursor, and no edge cursor during other drags and selection, pushing and moving the other widget (corner pushes, moves over shortcuts, dragging back), Undo and Cmd+Z, Escape and blur cancels, a release after another tab changed the layout, auto-scroll, the settings Size controls, the settings buttons' click areas, `tests/e2e/widget-edge-resize.spec.cjs` |
 | Moved shortcut marks | `widget-layout-policy.js`, `app.js`, `styles.css`, `newtab.html` | grid resize, widget resize and drop, Search and Notes toggles, group drop, Undo, `tests/moved-shortcut-marks.test.cjs`, `tests/e2e/moved-shortcut-mark.spec.cjs` |
-| Keys and hidden gestures | `app.js`, `keyboard-help-policy.js` | the Keyboard shortcuts section of `docs/USER_GUIDE.md`, `tests/keyboard-help.test.cjs`, `tests/e2e/keyboard-help.spec.cjs` |
+| Keys and hidden gestures | `app.js`, `keyboard-help-policy.js` | the Help and keyboard shortcuts section of `docs/USER_GUIDE.md`, `tests/keyboard-help.test.cjs`, `tests/e2e/keyboard-help.spec.cjs` |
+| Tour | `tour-policy.js`, `app.js`, `newtab.html`, `styles.css` | onboarding, tile and group drags, widget resize, the selection bar and notification stack, control flyouts, control bar auto-hide, `tests/tour-policy.test.cjs`, `tests/e2e/tour.spec.cjs` |
 | Link drop | `link-drop-policy.js`, `app.js` | text-field and control-bar exclusions, drop preview, title lookup consent, `tests/e2e/link-drop.spec.cjs` |
 | Label colors | `label-color-policy.js`, `app.js` | profile settings, backgrounds, imports, appearance changes |
 | Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync |

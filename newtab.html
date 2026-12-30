@@ -289,7 +289,7 @@
                       </div>
                     </fieldset>
                     <button class="settings-row settings-row-button" id="keyboardHelpButton" type="button" aria-keyshortcuts="?">
-                      <span>Keyboard shortcuts</span>
+                      <span>Help</span>
                       <span class="settings-row-trail" aria-hidden="true"><kbd>?</kbd><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>
                     </button>
                     <button class="settings-action" id="importExportButton" type="button">Import or export…</button>
@@ -691,7 +691,8 @@
 
     <dialog class="keyboard-help-dialog" id="keyboardHelpDialog" aria-labelledby="keyboardHelpTitle" tabindex="-1">
       <div class="dialog-head">
-        <h2 id="keyboardHelpTitle">Keyboard shortcuts</h2>
+        <h2 id="keyboardHelpTitle">Help</h2>
+        <button class="text-button ghost quiet" id="restartTourButton" type="button">Take the tour</button>
         <button class="icon-button ghost" id="closeKeyboardHelpButton" type="button" aria-label="Close" title="Close">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
@@ -1036,18 +1037,21 @@
                     aria-expanded="false" aria-controls="onboardingHiddenActionsPanel"
                     aria-labelledby="onboardingHiddenActionsTitle" aria-describedby="onboardingHiddenActionsHint">
               <span class="onboarding-control-symbol" aria-hidden="true">?</span>
-              <span class="onboarding-hidden-actions-text"><strong id="onboardingHiddenActionsTitle">More hidden actions</strong><small id="onboardingHiddenActionsHint">Press <kbd>?</kbd> on the page to see every shortcut.</small></span>
+              <span class="onboarding-hidden-actions-text"><strong id="onboardingHiddenActionsTitle">More hidden actions</strong><small id="onboardingHiddenActionsHint">Press <kbd>?</kbd> on the page to open Help.</small></span>
               <span class="onboarding-hidden-actions-state" aria-hidden="true"><span id="onboardingHiddenActionsState">Show</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></span>
             </button>
             <div class="onboarding-hidden-actions-panel" id="onboardingHiddenActionsPanel" tabindex="-1" hidden>
               <dl class="onboarding-hidden-actions-list" id="onboardingHiddenActionsList"></dl>
-              <button class="onboarding-all-shortcuts" id="onboardingAllShortcutsButton" type="button">See all keyboard shortcuts</button>
+              <button class="onboarding-all-shortcuts" id="onboardingAllShortcutsButton" type="button">Open Help</button>
             </div>
           </div>
         </div>
         <menu class="dialog-actions onboarding-footer">
           <button class="text-button" id="backReadyOnboardingButton" type="button">Back</button>
-          <button class="text-button primary" id="finishOnboardingButton" type="button">Start using Lia</button>
+          <div class="action-pair">
+            <button class="text-button" id="takeTourButton" type="button">Take the tour</button>
+            <button class="text-button primary" id="finishOnboardingButton" type="button">Start using Lia</button>
+          </div>
         </menu>
       </div>
     </dialog>
@@ -1086,6 +1090,29 @@
       </div>
     </div>
     <span class="visually-hidden" id="shortcutUndoStatus" role="status" aria-live="polite" aria-atomic="true"></span>
+    <section class="tour-bar" id="tourBar" aria-label="Tour" hidden>
+      <div class="tour-row">
+        <span class="tour-progress" id="tourProgress">
+          <span id="tourCount"></span>
+          <svg id="tourCheck" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+        </span>
+        <p class="tour-text" id="tourText" aria-live="polite" aria-atomic="true"></p>
+        <form class="tour-add" id="tourAddForm" novalidate>
+          <span class="text-field">
+            <input id="tourAddInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+                   placeholder="example.com" aria-label="Site address" aria-describedby="tourText tourAddInputError">
+          </span>
+          <button class="text-button" id="tourAddButton" type="submit">Add</button>
+        </form>
+        <div class="tour-actions">
+          <button class="text-button" id="tourNextButton" type="button">Skip step</button>
+          <button class="icon-button ghost" id="tourEndButton" type="button" aria-label="End tour" title="End tour">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+      </div>
+      <p class="field-error" id="tourAddInputError" role="alert"></p>
+    </section>
     <div class="selection-bar" id="selectionBar" role="group" aria-label="Selected shortcuts" hidden>
       <span class="selection-bar-count" id="selectionCount"></span>
       <span class="selection-bar-separator" aria-hidden="true"></span>
@@ -1152,6 +1179,7 @@
     <script src="shortcut-copy-policy.js" defer></script>
     <script src="new-shortcut-policy.js" defer></script>
     <script src="keyboard-help-policy.js" defer></script>
+    <script src="tour-policy.js" defer></script>
     <script src="app.js" defer></script>
   </body>
 </html>

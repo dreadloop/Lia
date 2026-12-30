@@ -3,9 +3,9 @@
   if (typeof module === "object" && module.exports) module.exports = policy;
   else root.LiaKeyboardHelpPolicy = policy;
 }(typeof globalThis === "object" ? globalThis : this, () => {
-  // The Keyboard shortcuts sheet. The user guide's "Keyboard shortcuts"
-  // section lists the same rows in the same order, and a test keeps the two
-  // equal, so change both together.
+  // The Help sheet. The user guide's "Help and keyboard shortcuts" section
+  // lists the same rows in the same order, and a test keeps the two equal, so
+  // change both together.
   //
   // A row has either `keys` (chords of key tokens, optionally followed by a
   // pointer action in `then`) or `how` (a pointer gesture in words).
@@ -20,7 +20,7 @@
     {
       title: "Anywhere on the page",
       rows: [
-        { action: "Show keyboard shortcuts", keys: [["?"]] },
+        { action: "Open Help", keys: [["?"]] },
         { action: "Focus Search", keys: [["/"]], requires: "search", highlight: true },
         { action: "Undo the last change", keys: [["Mod", "Z"]], highlight: true },
         { action: "Paste links as shortcuts", keys: [["Mod", "V"]] },

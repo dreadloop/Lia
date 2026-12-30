@@ -460,7 +460,7 @@ export function createTasks(lia, shell) {
       }]
     },
     {
-      id: "keys", group: "Your data", title: "View keyboard shortcuts",
+      id: "keys", group: "Your data", title: "Open Help",
       parts: [{ text: "Press {?}.", done: () => isOpen("#keyboardHelpDialog") }]
     },
     {

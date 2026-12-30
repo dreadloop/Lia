@@ -160,7 +160,7 @@ behave exactly as before, with four approved exceptions: Cmd/Ctrl+V on the page
 pastes links (see Copy and paste), Cmd/Ctrl+Z outside text fields presses
 the Undo notification's Undo, also after the notification has faded while the
 board is unchanged (see Shortcut deletion and Undo in docs/ARCHITECTURE.md),
-`?` opens the Keyboard shortcuts sheet (see below), and Escape outside text
+`?` opens the Help sheet (see below), and Escape outside text
 fields closes one notification (see Messages).
 
 Open in the selection bar opens every selected HTTP(S) shortcut in a
@@ -286,13 +286,13 @@ fade does. Closing while that Undo is saving cancels it.
 
 (Mechanism: [ARCHITECTURE.md, Messages and notifications](docs/ARCHITECTURE.md#messages-and-notifications).)
 
-### Keyboard shortcuts sheet
+### Help sheet
 
-The Keyboard shortcuts sheet (`?`, or Settings → Keyboard shortcuts) must list
+The Help sheet (`?`, or Settings → Help) must list
 every page-level key and every pointer gesture that has no visible control, and
 nothing that no longer works. A change that adds, removes, or rebinds such a
 key or gesture, or changes what it does or when it is available, updates
-`keyboard-help-policy.js` and the Keyboard shortcuts section of
+`keyboard-help-policy.js` and the Help and keyboard shortcuts section of
 `docs/USER_GUIDE.md` in the same change. `tests/keyboard-help.test.cjs` fails
 when those two disagree, but it cannot see the handlers, so check the rows
 against `app.js` yourself. Keys inside a single field or dialog (Enter to save,
@@ -301,7 +301,7 @@ the feature is off, and `?` stays blocked wherever the selection keys are. The
 setup step's tips and More hidden actions list come from the same module, so
 they change with it; keep their copy in `SETUP_TIPS`, not in `newtab.html`.
 
-(Mechanism: [ARCHITECTURE.md, Keyboard shortcuts sheet](docs/ARCHITECTURE.md#keyboard-shortcuts-sheet).)
+(Mechanism: [ARCHITECTURE.md, Help sheet](docs/ARCHITECTURE.md#help-sheet).)
 
 ### Single-tab persistence
 
@@ -366,7 +366,14 @@ on its fixed central row, and joins atomic grid commits.
 Quick-setup choices follow the same persist-before-commit rule as the settings
 they configure.
 
-(Mechanism: [ARCHITECTURE.md, Startup choices and empty profiles](docs/ARCHITECTURE.md#startup-choices-and-empty-profiles).)
+The ready step and the Help sheet offer a tour that is always optional and
+never starts by itself. It lives only in the page that started it and stores
+nothing. It never adds, moves, or changes anything by itself: each step is the
+user's own action through its ordinary path, is kept, and counts only once
+committed.
+
+(Mechanism: [ARCHITECTURE.md, Startup choices and empty profiles](docs/ARCHITECTURE.md#startup-choices-and-empty-profiles)
+and [Tour](docs/ARCHITECTURE.md#tour).)
 
 ### Stored and imported data is untrusted
 
@@ -471,7 +478,8 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `tile-selection-policy.js` | Selection chord, box hit-testing, group drop with displacement, and Open order |
 | `shortcut-copy-policy.js` | Copy to and paste placement: first free cells, duplicate skips, and the room check; the pasted-links check |
 | `new-shortcut-policy.js` | The unseen-shortcut list: sanitation, the 625-ID cap, and ordered merging of marks and clears |
-| `keyboard-help-policy.js` | The Keyboard shortcuts sheet's rows and per-platform key names |
+| `keyboard-help-policy.js` | The Help sheet's rows and per-platform key names |
+| `tour-policy.js` | The tour after setup: step order and availability, instructions, when a step is done, and where added sites go |
 | `state-transaction.js` | Persist-then-commit transaction helper |
 | `tests/*.test.cjs` | Node tests for extracted policies and source-level regressions |
 | `tests/e2e/*.spec.cjs` | Playwright tests against a disposable installed extension |
@@ -508,7 +516,7 @@ with the globals consumed by `app.js`.
    perform.
 7. Update user, architecture, data, or agent documentation when its
    claims changed. A new, removed, or changed key or hidden gesture also
-   updates the Keyboard shortcuts sheet (see the invariant above).
+   updates the Help sheet (see the invariant above).
 8. If a change adds a feature or a `chrome.*` call, or changes a control that
    the web demo's tasks use, update `demo/tasks.js` or
    `demo/extension-shim.js`.

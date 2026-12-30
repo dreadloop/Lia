@@ -40,6 +40,7 @@ function createThemeHarness({ sanitizeSettings, write } = {}) {
       for (const input of inputs) input.checked = input.value === state.settings.theme;
     },
     applyLabelColor: () => {},
+    syncTour: () => {},
     sanitizeSettings: sanitizeSettings || ((settings) => ({ ...settings })),
     enqueueActiveProfileSave: (operation) => operation(),
     assertActiveProfileWithinStorageLimit: () => {},

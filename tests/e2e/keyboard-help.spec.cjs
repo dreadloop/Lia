@@ -53,11 +53,15 @@ test("? does nothing while a menu is open", async ({ liaPage }) => {
 
 test("Settings opens the sheet, and a keyboard open returns focus to Settings", async ({ liaPage }) => {
   await liaPage.locator("#settingsButton").click();
+  await expect(liaPage.locator("#keyboardHelpButton")).toHaveAccessibleName("Help");
   await liaPage.locator("#keyboardHelpButton").focus();
   await liaPage.keyboard.press("Enter");
   await expect(sheet(liaPage)).toBeVisible();
   await expect(sheet(liaPage)).toBeFocused();
+  await expect(sheet(liaPage)).toHaveAccessibleName("Help");
   await expect(liaPage.locator("#settingsMenu")).toBeHidden();
+  await liaPage.keyboard.press("Tab");
+  await expect(liaPage.locator("#restartTourButton")).toBeFocused();
   await liaPage.keyboard.press("Tab");
   await expect(liaPage.locator("#closeKeyboardHelpButton")).toBeFocused();
 
@@ -244,7 +248,7 @@ test.describe("setup step", () => {
     ]);
   });
 
-  test("See all keyboard shortcuts opens the sheet over setup and returns to it", async ({ context, extensionId }) => {
+  test("Open Help opens the sheet over setup and returns to it", async ({ context, extensionId }) => {
     const page = await readyStep(context, extensionId);
     await page.locator("#onboardingHiddenActionsToggle").click();
     await page.locator("#onboardingAllShortcutsButton").click();

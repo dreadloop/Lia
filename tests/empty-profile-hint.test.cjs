@@ -70,6 +70,7 @@ test("hint uses a dragged widget's snapped target and falls back to the committe
   };
   const emptyProfileHint = { hidden: false, style: { top: "" } };
   const { policy: hintPolicy } = loadFunctions(["renderEmptyProfileHint"], {
+    tour: null,
     state,
     emptyProfileHint,
     defaultSearchPosition,

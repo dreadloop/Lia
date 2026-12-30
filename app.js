@@ -300,12 +300,29 @@ const {
 } = globalThis.LiaNewShortcutPolicy;
 const {
   SETUP_TIPS,
+  findRow: findKeyboardHelpRow,
   highlightRows: keyboardHelpHighlightRows,
   keyParts: keyboardHelpKeyParts,
   platformKind,
   setupTipParts,
   visibleSections: visibleKeyboardHelpSections
 } = globalThis.LiaKeyboardHelpPolicy;
+const {
+  ENOUGH_SHORTCUTS: TOUR_ENOUGH_SHORTCUTS,
+  FINISH: TOUR_FINISH,
+  cellUnder,
+  firstStep: firstTourStep,
+  groupMoved,
+  instruction: tourInstruction,
+  isSiteName,
+  nextStep: nextTourStep,
+  positionsOf,
+  progressLabel: tourProgressLabel,
+  siteNameProblem,
+  splitAddresses,
+  stepAvailable: tourStepAvailable,
+  swapHappened
+} = globalThis.LiaTourPolicy;
 const {
   DEFAULT_THEME,
   sanitizeTheme,
@@ -668,6 +685,16 @@ const onboardingConnectedError = document.querySelector("#onboardingConnectedErr
 const localOnboardingButton = document.querySelector("#localOnboardingButton");
 const connectedOnboardingButton = document.querySelector("#connectedOnboardingButton");
 const finishOnboardingButton = document.querySelector("#finishOnboardingButton");
+const takeTourButton = document.querySelector("#takeTourButton");
+const restartTourButton = document.querySelector("#restartTourButton");
+const tourBar = document.querySelector("#tourBar");
+const tourCount = document.querySelector("#tourCount");
+const tourText = document.querySelector("#tourText");
+const tourAddForm = document.querySelector("#tourAddForm");
+const tourAddInput = document.querySelector("#tourAddInput");
+const tourAddButton = document.querySelector("#tourAddButton");
+const tourNextButton = document.querySelector("#tourNextButton");
+const tourEndButton = document.querySelector("#tourEndButton");
 const onboardingReadyMessage = document.querySelector("#onboardingReadyMessage");
 const connectedFeaturesDialog = document.querySelector("#connectedFeaturesDialog");
 const connectedFeaturesError = document.querySelector("#connectedFeaturesError");
@@ -1072,6 +1099,18 @@ function bindSecondaryListeners() {
     void chooseOnboardingConnection(CONNECTED_FEATURES_ACCEPTED);
   });
   finishOnboardingButton.addEventListener("click", () => void finishOnboarding());
+  takeTourButton.addEventListener("click", () => void takeTour());
+  restartTourButton.addEventListener("click", startTourFromKeyboardHelp);
+  tourAddForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void addTourSites().catch(reportStorageChangeError);
+  });
+  tourAddInput.addEventListener("input", () => clearFieldError(tourAddInput));
+  tourAddInput.addEventListener("paste", pasteTourSites);
+  tourNextButton.addEventListener("click", () => {
+    void continueTour().catch(reportStorageChangeError);
+  });
+  tourEndButton.addEventListener("click", endTour);
   onboardingDialog.addEventListener("cancel", (event) => event.preventDefault());
   showNotesWidgetToggle.addEventListener("change", () => {
     void handleNotesVisibilityChange().catch(reportStorageChangeError);
@@ -1104,7 +1143,7 @@ function bindSecondaryListeners() {
   });
   // Escape is heard on the document because Shift+Tab from the first control
   // can leave focus on the page itself, outside the dialog; Escape in the
-  // keyboard shortcuts sheet stays the sheet's.
+  // Help sheet stays the sheet's.
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || onboardingHiddenActionsPanel.hidden) return;
     const focused = document.activeElement;
@@ -1118,7 +1157,7 @@ function bindSecondaryListeners() {
   // Focus reaching any other part of the dialog, from either direction,
   // closes the flyout. A press inside it focuses the panel itself, which has
   // tabindex -1, so reading the list doesn't close it. Focus that leaves for
-  // another dialog, such as the sheet that See all keyboard shortcuts opens,
+  // another dialog, such as the sheet that Open Help opens,
   // never enters this one, so the flyout stays open to come back to.
   onboardingDialog.addEventListener("focusin", (event) => {
     if (!onboardingHiddenActionsPanel.hidden && !onboardingHiddenActions.contains(event.target)) {
@@ -1341,6 +1380,11 @@ function bindSecondaryListeners() {
       const height = entry.borderBoxSize?.[0]?.blockSize;
       if (height) document.body.style.setProperty("--selection-bar-height", `${height}px`);
     }).observe(selectionBar);
+    new ResizeObserver(([entry]) => {
+      const height = entry.borderBoxSize?.[0]?.blockSize;
+      if (height) document.body.style.setProperty("--tour-bar-height", `${height}px`);
+      positionOpenControlFlyouts();
+    }).observe(tourBar);
   } else {
     addEventListener("resize", debounce(handleResize, 150));
     addEventListener("resize", positionSearchProviderMenu);
@@ -1455,7 +1499,7 @@ function bindSecondaryListeners() {
 function bindLinkDropListeners() {
   // Native fields and dialogs keep their own drop behavior.
   const isExcludedDropTarget = (target) => target instanceof Element && Boolean(target.closest(
-    "input, textarea, [contenteditable], dialog, #controlBar"
+    "input, textarea, [contenteditable], dialog, #controlBar, #tourBar"
   ));
   // Text selected in a flyout field is a plain-text drag too. It must not
   // close its own flyout or add a shortcut. The flyouts live outside
@@ -1815,6 +1859,7 @@ async function saveSettings() {
       }
       throw error;
     }
+    syncTour();
   });
 }
 
@@ -3257,7 +3302,8 @@ function renderEmptyProfileHint() {
   const notesWidget = state.notesDragging?.dropTarget
     ? { ...state.notesWidget, ...state.notesDragging.dropTarget }
     : state.notesWidget;
-  emptyProfileHint.hidden = !shouldShowEmptyProfileHint(
+  // The tour's first step gives the same advice.
+  emptyProfileHint.hidden = Boolean(tour) || !shouldShowEmptyProfileHint(
     state.settings, state.tiles, searchWidget, notesWidget, state.emptyProfileHintDismissed
   );
   const row = defaultSearchPosition(state.settings).y + 1;
@@ -3322,6 +3368,7 @@ function renderTiles() {
   renderEmptyProfileHint();
   syncSelectionWithTiles();
   syncEditorWithBoard();
+  syncTour();
 }
 
 function compareTileReadingOrder(left, right) {
@@ -3427,6 +3474,7 @@ function renderChangedTiles(tiles) {
   reconcileTileDomOrder();
   renderEmptyProfileHint();
   syncSelectionWithTiles();
+  syncTour();
 }
 
 function removeRenderedTile(id) {
@@ -3442,6 +3490,7 @@ function removeRenderedTile(id) {
   clearNewShortcuts([id]);
   renderEmptyProfileHint();
   syncSelectionWithTiles();
+  syncTour();
 }
 
 // ── New shortcut marks ────────────────────────────────────────────────────
@@ -3927,6 +3976,7 @@ function renderSearchWidget() {
   searchSubmitButton.setAttribute("aria-label", accessibleLabel);
   searchSubmitButton.title = label;
   reapplyWidgetPreviews();
+  syncTour();
 }
 
 function searchProviderPhrase(provider) {
@@ -4268,6 +4318,7 @@ function renderNotesWidget({ syncDraft = false, preserveDraft = false } = {}) {
   notesWidgetElement.style.setProperty("--notes-x", `${widget.x * (cell + gap)}px`);
   notesWidgetElement.style.setProperty("--notes-y", `${widget.y * (cell + gap)}px`);
   reapplyWidgetPreviews();
+  syncTour();
 }
 
 // A grid size preview, including one whose commit is still saving, and either
@@ -5921,6 +5972,7 @@ function localOnlyReadyMessage() {
 
 async function finishOnboarding() {
   finishOnboardingButton.disabled = true;
+  takeTourButton.disabled = true;
   try {
     await storageSet(ONBOARDING_STATUS_KEY, ONBOARDING_COMPLETED);
     state.onboardingStatus = ONBOARDING_COMPLETED;
@@ -5928,6 +5980,320 @@ async function finishOnboarding() {
     onboardingDialog.close();
   } finally {
     finishOnboardingButton.disabled = false;
+    takeTourButton.disabled = false;
+  }
+}
+
+// ── Tour ──────────────────────────────────────────────────────────────────
+//
+// An optional bar after setup gives one instruction at a time on the user's
+// own page. It exists only in this page: nothing about it is stored, and a
+// reload ends it. Each action goes through its ordinary path, and syncTour
+// compares what was committed with where the step started, so a failed or
+// cancelled action never counts.
+const TOUR_STEP_DONE_MS = 900;
+// A press meant for the finished step's Next must not skip the step that just
+// replaced it.
+const TOUR_ADVANCE_GUARD_MS = 500;
+let tour = null;
+
+async function takeTour() {
+  await finishOnboarding();
+  startTour();
+}
+
+// The tour takes keyboard focus instead of whatever opened the sheet.
+function startTourFromKeyboardHelp() {
+  dialogOpeners.delete(keyboardHelpDialog);
+  keyboardHelpDialog.close();
+  startTour();
+  if (!tourBar.contains(document.activeElement)) tourNextButton.focus({ preventScroll: true });
+}
+
+function startTour() {
+  clearSelection({ announce: false });
+  tour = { step: "", shown: 0, done: false, timer: 0, adding: false, copyKey: "", targets: [], advancedAt: -Infinity };
+  document.body.classList.add("has-tour");
+  tourBar.hidden = false;
+  showTourStep(firstTourStep(tourContext()));
+  renderEmptyProfileHint();
+}
+
+function endTour() {
+  if (!tour) return;
+  const hadFocus = tourBar.contains(document.activeElement);
+  clearTimeout(tour.timer);
+  setTourTargets([]);
+  tour = null;
+  tourBar.hidden = true;
+  tourAddInput.value = "";
+  clearFieldError(tourAddInput);
+  document.body.classList.remove("has-tour");
+  renderEmptyProfileHint();
+  scheduleControlBarHide();
+  // Hiding the focused button would drop keyboard focus to the page.
+  if (hadFocus) (grid.querySelector(".tile-link") || addButton).focus({ preventScroll: true });
+}
+
+function tourContext() {
+  const { columns, rows } = gridBounds();
+  return {
+    shortcutCount: state.tiles.length,
+    search: state.searchWidget.enabled && columns > MIN_SEARCH_WIDGET_WIDTH,
+    notes: state.notesWidget.enabled && Math.max(columns, rows) > MIN_NOTES_WIDGET_SIZE
+  };
+}
+
+function showTourStep(step) {
+  clearTimeout(tour.timer);
+  // The next step starts from a page with nothing selected. Clearing renders
+  // the selection, which must not advance the step being left a second time.
+  tour.done = true;
+  if (tour.step === "group") clearSelection({ announce: false });
+  tour.step = step;
+  tour.done = false;
+  tour.shown += 1;
+  setTourBaseline();
+  tourBar.classList.toggle("is-finish", step === TOUR_FINISH);
+  tourBar.classList.remove("is-step-done");
+  tourAddForm.hidden = step !== "add";
+  clearFieldError(tourAddInput);
+  syncTour();
+  if (step === "add") tourAddInput.focus({ preventScroll: true });
+}
+
+// What the step's result is compared with.
+function setTourBaseline() {
+  tour.profileId = state.activeProfileId;
+  tour.positions = positionsOf(state.tiles);
+  tour.shortcutIds = new Set(state.tiles.map(({ id }) => id));
+  tour.widgetSizes = tourWidgetSizes();
+  tour.background = tourBackground();
+}
+
+function tourWidgetSizes() {
+  const notes = notesWidgetSize(state.notesWidget);
+  return `${searchWidgetWidth(state.searchWidget)}:${notes.width}x${notes.height}`;
+}
+
+function tourBackground() {
+  const { bgType, bgVal, defaultBgTexture, bgTexture } = sanitizeSettings(state.activeProfile?.settings);
+  return JSON.stringify([bgType, bgVal, defaultBgTexture, bgTexture]);
+}
+
+// Image starts with nothing chosen, which leaves the page blank.
+function tourBackgroundChanged() {
+  return tour.background !== tourBackground() && Boolean(state.activeProfile.settings.bgVal);
+}
+
+function tourAddedCount() {
+  return state.tiles.filter(({ id }) => !tour.shortcutIds.has(id)).length;
+}
+
+// Runs after every commit or render that a step can depend on.
+function syncTour() {
+  if (!tour?.step || tour.done) return;
+  // Another profile's shortcuts are a new starting point, not a result.
+  if (tour.profileId !== state.activeProfileId) setTourBaseline();
+  if (!tourStepAvailable(tour.step, tourContext())) {
+    showTourStep(nextTourStep(tour.step, tourContext()));
+    return;
+  }
+  const finished = tourStepFinished();
+  tour.positions = positionsOf(state.tiles);
+  renderTour();
+  if (finished) completeTourStep();
+}
+
+function tourStepFinished() {
+  if (tour.step === "swap") return swapHappened(tour.positions, positionsOf(state.tiles));
+  if (tour.step === "group") return groupMoved(tour.positions, positionsOf(state.tiles), selectedTileIds());
+  if (tour.step === "resize") return tour.widgetSizes !== tourWidgetSizes();
+  // Adding sites and trying backgrounds go on until the user selects Next.
+  return false;
+}
+
+function completeTourStep() {
+  tour.done = true;
+  setTourTargets([]);
+  tourBar.classList.add("is-step-done");
+  tour.skips = false;
+  tourNextButton.textContent = "Next";
+  const { step } = tour;
+  tour.timer = setTimeout(() => {
+    if (tour?.step !== step) return;
+    showTourStep(nextTourStep(step, tourContext()));
+    tour.advancedAt = performance.now();
+  }, TOUR_STEP_DONE_MS);
+}
+
+function renderTour() {
+  const { step } = tour;
+  const context = tourContext();
+  if (step !== TOUR_FINISH) tourCount.textContent = tourProgressLabel(step, tour.shown, context);
+  const copy = tourInstruction(step, {
+    search: context.search,
+    selected: state.selection.size,
+    settingsOpen: !settingsMenu.hidden,
+    background: backgroundTypeChoice(state.settings.bgType)
+  });
+  // The text is announced when it changes, so an equal one is left alone.
+  const copyKey = JSON.stringify(copy);
+  if (copyKey !== tour.copyKey) {
+    tour.copyKey = copyKey;
+    tourText.replaceChildren();
+    appendKeyboardHelpParts(tourText, copy.map(tourCopyPart));
+  }
+  const added = step === "add" ? tourAddedCount() : 0;
+  const changed = added > 0 || (step === "background" && tourBackgroundChanged());
+  const enough = step === "add" ? added >= TOUR_ENOUGH_SHORTCUTS : changed;
+  tour.skips = !changed && step !== TOUR_FINISH;
+  tourNextButton.textContent = step === TOUR_FINISH ? "Done" : changed ? "Next" : "Skip step";
+  tourNextButton.classList.toggle("primary", enough || step === TOUR_FINISH);
+  tourNextButton.classList.toggle("ghost", tour.skips);
+  tourAddButton.classList.toggle("primary", !enough);
+  setTourTargets(tourTargets(context));
+  if (step === "background") applyControlBarAutoHide();
+}
+
+function tourCopyPart(part) {
+  if (typeof part === "string") return part;
+  if (part.keys) {
+    return keyboardHelpKeyParts(findKeyboardHelpRow(part.keys), platformKind(currentPlatform()))[0];
+  }
+  const label = document.createElement("strong");
+  label.className = "keep-together";
+  if (part.icon === "settings") label.append(settingsButton.querySelector("svg").cloneNode(true));
+  label.append(part.label);
+  return label;
+}
+
+function tourTargets(context) {
+  if (tour.step === "swap") {
+    return [...state.tiles]
+      .sort((left, right) => left.y - right.y || left.x - right.x)
+      .slice(0, 2)
+      .map(({ id }) => tileElements.get(id));
+  }
+  if (tour.step === "resize") return [context.search ? searchForm : notesWidgetElement];
+  if (tour.step === "background") {
+    if (settingsMenu.hidden) return [settingsButton];
+    const type = backgroundTypeChoice(state.settings.bgType);
+    if (type === "image") return [document.querySelector("#bgImageField")];
+    return [document.querySelector(`${type === "solid" ? "#bgSolidOptions" : "#bgGradientOptions"} .settings-row`)];
+  }
+  return [];
+}
+
+// The outline is a class on the control itself, so it follows every move.
+function setTourTargets(targets) {
+  const next = targets.filter(Boolean);
+  for (const element of tour.targets) {
+    if (!next.includes(element)) element.classList.remove("is-tour-target");
+  }
+  for (const element of next) {
+    if (element.classList.contains("is-tour-target")) continue;
+    element.classList.add("is-tour-target");
+    revealTileElement(element);
+  }
+  tour.targets = next;
+}
+
+// The Settings button must stay in view while the tour points at it.
+function tourHoldsControlBar() {
+  return tour?.step === "background";
+}
+
+async function continueTour() {
+  if (!tour || (tour.skips && performance.now() - tour.advancedAt < TOUR_ADVANCE_GUARD_MS)) return;
+  if (tour.step === TOUR_FINISH) {
+    endTour();
+    return;
+  }
+  // Next keeps an address that was typed but not added yet. Skip step doesn't.
+  if (tour.step === "add" && tourAddedCount() && tourAddInput.value.trim()) {
+    const { step } = tour;
+    if (!await addTourSites() || tour?.step !== step) return;
+  }
+  tourAddInput.value = "";
+  showTourStep(nextTourStep(tour.step, tourContext()));
+}
+
+// A single-line field joins pasted lines into one word.
+function pasteTourSites(event) {
+  const text = event.clipboardData?.getData("text/plain") || "";
+  if (!/[\r\n]/.test(text)) return;
+  event.preventDefault();
+  tourAddInput.setRangeText(splitAddresses(text).join(" "), tourAddInput.selectionStart, tourAddInput.selectionEnd, "end");
+  clearFieldError(tourAddInput);
+}
+
+// The rows under Search, or where Search would be when it is off.
+function tourShortcutBand() {
+  const { searchWidget } = state;
+  if (!searchWidget.enabled) {
+    return { ...defaultSearchPosition(gridBounds()), width: DEFAULT_SEARCH_WIDGET_WIDTH };
+  }
+  return { x: searchWidget.x, y: searchWidget.y + SEARCH_WIDGET_HEIGHT, width: searchWidgetWidth(searchWidget) };
+}
+
+// Adds every address in the field that can be added and leaves the others
+// there with the reason. Returns whether nothing was left.
+async function addTourSites() {
+  if (!tour || tour.adding) return false;
+  const typed = tourAddInput.value;
+  const addresses = splitAddresses(typed);
+  if (!addresses.length) {
+    tourAddInput.focus({ preventScroll: true });
+    return true;
+  }
+  tour.adding = true;
+  try {
+    const occupied = occupiedGridPositions();
+    const bounds = gridBounds();
+    const band = tourShortcutBand();
+    const knownUrls = new Set(state.tiles.map((tile) => canonicalShortcutUrl(tile.url)));
+    const additions = [];
+    const left = [];
+    let problem = "";
+    for (const address of addresses) {
+      const url = canonicalShortcutUrl(address);
+      let reason = isSiteName(address) ? siteNameProblem(address, { alone: addresses.length === 1 }) : shortcutUrlProblem(url, MAX_URL_LENGTH);
+      if (!reason && knownUrls.has(url)) reason = `${titleFromUrl(parseUrl(url))} is already on this page.`;
+      const position = reason ? null : cellUnder(band, occupied, bounds) || findAvailablePositionInSet(occupied);
+      if (!reason && !position) reason = gridFullAdvice();
+      if (reason) {
+        left.push(address);
+        problem ||= reason;
+        continue;
+      }
+      occupied.add(positionKey(position.x, position.y));
+      knownUrls.add(url);
+      additions.push(createTileFromUrl(parseUrl(url), position, url));
+    }
+    if (additions.length) {
+      const nextTiles = [...state.tiles, ...additions];
+      assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
+      if (await saveTiles(nextTiles) === false) return false;
+      const committed = additions.map((tile) => findTile(tile.id)).filter(Boolean);
+      markNewShortcuts(committed.map((tile) => tile.id));
+      updateGridLayout();
+      renderChangedTiles(additions);
+      void refineShortcutTitles(committed).catch(reportStorageChangeError);
+      revealTileElement(tileElements.get(additions[0].id));
+    }
+    // Keep what was typed while the shortcuts were being saved.
+    const newer = tourAddInput.value.startsWith(typed) ? tourAddInput.value.slice(typed.length).trim() : tourAddInput.value;
+    tourAddInput.value = [...left, newer].filter(Boolean).join(" ");
+    if (problem) setFieldError(tourAddInput, problem);
+    // The user may have moved on to another field while the save ran.
+    const focused = document.activeElement;
+    if (tour?.step === "add" && (focused === document.body || tourBar.contains(focused))) {
+      tourAddInput.focus({ preventScroll: true });
+    }
+    return !problem;
+  } finally {
+    if (tour) tour.adding = false;
   }
 }
 
@@ -10224,6 +10590,7 @@ function toggleSettingsMenu() {
   }
   settingsButton.setAttribute("aria-expanded", String(willOpen));
   if (!willOpen) scheduleControlBarHide();
+  syncTour();
 }
 
 function closeSettingsMenu({ restoreFocus = false } = {}) {
@@ -10232,22 +10599,25 @@ function closeSettingsMenu({ restoreFocus = false } = {}) {
   settingsButton.setAttribute("aria-expanded", "false");
   if (restoreFocus) settingsButton.focus({ preventScroll: true });
   scheduleControlBarHide();
+  syncTour();
 }
 
 function positionControlFlyout(menu) {
   const controlBarRect = controlBar.getBoundingClientRect();
   const gap = 12;
   const viewportPadding = 12;
+  // The tour bar stays readable below an open flyout.
+  const floor = tour ? tourBar.getBoundingClientRect().top - gap : window.innerHeight - viewportPadding;
   let availableWidth = window.innerWidth - viewportPadding * 2;
-  let availableHeight = window.innerHeight - viewportPadding * 2;
+  let availableHeight = floor - viewportPadding;
   if (state.controlBarPosition === "left") {
     availableWidth = window.innerWidth - controlBarRect.right - gap - viewportPadding;
   } else if (state.controlBarPosition === "right") {
     availableWidth = controlBarRect.left - gap - viewportPadding;
   } else if (state.controlBarPosition === "top") {
-    availableHeight = window.innerHeight - controlBarRect.bottom - gap - viewportPadding;
+    availableHeight = floor - controlBarRect.bottom - gap;
   } else if (state.controlBarPosition === "bottom") {
-    availableHeight = controlBarRect.top - gap - viewportPadding;
+    availableHeight = Math.min(floor, controlBarRect.top - gap) - viewportPadding;
   }
   // Constrain before measuring so viewport clamping never covers the bar.
   menu.style.setProperty("--flyout-available-width", `${Math.max(1, availableWidth)}px`);
@@ -10271,7 +10641,7 @@ function positionControlFlyout(menu) {
   }
 
   const maxLeft = Math.max(viewportPadding, window.innerWidth - menuRect.width - viewportPadding);
-  const maxTop = Math.max(viewportPadding, window.innerHeight - menuRect.height - viewportPadding);
+  const maxTop = Math.max(viewportPadding, floor - menuRect.height);
   menu.style.left = `${Math.min(Math.max(viewportPadding, left), maxLeft)}px`;
   menu.style.top = `${Math.min(Math.max(viewportPadding, top), maxTop)}px`;
   menu.style.right = "auto";
@@ -10538,7 +10908,8 @@ function applyControlBarAutoHide() {
     return;
   }
 
-  const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden || !widgetsMenu.hidden;
+  const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden || !widgetsMenu.hidden
+    || tourHoldsControlBar();
   // A clicked bar button keeps focus after its menu closes. Only keyboard
   // focus should hold the bar open when Lia regains window focus.
   const barHasInteraction = state.emptyProfileHintHovered || isControlBarHovered
@@ -10549,7 +10920,8 @@ function applyControlBarAutoHide() {
 
 function scheduleControlBarHide({ force = false } = {}) {
   if (!state.autoHideControlBar) return;
-  const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden || !widgetsMenu.hidden;
+  const menuIsOpen = !settingsMenu.hidden || !profilesMenu.hidden || !widgetsMenu.hidden
+    || tourHoldsControlBar();
   if ((force || (!isControlBarHovered && !state.emptyProfileHintHovered)) && !menuIsOpen) {
     controlBar.classList.remove("is-revealed");
   }
@@ -10732,7 +11104,7 @@ function restoreFocusAfterModal({ opener, flyoutButton, fallback }) {
   applyControlBarAutoHide();
 }
 
-// ── Keyboard shortcuts ───────────────────────────────────────────────────
+// ── Help ─────────────────────────────────────────────────────────────────
 
 function keyboardHelpFeatures() {
   return {
@@ -10746,6 +11118,10 @@ function keyboardHelpFeatures() {
 // screen readers, which read the symbols poorly.
 function appendKeyboardHelpParts(container, parts) {
   parts.forEach((part) => {
+    if (part instanceof Node) {
+      container.append(part);
+      return;
+    }
     if (typeof part === "string") {
       // A hyphenated word such as "middle-click" stays on one line. CSS keeps
       // it together so copied text keeps its plain hyphen.
@@ -10849,6 +11225,8 @@ function openKeyboardHelp(event) {
   closeWidgetsMenu();
   closeProfilesMenu();
   renderKeyboardHelp();
+  // Setup has its own button, and a tour under way is already on the page.
+  restartTourButton.hidden = Boolean(tour) || onboardingDialog.open;
   showModalDialog(keyboardHelpDialog);
 }
 
@@ -14979,6 +15357,7 @@ function renderSelection(shown = state.selection) {
   // Its count would no longer match what Open would open.
   if (!count && openSelectionDialog.open) openSelectionDialog.close();
   document.body.classList.toggle("has-shortcut-selection", count > 0);
+  syncTour();
 }
 
 // A selection must not outlive a change it did not make. When another tab, a
@@ -17770,14 +18149,19 @@ function gridCanGrow() {
   return state.settings.columns < MAX_GRID_DIMENSION || state.settings.rows < MAX_GRID_DIMENSION;
 }
 
+function gridFullAdvice() {
+  return gridCanGrow()
+    ? "The grid is full. Increase the grid size in Settings, or delete a shortcut."
+    : "The grid is full and can't get any larger. Delete a shortcut to make room.";
+}
+
 function showGridFullMessage() {
+  const advice = gridFullAdvice();
+  if (setDialogError(advice)) return;
   if (!gridCanGrow()) {
-    const message = "The grid is full and can't get any larger. Delete a shortcut to make room.";
-    if (!setDialogError(message)) showProfileCopyNotification(message, { duration: SHORTCUT_UNDO_TIMEOUT_MS });
+    showProfileCopyNotification(advice, { duration: SHORTCUT_UNDO_TIMEOUT_MS });
     return;
   }
-  const advice = "The grid is full. Increase the grid size in Settings, or delete a shortcut.";
-  if (setDialogError(advice)) return;
   showProfileCopyNotification("The grid is full.", {
     status: advice,
     action: { label: "Change grid size", run: openGridSizeSettings }

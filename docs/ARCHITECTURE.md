@@ -47,7 +47,8 @@ downloads the favicon for such a command ahead of time.
 | `tile-selection-policy.js` | Pure selection-chord test, box hit-testing, group drop with displacement, and Open order and result messages |
 | `shortcut-copy-policy.js` | Pure Copy to and paste placement plan (first free cells, duplicate skips, room check), the pasted-links check, and their result messages |
 | `new-shortcut-policy.js` | Pure unseen-shortcut list sanitation, the 625-ID cap, and ordered merging of marks and clears |
-| `keyboard-help-policy.js` | The Keyboard shortcuts sheet's rows, per-platform key names, and which rows hide while a feature is off |
+| `keyboard-help-policy.js` | The Help sheet's rows, per-platform key names, and which rows hide while a feature is off |
+| `tour-policy.js` | Pure tour step order, availability, instructions, and completion checks, cell choice for added sites, and address checks |
 | `state-transaction.js` | Pure persist-before-commit helper |
 
 The policy files use a small UMD-style wrapper: Node tests consume
@@ -89,6 +90,44 @@ Continue persists the engine with the other setup choices before committing
 live state, following the same persist-before-commit rule as the settings it
 configures. Choosing a provider does not contact it or grant consent for
 online features.
+
+### Tour
+
+**Take the tour** on the ready step completes onboarding exactly as **Start
+using Lia** does, then `startTour` shows a bar with one instruction at a time.
+**Take the tour** in the Help sheet calls `startTour` at any later time, and
+hides during setup and while a tour is under way. The tour is a page-local
+object with no storage key, so a reload ends it. `tour-policy.js` holds the
+steps in order: add sites, swap two shortcuts, select and move several, resize
+a widget, and choose a background. Steps that the page cannot do are left out:
+the shortcut steps need two shortcuts, and the resize step uses Search, or
+Notes when Search is off. A page with three or more shortcuts, such as a
+restored backup, starts at the swap.
+
+`syncTour` runs after the renders and commits a step can depend on. It compares
+committed state with where the step started, so a preview, a failed save, or a
+move to an empty cell never finishes a step. A profile switch starts the
+comparison over. A finished step shows a check for 900ms before the next one,
+and the next step ignores **Skip step** for its first 500ms, because that press
+may have been meant for the finished step. Adding sites and choosing a
+background have no single result, so they wait for **Next**. Choosing the Image
+type counts only once there is an image. The outline is the `is-tour-target` class on the real control, and
+the step before it always removes its own.
+
+The first step's field adds through `saveTiles` like bulk add, including the new
+marks, title lookups, and online-features checks. Sites fill the rows under
+Search, inside its width, before any other free cell. A lone word such as
+`youtube` is refused with a suggestion, although the other add paths accept it
+as a host name. Addresses that cannot be added stay in the field with the
+reason.
+
+While the tour shows, `body.has-tour` raises `--notice-bottom` by the bar's
+measured height, so the selection bar and notifications stack above it, and
+`positionControlFlyout` keeps open flyouts above it. A grid taller than the
+window gets bottom padding to scroll its last row clear of the bar, and each
+outlined control scrolls into view. A grid that fits does not move. The empty-profile tip
+hides, and an auto-hidden control bar stays revealed while the tour points at
+**Settings**. Escape keeps its usual meaning and does not end the tour.
 
 ### Empty-profile tip
 
@@ -1573,7 +1612,7 @@ Close button, and Chrome rings it after a keyboard open. The helper instead
 focuses the control a dialog names, or the dialog itself by default:
 
 - Dialogs that don't open for typing (Import or export, Import, Search and
-  Notes settings, the Keyboard shortcuts sheet, the data-transfer status,
+  Notes settings, the Help sheet, the data-transfer status,
   onboarding's first step, and a pointer-opened shortcut editor) focus the
   dialog, which has `tabindex="-1"` and no outline. Tab then reaches the first
   control, if there is one, except in the shortcut editor, which sends it to
@@ -1637,9 +1676,9 @@ stored data and the file, and can export the current configuration first. Only
 **Replace everything** continues; Cancel, Escape, and a click outside return to
 Import.
 
-### Keyboard shortcuts sheet
+### Help sheet
 
-`keyboard-help-policy.js` holds every row of the Keyboard shortcuts sheet:
+`keyboard-help-policy.js` holds every row of the Help sheet:
 page-level keys and pointer gestures that have no visible control. A row names
 keys as tokens (`Mod`, `Alt`, `Shift`, `Enter`, `Escape`, `Backspace`,
 `Delete`, or a literal character). `keyParts` turns them into run-together
@@ -1647,7 +1686,7 @@ symbols on macOS (⌘⌥⇧) and `Ctrl+Alt` style names elsewhere, and gives eac
 key cap a spoken name, because screen readers read the macOS symbols poorly.
 `guideKeys` spells the same row the way the user guide's tables do, and
 `tests/keyboard-help.test.cjs` compares every section and row with the guide's
-Keyboard shortcuts section, so the sheet and the guide cannot drift apart. The
+Help and keyboard shortcuts section, so the sheet and the guide cannot drift apart. The
 test cannot see the handlers in `app.js`; whoever changes a key keeps the row
 true.
 
@@ -1657,7 +1696,7 @@ and the profile row while profiles are off. `handleKeyboardHelpShortcut` opens i
 the selection keys' `selectionShortcutsBlocked` rules (not in a text field, a
 dialog, an open menu, a drag, or a selection box) and ignores Cmd and Ctrl
 unless AltGr typed the `?`. The sheet stores nothing and makes no request.
-Settings → **Keyboard shortcuts** opens it with the usual opener record, so a
+Settings → **Help** opens it with the usual opener record, so a
 keyboard open returns focus to the Settings button.
 
 The setup step's ready screen uses the same module. `SETUP_TIPS` adds a line

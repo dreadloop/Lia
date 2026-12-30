@@ -15,12 +15,12 @@ const {
   visibleSections
 } = require("../keyboard-help-policy.js");
 
-// The guide's "## Keyboard shortcuts" section, as { title, rows: [cells] }
+// The guide's "## Help and keyboard shortcuts" section, as { title, rows: [cells] }
 // for each "###" heading and the table rows under it.
 function guideSections() {
   const guide = fs.readFileSync(path.join(__dirname, "../docs/USER_GUIDE.md"), "utf8");
-  const start = guide.indexOf("\n## Keyboard shortcuts\n");
-  assert.notEqual(start, -1, "docs/USER_GUIDE.md needs a ## Keyboard shortcuts section");
+  const start = guide.indexOf("\n## Help and keyboard shortcuts\n");
+  assert.notEqual(start, -1, "docs/USER_GUIDE.md needs a ## Help and keyboard shortcuts section");
   const end = guide.indexOf("\n## ", start + 1);
   const sections = [];
   for (const line of guide.slice(start, end === -1 ? undefined : end).split("\n")) {
@@ -48,7 +48,7 @@ test("the user guide lists the same keyboard shortcuts as the sheet", () => {
     };
   });
   assert.deepEqual(guideSections(), expected,
-    "Update keyboard-help-policy.js and the Keyboard shortcuts section of docs/USER_GUIDE.md together");
+    "Update keyboard-help-policy.js and the Help and keyboard shortcuts section of docs/USER_GUIDE.md together");
 });
 
 test("macOS keys show as symbols with spoken names; other platforms spell them out", () => {
@@ -102,7 +102,7 @@ test("rows for features that are off are hidden", () => {
   assert.ok(!actions(none).includes("Switch profiles"));
   assert.ok(!actions(none).includes("Move Search or Notes"));
   assert.ok(!actions(none).includes("Resize Search or Notes"));
-  assert.ok(actions(none).includes("Show keyboard shortcuts"));
+  assert.ok(actions(none).includes("Open Help"));
 });
 
 test("setup tips name real rows and take their keys from them", () => {
