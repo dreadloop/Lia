@@ -822,6 +822,6 @@ Assume that anything pushed is public and permanent. Before pushing:
   temporary directory and verify that the documented installation and test
   commands work from that clone.
 
-When the repository becomes public, turn on private vulnerability reporting,
-which [SECURITY.md](../SECURITY.md) relies on. Then check the README, a release
-download, and the support links while signed out.
+Keep private vulnerability reporting turned on, because
+[SECURITY.md](../SECURITY.md) relies on it. After each release, check the README,
+the release download, and the support links while signed out.

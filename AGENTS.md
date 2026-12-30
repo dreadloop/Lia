@@ -551,6 +551,8 @@ Lasting rules belong in this guide, the architecture docs, and tests.
   Scale detail to the reasoning required, not the number of files.
 - Summarize meaningful secondary changes without listing every file or
   restating the diff. Use short paragraphs or bullets as appropriate.
+- Explicitly call out changes to storage keys, the export format, permissions,
+  host access, network requests, or the online-features decision.
 
 ## Test and example data
 
