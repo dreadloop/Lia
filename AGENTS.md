@@ -120,36 +120,29 @@ draft.
 
 Search and Notes sizes change from their settings dialogs, which preview the
 draft and persist it only on Save, and by dragging a widget's edge, which
-persists on release. An edge drag moves only the edges it holds and stops at
-the grid edge and the minimum size. A resize may move the other widget but
-never resizes it. An edge drag that reaches the other widget pushes it along,
-against the held edge; once that would leave the grid, the other widget goes to
-the nearest place that clears the drag instead, where each shortcut it would
-cover counts as one more cell of distance. Its place depends only on the
-current edges, so dragging back undoes a push or a move. Only when no place
-fits it does the edge stop at it, in red. Release saves both widgets
-in one record only if both still sit where the drag started, and Escape cancels
-it. Edges draw nothing; only the resize cursor shows on them,
-and not during another drag or a selection box. Turning a widget on, resizing one,
-and shrinking the grid vacate no matching spot, so they are the deliberate
-exceptions to moving covered shortcuts only into vacated cells: those shortcuts
-move to the nearest empty cells. For a resize, the board behind the dialog shows
-where, and its status line says how many move. Growth first
-fills completely empty rows or columns beside the widget. A widget grows away
-from the other one when it can. Only when every position the resize allows
-overlaps the other widget does that widget slide, whole and in one straight
-line, just far enough to clear it; it is never resized.
-The board behind the dialog and the status line show the slide, and Save writes both widgets in one
-record only if the slide still matches the preview. A size that needs more
-empty cells than exist, or whose other widget has no such slide, is blocked,
-with the reason shown. Shrinking the grid shrinks an oversized widget to fit,
-never below its minimum, and saves that size; shortcuts that no longer fit, or
-that a widget now covers, move to the nearest empty cells by the same rule as a
-resize. Records and version 2 exports without a size keep 5×1 and 3×3, and
-imports reject out-of-range sizes. Undo after a widget move or resize, or a
-grid shrink that moved or shrank something, restores only positions, sizes, and
-for a grid shrink the grid size, and only while the stored layout still matches
-what that action left.
+persists on release. A resize may move the other widget, whole, but never
+resizes it. A widget never leaves the grid or goes below its minimum size. When
+no allowed layout fits, block the size or stop the edge, and show why.
+
+Turning a widget on, resizing one, and shrinking the grid vacate no matching
+spot, so they are the deliberate exceptions to moving covered shortcuts only
+into vacated cells: shortcuts that a widget covers, or that no longer fit, move
+to the nearest empty cells. Shrinking the grid also shrinks an oversized widget
+to fit, and saves that size.
+
+A resize preview shows every move before it commits. Save or release writes both
+widgets and the shortcuts in one record, and only if both stored widgets still
+match where the resize started and the new size still fits. An edge drag also
+saves only the moves its last preview showed.
+
+Records and version 2 exports without a size keep 5×1 and 3×3, and imports
+reject out-of-range sizes. Undo after a widget move or resize, or a grid shrink
+that moved or shrank something, restores only positions, sizes, and for a grid
+shrink the grid size, and only while the stored layout still matches what that
+action left.
+
+Read the linked section before changing which way a widget grows, where the
+other widget goes, or what an edge drag shows.
 
 (Mechanism: [ARCHITECTURE.md, Widget sizes](docs/ARCHITECTURE.md#widget-sizes).)
 
@@ -236,36 +229,32 @@ and has no Undo.
 ### New shortcut marks
 
 A shortcut the user adds shows a small blue dot (`--new-mark`) before its label
-until it is seen. Add shortcut, Add multiple shortcuts, Duplicate, link drops,
-Add page to Lia (including requests drained after no Lia tab was open), Paste,
-and Copy to (in the destination profile) mark what they add, and only after the
-add commits, so a failed add never shows a dot. Configuration imports, profile
-duplication, Undo restores, moves, drags, grid shrinks, widget reflow, and
+until it is seen. Every way of adding a shortcut, including Copy to and requests
+drained after no Lia tab was open, marks what it adds, and only after the add
+commits. Configuration imports, profile duplication, Undo restores, moves, and
 recovery never mark a shortcut new.
+
+A shortcut that Lia moves to make room shows an amber dot (`--moved-mark`) in
+the same place, in that page only. A swap of two shortcuts, imports, profile
+switches, load repairs, and Undo never add one, and a group drop marks only the
+shortcuts it displaces. Undo takes back only the marks of the action it undoes.
+A shortcut that is both new and moved shows only the blue dot.
 
 The unseen IDs live in the installation-local `liaUnseenShortcuts:v1` key,
 capped at 625 with the oldest dropped first, never in profile records, so
 marking never triggers a cross-tab profile refresh. The key is never exported
-or imported. The mark is cosmetic: its writes never delay an add, and a failed
-write is logged, never reported through `reportStorageError` or its message. A seen shortcut leaves storage but keeps its dot in that page until a
-profile switch completes or the page unloads; dragging, opening, editing, chord-selecting, or right-clicking
-one clears it at once. Every Lia tab shows dots for IDs any tab adds. An ID
-another tab removes counts as seen: its dot stays while its shortcut is on
-screen here, and goes at once if the shortcut is in another profile. A
-completed profile switch clears every seen dot and every amber dot, as a
-reload does, and keeps dots not seen yet; a failed or cancelled switch and a
-refresh of the open profile clear nothing.
+or imported, and amber marks are never stored. Marks are cosmetic: their writes
+never delay an add, and a failed write is logged, never reported through
+`reportStorageError` or its message.
 
-A shortcut that Lia moves to make room shows an amber dot (`--moved-mark`) in
-the same place, in that page only. A smaller grid, a widget resize or drop
-that moves shortcuts, turning Search or Notes on in Settings or the setup
-step, and a group drop (the shortcuts it displaces, never the group) mark what
-moved. A swap of two shortcuts, whether or not the dragged one is selected,
-imports, profile switches, load repairs, and Undo never mark. Nothing is
-stored, so a reload, another tab, or a return to the profile shows no amber dot. The acts that clear a
-new dot clear it; a later move adds marks rather than replacing them, and Undo
-takes back only the marks of the action it undoes. A shortcut that is both new
-and moved shows only the blue dot.
+A seen shortcut keeps its dot in that page until a profile switch completes or
+the page unloads. Dragging, opening, editing, chord-selecting, or right-clicking
+a shortcut clears either dot at once. A completed switch also clears every amber
+dot and keeps dots not seen yet. A failed or cancelled switch, or a refresh of
+the open profile, clears nothing.
+
+Read the linked section before changing what counts as seen or how tabs share
+marks.
 
 (Mechanism: [ARCHITECTURE.md, New shortcut marks](docs/ARCHITECTURE.md#new-shortcut-marks).)
 
