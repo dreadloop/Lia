@@ -368,11 +368,12 @@ round gets the full 30 seconds. To reproduce a suspected flake, run it with
 load alone did not trigger the failures fixed this way.
 
 The Tests workflow (`.github/workflows/test.yml`) runs every check in the release
-gate (`npm run release:check`) on GitHub Actions. It runs for each pull request,
-for each `v*` tag, and once a night for `main` if the latest commit has not been
-tested. Pushes to `main` do not start it. To test `main` sooner, start it from
-the repository's Actions tab (`gh workflow run Tests`). It does not replace
-running `npm run test:all` locally before a change is done.
+gate (`npm run release:check`) on GitHub Actions. It runs for each pull request
+and each `v*` tag. The Nightly workflow runs it for `main` once a night if the
+latest commit has not been tested. Pushes to `main` do not start it. To test
+`main` sooner, start it from the repository's Actions tab (`gh workflow run
+Tests`). It does not replace running `npm run test:all` locally before a change
+is done.
 
 One job runs everything except the browser tests, which are split across three
 more. On CI, Playwright uses two workers, because six timed out on a two-core

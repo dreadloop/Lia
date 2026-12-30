@@ -1,16 +1,13 @@
 name: Tests
 
-# Runs for pull requests, version tags, and on demand, and once a night for main
-# if its latest commit has not been tested. Pushes to main do not start a run, so
-# several pushes in a day cause at most one failure email. Together the jobs cover
-# everything in `npm run release:check`. The browser tests are split into shards
-# so that each one finishes well inside the time limit.
+# Runs for pull requests, version tags, and on demand. nightly.yml also runs it for
+# main. Together the jobs cover everything in `npm run release:check`. The browser
+# tests are split into shards so that each one finishes well inside the time limit.
 on:
   push:
     tags: ['v*']
   pull_request:
-  schedule:
-    - cron: '23 8 * * *'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -21,33 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    outputs:
-      needed: ${{ steps.check.outputs.needed }}
-
-    steps:
-      # A failed run counts as tested, so an unchanged failure is reported once.
-      - id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          needed=true
-          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            tested=$(gh run list --workflow test.yml --commit "$GITHUB_SHA" \
-              --json conclusion \
-              --jq 'map(select(.conclusion == "success" or .conclusion == "failure")) | length')
-            if [ "$tested" -gt 0 ]; then needed=false; fi
-          fi
-          echo "needed=$needed" >> "$GITHUB_OUTPUT"
-
   package:
-    needs: check
-    if: needs.check.outputs.needed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -66,8 +37,6 @@ jobs:
       - run: npm run release:verify
 
   browser:
-    needs: check
-    if: needs.check.outputs.needed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
