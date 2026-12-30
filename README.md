@@ -4,6 +4,8 @@ Lia is a local-first new-tab extension for Chromium-based browsers. It replaces
 the default new-tab page with a customizable grid of shortcuts organized into
 optional profiles.
 
+**[Try Lia in your browser](https://dreadloop.github.io/Lia/)** without installing it.
+
 Lia is plain HTML, CSS, and JavaScript packaged as a Manifest V3 extension. It
 has no build step, runtime dependencies, analytics, or tracking code.
 
