@@ -476,7 +476,8 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `tests/*.test.cjs` | Node tests for extracted policies and source-level regressions |
 | `tests/e2e/*.spec.cjs` | Playwright tests against a disposable installed extension |
 | `playwright.config.cjs` | Real-browser test configuration |
-| `scripts/*.cjs` | Syntax check, release packaging and verification, fresh-browser dev harness |
+| `scripts/*.cjs` | Syntax check, release packaging and verification, fresh-browser dev harness, web demo build |
+| `demo/` | The web demo: Lia's own files in an ordinary page, with a `chrome.*` stand-in, sample data, and a tour ([demo/README.md](demo/README.md)); never in the release package |
 
 `app.js` is intentionally dependency-free but large. Prefer extracting a
 browser-neutral policy into a small UMD-style module when it can be tested
@@ -508,14 +509,17 @@ with the globals consumed by `app.js`.
 7. Update user, architecture, data, or agent documentation when its
    claims changed. A new, removed, or changed key or hidden gesture also
    updates the Keyboard shortcuts sheet (see the invariant above).
-8. For a user-visible behavior change, add an entry of at most two short
+8. If a change adds a feature or a `chrome.*` call, or changes a control that
+   the web demo's tasks use, update `demo/tasks.js` or
+   `demo/extension-shim.js`.
+9. For a user-visible behavior change, add an entry of at most two short
    sentences under the matching feature heading in `## Unreleased` in
    `CHANGELOG.md`, with the most noticeable changes first. If it changes
    something unreleased, update that entry instead of adding another.
-9. If a change alters anything shown in a README image (`docs/images/`),
-   recapture that image in the same change following
-   [docs/images/CAPTURE.md](docs/images/CAPTURE.md), or say in the handoff
-   which image is now stale.
+10. If a change alters anything shown in a README image (`docs/images/`),
+    recapture that image in the same change following
+    [docs/images/CAPTURE.md](docs/images/CAPTURE.md), or say in the handoff
+    which image is now stale.
 
 In managed environments, run installed-extension browser tests with
 browser-launch permission on the first attempt; Chromium is known to abort in

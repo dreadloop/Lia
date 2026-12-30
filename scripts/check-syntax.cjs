@@ -8,7 +8,8 @@ const { RUNTIME_FILES } = require("./package-release.cjs");
 const root = resolve(__dirname, "..");
 const files = [
   ...RUNTIME_FILES.filter((file) => file.endsWith(".js")),
-  ...readdirSync(__dirname).filter((file) => file.endsWith(".cjs")).map((file) => `scripts/${file}`)
+  ...readdirSync(__dirname).filter((file) => file.endsWith(".cjs")).map((file) => `scripts/${file}`),
+  ...readdirSync(resolve(root, "demo"), { recursive: true }).filter((file) => /\.c?js$/.test(file)).map((file) => `demo/${file}`)
 ];
 
 for (const file of [...new Set(files)].sort()) {
@@ -20,4 +21,4 @@ for (const file of [...new Set(files)].sort()) {
   }
 }
 
-if (!process.exitCode) console.log(`Syntax checked ${new Set(files).size} runtime and release files.`);
+if (!process.exitCode) console.log(`Syntax checked ${new Set(files).size} runtime, release, and demo files.`);

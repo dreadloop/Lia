@@ -84,6 +84,19 @@ The dither tile that keeps Glass blurs from banding is a PNG data URL in
 settings and run `npm run grain:generate` rather than editing the CSS. The
 script is not included in the release package.
 
+## Web demo
+
+`npm run demo` builds Lia as an ordinary web page and opens it at
+`http://localhost:4173/`. The page uses the extension's own files, with a
+stand-in for the browser's extension APIs. A new feature needs a task in
+`demo/tasks.js`, and a new `chrome.*` call needs an entry in
+`demo/extension-shim.js`. See [demo/README.md](../demo/README.md). The demo is
+not included in the release package.
+
+The Web demo workflow (`.github/workflows/demo.yml`) builds the demo and publishes
+it to GitHub Pages when `main` changes. The repository's Pages source must be set
+to GitHub Actions.
+
 ## Automated tests
 
 The fast suite uses Node's standard-library test runner and requires no browser:
@@ -333,7 +346,9 @@ values are simulated; these checks do not replace native OS or IME testing.
 The other browser tests are split by feature, for example
 `startup-and-consent.spec.cjs`, `search-widget.spec.cjs`,
 `shortcut-drag.spec.cjs`, `profiles.spec.cjs`, and `import-export.spec.cjs`.
-Every browser test shares the disposable-browser setup in `fixtures.cjs`;
+The `demo-*.spec.cjs` tests run the web demo as an ordinary page, set up in
+`demo-fixtures.cjs`. Every other browser test shares the disposable-browser
+setup in `fixtures.cjs`;
 `page-helpers.cjs` holds common page actions such as revealing the control bar
 and adding a shortcut. Playwright runs test files in parallel and the tests in
 each file in order, so keep files to one feature: one very large file runs in
