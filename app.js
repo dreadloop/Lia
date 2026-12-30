@@ -5237,7 +5237,9 @@ function handleWidgetResizePointerMove(event) {
     resize.moved = true;
     closeFlyoutsForDrag();
     const element = widgetElement(resize.kind);
-    element.classList.add("is-resizing");
+    element.classList.add("is-resizing", "is-resize-raised");
+    // The other widget may still be raised from its own resize a moment ago.
+    widgetElement(resize.kind === "notes" ? "search" : "notes").classList.remove("is-resize-raised");
     document.documentElement.dataset.resizeCursor = resize.edge;
     document.documentElement.style.setProperty("--resize-cursor", WIDGET_RESIZE_CURSORS[resize.edge]);
     // The slots read from the drop preview's key, like a drag's.
@@ -5412,7 +5414,30 @@ function stopWidgetResize() {
   document.documentElement.style.removeProperty("--resize-cursor");
   widgetResizeSize.classList.remove("is-visible");
   state.widgetResizing = null;
-  if (resize?.moved) clearDropPreview();
+  if (resize?.moved) {
+    clearDropPreview();
+    lowerResizedWidget(resize.kind);
+  }
+}
+
+// The held widget covers the shortcuts and the other widget that slide out
+// from under its edge. One still on its way at release, or sent home by a
+// cancel, would jump on top if the widget dropped back at once, so it stays
+// raised until they land.
+async function lowerResizedWidget(kind) {
+  // A cancel sends the other widget home right after this call.
+  await null;
+  for (;;) {
+    // A newer drag of the same widget keeps it raised and lowers it itself.
+    if (state.widgetResizing?.kind === kind && state.widgetResizing.moved) return;
+    const slides = [notesWidgetElement, searchWidgetElement, shortcutList]
+      .flatMap((element) => element.getAnimations({ subtree: element === shortcutList }))
+      .filter((animation) => animation.transitionProperty === "transform");
+    if (!slides.length) break;
+    // Look again afterwards: a newer resize may have started more slides.
+    await Promise.allSettled(slides.map((animation) => animation.finished));
+  }
+  widgetElement(kind).classList.remove("is-resize-raised");
 }
 
 function hasSearchNewTabModifier(event, platform = globalThis.navigator?.userAgentData?.platform

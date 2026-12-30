@@ -1563,7 +1563,8 @@ dialog .segmented span {
 
 /* A shortcut sliding to a new cell, or a duplicate sliding out of its
    original, passes over widgets (z-index 2), even one that is sliding itself,
-   but under drop previews and a dragged shortcut. Sliding widgets share this
+   but under drop previews, a dragged shortcut, and a widget being dragged or
+   resized by its edge. Sliding widgets share this
    layer, and the shortcut list comes after them in the grid, so a sliding
    shortcut stays on top. It returns to the resting layer once it lands. */
 .tile:is(.is-sliding, .is-emerging) {
@@ -2479,6 +2480,14 @@ textarea::placeholder {
 .notes-widget.is-resizing.is-resize-stopped,
 .search-widget.is-resizing.is-resize-stopped .search-widget-form {
   border-color: rgba(255, 107, 107, 0.7);
+}
+
+/* The widget in hand stays over the shortcuts and the other widget sliding out
+   of its way (z-index 3), as a dragged widget does, but under its size label
+   (5). It outranks its own .is-sliding layer, which a left or top edge sets,
+   and yields to .dragging when a move starts before the slides land. */
+:is(.notes-widget, .search-widget).is-resize-raised:not(.dragging) {
+  z-index: 4;
 }
 
 /* A resize snaps the widget a cell at a time and eases between cells. */

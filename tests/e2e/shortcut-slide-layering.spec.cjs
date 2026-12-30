@@ -142,3 +142,189 @@ test("Search sliding home across Notes after a blocked drop passes above Notes",
   await finishHeldSlide(liaPage, "#searchWidget");
   await expect(search).not.toHaveClass(/is-sliding/);
 });
+
+// Notes 2×2 in the top-left corner with one shortcut beside it, or Search 4
+// wide in the top row with one shortcut at its right end. Growing the widget
+// one column to the right covers the shortcut, whose nearest free cell is the
+// next one along.
+async function placeBesideWidget(page, widget) {
+  const id = await page.evaluate(async (widget) => {
+    const width = widget === "notes" ? 2 : 4;
+    const id = crypto.randomUUID();
+    await persistWidgetLayout({
+      tiles: [{
+        id, title: "Beside", url: "https://beside.example/",
+        iconMode: "monogram", image: "", x: width, y: 0
+      }],
+      searchWidget: { ...state.searchWidget, enabled: widget === "search", x: 0, y: 0, width: 4 },
+      notesWidget: { ...state.notesWidget, enabled: widget === "notes", x: 0, y: 0, width: 2, height: 2 }
+    });
+    suppressPositionTransitionsUntilPaint();
+    renderSearchWidget();
+    renderNotesWidget();
+    renderTiles();
+    return id;
+  }, widget);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  return id;
+}
+
+for (const { widget, selector } of [
+  { widget: "Search", selector: "#searchWidget" },
+  { widget: "Notes", selector: "#notesWidget" }
+]) {
+  for (const end of ["release", "Escape"]) {
+    test(`a shortcut slips out from under ${widget} while its edge is dragged, through ${end}`, async ({ liaPage }) => {
+      const id = await placeBesideWidget(liaPage, widget.toLowerCase());
+      const tile = `.tile[data-id="${id}"]`;
+      // Whether the widget's layer is over the shortcut's right now.
+      const widgetOnTop = () => liaPage.evaluate(({ tile, selector }) => {
+        const layer = (element) => Number(getComputedStyle(document.querySelector(element)).zIndex);
+        return document.querySelector(tile).classList.contains("is-sliding") && layer(selector) > layer(tile);
+      }, { tile, selector });
+      const { edge, stride } = await liaPage.evaluate((selector) => {
+        const box = document.querySelector(selector === "#searchWidget" ? "#searchForm" : selector).getBoundingClientRect();
+        const { cell, gap } = gridMetrics();
+        return { edge: { x: box.right - 2, y: box.top + box.height / 2 }, stride: cell + gap };
+      }, selector);
+      await holdNextSlide(liaPage, tile, 0.2);
+      await liaPage.mouse.move(edge.x, edge.y);
+      await liaPage.mouse.down();
+      await liaPage.mouse.move(edge.x + stride, edge.y, { steps: 8 });
+      await expect.poll(() => liaPage.evaluate(() => globalThis.heldSlide === true)).toBe(true);
+      await expect(liaPage.locator(selector)).toHaveClass(/is-resizing/);
+      expect(await widgetOnTop()).toBe(true);
+
+      if (end === "release") await liaPage.mouse.up();
+      else await liaPage.keyboard.press("Escape");
+      await expect(liaPage.locator(selector)).not.toHaveClass(/is-resizing/);
+      expect(await widgetOnTop()).toBe(true);
+
+      // Once it lands, the widget returns to its resting layer.
+      await finishHeldSlide(liaPage, tile);
+      await expect(liaPage.locator(selector)).not.toHaveClass(/is-resize-raised/);
+      await expect(liaPage.locator(tile)).not.toHaveClass(/is-sliding/);
+      if (end === "Escape") await liaPage.mouse.up();
+    });
+  }
+}
+
+const layerOf = (page, selector) => page.evaluate(
+  (selector) => Number(getComputedStyle(document.querySelector(selector)).zIndex), selector
+);
+
+// Drags the widget's right edge one column to the right and keeps holding it.
+async function growRight(page, selector) {
+  const { x, y, stride } = await page.evaluate((selector) => {
+    const box = document.querySelector(selector === "#searchWidget" ? "#searchForm" : selector).getBoundingClientRect();
+    const { cell, gap } = gridMetrics();
+    return { x: box.right - 2, y: box.top + box.height / 2, stride: cell + gap };
+  }, selector);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + stride, y, { steps: 8 });
+  await expect(page.locator(selector)).toHaveClass(/is-resizing/);
+}
+
+const waitForHeldSlide = (page) => expect
+  .poll(() => page.evaluate(() => globalThis.heldSlide === true)).toBe(true);
+
+// Notes 2×2 in the top-left corner with Search 4 wide right beside it.
+async function placeWidgetsSideBySide(page) {
+  await page.evaluate(async () => {
+    await persistWidgetLayout({
+      tiles: [],
+      searchWidget: { ...state.searchWidget, enabled: true, x: 2, y: 0, width: 4 },
+      notesWidget: { ...state.notesWidget, enabled: true, x: 0, y: 0, width: 2, height: 2 }
+    });
+    suppressPositionTransitionsUntilPaint();
+    renderSearchWidget();
+    renderNotesWidget();
+    renderTiles();
+  });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+test("a widget pushed by an edge drag stays under the resized one after release", async ({ liaPage }) => {
+  await placeWidgetsSideBySide(liaPage);
+  await holdNextSlide(liaPage, "#searchWidget", 0.2);
+  await growRight(liaPage, "#notesWidget");
+  await waitForHeldSlide(liaPage);
+  await liaPage.mouse.up();
+  await expect(liaPage.locator("#notesWidget")).not.toHaveClass(/is-resizing/);
+  await expect(liaPage.locator("#searchWidget")).toHaveClass(/is-sliding/);
+  expect(await layerOf(liaPage, "#notesWidget")).toBeGreaterThan(await layerOf(liaPage, "#searchWidget"));
+  await finishHeldSlide(liaPage, "#searchWidget");
+  await expect(liaPage.locator("#notesWidget")).not.toHaveClass(/is-resize-raised/);
+});
+
+test("a widget pushed by an edge drag slides home under the resized one after Escape", async ({ liaPage }) => {
+  await placeWidgetsSideBySide(liaPage);
+  await growRight(liaPage, "#notesWidget");
+  await expect(liaPage.locator("#searchWidget")).toHaveClass(/is-pushed/);
+  await expect(liaPage.locator("#searchWidget")).not.toHaveClass(/is-sliding/);
+  await holdNextSlide(liaPage, "#searchWidget", 0.2);
+  await liaPage.keyboard.press("Escape");
+  await waitForHeldSlide(liaPage);
+  expect(await layerOf(liaPage, "#notesWidget")).toBeGreaterThan(await layerOf(liaPage, "#searchWidget"));
+  await finishHeldSlide(liaPage, "#searchWidget");
+  await expect(liaPage.locator("#notesWidget")).not.toHaveClass(/is-resize-raised/);
+  await liaPage.mouse.up();
+});
+
+test("a widget moved before its own resize settles stays over the drop target", async ({ liaPage }) => {
+  // The shortcut held mid-slide keeps Notes raised after the release.
+  const id = await placeBesideWidget(liaPage, "notes");
+  const tile = `.tile[data-id="${id}"]`;
+  await holdNextSlide(liaPage, tile, 0.2);
+  await growRight(liaPage, "#notesWidget");
+  await waitForHeldSlide(liaPage);
+  await liaPage.mouse.up();
+  await expect(liaPage.locator("#notesWidget")).toHaveClass(/is-resize-raised/);
+
+  const handle = await liaPage.locator("#notesConfigButton").boundingBox();
+  await liaPage.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await liaPage.mouse.down();
+  await liaPage.mouse.move(handle.x + handle.width / 2, handle.y + 120, { steps: 6 });
+  await expect(liaPage.locator("#notesWidget")).toHaveClass(/dragging/);
+  // Over the drop target, which shares the raised layer.
+  expect(await layerOf(liaPage, "#notesWidget")).toBe(6);
+  await liaPage.keyboard.press("Escape");
+  await liaPage.mouse.up();
+});
+
+test("a widget still raised from its own resize goes under the next one resized", async ({ liaPage }) => {
+  // Notes covers the first shortcut, which slides below it because the second
+  // one fills the next cell. Search then pushes Notes only onto the second, so
+  // the first one's held slide goes on and keeps Notes raised.
+  const id = await liaPage.evaluate(() => crypto.randomUUID());
+  await placeWidgetsSideBySide(liaPage);
+  await liaPage.evaluate(async (id) => {
+    const shortcut = (id, x) => ({
+      id, title: "Beside", url: `https://beside-${x}.example/`,
+      iconMode: "monogram", image: "", x, y: 1
+    });
+    await persistWidgetLayout({
+      tiles: [shortcut(id, 6), shortcut(crypto.randomUUID(), 7)],
+      searchWidget: { ...state.searchWidget, x: 0 },
+      notesWidget: { ...state.notesWidget, x: 4 }
+    });
+    suppressPositionTransitionsUntilPaint();
+    renderSearchWidget();
+    renderNotesWidget();
+    renderTiles();
+  }, id);
+  await liaPage.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const tile = `.tile[data-id="${id}"]`;
+  await holdNextSlide(liaPage, tile, 0.2);
+  await growRight(liaPage, "#notesWidget");
+  await waitForHeldSlide(liaPage);
+  await liaPage.mouse.up();
+  await expect(liaPage.locator("#notesWidget")).toHaveClass(/is-resize-raised/);
+
+  await growRight(liaPage, "#searchWidget");
+  await expect(liaPage.locator("#notesWidget")).toHaveClass(/is-pushed/);
+  expect(await layerOf(liaPage, "#searchWidget")).toBeGreaterThan(await layerOf(liaPage, "#notesWidget"));
+  await liaPage.keyboard.press("Escape");
+  await liaPage.mouse.up();
+});

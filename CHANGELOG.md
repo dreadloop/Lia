@@ -37,7 +37,7 @@
 - Empty cells show as soft slots and the drop target glows, instead of lines across the whole grid.
 - When the grid is larger than the window, dragging near the window's edge scrolls it.
 - A smaller grid moves each shortcut that no longer fits to the nearest empty cell, and shrinks Search or Notes if needed. It no longer warns about widgets that are hidden.
-- Moving shortcuts slide over Search and Notes instead of behind them, and swapped shortcuts slide in both directions.
+- Moving shortcuts slide over Search and Notes instead of behind them, except while you hold the widget by dragging it or its edge. Swapped shortcuts slide in both directions.
 - Resizing the window during a drag keeps the item and its drop target under the pointer.
 - The **Columns** and **Rows** sliders keep keyboard focus after each step. Leaving one before its change is saved puts the saved size back.
 

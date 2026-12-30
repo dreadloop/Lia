@@ -642,7 +642,12 @@ widgets, the other one where the step put it or at its own place,
 `dropPreviewKey` "resize" shows the empty-cell slots, which read both widgets
 through `resizingWidgetPreview`. A moved widget carries `is-pushed`, which
 brightens its outline like the resizing widget's, and slides on its own
-transform transition, passing over shortcuts as `is-sliding`. A pill (`#widgetResizeSize`, styled
+transform transition, passing over shortcuts as `is-sliding`. The resizing
+widget carries `is-resize-raised`, which puts it above both, so shortcuts slip
+out from under its edge as they do under a dragged widget. `lowerResizedWidget`
+removes the class after a release or cancel once every shortcut and widget
+still sliding has landed, so none jumps on top partway. Size steps in the
+settings dialog do not raise the widget. A pill (`#widgetResizeSize`, styled
 like the grid size label) straddles the middle of the widget's top outline,
 the Notes card's top edge or the top of the Search bar: "4 × 3" for Notes,
 "Width 6" for Search, then what moves ("Moves Search and 2", "Moves 3"), or
@@ -847,11 +852,12 @@ reconciliation pass.
 
 Items on the board stack in these layers, top to bottom: menus, flyouts, and
 dialogs; a dragged widget (z-index 6) and a dragged shortcut (5); drop targets
-(4); shortcuts sliding between cells and widgets sliding (3); resting
-widgets (2); resting shortcuts (1); and the grid preview's slots and tray (0).
+and a widget whose edge is being dragged (4); shortcuts sliding between cells
+and widgets sliding (3); resting widgets (2); resting shortcuts (1); and the grid preview's slots and tray (0).
 While a shortcut, Search, or Notes runs a transform transition, it carries
 `is-sliding`, which lifts it to layer 3, so a shortcut never slides behind a
-widget and a widget never slides behind the other one. Sliding shortcuts and
+widget and a widget never slides behind the other one, except behind a widget
+the pointer holds: whatever is held is on top. Sliding shortcuts and
 widgets share that layer, and `#shortcutList` follows both widgets in `#grid`,
 so a sliding shortcut stays above a sliding widget. `trackSlidingGridItem`
 sets the class from the `transitionrun`, `transitionend`, and
