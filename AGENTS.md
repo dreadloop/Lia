@@ -537,6 +537,21 @@ One-off audit and cross-agent review reports are local handoff artifacts. They
 are git-ignored and must never be committed or added to the documentation index.
 Lasting rules belong in this guide, the architecture docs, and tests.
 
+## Interface copy
+
+- These rules cover the extension, the web demo, and the store listing.
+- Use the exact label of each control, and one name per thing: shortcut,
+  widget, profile, Search, Notes, Online features.
+- Give one action per sentence and start with the verb: "Drag", "Select",
+  "Press", "Open".
+- Do not reassure, sell, joke, or describe the interface itself. "Type in the
+  note. It saves automatically." is right; "This is a real note. Type in it."
+  is not.
+- Mention saving or privacy only where it affects a choice, and say exactly
+  what is stored or sent.
+- Read new copy in the rendered interface, beside its neighbors, before
+  handing it over.
+
 ## Writing tests
 
 - Prefer behavioral tests; add a source-text assertion only for a negative
