@@ -230,8 +230,9 @@
     openForReal(url.href);
   });
 
+  // Chrome already has its own `chrome` here, and it can be replaced but not
+  // made configurable, so asking for that would throw.
   Object.defineProperty(globalThis, "chrome", {
-    configurable: true,
     writable: true,
     value: {
       runtime: {

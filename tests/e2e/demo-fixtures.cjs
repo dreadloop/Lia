@@ -21,6 +21,10 @@ const test = base.extend({
     }
   }, { scope: "worker" }],
 
+  // The full browser gives pages a `chrome` object, as a visitor's does. The
+  // default headless shell does not, which hides failures to replace it.
+  channel: ["chromium", { scope: "worker" }],
+
   viewport: { width: 1440, height: 900 },
   colorScheme: "light",
   permissions: ["clipboard-read", "clipboard-write"],
