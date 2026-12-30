@@ -9,9 +9,9 @@ module.exports = defineConfig({
   // layout and fail under the extra load of splitting them. Six
   // browsers timed out on a two-core GitHub runner, so CI uses two.
   workers: process.env.CI ? 2 : 6,
-  // CI is the release check on a slow runner, where some timing-heavy
-  // tests can fail by chance. One retry keeps that from blocking a release; the
-  // report lists such tests as flaky. Local runs never retry.
+  // CI runs on a slow runner, where some timing-heavy tests can fail by
+  // chance. One retry keeps that from failing the whole run; the report lists
+  // such tests as flaky. Local runs never retry.
   retries: process.env.CI ? 1 : 0,
   timeout: 30_000,
   expect: {

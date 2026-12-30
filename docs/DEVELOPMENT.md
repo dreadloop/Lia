@@ -367,17 +367,20 @@ round gets the full 30 seconds. To reproduce a suspected flake, run it with
 `--repeat-each` while a full `npm run test:e2e` runs beside it; busy-loop CPU
 load alone did not trigger the failures fixed this way.
 
-The GitHub Actions workflow runs every check in the release gate
-(`npm run release:check`) when a `v*` tag is pushed, or when started from the
-repository's Actions tab (`gh workflow run Tests`). One job runs everything
-except the browser tests, which are split across three more. Ordinary pushes and
-pull requests do not run it, because the browser tests take 35 to 45 runner
-minutes; run `npm run test:all` locally instead. On CI, Playwright uses two
-workers, because six timed out on a two-core runner, and retries a failed
-browser test once. A test that passes only on the retry is reported as flaky;
-check the run's flaky list before publishing a release, and fix any test that
-keeps appearing there. Local runs never retry. The workflow retains Playwright
-screenshots and traces for 14 days when a browser test fails.
+The Tests workflow (`.github/workflows/test.yml`) runs every check in the release
+gate (`npm run release:check`) on GitHub Actions. It runs for each pull request,
+for each `v*` tag, and once a night for `main` if the latest commit has not been
+tested. Pushes to `main` do not start it. To test `main` sooner, start it from
+the repository's Actions tab (`gh workflow run Tests`). It does not replace
+running `npm run test:all` locally before a change is done.
+
+One job runs everything except the browser tests, which are split across three
+more. On CI, Playwright uses two workers, because six timed out on a two-core
+runner, and retries a failed browser test once. A test that passes only on the
+retry is reported as flaky; check the run's flaky list before publishing a
+release, and fix any test that keeps appearing there. Local runs never retry.
+The workflow retains Playwright screenshots and traces for 14 days when a
+browser test fails.
 
 Coverage percentages currently describe only directly imported policy modules.
 Functions evaluated from `app.js` and real-browser execution are not included,
@@ -832,10 +835,10 @@ Assume that anything pushed is public and permanent. Before pushing:
   inventory. Include runtime files, tests, development scripts, the lockfile,
   license, maintained documentation, and the CI workflow.
 - Inspect the remote configuration, push only the intended branch or tags, and
-  confirm the uploaded commit. Ordinary pushes do not run GitHub Actions; start
-  the Tests workflow manually when you need a CI result. Clone into a fresh
-  temporary directory and verify that the documented installation and test
-  commands work from that clone.
+  confirm the uploaded commit. A push to `main` does not start the Tests
+  workflow; start it manually when you need a result before the nightly run.
+  Clone into a fresh temporary directory and verify that the documented
+  installation and test commands work from that clone.
 
 Keep private vulnerability reporting turned on, because
 [SECURITY.md](../SECURITY.md) relies on it. After each release, check the README,
