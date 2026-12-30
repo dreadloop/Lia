@@ -205,8 +205,10 @@ test("the provider menu keeps a gap from the bar, below it and above it", async 
     await persistWidgetLayout({ searchWidget: { ...state.searchWidget, y: gridBounds().rows - 1 } });
     renderSearchWidget();
     renderTiles();
+    // The menu is placed where the bar is when it opens. is-sliding is added a
+    // frame after the slide begins, so wait for the slide itself.
+    await Promise.all(searchWidgetElement.getAnimations().map((slide) => slide.finished));
   });
-  await expect(liaPage.locator("#searchWidget")).not.toHaveClass(/is-sliding/);
   await liaPage.locator("#searchModeButton").click();
   await expect(liaPage.locator("#searchProviderMenu")).toBeVisible();
   expect((await gaps()).above).toBeGreaterThan(3);
