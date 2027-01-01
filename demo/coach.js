@@ -188,7 +188,7 @@ export function createCoach({ lia, tasks, onChange, onTried, onMore, onInstall, 
     step.classList.add("is-done");
     step.replaceChildren(svg('<path d="m5 12.500 4.500 4.500L19 7.500"/>', 26));
     byId("coachTitle").textContent = "Tour complete";
-    byId("coachText").textContent = "Your changes are saved in this browser. Things to try covers the rest of the features.";
+    byId("coachText").textContent = `${lia.isTemporary ? "" : "Your changes are saved in this browser. "}Things to try covers the rest of the features.`;
     byId("coachLink").hidden = back.hidden = true;
     action.hidden = false;
     action.textContent = "Install Lia";

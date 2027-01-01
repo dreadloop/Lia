@@ -5,163 +5,137 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Lia: a new tab page you arrange yourself</title>
-    <meta name="description" content="Shortcuts, search, and notes on a grid you control. Try the real thing in your browser, without installing it.">
+    <meta name="description" content="Shortcuts, search, and notes on a grid you control. Try it in your browser without installing it.">
     <meta name="color-scheme" content="light dark">
     <link rel="icon" href="icon32.png">
     <link rel="stylesheet" href="demo.css">
     <script src="demo.js" type="module"></script>
+    <noscript><style>.window-tools { display: none; }</style></noscript>
   </head>
   <body>
-    <header class="site-header">
-      <a class="brand" href="#top"><img src="icon128.png" width="28" height="28" alt=""><span>Lia</span></a>
-      <nav aria-label="Page">
-        <a href="#try">Things to try</a>
-        <a href="#privacy">Privacy</a>
-        <a href="https://github.com/dreadloop/Lia" target="_blank" rel="noopener">GitHub</a>
-      </nav>
-      <a class="button" href="#install">Install Lia</a>
-    </header>
-
-    <main id="top">
-      <section class="hero" aria-labelledby="headline">
-        <div>
-          <h1 id="headline">A new tab page you arrange yourself</h1>
-          <p class="lead for-desktop">Shortcuts, search, and notes on a grid you control. <span id="leadStatus">This is the full extension, running in this page.</span></p>
-          <p class="lead for-phone">Shortcuts, search, and notes on a grid you control. Lia runs in desktop browsers. Open this page on a computer to use it.</p>
-        </div>
-        <div class="hero-actions for-desktop">
-          <button class="button primary" type="button" data-start-tour><span data-tour-label>Take the tour</span></button>
-          <small>7 steps, about 2 minutes</small>
-        </div>
-      </section>
-
-      <section class="stage" id="demo" aria-label="Lia demo">
-        <div class="window" id="demoWindow">
-          <div class="window-bar">
-            <div class="tabs" id="tabs">
-              <span class="tab is-current"><img src="icon32.png" width="16" height="16" alt=""><span>New Tab</span></span>
-            </div>
-            <div class="window-tools for-desktop">
-              <button class="tool tool-tour" type="button" data-start-tour><span data-tour-label>Take the tour</span></button>
-              <button class="tool" type="button" id="openTryList">Things to try</button>
-              <button class="tool" type="button" id="openReset">Reset</button>
-              <a class="tool tool-install" href="#install">Install Lia</a>
-              <button class="tool tool-icon" type="button" id="fillButton" aria-pressed="false" aria-label="Fill the window" title="Fill the window">
-                <svg class="icon-fill" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>
-                <svg class="icon-shrink" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/></svg>
-              </button>
-            </div>
+    <main>
+      <h1 class="visually-hidden for-desktop">Lia, a new tab page you arrange yourself</h1>
+      <header class="intro for-phone">
+        <p class="brand"><img src="icon128.png" width="28" height="28" alt="">Lia</p>
+        <h1>A new tab page you arrange yourself</h1>
+        <p>Shortcuts, search, and notes on a grid you control. Lia runs in desktop browsers. Open this page on a computer to use it.</p>
+      </header>
+      <div class="window" id="demoWindow">
+        <div class="window-bar">
+          <div class="tabs" id="tabs">
+            <span class="tab is-current"><img src="icon32.png" width="16" height="16" alt=""><span>New Tab</span></span>
           </div>
-          <div class="window-body" id="windowBody">
-            <iframe id="liaFrame" src="lia.html" title="Lia" allow="clipboard-read; clipboard-write"></iframe>
-            <div class="guides" id="guides" aria-hidden="true">
-              <svg class="hint-pointer" id="hintPointer" width="26" height="30" viewBox="0 0 26 30"><path d="M3 2v21l5.600-5 3.700 8.600 4.200-1.800-3.700-8.400H21z"/></svg>
-            </div>
-            <p class="window-note" id="windowNote" role="status" hidden></p>
-            <p class="window-error" id="windowError" hidden>The demo did not start. <button class="link-button" type="button" id="retryDemo">Load it again</button></p>
-          </div>
-          <div class="coach" id="coach" role="region" aria-label="Guide" tabindex="-1" hidden>
-            <span class="coach-step" id="coachStep"></span>
-            <div class="coach-copy" aria-live="polite" aria-atomic="true">
-              <strong id="coachTitle"></strong>
-              <p id="coachText"></p>
-            </div>
-            <a class="coach-link" id="coachLink" href="https://openlibrary.org/" draggable="true" hidden><img src="media/library.webp" width="28" height="28" alt="" draggable="false">Open Library</a>
-            <button class="button" type="button" id="coachAction" hidden></button>
-            <div class="coach-actions">
-              <button class="button subtle" type="button" id="coachBack">Back</button>
-              <button class="button" type="button" id="coachNext">Skip step</button>
-              <button class="tool tool-icon" type="button" id="coachEnd" aria-label="End the tour" title="End the tour">
-                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-              </button>
-            </div>
+          <div class="window-tools for-desktop">
+            <button class="tool" type="button" data-start-tour><span data-tour-label>Take the tour</span></button>
+            <button class="tool" type="button" data-open="try" id="openTryList">Things to try</button>
+            <button class="tool" type="button" id="openReset">Reset</button>
+            <button class="tool tool-install" type="button" data-open="install">Install Lia</button>
           </div>
         </div>
-        <div class="phone-controls for-phone">
-          <div class="phone-profiles" id="phoneProfiles" role="group" aria-label="Profile shown above"></div>
-          <button class="button primary" type="button" id="shareButton">Send this page to your computer</button>
-          <p class="phone-status" id="shareStatus" role="status"></p>
+        <div class="window-body" id="windowBody">
+          <iframe id="liaFrame" src="lia.html" title="Lia" allow="clipboard-read; clipboard-write"></iframe>
+          <div class="guides" id="guides" aria-hidden="true">
+            <svg class="hint-pointer" id="hintPointer" width="26" height="30" viewBox="0 0 26 30"><path d="M3 2v21l5.600-5 3.700 8.600 4.200-1.800-3.700-8.400H21z"/></svg>
+          </div>
+          <p class="window-note" id="windowNote" role="status" hidden></p>
+          <p class="window-error" id="windowError" hidden>The demo did not start. <button class="link-button" type="button" id="retryDemo">Load it again</button></p>
         </div>
-      </section>
-
-      <section class="band for-desktop" id="try" aria-labelledby="tryTitle">
-        <div class="band-head">
-          <h2 id="tryTitle">Things to try</h2>
-          <p>Select one for instructions. <span data-try-progress></span></p>
+        <div class="coach" id="coach" role="region" aria-label="Guide" tabindex="-1" hidden>
+          <span class="coach-step" id="coachStep"></span>
+          <div class="coach-copy" aria-live="polite" aria-atomic="true">
+            <strong id="coachTitle"></strong>
+            <p id="coachText"></p>
+          </div>
+          <a class="coach-link" id="coachLink" href="https://openlibrary.org/" draggable="true" hidden><img src="media/library.webp" width="28" height="28" alt="" draggable="false">Open Library</a>
+          <button class="button" type="button" id="coachAction" hidden></button>
+          <div class="coach-actions">
+            <button class="button subtle" type="button" id="coachBack">Back</button>
+            <button class="button" type="button" id="coachNext">Skip step</button>
+            <button class="tool tool-icon" type="button" id="coachEnd" aria-label="End the tour" title="End the tour">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
         </div>
-        <div class="try-list" data-try-list></div>
-      </section>
-
-      <section class="band" id="limits" aria-labelledby="limitsTitle">
-        <div class="band-head">
-          <h2 id="limitsTitle">Only in the installed version</h2>
-          <p>A web page can't do these, so they are shown as animations.</p>
-        </div>
-        <div class="limits">
-          <figure class="scene" data-scene>
-            <div class="scene-stage" role="img" aria-label="Animation: a new browser tab opens and shows Lia.">
-              <div class="mini mini-newtab">
-                <div class="mini-bar"><i class="mini-tab"></i><i class="mini-tab is-new"></i><i class="mini-plus">+</i></div>
-                <div class="mini-page"><b></b><b></b><b></b><b></b></div>
-                <div class="mini-lia"><em></em><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-              </div>
-              <svg class="scene-pointer" width="20" height="23" viewBox="0 0 26 30"><path d="M3 2v21l5.600-5 3.700 8.600 4.200-1.800-3.700-8.400H21z"/></svg>
-            </div>
-            <figcaption><strong>Opens in every new tab</strong><span>Lia replaces your browser's new tab page.</span> <button class="link-button" type="button" data-replay>Replay</button></figcaption>
-          </figure>
-          <figure class="scene" data-scene>
-            <div class="scene-stage" role="img" aria-label="Animation: right-clicking a web page and choosing Add page to Lia adds a shortcut with a blue dot.">
-              <div class="mini mini-addpage">
-                <div class="mini-bar"><i class="mini-tab"></i></div>
-                <div class="mini-page"><b></b><b></b><b></b><b></b></div>
-                <div class="mini-menu"><span>Back</span><span>Reload</span><span class="is-lia">Add page to Lia</span></div>
-                <div class="mini-lia"><em></em><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="is-added"></i></div>
-              </div>
-              <svg class="scene-pointer" width="20" height="23" viewBox="0 0 26 30"><path d="M3 2v21l5.600-5 3.700 8.600 4.200-1.800-3.700-8.400H21z"/></svg>
-            </div>
-            <figcaption><strong>Adds the page you're viewing</strong><span>Right-click a page and choose Add page to Lia.</span> <button class="link-button" type="button" data-replay>Replay</button></figcaption>
-          </figure>
-        </div>
-        <ul class="limit-notes">
-          <li><strong>Names and icons for any site.</strong> Lia looks these up when you add a shortcut. The demo includes them only for its sample sites.</li>
-          <li><strong>Your browser's search engine.</strong> Lia uses it by default.<span class="for-desktop"> The demo uses DuckDuckGo.</span></li>
-          <li class="for-desktop"><strong>Background tabs.</strong> In the demo, they appear above Lia. Select one to visit the site.</li>
-        </ul>
-      </section>
-
-      <section class="band" id="privacy" aria-labelledby="privacyTitle">
-        <div class="band-head"><h2 id="privacyTitle">Privacy</h2></div>
-        <ul class="facts">
-          <li><strong>Stored on your computer.</strong> Lia has no accounts, servers, analytics, or ads. The demo also saves only in your browser.</li>
-          <li><strong>Online features are optional.</strong> Lia asks before it looks up names, icons, or images. Shortcuts, notes, and your browser's search work without them.</li>
-          <li><strong>Open source.</strong> The code is <a href="https://github.com/dreadloop/Lia" target="_blank" rel="noopener">on GitHub</a> under the MIT license. See the <a href="https://github.com/dreadloop/Lia/blob/main/docs/PRIVACY.md" target="_blank" rel="noopener">privacy policy</a>.</li>
-        </ul>
-      </section>
-
-      <section class="band" id="install" aria-labelledby="installTitle">
-        <div class="band-head">
-          <h2 id="installTitle" tabindex="-1">Install Lia</h2>
-          <p id="installSupport">Lia works in Chrome, Edge, Brave, and other Chromium browsers on a computer. It is free.</p>
-          <p>It is not in the Chrome Web Store, so you install it manually.</p>
-        </div>
-        <ol class="steps">
-          <li><strong>Download it.</strong> Get the file named <code>lia</code> and a version number, ending in <code>.zip</code>, and unzip it. Keep the folder. Lia runs from it.</li>
-          <li><strong>Open your extensions page.</strong> Type <code id="extensionsAddress">chrome://extensions</code> in the address bar and turn on <strong>Developer mode</strong>.</li>
-          <li><strong>Load it.</strong> Select <strong>Load unpacked</strong>, choose the unzipped folder, and open a new tab.</li>
-        </ol>
-        <a class="button primary" href="https://github.com/dreadloop/Lia/releases/latest" target="_blank" rel="noopener">Download from GitHub</a>
-      </section>
+      </div>
+      <div class="phone-controls for-phone">
+        <div class="phone-profiles" id="phoneProfiles" role="group" aria-label="Profile shown above"></div>
+        <button class="button primary" type="button" id="shareButton">Send this page to your computer</button>
+        <p class="phone-status" id="shareStatus" role="status"></p>
+        <p class="phone-links">
+          <button class="link-button" type="button" data-open="install">Install Lia</button>
+          <button class="link-button" type="button" data-open="privacy">Privacy</button>
+          <a href="https://github.com/dreadloop/Lia" target="_blank" rel="noopener">GitHub</a>
+        </p>
+      </div>
     </main>
 
-    <footer class="site-footer"><span>Lia is open source under the MIT license.</span><a href="https://github.com/dreadloop/Lia/issues" target="_blank" rel="noopener">Report a problem</a></footer>
-
-    <dialog class="sheet" id="tryDialog" aria-labelledby="tryDialogTitle">
+    <dialog class="sheet" id="tryDialog" aria-labelledby="tryTitle">
       <div class="sheet-head">
-        <h2 id="tryDialogTitle">Things to try</h2>
-        <span class="sheet-progress" data-try-progress></span>
+        <h2 id="tryTitle" tabindex="-1" autofocus>Things to try</h2>
+        <span class="sheet-progress" id="tryProgress"></span>
         <button class="tool tool-icon" type="button" data-close aria-label="Close" title="Close"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
-      <div class="try-list" data-try-list></div>
+      <p class="sheet-lead">Select one for instructions.</p>
+      <div class="try-list" id="tryList"></div>
+    </dialog>
+
+    <dialog class="sheet" id="installDialog" aria-labelledby="installTitle">
+      <div class="sheet-head">
+        <h2 id="installTitle" tabindex="-1" autofocus>Install Lia</h2>
+        <button class="tool tool-icon" type="button" data-close aria-label="Close" title="Close"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <p class="sheet-lead"><span id="installSupport">Lia works in Chrome, Edge, Brave, and other Chromium browsers on a computer. It is free.</span> It is not in the Chrome Web Store, so you install it manually.</p>
+      <ol class="steps">
+        <li><strong>Download it.</strong> Get the <code>.zip</code> file that starts with <code>lia</code>, then unzip it. Keep the folder. Lia runs from it.
+          <a class="button primary" href="https://github.com/dreadloop/Lia/releases/latest" target="_blank" rel="noopener">Download from GitHub</a></li>
+        <li><strong>Open your extensions page.</strong> Type <code id="extensionsAddress">chrome://extensions</code> in the address bar and turn on <strong>Developer mode</strong>.</li>
+        <li><strong>Load it.</strong> Select <strong>Load unpacked</strong>, choose the unzipped folder, and open a new tab.</li>
+      </ol>
+
+      <h3>Only in the installed version</h3>
+      <div class="limits">
+        <figure class="scene" data-scene>
+          <div class="scene-stage" role="img" aria-label="Animation: a new browser tab opens and shows Lia.">
+            <div class="mini mini-newtab">
+              <div class="mini-bar"><i class="mini-tab"></i><i class="mini-tab is-new"></i><i class="mini-plus">+</i></div>
+              <div class="mini-page"><b></b><b></b><b></b><b></b></div>
+              <div class="mini-lia"><em></em><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+            <svg class="scene-pointer" width="20" height="23" viewBox="0 0 26 30"><path d="M3 2v21l5.600-5 3.700 8.600 4.200-1.800-3.700-8.400H21z"/></svg>
+          </div>
+          <figcaption><strong>Opens in every new tab</strong><span>Lia replaces your browser's new tab page.</span> <button class="link-button" type="button" data-replay>Replay</button></figcaption>
+        </figure>
+        <figure class="scene" data-scene>
+          <div class="scene-stage" role="img" aria-label="Animation: right-clicking a web page and choosing Add page to Lia adds a shortcut with a blue dot.">
+            <div class="mini mini-addpage">
+              <div class="mini-bar"><i class="mini-tab"></i></div>
+              <div class="mini-page"><b></b><b></b><b></b><b></b></div>
+              <div class="mini-menu"><span>Back</span><span>Reload</span><span class="is-lia">Add page to Lia</span></div>
+              <div class="mini-lia"><em></em><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="is-added"></i></div>
+            </div>
+            <svg class="scene-pointer" width="20" height="23" viewBox="0 0 26 30"><path d="M3 2v21l5.600-5 3.700 8.600 4.200-1.800-3.700-8.400H21z"/></svg>
+          </div>
+          <figcaption><strong>Adds the page you're viewing</strong><span>Right-click a page and choose Add page to Lia.</span> <button class="link-button" type="button" data-replay>Replay</button></figcaption>
+        </figure>
+      </div>
+      <ul class="limit-notes">
+        <li><strong>Names and icons for any site.</strong> Lia looks these up when you add a shortcut. The demo includes them only for its sample sites.</li>
+        <li><strong>Your browser's search engine.</strong> Lia uses it by default.<span class="for-desktop"> The demo uses DuckDuckGo.</span></li>
+        <li class="for-desktop"><strong>Background tabs.</strong> In the demo, they appear above Lia. Select one to open it.</li>
+      </ul>
+      <p class="sheet-foot">Lia is open source under the MIT license. <button class="link-button" type="button" data-open="privacy">Privacy</button> <a href="https://github.com/dreadloop/Lia/issues" target="_blank" rel="noopener">Report a problem</a></p>
+    </dialog>
+
+    <dialog class="sheet sheet-text" id="privacyDialog" aria-labelledby="privacyTitle">
+      <div class="sheet-head">
+        <h2 id="privacyTitle" tabindex="-1" autofocus>Privacy</h2>
+        <button class="tool tool-icon" type="button" data-close aria-label="Close" title="Close"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <ul class="facts">
+        <li><strong>Stored on your computer.</strong> Lia has no accounts, servers, analytics, or ads. The demo also saves only in your browser.</li>
+        <li><strong>Online features are optional.</strong> Lia asks before it looks up names, icons, or images. Shortcuts, notes, and your browser's search work without them.</li>
+        <li><strong>Open source.</strong> The code is <a href="https://github.com/dreadloop/Lia" target="_blank" rel="noopener">on GitHub</a> under the MIT license. See the <a href="https://github.com/dreadloop/Lia/blob/main/docs/PRIVACY.md" target="_blank" rel="noopener">privacy policy</a>.</li>
+      </ul>
     </dialog>
 
     <dialog class="sheet sheet-small" id="resetDialog" aria-labelledby="resetTitle">
@@ -174,6 +148,6 @@
         <button class="button primary" type="button" id="resetSample">Reset</button>
       </div>
     </dialog>
-    <noscript><p class="no-script">This demo needs JavaScript.</p></noscript>
+    <noscript><p class="no-script">This demo needs JavaScript. You can <a href="https://github.com/dreadloop/Lia">install Lia from GitHub</a>.</p></noscript>
   </body>
 </html>

@@ -24,9 +24,9 @@ async function drag(page, from, to, { steps = 24 } = {}) {
 
 const tile = (page, title) => lia(page).locator(".tile", { has: page.locator(`.tile-title:text-is("${title}")`) }).locator(".icon-art");
 
-async function selectBox(page) {
-  const first = await lia(page).locator('.tile[data-id="home-birds"] .icon-art').boundingBox();
-  const last = await lia(page).locator('.tile[data-id="home-trains"] .icon-art').boundingBox();
+async function selectBox(page, from, to) {
+  const first = await tile(page, from).boundingBox();
+  const last = await tile(page, to).boundingBox();
   await page.keyboard.down(MOD);
   await page.keyboard.down("Alt");
   await drag(page, [first.x - 12, first.y - 8], [last.x + last.width + 8, last.y + last.height + 8]);
@@ -34,10 +34,16 @@ async function selectBox(page) {
   await page.keyboard.up(MOD);
 }
 
+// Things to try is a dialog. Closing it puts the visitor on the task.
+async function openTask(page, id) {
+  await page.locator("#openTryList").click();
+  await page.locator(`#tryDialog [data-task="${id}"]`).click();
+}
+
 // The bottom row is empty in the sample, except where the tour moved a group.
 async function dropLink(page) {
   const [x, y] = await center(page.locator("#coachLink"));
-  const [toX, toY] = await center(tile(page, "Chess"));
+  const [toX, toY] = await center(tile(page, "Try"));
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 20, y - 20, { steps: 4 });
@@ -59,7 +65,7 @@ const TOUR_STEPS = [
   {
     title: "Swap two shortcuts",
     async play(page) {
-      await drag(page, await center(tile(page, "Maps")), await center(tile(page, "Films")));
+      await drag(page, await center(tile(page, "Maps")), await center(tile(page, "Music")));
     }
   },
   {
@@ -75,9 +81,9 @@ const TOUR_STEPS = [
   {
     title: "Move several shortcuts",
     async play(page) {
-      await selectBox(page);
+      await selectBox(page, "Install", "Source");
       await expect(page.locator("#coachText")).toContainText("drag any selected shortcut");
-      const [x, y] = await center(lia(page).locator('.tile[data-id="home-archive"] .icon-art'));
+      const [x, y] = await center(tile(page, "Privacy"));
       await drag(page, [x, y], [x, y + 106]);
     }
   },
@@ -120,4 +126,4 @@ async function playTour(page, { from = 0, onStep = async () => {} } = {}) {
   await expect(page.locator("#coachTitle")).toHaveText("Tour complete");
 }
 
-module.exports = { MOD, TOUR_STEPS, appFrame, center, drag, dropLink, lia, playTour, readState, selectBox, tile };
+module.exports = { MOD, TOUR_STEPS, appFrame, center, drag, dropLink, lia, openTask, playTour, readState, selectBox, tile };

@@ -103,18 +103,22 @@ export function createTasks(lia, shell) {
   });
   const swapPair = () => {
     const ordered = readingOrder();
-    return [ordered[0], ordered[Math.min(9, ordered.length - 1)]];
+    return [ordered[0], ordered[Math.min(6, ordered.length - 1)]];
   };
 
-  const select = {
+  // Points at the first three shortcuts of a row, counted from the bottom.
+  const select = (rowFromBottom) => ({
     text: "Hold {Mod+Alt} and drag a box around some shortcuts.",
     done: () => state().selection.size > 1 && !state().selectionGesture,
     path: () => {
-      const last = readingOrder().slice(-6);
-      const [from, to] = [icon(last[0]), icon(last[2])].map((element) => element?.getBoundingClientRect());
+      const rows = [...new Set(tiles().map(({ y }) => y))].sort((a, b) => b - a)
+        .map((row) => readingOrder().filter(({ y }) => y === row)).filter((row) => row.length >= 3);
+      const row = rows[rowFromBottom] || rows[0];
+      if (!row) return null;
+      const [from, to] = [icon(row[0]), icon(row[2])].map((element) => element?.getBoundingClientRect());
       return from && to ? [[from.left - 12, from.top - 8], [to.right + 8, to.bottom + 8]] : null;
     }
-  };
+  });
 
   return [
     // Arrange
@@ -133,7 +137,8 @@ export function createTasks(lia, shell) {
     },
     {
       id: "group", group: "Arrange", title: "Move several shortcuts", sample: true, prepare: goHome,
-      parts: [select, {
+      // The row below the last one is free, so nothing is in the way.
+      parts: [select(0), {
         text: "Release the keys, then drag any selected shortcut to move them all.",
         begin: positions,
         done: (before) => positions() !== before && !state().dragging,
@@ -263,7 +268,7 @@ export function createTasks(lia, shell) {
     },
     {
       id: "open-several", group: "Shortcuts", title: "Open several shortcuts", sample: true, prepare: goHome,
-      parts: [select, {
+      parts: [select(1), {
         text: "Select Open. In the demo, the new tabs appear above Lia.",
         ...grew(() => shell.tabCount()),
         lost: () => state().selection.size === 0,
@@ -417,7 +422,7 @@ export function createTasks(lia, shell) {
     },
     {
       id: "copy-paste", group: "Profiles", title: "Copy and paste shortcuts", sample: true, prepare: goHome,
-      parts: [select, {
+      parts: [select(1), {
         text: () => `Press {Mod+C}, then {Alt+${otherIndex() + 1}} to switch profiles.`,
         begin() {
           lia.copied = false;

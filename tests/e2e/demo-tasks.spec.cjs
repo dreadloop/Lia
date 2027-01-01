@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { expect, test } = require("./demo-fixtures.cjs");
-const { MOD, center, drag, lia, readState, selectBox, tile } = require("./demo-helpers.cjs");
+const { MOD, center, drag, lia, openTask, readState, selectBox, tile } = require("./demo-helpers.cjs");
 
 const PICTURE = path.resolve(__dirname, "../../icon128.png");
 
@@ -18,17 +18,6 @@ const slide = (page, id, key, presses = 1) => lia(page).locator(id).focus().then
 
 async function chooseOption(page, selector, name) {
   await lia(page).locator(selector).selectOption({ label: name });
-}
-
-// Starting a task scrolls the page to the demo.
-async function settled(page) {
-  let last = -1;
-  await expect.poll(async () => {
-    const { y } = await page.locator("#windowBody").boundingBox();
-    const still = y === last;
-    last = y;
-    return still;
-  }, { intervals: [100] }).toBe(true);
 }
 
 // How a visitor does each task in the "Things to try" list, in the interface.
@@ -98,9 +87,9 @@ const PLAYS = {
     await page.keyboard.press(`${MOD}+KeyZ`);
   },
   async "open-several"(page) {
-    await selectBox(page);
+    await selectBox(page, "Books", "Plants");
     await lia(page).locator("#openSelectionButton").click();
-    await expect(page.locator(".tab-open")).toHaveText(["allaboutbirds.org", "archive.org", "seat61.com"]);
+    await expect(page.locator(".tab-open")).toHaveText(["gutenberg.org", "bandcamp.com", "inaturalist.org"]);
   },
   async engine(page) {
     await lia(page).locator("#searchModeButton").click();
@@ -162,12 +151,12 @@ const PLAYS = {
     await lia(page).locator("#copyToMenu").getByText("Work").click();
   },
   async "copy-paste"(page) {
-    await selectBox(page);
+    await selectBox(page, "Books", "Plants");
     await page.keyboard.press(`${MOD}+KeyC`);
     await page.keyboard.press("Alt+Digit2");
     await expect(page.locator("#coachText")).toContainText("Names and icons");
     await page.keyboard.press(`${MOD}+KeyV`);
-    await expect(tile(page, "Trains")).toHaveCount(1);
+    await expect(tile(page, "Plants")).toHaveCount(1);
   },
   async export(page) {
     await openSettings(page);
@@ -197,20 +186,18 @@ const PLAYS = {
 const PLAYED_ELSEWHERE = ["switch", "swap", "stretch", "group", "drop", "look", "ask", "first-run"];
 
 test("every task in the list is played by a test", async ({ demo }) => {
-  const listed = await demo.locator("#try [data-task]").evaluateAll((buttons) => buttons.map((button) => button.dataset.task));
+  const listed = await demo.locator("#tryDialog [data-task]").evaluateAll((buttons) => buttons.map((button) => button.dataset.task));
   expect(listed.sort()).toEqual([...Object.keys(PLAYS), ...PLAYED_ELSEWHERE].sort());
 });
 
 for (const [id, play] of Object.entries(PLAYS)) {
   test(`the ${id} task notices when it is done`, async ({ demo, outside }) => {
-    const item = demo.locator(`#try [data-task="${id}"]`);
-    await item.click();
+    await openTask(demo, id);
     await expect(demo.locator("#coachStep")).toHaveText("Try it");
     await expect(demo.locator("#coach")).toBeInViewport();
-    await settled(demo);
     await play(demo);
     await expect(demo.locator("#coachStep")).toHaveText("Done");
-    await expect(item).toHaveClass(/is-done/);
+    await expect(demo.locator(`#tryDialog [data-task="${id}"]`)).toHaveClass(/is-done/);
     expect(await readState(demo, () => document.querySelectorAll(".problem-notification:not([hidden])").length)).toBe(0);
     expect(outside).toEqual([]);
   });

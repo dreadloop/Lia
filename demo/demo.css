@@ -14,7 +14,6 @@
   --done: #1f7a48;
   --shadow: 0 1px 2px rgb(31 41 55 / 8%), 0 24px 48px -28px rgb(31 41 55 / 38%);
   --radius: 14px;
-  --gutter: clamp(16px, 3vw, 40px);
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -40,8 +39,7 @@
 }
 
 html {
-  scroll-behavior: smooth;
-  scroll-padding-top: 16px;
+  overflow: hidden;
 }
 
 body {
@@ -75,6 +73,7 @@ a {
   outline-offset: 2px;
 }
 
+/* A dialog's title takes focus when it opens, so it is read out. */
 h2:focus {
   outline: none;
 }
@@ -193,100 +192,15 @@ kbd.is-held {
   cursor: pointer;
 }
 
-/* Header and headline */
-
-.site-header,
-main,
-.site-footer {
-  width: min(1440px, 100%);
-  margin-inline: auto;
-  padding-inline: var(--gutter);
-}
-
-.site-header {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  padding-block: 16px 8px;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-right: auto;
-  color: inherit;
-  font-size: 18px;
-  font-weight: 650;
-  text-decoration: none;
-}
-
-.site-header nav {
-  display: flex;
-  gap: 24px;
-  font-size: 15px;
-}
-
-.site-header nav a {
-  color: var(--muted);
-  text-decoration: none;
-}
-
-.site-header nav a:hover {
-  color: var(--ink);
-}
-
-.hero {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 32px;
-  padding-block: 20px 22px;
-}
-
-h1 {
-  font-size: clamp(30px, 3.4vw, 44px);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.12;
-  text-wrap: balance;
-}
-
-.lead {
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: 17px;
-  text-wrap: pretty;
-}
-
-.hero-actions {
-  display: grid;
-  flex: none;
-  gap: 6px;
-  justify-items: center;
-}
-
-.hero-actions small {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-/* The demo window */
+/* The demo fills the page, under a tab strip like the browser's own. */
 
 .window {
-  position: relative;
+  position: fixed;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  height: clamp(520px, calc(100svh - 236px), 860px);
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
   background: var(--bar);
-  box-shadow: var(--shadow);
-}
-
-.window.has-coach {
-  height: clamp(min(600px, 100svh), calc(100svh - 236px), 860px);
 }
 
 .window-bar {
@@ -412,24 +326,8 @@ h1 {
   padding: 0;
 }
 
-.tool-install,
-.tool-tour,
-.icon-shrink,
-.is-filled .icon-fill {
-  display: none;
-}
-
-.is-filled .tool-install,
-.is-filled .tool-tour {
-  display: inline-flex;
-}
-
-.is-filled .tool-install {
+.tool-install {
   color: color-mix(in srgb, var(--accent), var(--ink) 25%);
-}
-
-.is-filled .icon-shrink {
-  display: block;
 }
 
 .window-body {
@@ -470,20 +368,6 @@ iframe {
 
 .window-note {
   pointer-events: none;
-}
-
-/* Filling the browser window hides the rest of the page. */
-.is-filled {
-  overflow: hidden;
-}
-
-.is-filled .window {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  height: auto;
-  border: 0;
-  border-radius: 0;
 }
 
 /* Guide: the bar under Lia, and the marks drawn over it */
@@ -621,31 +505,11 @@ iframe {
   filter: drop-shadow(0 2px 3px rgb(0 0 0 / 35%));
 }
 
-/* Sections below the demo */
-
-.band {
-  padding-top: clamp(56px, 8vw, 96px);
-}
-
-.band-head {
-  margin-bottom: 24px;
-}
-
-h2 {
-  font-size: 26px;
-  font-weight: 680;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-}
-
-.band-head p {
-  margin-top: 6px;
-  color: var(--muted);
-}
+/* What the dialogs hold */
 
 .try-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 24px 12px;
 }
 
@@ -700,7 +564,7 @@ h2 {
 
 .limits {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 24px;
 }
 
@@ -726,7 +590,7 @@ h2 {
 .limit-notes,
 .facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 20px 32px;
   padding: 0;
   color: var(--muted);
@@ -745,7 +609,7 @@ h2 {
 
 .steps {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 20px 32px;
   margin-bottom: 24px;
   padding: 0;
@@ -772,21 +636,17 @@ h2 {
   font-weight: 650;
 }
 
+.steps .button {
+  display: flex;
+  width: max-content;
+  margin-top: 14px;
+}
+
 .steps strong {
   color: var(--ink);
 }
 
-.site-footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  margin-top: 88px;
-  padding-block: 24px 32px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-/* The two short animations. Each plays once when it scrolls into view. */
+/* The two short animations. Each plays once when it comes into view. */
 
 .scene-stage {
   position: relative;
@@ -1017,24 +877,60 @@ h2 {
 
 .sheet h2 {
   font-size: 19px;
+  font-weight: 680;
   letter-spacing: -0.01em;
+  line-height: 1.2;
 }
 
-.sheet-head {
+.sheet > h3 {
+  margin: 36px 0 16px;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.sheet-lead {
+  margin: 4px 0 20px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.sheet-foot {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.sheet-progress {
-  margin-right: auto;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin-top: 28px;
   color: var(--muted);
   font-size: 14px;
 }
 
-.sheet .try-list {
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+.sheet:has(.sheet-head) {
+  padding-top: 0;
+}
+
+/* Stays in reach while a long dialog scrolls. */
+.sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-inline: -24px;
+  padding: 18px 20px 12px 24px;
+  background: var(--raised);
+}
+
+.sheet-head [data-close] {
+  margin-left: auto;
+}
+
+.sheet-progress {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.sheet-text {
+  width: min(560px, calc(100vw - 32px));
 }
 
 .sheet-small {
@@ -1064,11 +960,6 @@ h2 {
 /* Narrow computer windows */
 
 @media (max-width: 1000px) {
-  .site-header nav a:first-child,
-  .hero-actions small {
-    display: none;
-  }
-
   .coach {
     flex-wrap: wrap;
     gap: 8px 16px;
@@ -1088,19 +979,78 @@ h2 {
   }
 }
 
+@media (max-width: 480px) {
+  .tab.is-current {
+    display: none;
+  }
+
+  .window-tools {
+    flex: 1;
+    justify-content: space-between;
+  }
+
+  .tool {
+    padding-inline: 6px;
+  }
+}
+
 /* Phones and touch-only tablets show Lia live but smaller, without controls,
    because dragging, resizing, and shortcuts need a mouse and keyboard. */
 .is-preview .for-phone {
   display: block !important;
 }
 
-.is-preview .for-desktop,
-.is-preview .site-header nav {
+.is-preview .for-desktop {
   display: none !important;
 }
 
+.is-preview {
+  overflow: auto;
+}
+
+.is-preview main {
+  max-width: 820px;
+  margin-inline: auto;
+  padding: 16px 16px 32px;
+}
+
+.intro {
+  margin-bottom: 20px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.intro h1 {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.intro h1 + p {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 17px;
+  text-wrap: pretty;
+}
+
 .is-preview .window {
-  height: auto;
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.is-preview .tab.is-current {
+  display: flex;
 }
 
 .is-preview .window-body {
@@ -1162,14 +1112,30 @@ h2 {
   text-align: center;
 }
 
+.phone-links {
+  display: flex;
+  justify-content: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+
+.phone-links > * {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 10px;
+}
+
 .no-script {
+  position: fixed;
+  inset: 40% 0 auto;
   padding: 24px;
   text-align: center;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+  [data-replay] {
+    display: none;
   }
 
   *,

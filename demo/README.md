@@ -12,16 +12,17 @@ npm run demo:art      # redraw demo/media after changing art/icons.cjs
 ## How it works
 
 The build copies the files the extension ships and adds nothing to them.
-`lia.html` is `newtab.html` with a few tags added, and it runs in a frame inside
-`index.html`. A change to Lia is in the demo after the next build. Nothing here
+`lia.html` is `newtab.html` with a few tags added, and it runs in a frame that
+fills `index.html`. The sample's note says what Lia is, and its Install, Privacy,
+and Try shortcuts open dialogs in `index.html`. A change to Lia is in the demo after the next build. Nothing here
 goes into the release package.
 
 | File | Purpose |
 | --- | --- |
 | `extension-shim.js` | Stands in for the `chrome.*` calls Lia makes. Storage goes to the visitor's browser; tabs go to the window frame. |
 | `bridge.js` | Lets the page around Lia read its state for the tour. |
-| `setup.cjs` | The sample profiles, and the sites that have a name and an icon. |
-| `index.html`, `demo.css`, `demo.js` | The page, the window frame, Reset, and the phone preview. |
+| `setup.cjs` | The sample profiles, the page's own shortcuts, and the sites that have a name and an icon. |
+| `index.html`, `demo.css`, `demo.js` | The page, its tab strip, the dialogs, Reset, and the phone preview. |
 | `tasks.js`, `coach.js` | The tour and the Things to try list, and the bar that guides them. |
 | `art/`, `media/` | Original sample icons and wallpaper. No company logos. |
 

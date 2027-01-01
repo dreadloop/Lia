@@ -7,9 +7,9 @@ const { resolve } = require("node:path");
 
 const MEDIA = resolve(__dirname, "media");
 
-// Sites the demo knows: [page title, address, icon in demo/media]. The first
-// block is on the grid. The second is what the tour and "Try" list add, so
-// those shortcuts get a name and an icon as they would in the extension.
+// Sites the demo knows: [page title, address, icon in demo/media]. Any of
+// them gets a name and an icon when a visitor adds it, as every site does in the
+// extension. The last three are the ones the tour and Things to try add.
 const SITES = {
   maps: ["Maps", "https://www.openstreetmap.org/"],
   weather: ["Weather", "https://www.yr.no/"],
@@ -32,6 +32,15 @@ const SITES = {
   parks: ["Parks", "https://www.nps.gov/"],
   poems: ["Poetry", "https://www.poetryfoundation.org/"],
   library: ["Library", "https://openlibrary.org/"]
+};
+
+// The page's own shortcuts, in the same form. demo.js opens the first three as
+// dialogs.
+const PAGE_LINKS = {
+  install: ["Install", "https://dreadloop.github.io/Lia/#install"],
+  privacy: ["Privacy", "https://dreadloop.github.io/Lia/#privacy"],
+  try: ["Try", "https://dreadloop.github.io/Lia/#try"],
+  source: ["Source", "https://github.com/dreadloop/Lia"]
 };
 
 const DEFAULTS = {
@@ -57,19 +66,20 @@ function createSetup() {
     assets[`liaProfileAsset:v1:${id}`] = `data:image/webp;base64,${bytes.toString("base64")}`;
     return `lia-asset:v1:${id}:${bytes.length}`;
   };
-  const site = (profile, name, x, y) => ({
-    id: `${profile}-${name}`, title: SITES[name][0], url: SITES[name][1], image: asset(name), x, y
-  });
+  const site = (profile, name, x, y) => {
+    const [title, url] = SITES[name] || PAGE_LINKS[name];
+    return { id: `${profile}-${name}`, title, url, image: asset(name), x, y };
+  };
   const monogram = (profile, title, url, monogramColor, x, y, extra = {}) => ({
     id: `${profile}-${title.toLowerCase().replace(/\W+/g, "-")}`,
     title, url, image: "", iconMode: "monogram", monogramColor, ...extra, x, y
   });
 
   const home = [
-    "maps", "weather", "encyclopedia", "news", "recipes", "photos",
-    "books", "music", "plants", "films", "words", "rides",
-    "birds", "archive", "trains", "sky", "chess", "radio"
-  ].map((name, index) => site("home", name, 3 + (index % 6), 1 + Math.floor(index / 6)));
+    "maps", "weather", "news", "recipes", "photos",
+    "books", "music", "plants", "films", "rides",
+    "install", "privacy", "source", "try"
+  ].map((name, index) => site("home", name, 4 + (index % 5), 1 + Math.floor(index / 5)));
 
   const evening = ["music", "films", "sky", "books", "chess", "radio", "photos", "recipes"]
     .map((name, index) => site("evening", name, 1 + (index % 4), Math.floor(index / 4)));
@@ -108,8 +118,8 @@ function createSetup() {
       settings: { ...DEFAULTS, bgVal: "sorbet", glassMode: "glass", lastGradient: "sorbet" },
       searchWidget: { ...SEARCH },
       notesWidget: {
-        ...NOTES, enabled: true,
-        text: "Saturday\n• farmers market before 11\n• return library books\n• repot the basil"
+        ...NOTES, enabled: true, textSize: "large", width: 4,
+        text: "Lia is a new tab page with shortcuts, search, and notes.\n\nDrag a shortcut to move it. Drag an edge of this note to resize it. Your changes are saved in this browser.\n\nTo add Lia to your browser, select Install."
       }
     },
     {

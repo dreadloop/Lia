@@ -24,5 +24,9 @@ module.exports = {
   words: ["#3d6fd1", `<path d="M20 68l13-39h5l13 39M25 56h21" stroke="${W}" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="65" cy="57" r="10.500" fill="none" stroke="#c4d7ff" stroke-width="6"/><path d="M76 45v24" stroke="#c4d7ff" stroke-width="6" stroke-linecap="round"/>`],
   parks: ["#567d2e", `<path d="M48 18L30 42h9L25 60h46L57 42h9z" fill="${W}"/><path d="M48 60v16" stroke="#e2c69a" stroke-width="7" stroke-linecap="round"/>`],
   poems: ["#b3476f", `<path d="M74 21C50 22 32 36 30 62c22 2 40-13 44-41z" fill="${W}"/><path d="M60 36L24 75" stroke="#f3bcd1" stroke-width="4.500" stroke-linecap="round"/>`],
-  library: ["#a06a1f", `<path d="M29 21h34a6 6 0 0 1 6 6v48H33a7 7 0 0 1-7-7V24a3 3 0 0 1 3-3z" fill="${W}"/><path d="M69 62H34a6 6 0 0 0 0 12" fill="none" stroke="#e0bf8c" stroke-width="4"/><path d="M46 21h13v24l-6.500-6L46 45z" fill="#e2573f"/>`]
+  library: ["#a06a1f", `<path d="M29 21h34a6 6 0 0 1 6 6v48H33a7 7 0 0 1-7-7V24a3 3 0 0 1 3-3z" fill="${W}"/><path d="M69 62H34a6 6 0 0 0 0 12" fill="none" stroke="#e0bf8c" stroke-width="4"/><path d="M46 21h13v24l-6.500-6L46 45z" fill="#e2573f"/>`],
+  install: ["#7f3bfe", `<path d="M48 22v38M31 45l17 17 17-17M27 75h42" fill="none" stroke="${W}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`],
+  privacy: ["#334155", `<path d="M35 45V35a13 13 0 0 1 26 0v10" fill="none" stroke="#b6c2d2" stroke-width="7"/><rect x="26" y="43" width="44" height="32" rx="7" fill="${W}"/><circle cx="48" cy="57" r="5" fill="#334155"/><path d="M48 58v8" stroke="#334155" stroke-width="5" stroke-linecap="round"/>`],
+  source: ["#1f2937", `<path d="M35 32L19 48l16 16M61 32l16 16-16 16" fill="none" stroke="${W}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M54 27L42 69" stroke="#9fb0c8" stroke-width="6" stroke-linecap="round"/>`],
+  try: ["#0f766e", `<path d="M35 37a13 13 0 1 1 20 11c-5 3-7 6-7 11" fill="none" stroke="${W}" stroke-width="8" stroke-linecap="round"/><circle cx="48" cy="73" r="5" fill="${W}"/>`]
 };

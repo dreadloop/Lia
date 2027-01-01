@@ -1,7 +1,7 @@
 const { expect, test } = require("./demo-fixtures.cjs");
-const { TOUR_STEPS, lia, playTour, readState } = require("./demo-helpers.cjs");
+const { TOUR_STEPS, lia, openTask, playTour, readState } = require("./demo-helpers.cjs");
 
-const startTour = (page) => page.locator(".hero [data-start-tour]").click();
+const startTour = (page) => page.locator("[data-start-tour]").click();
 const title = (page) => page.locator("#coachTitle");
 
 test("a visitor can finish the tour by doing each step", async ({ demo, outside }) => {
@@ -10,7 +10,7 @@ test("a visitor can finish the tour by doing each step", async ({ demo, outside 
   await playTour(demo);
   await expect(demo.locator("#openTryList")).toBeVisible();
   await demo.locator("#coachNext").click();
-  await expect(demo.locator("#tryDialog [data-try-progress]")).toHaveText(/^7 of \d+ tried$/);
+  await expect(demo.locator("#tryProgress")).toHaveText(/^7 of \d+ tried$/);
   expect(outside).toEqual([]);
 });
 
@@ -21,7 +21,7 @@ test("every step can be skipped, and Back returns to the one before", async ({ d
     await demo.locator("#coachNext").click();
   }
   await expect(title(demo)).toHaveText("Tour complete");
-  await demo.locator('.tool-tour').click();
+  await demo.locator("[data-start-tour]").click();
   await demo.locator("#coachNext").click();
   await expect(title(demo)).toHaveText(TOUR_STEPS[1].title);
   await demo.locator("#coachBack").click();
@@ -37,7 +37,7 @@ test("ending the tour partway leaves Lia usable and the tour restartable", async
   await expect(lia(demo).locator('.tile[data-id="work-mdn"]')).toBeVisible();
   await demo.reload();
   await expect(demo.locator("#coach")).toBeHidden();
-  await demo.locator(".tool-tour").click();
+  await demo.locator("[data-start-tour]").click();
   await expect(title(demo)).toHaveText(TOUR_STEPS[0].title);
   await expect(lia(demo).locator('.tile[data-id="home-maps"]')).toBeVisible();
 });
@@ -50,7 +50,6 @@ test("a reload in the middle continues at the same step", async ({ demo }) => {
   }
   await expect(title(demo)).toHaveText(TOUR_STEPS[4].title);
   await demo.reload();
-  await expect(demo.locator("html")).toHaveClass(/is-filled/);
   await expect(title(demo)).toHaveText(TOUR_STEPS[4].title);
   await playTour(demo, { from: 4 });
 });
@@ -59,7 +58,7 @@ test("the tour works again after it has been finished once", async ({ demo }) =>
   test.slow();
   await startTour(demo);
   await playTour(demo, { from: 0 });
-  await demo.locator(".tool-tour").click();
+  await demo.locator("[data-start-tour]").click();
   // Its link is already on the page, so that step is passed over.
   for (const step of TOUR_STEPS.filter((candidate) => candidate.title !== "Drag in a link")) {
     await expect(title(demo)).toHaveText(step.title);
@@ -76,11 +75,11 @@ test("the tour offers the sample setup back when it is gone", async ({ demo }) =
   await expect(demo.locator("#resetTitle")).toHaveText("Restore the sample setup?");
   await demo.locator("#resetSample").click();
   await expect(title(demo)).toHaveText(TOUR_STEPS[0].title);
-  expect(await readState(demo, () => state.tiles.length)).toBe(18);
+  expect(await readState(demo, () => state.tiles.length)).toBe(14);
 });
 
 test("the keyboard alone can start, follow, and leave the tour", async ({ demo }) => {
-  await demo.locator(".hero [data-start-tour]").focus();
+  await demo.locator("[data-start-tour]").focus();
   await demo.keyboard.press("Enter");
   await expect(title(demo)).toHaveText(TOUR_STEPS[0].title);
   await expect(demo.locator("#coach")).toBeFocused();
@@ -142,7 +141,7 @@ test("the last step works when Search was turned off", async ({ demo }) => {
 });
 
 test("the link in the guide can be added without dragging", async ({ demo }) => {
-  await demo.locator('#try [data-task="drop"]').click();
+  await openTask(demo, "drop");
   await demo.locator("#coachLink").focus();
   await demo.keyboard.press("Enter");
   await expect(lia(demo).locator(".tile", { hasText: "Library" })).toBeVisible();
@@ -156,7 +155,27 @@ test("the guide's link is added in browsers that ignore clipboard data on a crea
       constructor(type, { clipboardData, ...options }) { super(type, options); }
     };
   });
-  await demo.locator('#try [data-task="drop"]').click();
+  await openTask(demo, "drop");
   await demo.locator("#coachLink").click();
   await expect(lia(demo).locator(".tile", { hasText: "Library" })).toHaveCount(1);
+});
+
+test("Escape closes Things to try after it opens from the guide", async ({ demo }) => {
+  await openTask(demo, "swap");
+  await demo.locator("#coachNext").click();
+  await expect(demo.locator("#tryDialog")).toBeVisible();
+  await demo.keyboard.press("Alt+Digit2");
+  await demo.keyboard.press("Escape");
+  await expect(demo.locator("#tryDialog")).toBeHidden();
+  expect(await readState(demo, () => state.activeProfileId)).toBe("demo-home");
+});
+
+test("a tour that resumes behind a linked dialog leaves the keyboard to the dialog", async ({ demo, context, demoUrl }) => {
+  await startTour(demo);
+  await expect(title(demo)).toHaveText(TOUR_STEPS[0].title);
+  const other = await context.newPage();
+  await other.goto(`${demoUrl}#install`);
+  await expect(title(other)).toHaveText(TOUR_STEPS[0].title);
+  await other.keyboard.press("Escape");
+  await expect(other.locator("#installDialog")).toBeHidden();
 });

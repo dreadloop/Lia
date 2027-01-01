@@ -1,4 +1,4 @@
-// The page around Lia: the window, its tab strip, the guide, and reset.
+// The page around Lia: its tab strip, the guide, the dialogs, and reset.
 import { createCoach } from "./coach.js";
 import { TOUR, createTasks } from "./tasks.js";
 
@@ -6,6 +6,11 @@ const PAGE_STATE_KEY = "lia-demo:page";
 const PREVIEW_WIDTH = 1120;
 const PREVIEW_HEIGHT = 640;
 const NOTE_MS = 6000;
+// The sample's Install, Privacy, and Try shortcuts hold these addresses, so they
+// also work after they are copied into an installed Lia. Here each one opens its
+// dialog.
+const PAGE_ADDRESS = "https://dreadloop.github.io/Lia/";
+const SHEETS = { install: "Install Lia", privacy: "Privacy", try: "Things to try" };
 const byId = (id) => document.getElementById(id);
 const frame = byId("liaFrame");
 const demoWindow = byId("demoWindow");
@@ -15,12 +20,11 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 // Which steps the visitor has done and where the tour was, so a reload
 // continues. A browser that blocks storage just starts over.
-const saved = { tried: [], tour: null, filled: false };
+const saved = { tried: [], tour: null };
 try {
   const stored = JSON.parse(localStorage.getItem(PAGE_STATE_KEY));
   if (Array.isArray(stored?.tried)) saved.tried = stored.tried.filter((id) => typeof id === "string");
   if (Number.isInteger(stored?.tour) && stored.tour >= 0 && stored.tour < TOUR.length) saved.tour = stored.tour;
-  saved.filled = stored?.filled === true;
 } catch {
   // Keep the defaults.
 }
@@ -40,11 +44,16 @@ const lia = {
   exported: false,
   copied: false,
   pasted: false,
+  // True when the browser blocks storage.
+  isTemporary: false,
   get win() { return frame.contentWindow; },
   get app() { return frame.contentWindow.LiaDemo; },
   get state() { return frame.contentWindow.LiaDemo.state; },
   find: (selector) => frame.contentDocument.querySelector(selector),
-  focus: () => frame.contentWindow.focus(),
+  // Behind an open dialog it would take the keyboard away from the dialog.
+  focus() {
+    if (!document.querySelector("dialog[open]")) frame.contentWindow.focus();
+  },
   hasSample() {
     const { profiles, tiles } = lia.state;
     return profiles.length > 1 && profiles.some(({ id }) => id === "demo-home")
@@ -101,11 +110,18 @@ async function handleFrameLoad() {
   page.addEventListener("click", (event) => {
     if (event.target.closest("#exportConfigButton, #exportProfileButton")) lia.exported = true;
   }, true);
+  // After Lia's own handlers, so a drag or a selection click never opens one.
+  page.addEventListener("click", (event) => {
+    const link = event.target.closest("a[href]");
+    const sheet = sheetAt(link?.href);
+    if (!sheet || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    openSheet(sheet, { from: event.detail === 0 ? link : null });
+  });
   page.addEventListener("copy", () => { lia.copied = true; }, true);
   page.addEventListener("paste", () => { lia.pasted = true; }, true);
-  if (await lia.win.LiaDemoStorage.isTemporary()) {
-    showNote("This browser blocks storage, so changes are lost when you reload.");
-  }
+  lia.isTemporary = await lia.win.LiaDemoStorage.isTemporary();
+  if (lia.isTemporary) showStorageNote();
   renderPhoneProfiles();
   whenReady.resolve();
 }
@@ -135,10 +151,21 @@ function showNote(text) {
   note.textContent = text;
   note.hidden = false;
   clearTimeout(noteTimer);
-  noteTimer = setTimeout(() => { note.hidden = true; }, NOTE_MS);
+  noteTimer = setTimeout(() => {
+    if (lia.isTemporary) showStorageNote();
+    else note.hidden = true;
+  }, NOTE_MS);
+}
+
+// Stays, because the sample's note says that changes are saved.
+function showStorageNote() {
+  clearTimeout(noteTimer);
+  byId("windowNote").textContent = "This browser blocks storage, so changes are lost when you reload.";
+  byId("windowNote").hidden = false;
 }
 
 function tabLabel(url) {
+  if (sheetAt(url)) return SHEETS[sheetAt(url)];
   try {
     return new URL(url).hostname.replace(/^www\./, "") || "New Tab";
   } catch {
@@ -158,7 +185,9 @@ const shell = {
     const close = Object.assign(document.createElement("button"), { type: "button", className: "tab-close" });
     close.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
     open.addEventListener("click", () => {
-      window.open(tabs.get(id).url, "_blank", "noopener");
+      const { url: address } = tabs.get(id);
+      if (sheetAt(address)) openSheet(sheetAt(address));
+      else window.open(address, "_blank", "noopener");
       shell.closeTab(id);
     });
     close.addEventListener("click", () => shell.closeTab(id));
@@ -167,7 +196,7 @@ const shell = {
     shell.updateTab(id, url);
     byId("tabs").append(element);
     byId("tabs").scrollLeft = byId("tabs").scrollWidth;
-    showNote("Opened in the background. Select the tab to visit the site.");
+    showNote("Opened in the background. Select the tab to open it.");
     return id;
   },
   updateTab(id, url) {
@@ -211,7 +240,6 @@ const coach = createCoach({
   onChange(tourIndex) {
     saved.tour = tourIndex;
     save();
-    demoWindow.classList.toggle("has-coach", !byId("coach").hidden);
     for (const label of document.querySelectorAll("[data-tour-label]")) {
       label.textContent = tourIndex === null ? "Take the tour" : "Restart the tour";
     }
@@ -221,16 +249,12 @@ const coach = createCoach({
     save();
     renderProgress();
   },
-  onMore: () => byId("tryDialog").showModal(),
-  onInstall: showInstall,
+  onMore: () => openSheet("try"),
+  onInstall: () => openSheet("install"),
   onNeedSample: (next) => openReset(next),
   onAddLink: (url) => pasteIntoLia(url)
 });
-new MutationObserver(() => demoWindow.classList.toggle("has-coach", !byId("coach").hidden))
-  .observe(byId("coach"), { attributes: true, attributeFilter: ["hidden"] });
-
 async function startTour(index = 0, { fromKeyboard = false } = {}) {
-  setFilled(true);
   await whenReady.promise;
   lia.focus();
   if (fromKeyboard) coach.followKeyboard();
@@ -238,44 +262,37 @@ async function startTour(index = 0, { fromKeyboard = false } = {}) {
 }
 
 async function startTask(id, { fromKeyboard = false } = {}) {
+  openedFrom = null;
   byId("tryDialog").close();
-  if (!root.classList.contains("is-filled")) {
-    // The guide makes the window taller, so it does that before the scroll.
-    demoWindow.classList.add("has-coach");
-    byId("demo").scrollIntoView({ block: "center", behavior: reducedMotion.matches ? "auto" : "smooth" });
-  }
   await whenReady.promise;
   if (tasks().find((task) => task.id === id).setup) {
     openReset({ setup: true });
     return;
   }
-  frame.contentWindow.focus({ preventScroll: true });
+  lia.focus();
   if (fromKeyboard) coach.followKeyboard();
   await coach.startTask(id);
-  demoWindow.classList.toggle("has-coach", !byId("coach").hidden);
 }
 
-function renderTryLists() {
+function renderTryList() {
   const groups = Map.groupBy ? Map.groupBy(tasks(), (task) => task.group) : new Map();
   if (!groups.size) for (const task of tasks()) groups.set(task.group, [...(groups.get(task.group) || []), task]);
-  for (const list of document.querySelectorAll("[data-try-list]")) {
-    list.replaceChildren(...[...groups].map(([name, items]) => {
-      const group = Object.assign(document.createElement("section"), { className: "try-group" });
-      const items_ = document.createElement("ul");
-      items_.append(...items.map((task) => {
-        const button = Object.assign(document.createElement("button"), { type: "button", className: "try-item" });
-        button.dataset.task = task.id;
-        button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg><span></span><span class="visually-hidden"></span>';
-        button.children[1].textContent = task.title;
-        button.addEventListener("click", (event) => void startTask(task.id, { fromKeyboard: event.detail === 0 }));
-        const item = document.createElement("li");
-        item.append(button);
-        return item;
-      }));
-      group.append(Object.assign(document.createElement("h3"), { textContent: name }), items_);
-      return group;
+  byId("tryList").replaceChildren(...[...groups].map(([name, items]) => {
+    const group = Object.assign(document.createElement("section"), { className: "try-group" });
+    const items_ = document.createElement("ul");
+    items_.append(...items.map((task) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", className: "try-item" });
+      button.dataset.task = task.id;
+      button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg><span></span><span class="visually-hidden"></span>';
+      button.children[1].textContent = task.title;
+      button.addEventListener("click", (event) => void startTask(task.id, { fromKeyboard: event.detail === 0 }));
+      const item = document.createElement("li");
+      item.append(button);
+      return item;
     }));
-  }
+    group.append(Object.assign(document.createElement("h3"), { textContent: name }), items_);
+    return group;
+  }));
   renderProgress();
 }
 
@@ -286,35 +303,45 @@ function renderProgress() {
     button.children[2].textContent = done ? ", tried" : "";
   }
   const done = tasks().filter((task) => saved.tried.includes(task.id)).length;
-  for (const element of document.querySelectorAll("[data-try-progress]")) {
-    element.textContent = done ? `${done} of ${tasks().length} tried` : "";
-  }
+  byId("tryProgress").textContent = done ? `${done} of ${tasks().length} tried` : "";
 }
 
-// --- Filling the browser window --------------------------------------------
+// --- Dialogs ---------------------------------------------------------------
 
-function setFilled(filled) {
-  if (root.classList.contains("is-filled") === filled || root.classList.contains("is-preview")) return;
-  const before = demoWindow.getBoundingClientRect();
-  root.classList.toggle("is-filled", filled);
-  saved.filled = filled;
-  save();
-  for (const element of document.querySelectorAll(".site-header, .hero, .band, .site-footer")) element.inert = filled;
-  const button = byId("fillButton");
-  const label = filled ? "Back to the page" : "Fill the window";
-  button.setAttribute("aria-pressed", String(filled));
-  button.setAttribute("aria-label", label);
-  button.title = label;
-  if (!filled) byId("demo").scrollIntoView({ block: "center", behavior: "instant" });
-  if (reducedMotion.matches) return;
-  const after = demoWindow.getBoundingClientRect();
-  demoWindow.animate([
-    {
-      transformOrigin: "0 0",
-      transform: `translate(${before.left - after.left}px, ${before.top - after.top}px) scale(${before.width / after.width}, ${before.height / after.height})`
-    },
-    { transformOrigin: "0 0", transform: "none" }
-  ], { duration: 280, easing: "cubic-bezier(.2, .8, .2, 1)" });
+function sheetAt(url) {
+  const name = url?.startsWith(`${PAGE_ADDRESS}#`) ? url.slice(PAGE_ADDRESS.length + 1) : "";
+  return Object.hasOwn(SHEETS, name) ? name : null;
+}
+
+// The shortcut that opened a dialog from the keyboard. Lia drops its focus on
+// the way, so closing the dialog puts it back.
+let openedFrom = null;
+
+function returnFocusToLia({ target }) {
+  const { activeElement } = document;
+  const isLost = [document.body, frame].includes(activeElement) || target.contains(activeElement);
+  if (!isLost || document.querySelector("dialog[open]")) return;
+  lia.focus();
+  openedFrom?.focus({ preventScroll: true });
+}
+
+function openSheet(name, { from = null } = {}) {
+  // Moving from one dialog to another keeps the way back.
+  if (!document.querySelector("dialog[open]")) openedFrom = from;
+  for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+  const dialog = byId(`${name}Dialog`);
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
+// A link to this page can name a dialog, such as #install.
+function openLinkedSheet() {
+  const name = location.hash.slice(1);
+  if (!Object.hasOwn(SHEETS, name)) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  // Its tasks need a mouse and keyboard.
+  if (name === "try" && root.classList.contains("is-preview")) return;
+  openSheet(name);
 }
 
 // --- Reset -----------------------------------------------------------------
@@ -324,7 +351,7 @@ let afterReset = null;
 const RESET_COPY = {
   reset: ["Reset the demo?", "Your changes will be erased. Start empty shows Lia as it is after installation."],
   sample: ["Restore the sample setup?", "This step uses the sample shortcuts. Your changes will be erased."],
-  setup: ["View first-time setup?", "Your changes will be erased, and Lia starts empty. To get the sample back, select Reset."]
+  setup: ["View first-time setup?", "Your changes will be erased, and Lia starts empty. To get the sample back, select Reset at the top."]
 };
 
 // `next` is what to do afterward: { tour }, { task }, or { setup } for Lia's
@@ -369,11 +396,7 @@ async function reset({ empty }) {
 // Lia hears keys only while its frame has focus. After a click on the page or
 // the guide, its own page-level keys still reach it.
 function passKeyToLia(event) {
-  const demoInView = root.classList.contains("is-filled") || (() => {
-    const box = demoWindow.getBoundingClientRect();
-    return box.top < innerHeight * 0.6 && box.bottom > innerHeight * 0.4;
-  })();
-  if (!lia.ready || root.classList.contains("is-preview") || !demoInView || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+  if (!lia.ready || root.classList.contains("is-preview") || event.defaultPrevented || document.querySelector("dialog[open]")) return;
   const mod = lia.app.platform === "mac" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
   const forLia = (plain && ["/", "?", "Escape"].includes(event.key))
@@ -412,7 +435,7 @@ const previewQuery = matchMedia("(hover: none) and (pointer: coarse) and (not (a
 function updatePreview() {
   const preview = previewQuery.matches;
   if (preview) {
-    setFilled(false);
+    byId("tryDialog").close();
     if (lia.ready) coach.stop();
   }
   root.classList.toggle("is-preview", preview);
@@ -431,6 +454,20 @@ function sizePreview() {
   const scale = windowBody.clientWidth / PREVIEW_WIDTH;
   windowBody.style.height = `${PREVIEW_HEIGHT * scale}px`;
   frame.style.transform = `scale(${scale})`;
+}
+
+// The preview takes no touches, but its note says to select Install.
+function openTappedSheet({ clientX, clientY }) {
+  if (!root.classList.contains("is-preview") || !lia.ready) return;
+  const box = frame.getBoundingClientRect();
+  const scale = box.width / PREVIEW_WIDTH;
+  const [x, y] = [(clientX - box.left) / scale, (clientY - box.top) / scale];
+  const link = [...frame.contentDocument.querySelectorAll(".tile-link")].find((candidate) => {
+    const { left, right, top, bottom } = candidate.getBoundingClientRect();
+    return x >= left && x <= right && y >= top && y <= bottom;
+  });
+  const sheet = sheetAt(link?.href);
+  if (sheet && sheet !== "try") openSheet(sheet);
 }
 
 function renderPhoneProfiles() {
@@ -470,15 +507,8 @@ function describeBrowser() {
   if (isChromium && navigator.brave) byId("extensionsAddress").textContent = "brave://extensions";
   if (!isChromium && !isPhone) {
     const name = /Firefox\//.test(agent) ? "Firefox" : "Safari";
-    byId("leadStatus").textContent = `The demo works in ${name}, but installing Lia requires Chrome, Edge, or Brave.`;
     byId("installSupport").textContent = `Lia does not run in ${name}. It requires Chrome, Edge, Brave, or another Chromium browser on a computer.`;
   }
-}
-
-function showInstall() {
-  setFilled(false);
-  byId("install").scrollIntoView();
-  byId("installTitle").focus({ preventScroll: true });
 }
 
 // --- Start -----------------------------------------------------------------
@@ -486,22 +516,23 @@ function showInstall() {
 for (const button of document.querySelectorAll("[data-start-tour]")) {
   button.addEventListener("click", (event) => void startTour(0, { fromKeyboard: event.detail === 0 }));
 }
-byId("openTryList").addEventListener("click", () => byId("tryDialog").showModal());
+for (const button of document.querySelectorAll("[data-open]")) {
+  button.addEventListener("click", () => openSheet(button.dataset.open));
+}
 byId("openReset").addEventListener("click", () => openReset());
 byId("resetSample").addEventListener("click", () => void reset({ empty: false }));
 byId("resetEmpty").addEventListener("click", () => void reset({ empty: true }));
 byId("retryDemo").addEventListener("click", () => { frame.src = "lia.html"; });
-byId("fillButton").addEventListener("click", () => setFilled(!root.classList.contains("is-filled")));
+windowBody.addEventListener("click", openTappedSheet);
 byId("shareButton").addEventListener("click", () => void shareDemo());
 for (const dialog of document.querySelectorAll("dialog")) {
+  dialog.addEventListener("close", returnFocusToLia);
   dialog.addEventListener("click", (event) => {
-    if (event.target === dialog || event.target.closest("[data-close]")) dialog.close();
-  });
-}
-for (const link of document.querySelectorAll('a[href="#install"]')) {
-  link.addEventListener("click", (event) => {
-    event.preventDefault();
-    showInstall();
+    // The dialog's own padding reports the dialog too, so check the position.
+    const box = dialog.getBoundingClientRect();
+    const isOutside = event.target === dialog && (event.clientX < box.left || event.clientX > box.right
+      || event.clientY < box.top || event.clientY > box.bottom);
+    if (isOutside || event.target.closest("[data-close]")) dialog.close();
   });
 }
 document.addEventListener("keydown", passKeyToLia);
@@ -531,9 +562,10 @@ describeBrowser();
 updatePreview();
 previewQuery.addEventListener("change", updatePreview);
 new ResizeObserver(sizePreview).observe(demoWindow);
-renderTryLists();
+renderTryList();
 frame.addEventListener("load", () => void handleFrameLoad());
 if (frame.contentDocument?.readyState === "complete" && frame.contentDocument.URL !== "about:blank") void handleFrameLoad();
 // A reload in the middle of the tour picks up at the same step.
-if (saved.filled && !root.classList.contains("is-preview")) setFilled(true);
 if (saved.tour !== null && !root.classList.contains("is-preview")) void startTour(saved.tour);
+openLinkedSheet();
+addEventListener("hashchange", openLinkedSheet);
