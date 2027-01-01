@@ -30,7 +30,7 @@ a pull request.
 
 - Adds, edits, duplicates, deletes, and drag-reorders website shortcuts, one at
   a time or as a selected group.
-- Accepts one URL at a time, newline-separated bulk input, a dropped link, or
+- Accepts one URL at a time, a pasted list you can check first, a dropped link, or
   the browser context menu.
 - Uses a site's favicon by default and supports monograms and custom images,
   either from a URL or pasted, dropped, or chosen from your device. Click a

@@ -337,7 +337,7 @@ test('bulk add over a storage limit reports it and retains the draft', async ({ 
   await liaPage.locator('#bulkAddSubmitButton').click();
   await expect(dialogError(liaPage)).toHaveText('Synthetic bulk-add failure');
   await expect(liaPage.locator('#bulkAddDialog')).toBeVisible();
-  await expect(liaPage.locator('#bulkUrlsInput')).toHaveValue('https://bulk-failure.test/');
+  await expect(liaPage.locator('.bulk-add-label')).toHaveText(['bulk-failure.test']);
   await expect(liaPage.locator('#bulkAddSubmitButton')).toBeEnabled();
   expect(await readActiveProfile(liaPage)).toEqual(baseline);
   expect(await liaPage.evaluate(() => state.tiles)).toEqual(baseline.tiles);

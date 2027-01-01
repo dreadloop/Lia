@@ -4090,7 +4090,7 @@ form > .field-error {
    that can stop 1px short of the scroll range's end, which would leave a 1px
    fade that never clears. */
 @supports (animation-timeline: scroll()) {
-  .text-field > input,
+  .text-field > :is(input, textarea),
   .search-widget-input {
     --fade-inset-end: 0px;
     mask-image: linear-gradient(
@@ -4332,10 +4332,193 @@ input[type="color"]::-webkit-color-swatch {
   margin-top: -7px;
 }
 
-/* The hint under the URL box takes its height from the box, so the dialog and
-   its buttons keep the size they had when the hint shared the actions row. */
-.bulk-dialog textarea {
-  height: 172px;
+/* One line that keeps its line breaks until the page reads them, so a pasted
+   or dropped list arrives whole. */
+.text-field > textarea,
+.text-field > textarea:focus {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: hidden;
+  line-height: 20px;
+  white-space: pre;
+  resize: none;
+}
+
+/* The status and the list share one fixed height, so the dialog and its buttons
+   stay put as addresses go in. A status that wraps takes its second line from
+   the list. */
+.bulk-add-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: clamp(149px, 100dvh - 295px, 291px);
+  margin-top: -6px;
+}
+
+.bulk-add-status-row {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 17px;
+}
+
+/* The press area is taller than the line, without moving the list. */
+.bulk-add-grid-size {
+  flex: 0 0 auto;
+  min-height: 0;
+  margin: -4px -6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--accent);
+  padding: 4px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 17px;
+}
+
+.bulk-add-grid-size[hidden] {
+  display: none;
+}
+
+.bulk-add-grid-size:hover {
+  background: var(--control-hover);
+}
+
+.bulk-add-status {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.bulk-add-list-box {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  border-block: 1px solid var(--line);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.bulk-add-list-box > .dialog-note {
+  place-self: center;
+  margin: 0;
+  text-align: center;
+}
+
+.bulk-add-list {
+  align-self: start;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bulk-add-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 4px;
+  min-height: 40px;
+  padding-left: 2px;
+}
+
+.bulk-add-row + .bulk-add-row {
+  border-top: 1px solid var(--line);
+}
+
+.bulk-add-icon {
+  --icon-art-size: 24px;
+  width: 24px;
+  height: 24px;
+}
+
+.bulk-add-row:is([data-status="duplicate"], [data-status="no-room"]) .bulk-add-icon {
+  opacity: 0.5;
+}
+
+/* A row that isn't a web address has no site to show. */
+.bulk-add-row[data-status="invalid"] .bulk-add-icon {
+  background: color-mix(in srgb, var(--danger) 16%, transparent) !important;
+}
+
+.bulk-add-row[data-status="invalid"] .bulk-add-icon::before {
+  content: "!";
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.bulk-add-address {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 32px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  padding: 0 8px;
+  font-size: 14px;
+  text-align: left;
+  cursor: text;
+}
+
+/* The list clips a ring that stands outside its edge. */
+.bulk-add-row > button:focus-visible {
+  outline-offset: -2px;
+}
+
+.bulk-add-address[hidden] {
+  display: none;
+}
+
+.bulk-add-address:hover {
+  background: var(--control-hover);
+}
+
+.bulk-add-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-add-note {
+  flex: 0 0 auto;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.bulk-add-row[data-status="duplicate"] :is(.bulk-add-label, .bulk-add-note) {
+  color: var(--muted);
+}
+
+/* The field's text starts where the address did. */
+.bulk-add-row > .text-field {
+  min-height: 32px;
+  margin: 3px 0;
+}
+
+.bulk-add-row > .text-field > input {
+  padding: 4px 7px;
+}
+
+.bulk-add-row > .field-error {
+  grid-column: 2;
+  padding: 0 8px 8px;
 }
 
 .custom-provider-fields {

@@ -49,6 +49,7 @@ downloads the favicon for such a command ahead of time.
 | `new-shortcut-policy.js` | Pure unseen-shortcut list sanitation, the 625-ID cap, and ordered merging of marks and clears |
 | `keyboard-help-policy.js` | The Help sheet's rows, per-platform key names, and which rows hide while a feature is off |
 | `tour-policy.js` | Pure tour step order, availability, instructions, and completion checks, cell choice for added sites, and address checks |
+| `bulk-add-policy.js` | Pure Add multiple shortcuts list: splitting entered text, each address's status and reason, and the status and button text |
 | `state-transaction.js` | Pure persist-before-commit helper |
 
 The policy files use a small UMD-style wrapper: Node tests consume
@@ -117,8 +118,8 @@ the step before it always removes its own.
 The first step's field adds through `saveTiles` like bulk add, including the new
 marks, title lookups, and online-features checks. Sites fill the rows under
 Search, inside its width, before any other free cell. A lone word such as
-`youtube` is refused with a suggestion, although the other add paths accept it
-as a host name. Addresses that cannot be added stay in the field with the
+`youtube` is refused with a suggestion, as in Add multiple shortcuts, although
+the Add dialog and the editor accept it as a host name. Addresses that cannot be added stay in the field with the
 reason.
 
 While the tour shows, `body.has-tour` raises `--notice-bottom` by the bar's
@@ -1131,6 +1132,47 @@ No Lia request carries them. `fetchPageTitle` skips such a URL, because `fetch`
 would reject it and log the whole URL, password included, to the console. The
 default icon request uses only the hostname.
 
+### Add multiple shortcuts
+
+`bulkAdd` in `app.js` holds the dialog's list. Each row keeps the text it was
+entered with. `planEntries` in `bulk-add-policy.js` works out every row's status
+again on each change, in list order: ready, invalid, duplicate (on the page, or
+earlier in the list), or no room. Removing or correcting one row can therefore
+change others. `renderTiles` also runs it, so an open list follows another
+tab's changes, and the submit runs it once more before it saves. Nothing is
+saved until the user submits.
+
+The field is a one-row `textarea`, because an `input` drops line breaks before
+the page can read them. A pasted list, or one pasted link, goes straight into the
+list. So does any text that brings a line break, such as a drop. Other text waits
+for Enter. A line splits at spaces, commas, and semicolons only when every
+piece is a link by itself. The list holds at most 625 rows, as many as the
+largest grid, and text it has no room for stays in the field.
+
+Row icons go through `applyIconToElement`, as the editor's preview does, so the
+same online-features check, queue, and cache apply. They load when a valid
+address enters the list, before the user submits. Removing a row or closing the
+dialog cancels its waiting download. Page titles load only after the save.
+
+The submit adds every ready row in one `saveTiles` write. Duplicates leave the
+list with them, and the dialog stays open while invalid or no-room rows remain.
+A failed save keeps the list. `bulkAdd.session` changes when the dialog opens or
+closes, so a save that finishes later never touches a newer list. The list and
+the status share one fixed height, so the dialog never moves as rows are added.
+
+**Change grid size** shows while rows have no room and the grid can grow. It
+closes the dialog, opens Settings at Columns and Rows, and keeps the list and the
+field's text in `bulkAdd`. Settings opens through the opener record's `next`,
+because `hideControlBarAfterModal` closes every flyout first. Closing Settings
+reopens the dialog, with or without a new size. If another menu or dialog opened
+instead, the list waits in that page until **Add multiple shortcuts** opens
+again. Closing the dialog itself drops it.
+
+Leaving a row's field keeps the edit. When a press causes that, the field closes
+only after the click, because an error line that disappears would move the rows
+under the pointer. Only the hidden `#bulkAddAnnouncement` is a live region, so a
+screen reader hears each result once.
+
 ### Link drops
 
 Page-level link drops inspect `DataTransfer.types` during dragover and read data
@@ -1597,8 +1639,8 @@ shortcut editor; Import or export, then Import) keep the first opener through
 `inheritDialogOpener`, and the restoration is skipped while another dialog is
 still open. Dismissing Bulk add (Cancel, ×, or Escape, all through its `close`
 event) reopens Add with its typed URL, restores Add's opener record, and focuses
-the Bulk add button; a bulk add that adds every line, or one that fills the grid,
-does not reopen Add. The Online features switch in Settings listens for `click`, not
+the Bulk add button. Once it has added something, closing it does not reopen
+Add, and neither does a grid that another tab filled meanwhile. The Online features switch in Settings listens for `click`, not
 `change`, because only a click reports `detail`; it records the switch as the
 opener, so a keyboard open returns focus to the Settings button after the
 flyout closes. The online-features dialog opened by a search submit, startup, or

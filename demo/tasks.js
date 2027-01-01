@@ -213,7 +213,7 @@ export function createTasks(lia, shell) {
     {
       id: "bulk", group: "Shortcuts", title: "Add several links at once",
       parts: [{
-        text: "Copy the list. Select {plus}, then the list button next to Cancel, and paste.",
+        text: "Copy the list. Select {plus}, then the list button next to Cancel. Paste the list and add the shortcuts.",
         begin: () => count(),
         done: (before) => count() > before + 1,
         ring: ring("#addTileButton"),

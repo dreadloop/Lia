@@ -7,6 +7,10 @@
 - **Take the tour**, on the last setup screen, helps you add your first sites, arrange them, resize Search, and choose a background on your own page. You can start it later from **Help**.
 - The **Keyboard shortcuts** window is now called **Help**. Press **?** or select **Settings → Help** to open it.
 
+### Shortcuts and icons
+
+- **Add multiple shortcuts** lists each address with its icon as you enter or paste it, and says why one can't be added. Correct an address in its row, or select **Change grid size** when there is no room.
+
 ## 1.2.0 (2026-12-28)
 
 ### Before you update

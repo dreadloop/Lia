@@ -511,7 +511,9 @@ Chromium version and list any checks you could not perform:
   without corrupting the current state.
 - Drag a page link, bookmark, and address-bar site icon onto empty, occupied,
   Search, Notes, and outside-grid targets. Only an empty cell accepts the link.
-- Add multiple shortcuts with valid and invalid URLs and fill a grid to its limit.
+- In Add multiple shortcuts, paste a list with valid, invalid, and repeated
+  addresses and more than the grid can hold. Check each row's reason, correct one,
+  remove one, and add the rest. Check the same by keyboard only.
 - Change every appearance and layout control, reload, and confirm persistence.
   For labels, verify Automatic against light and dark solid backgrounds, then
   verify White, Black, and retained Custom colors.
@@ -689,6 +691,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Shortcut selection | `tile-selection-policy.js`, `app.js`, `newtab.html`, `styles.css` | tile drag, delete and Undo, layout Undo, cross-tab sync, `tests/e2e/shortcut-selection.spec.cjs`, `tests/e2e/shortcut-open.spec.cjs` |
 | Copy to another profile | `shortcut-copy-policy.js`, `app.js`, `newtab.html`, `styles.css` | context-menu writes to inactive profiles, asset cleanup, cross-tab conflicts, `tests/e2e/shortcut-copy.spec.cjs` |
 | Copy and paste | `shortcut-copy-policy.js`, `app.js` | selection keys, bulk add, active-profile saves, asset cleanup, `tests/e2e/shortcut-paste.spec.cjs` |
+| Add multiple shortcuts | `bulk-add-policy.js`, `app.js`, `newtab.html`, `styles.css` | address checks shared with the tour and the editor, the icon queue, cross-tab refreshes, the Add dialog's return and focus, the web demo's task, `tests/bulk-add.test.cjs`, `tests/e2e/bulk-add.spec.cjs` |
 | New shortcut marks | `new-shortcut-policy.js`, `app.js`, `styles.css`, `newtab.html` | every add path, Undo, imports, tile drag and selection, cross-tab sync, `tests/e2e/new-shortcut-mark.spec.cjs` |
 | Messages and notifications | `app.js`, `newtab.html`, `styles.css` | every dialog and menu that reports a problem, the notification stack, `tests/e2e/messages.spec.cjs` |
 | Move previews | `app.js`, `styles.css` | Search, Notes, and group drags, widget size drafts, grid slider scrub and release, cancel and failed saves, `tests/e2e/move-preview.spec.cjs` |

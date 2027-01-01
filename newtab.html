@@ -617,17 +617,27 @@
           </button>
         </div>
 
-        <label>
-          <span>URLs</span>
-          <textarea id="bulkUrlsInput" rows="9" aria-describedby="bulkUrlsHint" placeholder="https://example.com&#10;github.com&#10;developer.mozilla.org"></textarea>
-        </label>
-        <span class="dialog-note field-hint" id="bulkUrlsHint" role="status">One URL per line</span>
+        <span class="text-field">
+          <textarea id="bulkUrlsInput" rows="1" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+                    placeholder="Type or paste web addresses" aria-label="Web addresses" aria-describedby="bulkAddHint"></textarea>
+        </span>
+        <div class="bulk-add-results">
+          <div class="bulk-add-status-row">
+            <p class="bulk-add-status" id="bulkAddStatus"></p>
+            <button class="bulk-add-grid-size" id="bulkAddGridSizeButton" type="button" hidden>Change grid size</button>
+          </div>
+          <div class="bulk-add-list-box">
+            <p class="dialog-note" id="bulkAddHint">Press Enter after each address, or paste a list.</p>
+            <ul class="bulk-add-list" id="bulkAddList" role="list" aria-label="Addresses to add" hidden></ul>
+          </div>
+        </div>
+        <span class="visually-hidden" id="bulkAddAnnouncement" role="status"></span>
 
         <p class="dialog-error" role="alert"></p>
         <menu class="dialog-actions">
           <div class="action-pair">
-            <button class="text-button" data-close-bulk-dialog type="button">Cancel</button>
-            <button class="text-button primary" id="bulkAddSubmitButton" type="submit">Add URLs</button>
+            <button class="text-button" id="bulkAddCancelButton" data-close-bulk-dialog type="button">Cancel</button>
+            <button class="text-button primary" id="bulkAddSubmitButton" type="submit" disabled>Add shortcuts</button>
           </div>
         </menu>
       </form>
@@ -1180,6 +1190,7 @@
     <script src="new-shortcut-policy.js" defer></script>
     <script src="keyboard-help-policy.js" defer></script>
     <script src="tour-policy.js" defer></script>
+    <script src="bulk-add-policy.js" defer></script>
     <script src="app.js" defer></script>
   </body>
 </html>

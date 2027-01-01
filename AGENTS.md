@@ -480,6 +480,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `new-shortcut-policy.js` | The unseen-shortcut list: sanitation, the 625-ID cap, and ordered merging of marks and clears |
 | `keyboard-help-policy.js` | The Help sheet's rows and per-platform key names |
 | `tour-policy.js` | The tour after setup: step order and availability, instructions, when a step is done, and where added sites go |
+| `bulk-add-policy.js` | The Add multiple shortcuts list: splitting entered text, what adding would do with each address, and its messages |
 | `state-transaction.js` | Persist-then-commit transaction helper |
 | `tests/*.test.cjs` | Node tests for extracted policies and source-level regressions |
 | `tests/e2e/*.spec.cjs` | Playwright tests against a disposable installed extension |

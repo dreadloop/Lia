@@ -324,6 +324,13 @@ const {
   swapHappened
 } = globalThis.LiaTourPolicy;
 const {
+  countStatus: countBulkAddStatus,
+  planEntries: planBulkAddEntries,
+  splitEntries: splitBulkAddEntries,
+  statusMessage: bulkAddStatusMessage,
+  submitLabel: bulkAddSubmitLabel
+} = globalThis.LiaBulkAddPolicy;
+const {
   DEFAULT_THEME,
   sanitizeTheme,
   resolveEffectiveTheme
@@ -646,7 +653,12 @@ const bulkAddButton = document.querySelector("#bulkAddButton");
 const bulkAddDialog = document.querySelector("#bulkAddDialog");
 const bulkAddForm = document.querySelector("#bulkAddForm");
 const bulkUrlsInput = document.querySelector("#bulkUrlsInput");
-const bulkUrlsHint = document.querySelector("#bulkUrlsHint");
+const bulkAddStatus = document.querySelector("#bulkAddStatus");
+const bulkAddGridSizeButton = document.querySelector("#bulkAddGridSizeButton");
+const bulkAddHint = document.querySelector("#bulkAddHint");
+const bulkAddList = document.querySelector("#bulkAddList");
+const bulkAddAnnouncement = document.querySelector("#bulkAddAnnouncement");
+const bulkAddCancelButton = document.querySelector("#bulkAddCancelButton");
 const bulkAddSubmitButton = document.querySelector("#bulkAddSubmitButton");
 // Every URL field takes the shared URL limit, and bulk add takes a line of it
 // for each cell of the largest grid.
@@ -1201,6 +1213,14 @@ function bindSecondaryListeners() {
   bulkAddForm.addEventListener("submit", (event) => {
     void handleBulkAdd(event).catch(reportStorageChangeError);
   });
+  bulkAddGridSizeButton.addEventListener("click", changeGridSizeFromBulkAdd);
+  bulkUrlsInput.addEventListener("keydown", handleBulkAddFieldKey);
+  bulkUrlsInput.addEventListener("input", handleBulkAddFieldInput);
+  bulkUrlsInput.addEventListener("paste", handleBulkAddPaste);
+  bulkAddDialog.addEventListener("pointerdown", () => { bulkAddPointerDown = true; }, true);
+  for (const type of ["pointerup", "pointercancel"]) {
+    addEventListener(type, () => { bulkAddPointerDown = false; }, true);
+  }
   deleteButton.addEventListener("click", () => {
     void handleDelete().catch(reportStorageChangeError);
   });
@@ -1331,7 +1351,11 @@ function bindSecondaryListeners() {
   // Escape and other native dialog-dismissal paths bypass closeBulkAddDialog.
   // Always clear the page's scroll lock when it closes.
   bulkAddDialog.addEventListener("close", () => {
+    // The event arrives a task later; the dialog may be open again.
+    if (bulkAddDialog.open) return;
     document.body.classList.remove("modal-open");
+    if (bulkAddGridChange) return;
+    clearBulkAddRows();
     returnFromBulkAddDialog();
   });
   searchEngineSelect.addEventListener("change", updateCustomProviderFields);
@@ -3368,6 +3392,7 @@ function renderTiles() {
   renderEmptyProfileHint();
   syncSelectionWithTiles();
   syncEditorWithBoard();
+  syncBulkAdd();
   syncTour();
 }
 
@@ -10589,12 +10614,16 @@ function toggleSettingsMenu() {
     syncBackgroundImageField();
   }
   settingsButton.setAttribute("aria-expanded", String(willOpen));
-  if (!willOpen) scheduleControlBarHide();
+  if (!willOpen) {
+    scheduleControlBarHide();
+    scheduleBulkAddResume();
+  }
   syncTour();
 }
 
 function closeSettingsMenu({ restoreFocus = false } = {}) {
   clearGridDimensionPreview();
+  if (!settingsMenu.hidden) scheduleBulkAddResume();
   settingsMenu.hidden = true;
   settingsButton.setAttribute("aria-expanded", "false");
   if (restoreFocus) settingsButton.focus({ preventScroll: true });
@@ -11077,6 +11106,10 @@ function hideControlBarAfterModal(event) {
     controlBar.classList.remove("is-revealed");
     // A chained dialog is already open and owns focus.
     if (document.querySelector("dialog[open]")) return;
+    if (record?.next) {
+      record.next();
+      return;
+    }
     if (record?.keyboard) {
       restoreFocusAfterModal(record);
       return;
@@ -17883,21 +17916,79 @@ function syncEditorStoreButtons() {
 // Holds Add's opener record, since closing a dialog forgets its record.
 let bulkAddReturn = null;
 
+// The list in Add multiple shortcuts. Each row keeps the text it was entered
+// with, its plan (see bulk-add-policy.js), and its elements. `session`
+// changes when the dialog closes, so a save that ends later leaves a newly
+// opened list alone.
+const bulkAdd = { rows: [], added: 0, notice: "", saving: false, session: 0 };
+let bulkAddPointerDown = false;
+// Set while the list waits for a grid size change in Settings. Holds the
+// dialog's opener record, since closing a dialog forgets its record.
+let bulkAddGridChange = null;
+// The largest grid holds no more.
+const MAX_BULK_ADD_ROWS = MAX_GRID_DIMENSION * MAX_GRID_DIMENSION;
+
 function openBulkAddDialog() {
   // The button sits in the Add dialog, so the chain keeps Add's opener.
   inheritDialogOpener(bulkAddDialog, urlPromptDialog);
   bulkAddReturn = urlPromptDialog.open ? { record: dialogOpeners.get(urlPromptDialog) } : null;
   closeSettingsMenu();
   closeUrlPrompt();
-  bulkUrlsInput.value = "";
-  bulkUrlsHint.textContent = BULK_URLS_HINT;
+  // A list still waiting from a grid size change comes back.
+  if (!bulkAddGridChange) clearBulkAddRows();
+  bulkAddCancelButton.textContent = "Cancel";
+  showBulkAddDialog();
+}
 
+function showBulkAddDialog() {
+  const resumed = Boolean(bulkAddGridChange);
+  bulkAddGridChange = null;
   showModalDialog(bulkAddDialog, { focus: bulkUrlsInput });
   document.body.classList.add("modal-open");
+  if (!resumed) return;
+  bulkAdd.added = 0;
+  bulkAdd.notice = "";
+  bulkAddAnnouncement.textContent = "";
+  // Icon downloads stop while the dialog is closed, so ask again.
+  for (const row of bulkAdd.rows) row.iconUrl = null;
+  renderBulkAdd();
+}
+
+// Opens Columns and Rows in Settings and keeps the list. Closing Settings
+// brings it back.
+function changeGridSizeFromBulkAdd(event) {
+  if (bulkAdd.saving) return;
+  for (const row of [...bulkAdd.rows]) commitBulkAddRow(row);
+  const record = dialogOpeners.get(bulkAddDialog);
+  bulkAddGridChange = { record, settingsOpen: false };
+  // Settings can open only after the dialog's closing work, which closes it.
+  dialogOpeners.set(bulkAddDialog, {
+    ...record,
+    next: () => {
+      if (!bulkAddGridChange) return;
+      openGridSizeSettings(event);
+      bulkAddGridChange.settingsOpen = true;
+    }
+  });
+  bulkAddDialog.close();
+}
+
+// Runs as Settings closes. When that opened something else, such as another
+// menu or dialog, the list waits for the next Add multiple shortcuts.
+function scheduleBulkAddResume() {
+  if (!bulkAddGridChange?.settingsOpen) return;
+  bulkAddGridChange.settingsOpen = false;
+  setTimeout(() => {
+    if (!bulkAddGridChange || document.querySelector("dialog[open]")
+        || controlFlyouts().some(({ menu }) => !menu.hidden)) return;
+    const { record } = bulkAddGridChange;
+    if (record) dialogOpeners.set(bulkAddDialog, record);
+    showBulkAddDialog();
+  });
 }
 
 // Dismissing bulk add returns to the Add dialog, keeping its typed URL.
-// A bulk add that adds everything closes both.
+// Once it has added something, closing it closes both.
 function closeBulkAddDialog({ completed = false } = {}) {
   if (completed) bulkAddReturn = null;
   bulkAddDialog.close();
@@ -17908,97 +17999,382 @@ function closeBulkAddDialog({ completed = false } = {}) {
 function returnFromBulkAddDialog() {
   const pending = bulkAddReturn;
   bulkAddReturn = null;
-  // A partial bulk add can fill the grid; then the Add button's own
+  // Another tab can fill the grid meanwhile; then the Add button's own
   // full-grid rule applies and focus returns to the original opener instead.
   if (!pending || urlPromptDialog.open || !findOpenPosition()) return;
   if (pending.record) dialogOpeners.set(urlPromptDialog, pending.record);
   showModalDialog(urlPromptDialog, { focus: bulkAddButton });
 }
 
-// The status takes the hint's slot so the dialog keeps its height. "Invalid",
-// "didn't fit", and "already added" read the same in the singular and plural.
-const BULK_URLS_HINT = "One URL per line";
+function clearBulkAddRows() {
+  bulkAdd.session += 1;
+  for (const row of bulkAdd.rows) discardBulkAddRow(row);
+  Object.assign(bulkAdd, { rows: [], added: 0, notice: "", saving: false });
+  bulkUrlsInput.value = "";
+  bulkAddAnnouncement.textContent = "";
+  bulkAddCancelButton.textContent = "Cancel";
+  renderBulkAdd();
+}
 
-function bulkAddStatus(added, invalid, overflow, duplicates = 0) {
-  const parts = [];
-  if (invalid > 0) parts.push(`${invalid} invalid`);
-  if (overflow > 0) parts.push(`${overflow} didn't fit`);
-  if (duplicates > 0) parts.push(`${duplicates} already added`);
-  return `${added > 0 ? `Added ${added}. ` : ""}${parts.join(", ")}.${overflow > 0 ? " Increase the grid size." : ""}`;
+function isLinkText(text) {
+  return Boolean(linksFromText(text, {
+    canonicalUrl: canonicalShortcutUrl,
+    isSupportedUrl: isAddableShortcutUrl,
+    maxLineLength: MAX_URL_LENGTH
+  }));
+}
+
+function bulkAddEntries(text, limit = Infinity) {
+  return splitBulkAddEntries(text, { splitAddresses, isLink: isLinkText, limit });
+}
+
+function planBulkAdd(entries) {
+  const { columns, rows } = gridBounds();
+  const occupied = occupiedGridPositions();
+  let room = 0;
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < columns; x += 1) if (!occupied.has(positionKey(x, y))) room += 1;
+  }
+  return planBulkAddEntries(entries, {
+    // Existing tiles may hold older, non-canonical strings.
+    knownUrls: state.tiles.map((tile) => canonicalShortcutUrl(tile.url)),
+    room,
+    canonicalUrl: canonicalShortcutUrl,
+    maxLength: MAX_URL_LENGTH,
+    isSiteName,
+    siteNameProblem,
+    shortcutUrlProblem
+  });
+}
+
+function bulkAddListRoom() {
+  return MAX_BULK_ADD_ROWS - bulkAdd.rows.length;
+}
+
+// Puts the entries the list has room for at `index` and returns their rows.
+function insertBulkAddRows(entries, index = bulkAdd.rows.length) {
+  const room = bulkAddListRoom();
+  const rows = entries.slice(0, room).map(createBulkAddRow);
+  bulkAdd.rows.splice(index, 0, ...rows);
+  bulkAdd.added = 0;
+  bulkAdd.notice = entries.length > room
+    ? `The list is full. Lia can hold up to ${MAX_BULK_ADD_ROWS} shortcuts.` : "";
+  return rows;
+}
+
+// Moves entered text into the list. A list with a mistake in it shows the
+// first one; otherwise the newest row shows. Text a full list has no room for
+// stays in the field.
+function enterBulkAddText(text) {
+  const entries = bulkAddEntries(text);
+  const rows = insertBulkAddRows(entries);
+  bulkUrlsInput.value = entries.slice(rows.length).join("\n");
+  renderBulkAdd();
+  if (!rows.length) {
+    bulkAddAnnouncement.textContent = bulkAdd.notice;
+    return;
+  }
+  (rows.find(({ plan }) => plan.status === "invalid") || rows.at(-1)).element.scrollIntoView({ block: "nearest" });
+  const [{ plan }] = rows;
+  bulkAddAnnouncement.textContent = rows.length > 1
+    ? `${rows.length} addresses in the list. ${bulkAddStatus.textContent}`.trim()
+    : `${plan.label}: ${plan.note || "in the list"}.`;
+}
+
+function enterBulkAddDraft() {
+  enterBulkAddText(bulkUrlsInput.value);
+}
+
+function handleBulkAddFieldKey(event) {
+  if (event.key !== "Enter" || event.isComposing) return;
+  event.preventDefault();
+  if (event.repeat) return;
+  // With nothing typed, Enter adds the list.
+  if (bulkUrlsInput.value.trim()) enterBulkAddDraft();
+  else if (!bulkAddSubmitButton.disabled) bulkAddForm.requestSubmit();
+}
+
+// Dropped and dictated text can bring line breaks without a paste event.
+function handleBulkAddFieldInput() {
+  if (/[\r\n]/.test(bulkUrlsInput.value)) enterBulkAddDraft();
+  else syncBulkAddSubmit();
+}
+
+// A pasted link or list goes straight into the list. Anything else, such as
+// part of an address, lands in the field as usual.
+function handleBulkAddPaste(event) {
+  const text = event.clipboardData?.getData("text/plain") || "";
+  const { value, selectionStart, selectionEnd } = bulkUrlsInput;
+  const kept = `${value.slice(0, selectionStart)}${value.slice(selectionEnd)}`.trim();
+  const entries = bulkAddEntries(text, 2);
+  if (entries.length < 2 && (kept || !isLinkText(text))) return;
+  event.preventDefault();
+  enterBulkAddText(kept ? `${kept}\n${text}` : text);
+}
+
+function createBulkAddRow(text) {
+  const element = document.createElement("li");
+  element.className = "bulk-add-row";
+  const icon = document.createElement("span");
+  icon.className = "icon-art bulk-add-icon";
+  icon.setAttribute("aria-hidden", "true");
+  const openButton = document.createElement("button");
+  openButton.type = "button";
+  openButton.className = "bulk-add-address";
+  const label = document.createElement("span");
+  label.className = "bulk-add-label";
+  const note = document.createElement("span");
+  note.className = "bulk-add-note";
+  openButton.append(label, note);
+  const removeButton = document.createElement("button");
+  removeButton.type = "button";
+  removeButton.className = "icon-button ghost";
+  removeButton.title = "Remove";
+  removeButton.append(bulkAddDialog.querySelector(".dialog-head svg").cloneNode(true));
+  element.append(icon, openButton, removeButton);
+  const row = { text, element, icon, openButton, label, note, removeButton, plan: null, iconUrl: null, editor: null };
+  openButton.addEventListener("click", () => editBulkAddRow(row));
+  removeButton.addEventListener("click", () => removeBulkAddRow(row, { focusNext: true }));
+  return row;
+}
+
+// Ends the row's icon download, if one is still waiting.
+function discardBulkAddRow(row) {
+  closeBulkAddRowEditor(row);
+  applyIconToElement(row.icon, "");
+  row.element.remove();
+}
+
+function renderBulkAdd() {
+  const plans = planBulkAdd(bulkAdd.rows.map(({ text }) => text));
+  let previous = null;
+  for (const [index, row] of bulkAdd.rows.entries()) {
+    row.plan = plans[index];
+    // Moving a row would close its open field, so only misplaced ones move.
+    const next = previous ? previous.nextElementSibling : bulkAddList.firstElementChild;
+    if (next !== row.element) bulkAddList.insertBefore(row.element, next);
+    previous = row.element;
+  }
+  const empty = !bulkAdd.rows.length;
+  bulkAddHint.hidden = !empty;
+  bulkAddList.hidden = empty;
+  // Icons load only for rows that are in an open dialog.
+  for (const row of bulkAdd.rows) renderBulkAddRow(row);
+  const message = bulkAdd.notice || bulkAddStatusMessage(plans, { added: bulkAdd.added });
+  if (bulkAddStatus.textContent !== message) bulkAddStatus.textContent = message;
+  bulkAddGridSizeButton.hidden = !countBulkAddStatus(plans, "no-room") || !gridCanGrow();
+  syncBulkAddSubmit();
+}
+
+function renderBulkAddRow(row) {
+  const { status, url, label, note } = row.plan;
+  row.element.dataset.status = status;
+  row.label.textContent = label;
+  row.note.textContent = note;
+  row.openButton.setAttribute("aria-label", `Edit ${label}${note ? `. ${note}` : ""}`);
+  row.removeButton.setAttribute("aria-label", `Remove ${label}`);
+  if (row.iconUrl === url) return;
+  row.iconUrl = url;
+  const parsed = url ? parseUrl(url) : null;
+  if (parsed) setFallbackIconIdentity(row.icon, titleFromUrl(parsed), url);
+  applyIconToElement(row.icon, parsed ? faviconForUrl(parsed) : "");
+}
+
+// The button counts what it would add, with the address still in the field.
+function syncBulkAddSubmit() {
+  const draft = bulkAddEntries(bulkUrlsInput.value, bulkAddListRoom());
+  const plans = draft.length
+    ? planBulkAdd([...bulkAdd.rows.map(({ text }) => text), ...draft])
+    : bulkAdd.rows.map(({ plan }) => plan);
+  const ready = countBulkAddStatus(plans, "ready");
+  bulkAddSubmitButton.textContent = bulkAddSubmitLabel(ready);
+  // With only a bad address typed, selecting the button says what is wrong.
+  bulkAddSubmitButton.disabled = bulkAdd.saving || (!ready && !draft.length);
+}
+
+// Another tab, or a grid change, can take a cell or add a listed address.
+function syncBulkAdd() {
+  if (bulkAddDialog.open && !bulkAdd.saving) renderBulkAdd();
+}
+
+function removeBulkAddRow(row, { focusNext = false } = {}) {
+  const index = bulkAdd.rows.indexOf(row);
+  if (index < 0 || bulkAdd.saving) return;
+  bulkAdd.rows.splice(index, 1);
+  bulkAdd.added = 0;
+  bulkAdd.notice = "";
+  discardBulkAddRow(row);
+  renderBulkAdd();
+  if (focusNext) (bulkAdd.rows[index] || bulkAdd.rows[index - 1])?.removeButton.focus({ preventScroll: true });
+  if (focusNext && !bulkAdd.rows.length) bulkUrlsInput.focus();
+}
+
+// Turns the row into a field. Enter or leaving the field keeps the change,
+// Escape drops it, and clearing the field removes the row.
+function editBulkAddRow(row) {
+  if (row.editor || bulkAdd.saving) return;
+  const field = document.createElement("span");
+  field.className = "text-field";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.inputMode = "url";
+  input.autocomplete = "off";
+  input.autocapitalize = "off";
+  input.spellcheck = false;
+  input.maxLength = MAX_URL_LENGTH;
+  input.value = row.text;
+  input.id = `bulkAddRow-${crypto.randomUUID()}`;
+  input.setAttribute("aria-label", "Web address");
+  input.setAttribute("aria-describedby", `${input.id}Error`);
+  field.append(input);
+  const error = document.createElement("p");
+  error.className = "field-error";
+  error.id = `${input.id}Error`;
+  error.setAttribute("role", "alert");
+  row.editor = { input, field, error };
+  row.element.classList.add("is-editing");
+  row.openButton.hidden = true;
+  row.openButton.after(field);
+  row.element.append(error);
+  showBulkAddRowProblem(row);
+  input.focus({ preventScroll: true });
+  input.select();
+  row.element.scrollIntoView({ block: "nearest" });
+
+  input.addEventListener("input", () => clearFieldError(input));
+  input.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (!event.repeat) commitBulkAddRow(row, { entered: true });
+    } else if (event.key === "Escape") {
+      // Only the edit ends; the dialog stays open.
+      event.preventDefault();
+      event.stopPropagation();
+      closeBulkAddRowEditor(row, { focus: true });
+    }
+  });
+  input.addEventListener("blur", () => {
+    // Switching windows, such as to copy the right address, keeps the field.
+    if (document.activeElement === input) return;
+    if (!bulkAddPointerDown) {
+      commitBulkAddRow(row);
+      return;
+    }
+    // Closing the field now can move the rows before the press ends, and the
+    // click would miss. The click comes first, then the edit is kept.
+    const { session } = bulkAdd;
+    const finish = () => setTimeout(() => {
+      if (session === bulkAdd.session && row.editor?.input === input && document.activeElement !== input) commitBulkAddRow(row);
+    });
+    addEventListener("pointerup", finish, { once: true });
+    addEventListener("pointercancel", finish, { once: true });
+  });
+}
+
+function showBulkAddRowProblem(row) {
+  const { input, error } = row.editor;
+  error.textContent = row.plan.problem;
+  if (row.plan.problem) input.setAttribute("aria-invalid", "true");
+  else input.removeAttribute("aria-invalid");
+}
+
+function closeBulkAddRowEditor(row, { focus = false } = {}) {
+  if (!row.editor) return;
+  const { field, error } = row.editor;
+  // Cleared first: removing a focused field fires its blur handler.
+  row.editor = null;
+  field.remove();
+  error.remove();
+  row.openButton.hidden = false;
+  row.element.classList.remove("is-editing");
+  if (focus) row.openButton.focus({ preventScroll: true });
+}
+
+function commitBulkAddRow(row, { entered = false } = {}) {
+  if (!row.editor || bulkAdd.saving) return;
+  const entries = bulkAddEntries(row.editor.input.value);
+  if (!entries.length) {
+    removeBulkAddRow(row);
+    if (entered) bulkUrlsInput.focus();
+    return;
+  }
+  // A full list has no room for the pieces, so the text stays whole.
+  const [text, ...others] = entries.length - 1 > bulkAddListRoom() ? [row.editor.input.value.trim()] : entries;
+  if (text !== row.text || others.length) {
+    row.text = text;
+    bulkAdd.added = 0;
+    bulkAdd.notice = "";
+    if (others.length) insertBulkAddRows(others, bulkAdd.rows.indexOf(row) + 1);
+    renderBulkAdd();
+  }
+  if (entered && row.plan.status === "invalid") {
+    showBulkAddRowProblem(row);
+    row.element.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  closeBulkAddRowEditor(row, { focus: entered });
 }
 
 async function handleBulkAdd(event) {
   event.preventDefault();
-  if (bulkAddSubmitButton.disabled) return;
+  if (bulkAdd.saving) return;
+  for (const row of [...bulkAdd.rows]) commitBulkAddRow(row);
+  if (bulkUrlsInput.value.trim()) enterBulkAddDraft();
+  // The page can have changed since the list was last drawn.
+  renderBulkAdd();
+  const ready = bulkAdd.rows.filter(({ plan }) => plan.status === "ready");
+  if (!ready.length) {
+    bulkUrlsInput.focus();
+    return;
+  }
 
-  const urls = bulkUrlsInput.value
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  if (urls.length === 0) return;
   clearDialogError(bulkAddDialog);
+  const { session } = bulkAdd;
   const restoreFocus = focusKeeper([bulkAddSubmitButton]);
+  bulkAdd.saving = true;
   bulkAddSubmitButton.disabled = true;
 
   try {
     const occupied = occupiedGridPositions();
-    // Existing tiles may hold older, non-canonical strings.
-    const knownUrls = new Set(state.tiles.map((tile) => canonicalShortcutUrl(tile.url)));
-    const additions = [];
-    const skipped = [];
-    let duplicates = 0;
-
-    for (const rawUrl of urls) {
-      const url = canonicalShortcutUrl(rawUrl);
-      const parsed = parseUrl(url);
-      if (!isAddableShortcutUrl(url) || !parsed) {
-        skipped.push({ line: rawUrl, fits: true });
-        continue;
-      }
-
-      if (knownUrls.has(url)) {
-        duplicates += 1;
-        continue;
-      }
-
+    const additions = ready.map(({ plan: { url } }) => {
       const position = findAvailablePositionInSet(occupied);
-      if (!position) {
-        skipped.push({ line: rawUrl, fits: false });
-        continue;
-      }
-
       occupied.add(positionKey(position.x, position.y));
-      knownUrls.add(url);
-      additions.push(createTileFromUrl(parsed, position, url));
-    }
+      return createTileFromUrl(parseUrl(url), position, url);
+    });
+    const nextTiles = [...state.tiles, ...additions];
+    assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
+    if (await saveTiles(nextTiles) === false) return;
+    const committed = additions.map((tile) => findTile(tile.id)).filter(Boolean);
+    markNewShortcuts(committed.map((tile) => tile.id));
+    updateGridLayout();
+    renderChangedTiles(additions);
+    void refineShortcutTitles(committed).catch(reportStorageChangeError);
+    // Additions fill free cells in reading order; show where they start.
+    revealTileElement(tileElements.get(additions[0].id));
+    if (session !== bulkAdd.session) return;
 
-    if (additions.length > 0) {
-      const nextTiles = [...state.tiles, ...additions];
-      assertActiveProfileWithinStorageLimit({ tiles: nextTiles });
-      if (await saveTiles(nextTiles) === false) return;
-      const committed = additions.map((tile) => findTile(tile.id)).filter(Boolean);
-      markNewShortcuts(committed.map((tile) => tile.id));
-      updateGridLayout();
-      renderChangedTiles(additions);
-      void refineShortcutTitles(committed).catch(reportStorageChangeError);
-      // Additions fill free cells in reading order; show where they start.
-      revealTileElement(tileElements.get(additions[0].id));
-    }
-
-    // A paste of only duplicates stays open: closing would look like nothing happened.
-    if (skipped.length === 0 && (additions.length > 0 || duplicates === 0)) {
+    // What could not be added stays, so it can be corrected. Duplicates are
+    // on the page now, so they go too.
+    const left = bulkAdd.rows.filter((row) => !ready.includes(row) && row.plan.status !== "duplicate");
+    if (!left.length && !bulkUrlsInput.value.trim()) {
       closeBulkAddDialog({ completed: true });
       return;
     }
-
-    const overflow = skipped.filter((entry) => !entry.fits).length;
-    bulkUrlsInput.value = skipped.map((entry) => entry.line).join("\n");
-    bulkUrlsHint.textContent = bulkAddStatus(additions.length, skipped.length - overflow, overflow, duplicates);
+    for (const row of bulkAdd.rows) if (!left.includes(row)) discardBulkAddRow(row);
+    bulkAdd.rows = left;
+    bulkAdd.added = additions.length;
+    bulkAdd.notice = "";
+    bulkAddReturn = null;
+    bulkAddCancelButton.textContent = "Done";
     bulkUrlsInput.focus();
   } finally {
-    bulkAddSubmitButton.disabled = false;
-    restoreFocus();
+    if (session === bulkAdd.session) {
+      bulkAdd.saving = false;
+      renderBulkAdd();
+      if (bulkAdd.added) bulkAddAnnouncement.textContent = bulkAddStatus.textContent;
+      restoreFocus();
+    }
   }
 }
 
@@ -18184,8 +18560,8 @@ function openGridSizeSettings(event) {
 // in code.
 function resetTextFieldFade(event) {
   const input = event.target;
-  if (!(input instanceof HTMLInputElement)
-      || !input.matches(".text-field > input, .search-widget-input")
+  if (!(input instanceof HTMLElement)
+      || !input.matches(".text-field > :is(input, textarea), .search-widget-input")
       || input.scrollWidth > input.clientWidth) return;
   input.style.animation = "none";
   void input.offsetWidth;

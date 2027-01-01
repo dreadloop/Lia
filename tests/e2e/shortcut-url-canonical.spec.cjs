@@ -114,11 +114,8 @@ test('text with a space in the host is refused when typed, edited, added in bulk
   await liaPage.locator('#bulkAddButton').click();
   await liaPage.locator('#bulkUrlsInput').fill('hello world\nexample.com/a b');
   await liaPage.locator('#bulkAddSubmitButton').click();
-  await expect(liaPage.locator('#bulkUrlsInput')).toHaveValue('hello world');
+  await expect(liaPage.locator('.bulk-add-label')).toHaveText(['hello world']);
   expect(await storedUrls(liaPage)).toEqual(['https://example.com/a%20b']);
-  await liaPage.keyboard.press('Escape');
-  // Closing the bulk dialog reopens the URL prompt a moment later.
-  await expect(liaPage.locator('#urlPromptDialog')).toHaveAttribute('open', '');
   await liaPage.keyboard.press('Escape');
   await expect(liaPage.locator('dialog[open]')).toHaveCount(0);
 

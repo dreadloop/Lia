@@ -46,6 +46,7 @@ test('release metadata and every packaged runtime reference are valid', () => {
     'new-shortcut-policy.js',
     'keyboard-help-policy.js',
     'tour-policy.js',
+    'bulk-add-policy.js',
     'app.js'
   ]);
 });

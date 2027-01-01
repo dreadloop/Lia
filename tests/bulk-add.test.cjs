@@ -1,105 +1,70 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadFunctions } = require('./app-source-helper.cjs');
-const { canonicalShortcutUrl, isAddableShortcutUrl } = require('../url-policy.js');
+const { displayAddress, planEntries, splitEntries, statusMessage, submitLabel } = require('../bulk-add-policy.js');
+const { canonicalShortcutUrl, isAddableShortcutUrl, shortcutUrlProblem } = require('../url-policy.js');
+const { linksFromText } = require('../shortcut-copy-policy.js');
+const { isSiteName, siteNameProblem, splitAddresses } = require('../tour-policy.js');
 
-test('bulk add status lists each cause with its count', () => {
-  const { policy } = loadFunctions(['bulkAddStatus'], {});
-  const { bulkAddStatus } = policy;
-  assert.equal(bulkAddStatus(0, 1, 0), '1 invalid.');
-  assert.equal(bulkAddStatus(5, 2, 2), "Added 5. 2 invalid, 2 didn't fit. Increase the grid size.");
-  assert.equal(bulkAddStatus(0, 0, 0, 2), '2 already added.');
-  assert.equal(bulkAddStatus(3, 0, 0, 1), 'Added 3. 1 already added.');
-  assert.equal(bulkAddStatus(5, 2, 2, 2), "Added 5. 2 invalid, 2 didn't fit, 2 already added. Increase the grid size.");
+const MAX = 2048;
+const isLink = (text) => Boolean(linksFromText(text, {
+  canonicalUrl: canonicalShortcutUrl, isSupportedUrl: (url) => isAddableShortcutUrl(url, MAX), maxLineLength: MAX
+}));
+const split = (text, limit) => splitEntries(text, { splitAddresses, isLink, limit });
+const plan = (entries, { knownUrls = [], room = 10 } = {}) => planEntries(entries, {
+  knownUrls, room, canonicalUrl: canonicalShortcutUrl, maxLength: MAX, isSiteName, siteNameProblem, shortcutUrlProblem
+});
+const statuses = (rows) => rows.map(({ status }) => status);
+
+test('each line is an entry, and blank lines are not', () => {
+  assert.deepEqual(split(' one.test \r\n\n two.test\r'), ['one.test', 'two.test']);
+  assert.deepEqual(split(''), []);
 });
 
-function bulkAddHarness({ text, existingUrls = [], free = 10 }) {
-  const tiles = existingUrls.map((url, index) => ({ id: `existing-${index}`, url, x: index, y: 0 }));
-  const input = { value: text, focus() {} };
-  const hint = { textContent: '' };
-  const saved = [];
-  const marked = [];
-  let closed = false;
-  let nextCell = existingUrls.length;
-  const sandbox = loadFunctions(['handleBulkAdd'], {
-    state: { tiles },
-    bulkAddSubmitButton: { disabled: false },
-    bulkUrlsInput: input,
-    bulkUrlsHint: hint,
-    bulkAddDialog: {},
-    clearDialogError() {},
-    focusKeeper: () => () => {},
-    occupiedGridPositions: () => new Set(),
-    canonicalShortcutUrl,
-    isAddableShortcutUrl: (value) => isAddableShortcutUrl(value, 2048),
-    parseUrl: (value) => { try { return new URL(value); } catch { return null; } },
-    findAvailablePositionInSet: () => (saved.length === 0 && free-- > 0 ? { x: nextCell++, y: 0 } : null),
-    positionKey: (x, y) => `${x}:${y}`,
-    createTileFromUrl: (_parsed, position, url) => ({ id: `new-${position.x}`, url, ...position }),
-    assertActiveProfileWithinStorageLimit: () => {},
-    saveTiles: async (next) => { saved.push(next); return true; },
-    findTile: (id) => saved.at(-1)?.find((tile) => tile.id === id),
-    markNewShortcuts: (ids) => marked.push(...ids),
-    updateGridLayout() {},
-    renderChangedTiles() {},
-    tileElements: new Map(),
-    revealTileElement() {},
-    refineShortcutTitles: async () => {},
-    reportStorageChangeError() {},
-    bulkAddStatus: loadFunctions(['bulkAddStatus'], {}).policy.bulkAddStatus,
-    closeBulkAddDialog: () => { closed = true; }
-  });
-  return {
-    submit: () => sandbox.policy.handleBulkAdd({ preventDefault() {} }),
-    input, hint, saved, marked, wasClosed: () => closed
-  };
-}
+test('a line splits only when every piece is a link', () => {
+  assert.deepEqual(split('one.test, two.test;three.test https://four.test/a,b'), ['one.test', 'two.test', 'three.test', 'https://four.test/a,b']);
+  assert.deepEqual(split('hacker news'), ['hacker news']);
+  assert.deepEqual(split('example.com/a b'), ['example.com/a b']);
+  assert.deepEqual(split('one.test,'), ['one.test']);
+});
 
-test('bulk add skips repeated lines and shortcuts already on the grid', async () => {
-  const run = bulkAddHarness({
-    text: [
-      'https://one.test/', 'ONE.test', 'https://two.test/', 'https://existing.test/',
-      'ftp://invalid.test/'
-    ].join('\n'),
-    // An older stored string that is not canonical still counts as a match.
-    existingUrls: ['HTTPS://Existing.test']
-  });
-  await run.submit();
-  assert.deepEqual([...run.saved[0].map((tile) => tile.url)], [
-    'HTTPS://Existing.test', 'https://one.test/', 'https://two.test/'
+test('splitting stops at the limit', () => {
+  assert.deepEqual(split('a.test\nb.test c.test\nd.test', 2), ['a.test', 'b.test']);
+});
+
+test('addresses show without https and a bare trailing slash', () => {
+  assert.equal(displayAddress('https://one.test/'), 'one.test');
+  assert.equal(displayAddress('https://one.test/a/'), 'one.test/a/');
+  assert.equal(displayAddress('http://one.test/'), 'http://one.test');
+});
+
+test('invalid entries keep their text and say why', () => {
+  const rows = plan(['hacker news', 'youtube', 'ftp://files.test', `one.test/${'a'.repeat(MAX)}`, 'localhost', 'http://intranet']);
+  assert.deepEqual(rows.map(({ note }) => note), [
+    'Not a web address', 'Not a full address', 'Only http and https links', 'Too long', '', ''
   ]);
-  assert.equal(run.input.value, 'ftp://invalid.test/');
-  assert.equal(run.hint.textContent, 'Added 2. 1 invalid, 2 already added.');
-  assert.equal(run.wasClosed(), false);
-  // Only the shortcuts this add saved get the "new" dot.
-  assert.deepEqual([...run.marked], [...run.saved[0].slice(1).map((tile) => tile.id)]);
+  assert.equal(rows[0].label, 'hacker news');
+  assert.equal(rows[1].problem, 'Enter the full address, such as youtube.com.');
+  assert.match(rows[0].problem, /isn't a web address/);
 });
 
-test('bulk add closes after adding when the only skipped lines are duplicates', async () => {
-  const run = bulkAddHarness({ text: 'https://one.test/\nhttps://one.test/' });
-  await run.submit();
-  assert.equal(run.saved[0].length, 1);
-  assert.equal(run.wasClosed(), true);
-});
-
-test('bulk add of only duplicates saves nothing and reports the count', async () => {
-  const run = bulkAddHarness({
-    text: 'https://existing.test/\nhttps://existing.test/',
-    existingUrls: ['https://existing.test/']
+test('duplicates of the page or an earlier row take no cell', () => {
+  const rows = plan(['ONE.test', 'two.test', 'https://two.test/', 'three.test', 'four.test'], {
+    knownUrls: ['https://one.test/'], room: 2
   });
-  await run.submit();
-  assert.equal(run.saved.length, 0);
-  assert.equal(run.input.value, '');
-  assert.equal(run.hint.textContent, '2 already added.');
-  assert.equal(run.wasClosed(), false);
+  assert.deepEqual(statuses(rows), ['duplicate', 'ready', 'duplicate', 'ready', 'no-room']);
+  assert.deepEqual(rows.map(({ url }) => url).slice(1, 2), ['https://two.test/']);
 });
 
-test('a duplicate line does not use a grid cell', async () => {
-  const run = bulkAddHarness({
-    text: 'https://one.test/\nhttps://one.test/\nhttps://two.test/',
-    free: 2
-  });
-  await run.submit();
-  assert.deepEqual([...run.saved[0].map((tile) => tile.url)], ['https://one.test/', 'https://two.test/']);
-  assert.equal(run.wasClosed(), true);
+test('the status counts what will not be added', () => {
+  const rows = plan(['one.test', 'one.test', 'two.test', 'three.test', 'ftp://x.test'], { room: 1 });
+  assert.equal(statusMessage(rows), '1 invalid, no room for 2, 1 already added.');
+  assert.equal(statusMessage(rows, { added: 5 }), 'Added 5. 1 invalid, no room for 2, 1 already added.');
+  assert.equal(statusMessage(plan(['one.test'], { room: 0 })), 'No room for 1.');
+  assert.equal(statusMessage(plan(['one.test'])), '');
+});
+
+test('the button counts what it adds', () => {
+  assert.equal(submitLabel(0), 'Add shortcuts');
+  assert.equal(submitLabel(1), 'Add 1 shortcut');
+  assert.equal(submitLabel(6), 'Add 6 shortcuts');
 });

@@ -123,13 +123,23 @@ dots it added. A shortcut that is also new shows the blue dot.
 ### Add many URLs
 
 In the first add dialog, select **Add multiple shortcuts** (the list icon beside
-**Cancel**), enter one URL per line, and submit. Valid URLs fill the first available grid cells.
-Lia skips a line that repeats an earlier line or matches a shortcut already in
-the profile, and removes it from the box. Other skipped lines stay in the box.
-A count under the box says how many lines were invalid, did not fit, or were
-already added. Fix the invalid lines or increase the grid size, then submit
-again. A paste of only duplicates keeps the dialog open to show that count.
-**Cancel** returns to the first add dialog.
+**Cancel**). Paste a list of addresses, or type one and press **Enter**. Each
+address gets a row with its icon. With Online features on, Lia downloads the icon
+when the row appears.
+
+A row that can't be added says why: it isn't a web address, it is already added,
+or there is no room on the grid. Select an address to correct it, or **×** to
+remove it. If the grid is full, select **Change grid size**, change **Columns** or
+**Rows**, and close Settings. Your list comes back. Enter a site's full address, such as `youtube.com`. For a computer on
+your network, include `http://`.
+
+The button shows how many shortcuts it will add. Select it, or press **Enter** in
+the empty field. The shortcuts fill the first available grid cells in the order
+of the list. If some addresses could not be added, the dialog stays open with
+those rows. Correct them and add again, or select **Done** to close the dialog
+without them. Before you add anything, **Cancel** returns to the first add
+dialog.
+
 The new shortcuts appear right away, named by their hostnames, with default
 favicons. With Online features on, Lia then replaces each name with the page's
 title, a few pages at a time, unless you rename the shortcut first.

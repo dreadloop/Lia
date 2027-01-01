@@ -11,6 +11,7 @@ const STABLE_TIME = new Date('1980-01-01T00:00:00.000Z');
 const RUNTIME_FILES = Object.freeze([
   'app.js',
   'background.js',
+  'bulk-add-policy.js',
   'cache-policy.js',
   'connected-features-policy.js',
   'fallback-icon-policy.js',
