@@ -26,9 +26,11 @@ be changed later under **Settings → System | Settings**.
 
 The final setup screen points out Lia's shortcut, widget, organization, and
 appearance controls, along with the keys and drags that have no button, such as
-pasting links and resizing Search and Notes. Select **More hidden actions**
-there to see a few more, such as selecting several shortcuts, and **Open
-Help** for the complete list (see [Help and keyboard shortcuts](#help-and-keyboard-shortcuts)).
+selecting several shortcuts, pasting links, and resizing Search and Notes.
+Select **More hidden actions** there to see a few more, including the keys that
+switch profiles if you turned profiles on, and **Open Help** for the complete
+list (see
+[Help and keyboard shortcuts](#help-and-keyboard-shortcuts)).
 
 Select **Take the tour** there to set up your page with help, or **Start using
 Lia** to go straight to it. The tour shows one instruction at a time at the

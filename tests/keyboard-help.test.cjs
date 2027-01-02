@@ -109,40 +109,31 @@ test("rows for features that are off are hidden", () => {
   assert.ok(actions(none).includes("Open Help"));
 });
 
-test("setup tips name real rows and take their keys from them", () => {
+test("setup tips take their keys from the sheet and name the three-dot button", () => {
   for (const tip of SETUP_TIPS) {
-    for (const action of [...tip.teaches, ...(tip.keysFrom ? [tip.keysFrom] : [])]) {
-      assert.ok(findRow(action), `${tip.hint} names a row the sheet has: ${action}`);
-    }
     assert.equal(tip.text.includes("{keys}"), Boolean(tip.keysFrom), `${tip.hint} shows keys only with keysFrom`);
+    if (tip.keysFrom) assert.ok(findRow(tip.keysFrom), `${tip.hint} names a row the sheet has: ${tip.keysFrom}`);
   }
-  const add = SETUP_TIPS.find((tip) => tip.hint === "add");
-  assert.deepEqual(setupTipParts(add, "other"), [
-    "Or drop a link on an empty cell, or paste links with ", { visual: "Ctrl+V", spoken: "Ctrl+V" }, "."
+  const parts = (hint, platform) => setupTipParts(SETUP_TIPS.find((tip) => tip.hint === hint), platform);
+  assert.deepEqual(parts("add", "other"), [
+    "Drop a link on an empty cell, or paste links with ", { visual: "Ctrl+V", spoken: "Ctrl+V" }, "."
   ]);
-  assert.deepEqual(setupTipParts(add, "mac")[1], { visual: "\u2318V", spoken: "Command+V" });
+  assert.deepEqual(parts("add", "mac")[1], { visual: "\u2318V", spoken: "Command+V" });
+  assert.deepEqual(parts("select", "other"), [
+    "To select several, hold ", { visual: "Ctrl+Alt", spoken: "Ctrl+Alt" }, " and drag across them."
+  ]);
+  assert.deepEqual(parts("select", "mac")[1], { visual: "\u2318\u2325", spoken: "Command+Option" });
+  assert.deepEqual(parts("widgets", "mac"), [
+    "Drag an edge to resize, or ", { icon: "three-dot", spoken: "the three-dot button" }, " to move."
+  ]);
 });
 
-test("More hidden actions names selecting several shortcuts with the sheet's keys", () => {
-  const rows = highlightRows({ search: true });
-  assert.ok(!rows.some((row) => row.action === "Swap two shortcuts"));
-  const select = rows.find((row) => row.action === "Select several shortcuts");
-  assert.ok(select, "the list has a multi-select row");
-  assert.deepEqual(select.keys, findRow("Select or deselect one").keys);
-  assert.deepEqual(keyParts(select, "other"), [{ visual: "Ctrl+Alt", spoken: "Ctrl+Alt" }, "+ click or drag"]);
-  assert.equal(rows.at(-1), select, "it keeps its sheet section's place, last");
-  // The sheet itself keeps the row's own name and gesture.
-  assert.equal(findRow("Select several shortcuts"), null);
-  assert.equal(findRow("Select or deselect one").then, "click");
-});
-
-test("More hidden actions leaves out what the setup tips teach and features that are off", () => {
-  const taught = new Set(SETUP_TIPS.flatMap((tip) => tip.teaches));
-  const all = highlightRows({ search: true, profileSwitching: true }).map((row) => row.action);
-  assert.ok(all.length >= 3);
-  assert.deepEqual(all.filter((action) => taught.has(action)), []);
-  assert.deepEqual(highlightRows({}).map((row) => row.action),
-    all.filter((action) => !["Focus Search", "Search in a background tab"].includes(action)));
+test("More hidden actions lists highlighted rows for features that are on", () => {
+  const actions = (features) => highlightRows(features).map((row) => row.action);
+  assert.deepEqual(actions({ search: true, profileSwitching: true }), [
+    "Focus Search", "Undo the last change", "Switch profiles", "Add the page you're on", "Search in a background tab"
+  ]);
+  assert.deepEqual(actions({}), ["Undo the last change", "Add the page you're on"]);
 });
 
 function keyEvent(overrides = {}) {

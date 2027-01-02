@@ -214,13 +214,19 @@ test.describe('dialogs open with focus on the dialog, its field, or the safe cho
     }
   });
 
-  test('onboarding starts on the dialog, and each later step on its first control', async ({ context, extensionId }) => {
+  test('onboarding starts on the dialog, quick setup on its first control, and the steps to read on the dialog', async ({ context, extensionId }) => {
     const page = context.pages()[0] || await context.newPage();
     await page.goto(`chrome-extension://${extensionId}/newtab.html`);
     await page.locator('#controlBar:not(.is-loading)').waitFor();
     await expect(page.locator('#onboardingDialog')).toBeFocused();
     await pressOn(page, '#startOnboardingButton');
     await expect(page.locator('#onboardingSetupStep input[name="onboardingTheme"][value="auto"]')).toBeFocused();
+    await pressOn(page, '#onboardingSetupStep button[type="submit"]');
+    await expect(page.locator('#onboardingConnectedStep')).toBeVisible();
+    await expect(page.locator('#onboardingDialog')).toBeFocused();
+    await pressOn(page, '#localOnboardingButton');
+    await expect(page.locator('#onboardingReadyStep')).toBeVisible();
+    await expect(page.locator('#onboardingDialog')).toBeFocused();
   });
 
   // The table opens the editor by keyboard; a pointer open starts on the dialog.

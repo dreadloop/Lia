@@ -111,7 +111,7 @@ test("starting with defaults discards an uncommitted engine choice", async ({ co
   expect(await page.evaluate(() => state.searchWidget.engine)).toBe("browser");
   await page.locator("#localOnboardingButton").click();
   await expect(page.locator("#onboardingReadyMessage")).toHaveText(
-    "Page titles, remote images, and chat are off. Search still uses your browser's search engine. You can enable online features in Settings."
+    "Online features are off. You can enable them in Settings. Search still uses your browser's search engine."
   );
 });
 
@@ -124,7 +124,7 @@ test("the local-only ready message leaves Search out when setup hides it", async
   await expect(page.locator("#onboardingConnectedStep")).toBeVisible();
   await page.locator("#localOnboardingButton").click();
   await expect(page.locator("#onboardingReadyMessage")).toHaveText(
-    "Page titles, remote images, and chat are off. You can enable online features in Settings."
+    "Online features are off. You can enable them in Settings."
   );
 });
 

@@ -6,6 +6,9 @@
 
 - **Take the tour**, on the last setup screen, helps you add your first sites, arrange them, resize Search, and choose a background on your own page. You can start it later from **Help**.
 - The **Keyboard shortcuts** window is now called **Help**. Press **?** or select **Settings → Help** to open it.
+- The last setup screen shows how to select several shortcuts. If you turn on **Profiles**, its **More hidden actions** list shows the keys that switch between them.
+- The **Online features** setup screen names who Lia contacts if you enable them, and what changes if you don't.
+- In a short window, such as at 200% zoom, setup keeps its buttons in view while the rest scrolls.
 
 ### Shortcuts and icons
 

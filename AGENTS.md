@@ -301,6 +301,8 @@ Escape to close) stay out of the sheet. Rows for optional features hide while
 the feature is off, and `?` stays blocked wherever the selection keys are. The
 setup step's tips and More hidden actions list come from the same module, so
 they change with it; keep their copy in `SETUP_TIPS`, not in `newtab.html`.
+Selecting several shortcuts stays in those tips, visible without opening the
+list.
 
 (Mechanism: [ARCHITECTURE.md, Help sheet](docs/ARCHITECTURE.md#help-sheet).)
 

@@ -300,8 +300,8 @@ const {
 } = globalThis.LiaNewShortcutPolicy;
 const {
   SETUP_TIPS,
-  findRow: findKeyboardHelpRow,
   highlightRows: keyboardHelpHighlightRows,
+  findRow: findKeyboardHelpRow,
   keyParts: keyboardHelpKeyParts,
   rowNote: keyboardHelpRowNote,
   platformKind,
@@ -5722,14 +5722,19 @@ function showOnboardingStep(step) {
     document.querySelector("#onboardingConnectedProgress").hidden = !onboardingUsedSetup;
   }
   if (step === "ready") renderOnboardingHelp();
+  next.querySelector(".onboarding-body")?.scrollTo(0, 0);
   // A first open focuses the dialog itself, so a fresh install shows no focus
-  // highlight; later steps start on their first control.
+  // highlight. So do the steps to read before choosing, whose first control may
+  // be scrolled out of view. Quick setup starts on its first control.
   if (!onboardingDialog.open) {
     showModalDialog(onboardingDialog);
     return;
   }
   requestAnimationFrame(() => {
-    next.querySelector("button:not([disabled]), input:not([disabled])")?.focus({ preventScroll: true });
+    const target = step === "connected" || step === "ready"
+      ? onboardingDialog
+      : next.querySelector("button:not([disabled]), input:not([disabled])");
+    target?.focus({ preventScroll: true });
   });
 }
 
@@ -5988,12 +5993,11 @@ async function chooseOnboardingConnection(consent) {
 
 function localOnlyReadyMessage() {
   const widget = state.searchWidget;
-  let off = "Page titles, remote images, search, and chat are off.";
-  if (!widget.enabled) off = "Page titles, remote images, and chat are off.";
-  else if (usesBrowserSearch(widget)) {
-    off = "Page titles, remote images, and chat are off. Search still uses your browser's search engine.";
-  }
-  return `${off} You can enable online features in Settings.`;
+  const off = "Online features are off. You can enable them in Settings.";
+  if (!widget.enabled) return off;
+  return usesBrowserSearch(widget)
+    ? `${off} Search still uses your browser's search engine.`
+    : `${off} Until then, Search works only with Browser default.`;
 }
 
 async function finishOnboarding() {
@@ -11172,6 +11176,13 @@ function appendKeyboardHelpParts(container, parts) {
       });
       return;
     }
+    if (part.icon === "three-dot" && part.spoken) {
+      const spoken = document.createElement("span");
+      spoken.className = "visually-hidden";
+      spoken.textContent = part.spoken;
+      container.append(threeDotChip(), spoken);
+      return;
+    }
     if (part.icon === "three-dot") {
       const word = document.createElement("span");
       word.className = "keep-together";
@@ -11195,8 +11206,8 @@ function appendKeyboardHelpParts(container, parts) {
   });
 }
 
-// The three-dot button's icon, shown inline after the words "three-dot
-// button". Hidden from screen readers, which already hear the words.
+// The three-dot button's icon, shown inline. Hidden from screen readers, which
+// hear the words "three-dot button" beside it.
 function threeDotChip() {
   const template = document.querySelector("#threeDotChipTemplate");
   return template.content.firstElementChild.cloneNode(true);
@@ -11241,14 +11252,12 @@ function renderKeyboardHelp() {
 // the choices just saved, so turning Search off leaves out its rows.
 function renderOnboardingHelp() {
   const platform = platformKind(currentPlatform());
-  const features = keyboardHelpFeatures();
   for (const tip of SETUP_TIPS) {
     const element = onboardingReadyStep.querySelector(`[data-setup-tip="${tip.hint}"]`);
-    if (!element) continue;
     element.replaceChildren();
     appendKeyboardHelpParts(element, setupTipParts(tip, platform));
   }
-  onboardingHiddenActionsList.replaceChildren(...keyboardHelpHighlightRows(features)
+  onboardingHiddenActionsList.replaceChildren(...keyboardHelpHighlightRows(keyboardHelpFeatures())
     .map((row) => keyboardHelpRowElement(row, platform)));
   setOnboardingHiddenActionsOpen(false);
 }

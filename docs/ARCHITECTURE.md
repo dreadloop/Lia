@@ -1744,10 +1744,14 @@ unless AltGr typed the `?`. The sheet stores nothing and makes no request.
 Settings → **Help** opens it with the usual opener record, so a
 keyboard open returns focus to the Settings button.
 
-The setup step's ready screen uses the same module. `SETUP_TIPS` adds a line
-under two hints, each naming the sheet rows it teaches. The tips always show,
-even for widgets the user turned off, since they may turn them on later. A tip
-takes its key cap from a row (`setupTipParts`) so the tip cannot show a key the sheet does not.
+Setup uses the same module. `SETUP_TIPS` holds the second line of four hints on
+the ready screen: pasting links, selecting several shortcuts, resizing and
+moving widgets, and editing a shortcut. The tips always show, even for widgets
+the user turned off, since they may turn them on later. A tip takes its key cap
+from a sheet row (`setupTipParts`), so it cannot show a key the sheet does not.
+A ⋮ in a tip shows the three-dot button's icon, and screen readers hear "the
+three-dot button".
+
 **More hidden actions** is a disclosure button (`aria-expanded`) that starts
 closed whenever the ready step appears. It opens its list as a flyout above
 the button, over the other hints, which fade, so opening it never changes the
@@ -1758,16 +1762,18 @@ panel itself (`tabindex="-1"`), so reading the list keeps it open. Escape is
 heard on the document, because Shift+Tab from the first control can leave
 focus on the page outside the dialog, and it returns focus to the button.
 Focus that moves to another dialog, such as the sheet, never enters this one,
-so the flyout stays open. Below about 550px of page height the setup dialog
-scrolls as before; the short-window spacing rules keep it clear down to there. The
+so the flyout stays open. The
 list is the rows marked `highlight`, filtered by the choices the setup step
-just saved, and a test keeps them apart from the rows the tips already teach.
-A `highlight` object renames a row there and replaces its gesture while the
-row keeps its keys, which is how **Select or deselect one** lists as **Select
-several shortcuts**. **See all keyboard
-shortcuts** opens the sheet over the onboarding dialog; native dialog focus
+just saved, so **Switch profiles** shows only while profiles are on.
+**Open Help** opens the sheet over the onboarding dialog; native dialog focus
 restoration returns to the button, because `hideControlBarAfterModal` skips its
 own restoration while another dialog is open.
+
+Each setup step has an `.onboarding-body` above its buttons. Short-window spacing
+keeps the whole step in view down to about 550px of page height. Below that the
+body scrolls and the buttons stay in view. Each step opens at its top. The online
+features and ready steps focus the dialog, so a screen reader starts at their
+title; quick setup focuses its first control.
 
 ## Profile switching
 

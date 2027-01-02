@@ -2541,13 +2541,36 @@ textarea::placeholder {
 .onboarding-dialog {
   width: min(31rem, calc(100vw - 2rem));
   max-height: min(46rem, calc(100vh - 2rem));
-  overflow-y: auto;
-  padding: clamp(22px, 4vw, 32px);
+  overflow: hidden;
+  --onboarding-pad: clamp(22px, 4vw, 32px);
+  padding: var(--onboarding-pad);
 }
 
 .onboarding-step {
+  --onboarding-gap: 20px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--onboarding-gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+/* When a step is taller than the window, its content scrolls and its buttons
+   stay in view. It reaches the dialog's sides, so focus rings and the flyout's
+   shadow are not cut off. */
+.onboarding-body {
+  /* Holds the visually hidden key names, so they scroll with their lines. */
+  position: relative;
   display: grid;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  /* Rows that clip their content would otherwise shrink instead of scrolling. */
+  grid-auto-rows: max-content;
+  gap: var(--onboarding-gap);
+  min-height: 0;
+  margin: -5px calc(-1 * var(--onboarding-pad));
+  padding: 5px var(--onboarding-pad);
+  overflow-y: auto;
 }
 
 .onboarding-step[hidden] {
@@ -2642,12 +2665,14 @@ textarea::placeholder {
 }
 
 .onboarding-options {
-  display: grid;
-  gap: 1px;
   overflow: hidden;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
   background: var(--glass-border);
+}
+
+.onboarding-options > * + * {
+  border-top: 1px solid var(--glass-border);
 }
 
 .onboarding-option {
@@ -2690,8 +2715,9 @@ textarea::placeholder {
 }
 
 .onboarding-option > span:first-child,
-.onboarding-hints div > span:last-child {
+.onboarding-hints .onboarding-control-symbol + span {
   display: grid;
+  flex: 1;
   gap: 2px;
 }
 
@@ -2711,14 +2737,23 @@ textarea::placeholder {
 
 /* Keeps a hint from ending in one short word at large text sizes. */
 .onboarding-hints small {
+  line-height: 18px;
   text-wrap: pretty;
 }
 
+/* Key caps and icons are taller than the text. They take no extra height, so
+   every line, and every card with the same number of lines, matches. */
+.onboarding-hints :is(kbd, .three-dot-chip) {
+  margin-block: -4px;
+}
+
 .onboarding-connection-list,
+.onboarding-connection-off,
 .onboarding-assurance {
   margin: 0;
   color: var(--muted);
   line-height: 1.5;
+  text-wrap: pretty;
 }
 
 .onboarding-connection-list p {
@@ -2776,6 +2811,8 @@ textarea::placeholder {
   border-radius: var(--radius);
   background: var(--glass-surface);
   color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .onboarding-control-symbol svg {
@@ -2786,7 +2823,7 @@ textarea::placeholder {
 
 /* The fifth hint is a disclosure: its whole card is the button, and the list
    opens as a flyout above it, over the other hints, so the dialog keeps its
-   height and never scrolls. */
+   height. */
 .onboarding-hints > .onboarding-hidden-actions {
   position: relative;
   display: block;
@@ -2811,11 +2848,6 @@ textarea::placeholder {
 .onboarding-hidden-actions-toggle:hover,
 .onboarding-hidden-actions-toggle[aria-expanded="true"] {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
-
-.onboarding-hidden-actions-toggle .onboarding-control-symbol {
-  font-size: 14px;
-  font-weight: 600;
 }
 
 .onboarding-hidden-actions-text {
@@ -2938,15 +2970,16 @@ textarea::placeholder {
 
 /* Short windows, such as a 1280x720 window at 125% zoom: tighter spacing
    keeps every setup step clear of scrolling down to about 550px of page
-   height. Below that the dialog scrolls as before. */
+   height. Below that the step's content scrolls above its buttons. */
 @media (max-height: 700px) {
   .onboarding-dialog {
     max-height: calc(100vh - 1.5rem);
-    padding: 22px 24px;
+    --onboarding-pad: 24px;
+    padding-block: 22px;
   }
 
   .onboarding-step {
-    gap: 14px;
+    --onboarding-gap: 14px;
   }
 
   .onboarding-hints {
@@ -2962,11 +2995,12 @@ textarea::placeholder {
 @media (max-height: 620px) {
   .onboarding-dialog {
     max-height: calc(100vh - 1rem);
-    padding: 16px 22px;
+    --onboarding-pad: 22px;
+    padding-block: 16px;
   }
 
   .onboarding-step {
-    gap: 10px;
+    --onboarding-gap: 10px;
   }
 
   .onboarding-heading {
@@ -2976,6 +3010,21 @@ textarea::placeholder {
   .onboarding-hints > div,
   .onboarding-hidden-actions-toggle {
     padding-block: 6px;
+  }
+}
+
+@media (max-width: 420px) {
+  .onboarding-dialog {
+    --onboarding-pad: 14px;
+  }
+
+  .onboarding-engine-field {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .onboarding-footer .action-pair {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 }
 
@@ -3163,9 +3212,12 @@ dialog[tabindex="-1"]:focus {
 .url-prompt-dialog[open],
 .confirm-dialog[open],
 .search-config-dialog[open],
-.notes-config-dialog[open],
-.onboarding-dialog[open] {
+.notes-config-dialog[open] {
   display: block;
+}
+
+.onboarding-dialog[open] {
+  display: flex;
 }
 
 .connected-features-dialog[open] {

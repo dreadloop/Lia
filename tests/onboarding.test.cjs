@@ -18,6 +18,18 @@ test("onboarding offers setup, configuration restore, defaults, and explicit pri
   assert.match(htmlSource, /id="connectedOnboardingButton"[^>]*>Enable online features</);
 });
 
+test("setup and the later dialog name the same services for online features", () => {
+  const list = (start) => {
+    const from = htmlSource.indexOf(start);
+    assert.notEqual(from, -1, start);
+    return [...htmlSource.slice(from, htmlSource.indexOf("</ul>", from)).matchAll(/<li>(.*?)<\/li>/g)].map(([, text]) => text);
+  };
+  const setup = list('id="onboardingConnectedStep"');
+  assert.equal(setup.length, 3);
+  assert.deepEqual(setup, list('id="connectedFeaturesDialog"'));
+  assert.match(htmlSource, /If you keep Lia local, [^<]*Search works only with Browser default\./);
+});
+
 test("onboarding is installation-local and existing profile indexes suppress an upgrade interruption", () => {
   assert.match(appSource, /const ONBOARDING_STATUS_KEY = "liaOnboardingStatus:v1"/);
   assert.match(appSource, /const hasStoredProfileIndex = base\[PROFILES_INDEX_KEY\] !== undefined/);

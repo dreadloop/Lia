@@ -960,46 +960,48 @@
       </div>
 
       <form class="onboarding-step" id="onboardingSetupStep" hidden>
-        <div class="onboarding-progress" aria-label="Setup progress"><span>1 of 2</span><span class="onboarding-progress-track"><span></span></span></div>
-        <div class="onboarding-heading">
-          <h2 id="onboardingSetupTitle">Customize Lia</h2>
-          <p>You can change these settings later.</p>
-        </div>
-
-        <fieldset class="onboarding-choice-group">
-          <legend class="visually-hidden">Appearance</legend>
-          <span class="onboarding-choice-label" aria-hidden="true">Theme</span>
-          <div class="segmented onboarding-segmented" role="radiogroup" aria-label="Theme">
-            <label><input type="radio" name="onboardingTheme" value="auto" checked><span>Auto</span></label>
-            <label><input type="radio" name="onboardingTheme" value="light"><span>Light</span></label>
-            <label><input type="radio" name="onboardingTheme" value="dark"><span>Dark</span></label>
+        <div class="onboarding-body">
+          <div class="onboarding-progress" aria-label="Setup progress"><span>1 of 2</span><span class="onboarding-progress-track"><span></span></span></div>
+          <div class="onboarding-heading">
+            <h2 id="onboardingSetupTitle">Customize Lia</h2>
+            <p>You can change these settings later.</p>
           </div>
-          <span class="onboarding-choice-label" aria-hidden="true">Style</span>
-          <div class="segmented onboarding-segmented" role="radiogroup" aria-label="Style">
-            <label><input type="radio" name="onboardingGlass" value="opaque" checked><span>Opaque</span></label>
-            <label><input type="radio" name="onboardingGlass" value="glass"><span>Glass</span></label>
-          </div>
-        </fieldset>
 
-        <div class="onboarding-options">
-          <div class="onboarding-search-options">
+          <fieldset class="onboarding-choice-group">
+            <legend class="visually-hidden">Appearance</legend>
+            <span class="onboarding-choice-label" aria-hidden="true">Theme</span>
+            <div class="segmented onboarding-segmented" role="radiogroup" aria-label="Theme">
+              <label><input type="radio" name="onboardingTheme" value="auto" checked><span>Auto</span></label>
+              <label><input type="radio" name="onboardingTheme" value="light"><span>Light</span></label>
+              <label><input type="radio" name="onboardingTheme" value="dark"><span>Dark</span></label>
+            </div>
+            <span class="onboarding-choice-label" aria-hidden="true">Style</span>
+            <div class="segmented onboarding-segmented" role="radiogroup" aria-label="Style">
+              <label><input type="radio" name="onboardingGlass" value="opaque" checked><span>Opaque</span></label>
+              <label><input type="radio" name="onboardingGlass" value="glass"><span>Glass</span></label>
+            </div>
+          </fieldset>
+
+          <div class="onboarding-options">
+            <div class="onboarding-search-options">
+              <label class="onboarding-option">
+                <span><strong>Search</strong><small>Search the web or prompt a chatbot</small></span>
+                <span class="switch"><input id="onboardingSearchToggle" type="checkbox" checked><span class="slider"></span></span>
+              </label>
+              <label class="onboarding-engine-field" id="onboardingSearchEngineField" for="onboardingSearchEngineSelect">
+                <span>Search engine</span>
+                <select id="onboardingSearchEngineSelect"></select>
+              </label>
+            </div>
             <label class="onboarding-option">
-              <span><strong>Search</strong><small>Search the web or prompt a chatbot</small></span>
-              <span class="switch"><input id="onboardingSearchToggle" type="checkbox" checked><span class="slider"></span></span>
+              <span><strong>Notes</strong><small>A local notepad for this profile</small></span>
+              <span class="switch"><input id="onboardingNotesToggle" type="checkbox"><span class="slider"></span></span>
             </label>
-            <label class="onboarding-engine-field" id="onboardingSearchEngineField" for="onboardingSearchEngineSelect">
-              <span>Search engine</span>
-              <select id="onboardingSearchEngineSelect"></select>
+            <label class="onboarding-option">
+              <span><strong>Profiles</strong><small>Create multiple shortcut layouts with different settings</small></span>
+              <span class="switch"><input id="onboardingProfilesToggle" type="checkbox"><span class="slider"></span></span>
             </label>
           </div>
-          <label class="onboarding-option">
-            <span><strong>Notes</strong><small>A local notepad for this profile</small></span>
-            <span class="switch"><input id="onboardingNotesToggle" type="checkbox"><span class="slider"></span></span>
-          </label>
-          <label class="onboarding-option">
-            <span><strong>Profiles</strong><small>Create multiple shortcut layouts with different settings</small></span>
-            <span class="switch"><input id="onboardingProfilesToggle" type="checkbox"><span class="slider"></span></span>
-          </label>
         </div>
         <p class="dialog-note" id="onboardingSetupError" role="alert" hidden></p>
         <menu class="dialog-actions onboarding-footer">
@@ -1009,19 +1011,22 @@
       </form>
 
       <div class="onboarding-step" id="onboardingConnectedStep" hidden>
-        <div class="onboarding-progress" id="onboardingConnectedProgress" aria-label="Setup progress"><span>2 of 2</span><span class="onboarding-progress-track"><span></span></span></div>
-        <div class="onboarding-heading">
-          <h2 id="onboardingConnectedTitle">Online features</h2>
+        <div class="onboarding-body">
+          <div class="onboarding-progress" id="onboardingConnectedProgress" aria-label="Setup progress"><span>2 of 2</span><span class="onboarding-progress-track"><span></span></span></div>
+          <div class="onboarding-heading">
+            <h2 id="onboardingConnectedTitle">Online features</h2>
+          </div>
+          <div class="onboarding-connection-list">
+            <p>If you enable online features, Lia can contact:</p>
+            <ul>
+              <li>shortcut sites to look up page titles;</li>
+              <li>Google's favicon service and the sites hosting your icons and backgrounds;</li>
+              <li>your chatbot, or a search engine other than Browser default, after you submit text.</li>
+            </ul>
+          </div>
+          <p class="onboarding-connection-off">If you keep Lia local, page titles, website icons, online backgrounds, and chatbots are off, and Search works only with Browser default.</p>
+          <p class="onboarding-assurance">Lia has no analytics or advertising. You can disable online features in Settings.</p>
         </div>
-        <div class="onboarding-connection-list">
-          <p>With online features, Lia can:</p>
-          <ul>
-            <li>retrieve website titles and icons;</li>
-            <li>download backgrounds you select;</li>
-            <li>open chatbot prompts, and searches with engines other than Browser default, when you submit them.</li>
-          </ul>
-        </div>
-        <p class="onboarding-assurance">Lia has no analytics or advertising. You can disable online features in Settings.</p>
         <p class="dialog-note" id="onboardingConnectedError" role="alert" hidden></p>
         <menu class="dialog-actions onboarding-footer onboarding-footer--choices">
           <button class="text-button" id="backConnectedOnboardingButton" type="button">Back</button>
@@ -1033,26 +1038,28 @@
       </div>
 
       <div class="onboarding-step" id="onboardingReadyStep" hidden>
-        <div class="onboarding-heading">
-          <h2 id="onboardingReadyTitle">Lia is ready</h2>
-          <p id="onboardingReadyMessage" hidden></p>
-        </div>
-        <div class="onboarding-hints" aria-label="Getting started">
-          <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span><span><strong>Add shortcuts</strong><small>Add one site or many at once.</small><small class="onboarding-hint-tip" data-setup-tip="add"></small></span></div>
-          <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></span><span><strong>Organize your page</strong><small>Drag shortcuts to move them.</small><small>Drag widgets by their three-dot <span class="keep-together">button <span class="three-dot-chip" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/></svg></span>.</span></small></span></div>
-          <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span><span><strong>Choose widgets</strong><small>Show or hide Search and Notes.</small><small class="onboarding-hint-tip" data-setup-tip="widgets"></small></span></div>
-          <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><span><strong>Customize Lia</strong><small>Change the background, grid, icons, and labels in Settings.</small><small>Edit a shortcut's name or icon from its three-dot <span class="keep-together">button <span class="three-dot-chip" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/></svg></span>.</span></small></span></div>
-          <div class="onboarding-hidden-actions">
-            <button class="onboarding-hidden-actions-toggle" id="onboardingHiddenActionsToggle" type="button"
-                    aria-expanded="false" aria-controls="onboardingHiddenActionsPanel"
-                    aria-labelledby="onboardingHiddenActionsTitle" aria-describedby="onboardingHiddenActionsHint">
-              <span class="onboarding-control-symbol" aria-hidden="true">?</span>
-              <span class="onboarding-hidden-actions-text"><strong id="onboardingHiddenActionsTitle">More hidden actions</strong><small id="onboardingHiddenActionsHint">Press <kbd>?</kbd> on the page to open Help.</small></span>
-              <span class="onboarding-hidden-actions-state" aria-hidden="true"><span id="onboardingHiddenActionsState">Show</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></span>
-            </button>
-            <div class="onboarding-hidden-actions-panel" id="onboardingHiddenActionsPanel" tabindex="-1" hidden>
-              <dl class="onboarding-hidden-actions-list" id="onboardingHiddenActionsList"></dl>
-              <button class="onboarding-all-shortcuts" id="onboardingAllShortcutsButton" type="button">Open Help</button>
+        <div class="onboarding-body">
+          <div class="onboarding-heading">
+            <h2 id="onboardingReadyTitle">Lia is ready</h2>
+            <p id="onboardingReadyMessage" hidden></p>
+          </div>
+          <div class="onboarding-hints" role="group" aria-label="Getting started">
+            <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span><span><strong>Add shortcuts</strong><small>Add one site or many at once.</small><small data-setup-tip="add"></small></span></div>
+            <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></span><span><strong>Organize your page</strong><small>Drag shortcuts to move them.</small><small data-setup-tip="select"></small></span></div>
+            <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span><span><strong>Choose widgets</strong><small>Show or hide Search and Notes.</small><small data-setup-tip="widgets"></small></span></div>
+            <div><span class="onboarding-control-symbol" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span><span><strong>Customize Lia</strong><small>Change the background, grid, icons, and labels in Settings.</small><small data-setup-tip="edit"></small></span></div>
+            <div class="onboarding-hidden-actions">
+              <button class="onboarding-hidden-actions-toggle" id="onboardingHiddenActionsToggle" type="button"
+                      aria-expanded="false" aria-controls="onboardingHiddenActionsPanel"
+                      aria-labelledby="onboardingHiddenActionsTitle" aria-describedby="onboardingHiddenActionsHint">
+                <span class="onboarding-control-symbol" aria-hidden="true">?</span>
+                <span class="onboarding-hidden-actions-text"><strong id="onboardingHiddenActionsTitle">More hidden actions</strong><small id="onboardingHiddenActionsHint">Press <kbd>?</kbd> on the page to open Help.</small></span>
+                <span class="onboarding-hidden-actions-state" aria-hidden="true"><span id="onboardingHiddenActionsState">Show</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></span>
+              </button>
+              <div class="onboarding-hidden-actions-panel" id="onboardingHiddenActionsPanel" tabindex="-1" hidden>
+                <dl class="onboarding-hidden-actions-list" id="onboardingHiddenActionsList"></dl>
+                <button class="onboarding-all-shortcuts" id="onboardingAllShortcutsButton" type="button">Open Help</button>
+              </div>
             </div>
           </div>
         </div>

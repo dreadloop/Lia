@@ -14,9 +14,7 @@
   // `requires` hides a row, or a whole section, while that feature is off.
   // `requires: "widgets"` means Search or Notes is on.
   // A ⋮ in `how` shows as the three-dot button's icon in the sheet.
-  // `highlight` puts the row in the setup step's More hidden actions list. An
-  // object in its place also renames the row there, or replaces its `then`,
-  // while the row keeps its keys.
+  // `highlight` puts the row in the last setup step's More hidden actions list.
   const SECTIONS = Object.freeze([
     {
       title: "Anywhere on the page",
@@ -25,7 +23,7 @@
         { action: "Focus Search", keys: [["/"]], requires: "search", highlight: true },
         { action: "Undo the last change", keys: [["Mod", "Z"]], highlight: true },
         { action: "Paste links as shortcuts", keys: [["Mod", "V"]] },
-        { action: "Switch profiles", keys: [["Alt", "1"], ["Alt", "5"]], join: "to", requires: "profileSwitching" },
+        { action: "Switch profiles", keys: [["Alt", "1"], ["Alt", "5"]], join: "to", requires: "profileSwitching", highlight: true },
         { action: "Cancel a drag, or close a menu or notification", keys: [["Escape"]] }
       ]
     },
@@ -53,8 +51,7 @@
     {
       title: "Select shortcuts",
       rows: [
-        { action: "Select or deselect one", keys: [["Mod", "Alt"]], then: "click",
-          highlight: { action: "Select several shortcuts", then: "click or drag" } },
+        { action: "Select or deselect one", keys: [["Mod", "Alt"]], then: "click" },
         { action: "Select with a box", keys: [["Mod", "Alt"]], then: "drag" },
         { action: "Add a box to the selection", keys: [["Mod", "Alt", "Shift"]], then: "drag" },
         { action: "Select the focused shortcut", keys: [["Mod", "Alt", "Enter"]] },
@@ -74,23 +71,23 @@
     rows: Object.freeze(section.rows.map((row) => Object.freeze(row)))
   })));
 
-  // Lines the setup step adds under its hints, keyed by the hint's
-  // `data-setup-tip`. `{keys}` shows the chord of the `keysFrom` row, and
-  // `teaches` names the rows a tip covers, which the More hidden actions list
-  // leaves out.
+  // Lines the last setup step adds under its hints, keyed by the hint's
+  // `data-setup-tip`. `{keys}` shows the first chord of the `keysFrom` row, and
+  // a ⋮ shows the three-dot button's icon.
   const SETUP_TIPS = Object.freeze([
     {
       hint: "add",
-      text: "Or drop a link on an empty cell, or paste links with {keys}.",
-      keysFrom: "Paste links as shortcuts",
-      teaches: ["Add a link", "Paste links as shortcuts"]
+      text: "Drop a link on an empty cell, or paste links with {keys}.",
+      keysFrom: "Paste links as shortcuts"
     },
     {
-      hint: "widgets",
-      text: "To resize Search or Notes, drag its edge.",
-      teaches: ["Resize Search or Notes"]
-    }
-  ].map((tip) => Object.freeze({ ...tip, teaches: Object.freeze(tip.teaches) })));
+      hint: "select",
+      text: "To select several, hold {keys} and drag across them.",
+      keysFrom: "Select with a box"
+    },
+    { hint: "widgets", text: "Drag an edge to resize, or \u22ee to move." },
+    { hint: "edit", text: "Select \u22ee on a shortcut to edit it." }
+  ].map((tip) => Object.freeze(tip)));
 
   // [macOS symbol, macOS spoken name, name elsewhere]. Spoken names go to
   // screen readers, which read most of the symbols poorly.
@@ -170,12 +167,14 @@
     return null;
   }
 
-  // A setup tip as strings and key caps, with its row's first chord in place
-  // of {keys}.
+  // A setup tip as strings, key caps, and { icon: "three-dot", spoken } for a
+  // ⋮, which takes the place of the button's name.
   function setupTipParts(tip, platform) {
-    if (!tip.keysFrom) return [tip.text];
-    const [before, after] = tip.text.split("{keys}");
-    return [before, keyCap(rowChords(findRow(tip.keysFrom), platform)[0], platform), after];
+    return tip.text.split(/(\{keys\}|\u22ee)/).filter(Boolean).map((text) => {
+      if (text === "{keys}") return keyCap(rowChords(findRow(tip.keysFrom), platform)[0], platform);
+      if (text === "\u22ee") return { icon: "three-dot", spoken: "the three-dot button" };
+      return text;
+    });
   }
 
   // The row's keys as the guide's table writes them, such as "Cmd+Option + click",
@@ -201,12 +200,9 @@
       .filter((section) => section.rows.length > 0);
   }
 
-  // The setup step's More hidden actions rows, in sheet order, under the
-  // names and gestures their `highlight` gives them there.
+  // The last setup step's More hidden actions rows, in sheet order.
   function highlightRows(features = {}) {
-    return visibleSections(features).flatMap((section) => section.rows
-      .filter((row) => row.highlight)
-      .map((row) => (row.highlight === true ? row : { ...row, ...row.highlight })));
+    return visibleSections(features).flatMap((section) => section.rows.filter((row) => row.highlight));
   }
 
   return Object.freeze({

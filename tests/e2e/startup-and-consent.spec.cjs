@@ -85,7 +85,7 @@ test("fresh-install onboarding supports quick setup, privacy choice, and a clean
   await page.locator("#localOnboardingButton").click();
   await expect(page.getByRole("heading", { name: "Lia is ready" })).toBeVisible();
   await expect(page.locator("#onboardingReadyMessage")).toBeVisible();
-  await expect(page.locator("#onboardingReadyMessage")).toHaveText("Page titles, remote images, and chat are off. You can enable online features in Settings.");
+  await expect(page.locator("#onboardingReadyMessage")).toHaveText("Online features are off. You can enable them in Settings.");
   await page.locator("#backReadyOnboardingButton").click();
   await expect(page.getByRole("heading", { name: "Online features" })).toBeVisible();
   await page.locator("#localOnboardingButton").click();

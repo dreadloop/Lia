@@ -118,14 +118,15 @@ test("rows for features that are off are hidden", async ({ liaPage }) => {
   await expect(liaPage.locator(".keyboard-help-section h3", { hasText: /^Search$/ })).toHaveCount(0);
 });
 
-async function readyStep(context, extensionId, { search = true } = {}) {
+async function readyStep(context, extensionId, { search = true, online = false, engine = "" } = {}) {
   const page = context.pages()[0] || await context.newPage();
   await page.goto(`chrome-extension://${extensionId}/newtab.html`);
   await page.locator("#controlBar:not(.is-loading)").waitFor();
   await page.locator("#startOnboardingButton").click();
   if (!search) await page.locator("#onboardingSearchToggle").evaluate((toggle) => toggle.click());
+  if (engine) await page.locator("#onboardingSearchEngineSelect").selectOption(engine);
   await page.locator("#onboardingSetupStep").getByRole("button", { name: "Continue" }).click();
-  await page.locator("#localOnboardingButton").click();
+  await page.locator(online ? "#connectedOnboardingButton" : "#localOnboardingButton").click();
   await expect(page.locator("#onboardingReadyStep")).toBeVisible();
   return page;
 }
@@ -136,31 +137,49 @@ test.describe("setup step", () => {
   test("hints teach hidden actions with this platform's keys", async ({ context, extensionId }) => {
     const page = await readyStep(context, extensionId);
     const isMac = await page.evaluate(() => platformKind(currentPlatform()) === "mac");
-    await expect(page.locator('[data-setup-tip="add"]')).toHaveText(isMac
-      ? "Or drop a link on an empty cell, or paste links with \u2318VCommand+V."
-      : "Or drop a link on an empty cell, or paste links with Ctrl+V.");
-    await expect(page.locator('[data-setup-tip="widgets"]')).toHaveText("To resize Search or Notes, drag its edge.");
+    const tip = (hint) => page.locator(`[data-setup-tip="${hint}"]`);
+    await expect(tip("add")).toHaveText(isMac
+      ? "Drop a link on an empty cell, or paste links with \u2318VCommand+V."
+      : "Drop a link on an empty cell, or paste links with Ctrl+V.");
+    await expect(tip("select")).toHaveText(isMac
+      ? "To select several, hold \u2318\u2325Command+Option and drag across them."
+      : "To select several, hold Ctrl+Alt and drag across them.");
+    // The icon stands for the button, so screen readers hear its name.
+    await expect(tip("widgets")).toHaveText("Drag an edge to resize, or the three-dot button to move.");
+    await expect(tip("widgets").locator(".three-dot-chip")).toBeVisible();
+    await expect(tip("edit")).toHaveText("Select the three-dot button on a shortcut to edit it.");
   });
 
-  test("More hidden actions opens as a flyout and lists what the hints don't teach", async ({ context, extensionId }) => {
+  test("More hidden actions lists the profile keys only while Profiles is on", async ({ context, extensionId }) => {
     const page = await readyStep(context, extensionId);
     const toggle = page.locator("#onboardingHiddenActionsToggle");
+    const actions = page.locator("#onboardingHiddenActionsList dt");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(page.locator("#onboardingHiddenActionsPanel")).toBeHidden();
     await expect(toggle).toHaveAccessibleName("More hidden actions");
-
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator("#onboardingHiddenActionsList dt")).toHaveText([
-      "Focus Search", "Undo the last change", "Add the page you're on", "Search in a background tab", "Select several shortcuts"
+    await expect(actions).toHaveText([
+      "Focus Search", "Undo the last change", "Add the page you're on", "Search in a background tab"
     ]);
-    const isMac = await page.evaluate(() => platformKind(currentPlatform()) === "mac");
-    await expect(page.locator("#onboardingHiddenActionsList .keyboard-help-row", { hasText: "Select several shortcuts" }).locator("dd"))
-      .toHaveText(isMac ? "\u2318\u2325Command+Option + click or drag" : "Ctrl+Alt + click or drag");
-
     await toggle.click();
     await expect(page.locator("#onboardingHiddenActionsPanel")).toBeHidden();
+
+    // Going Back and turning Profiles on updates the list.
+    const choose = async () => {
+      await page.locator("#backReadyOnboardingButton").click();
+      await page.locator("#backConnectedOnboardingButton").click();
+      await page.locator(".onboarding-option").filter({ hasText: "Profiles" }).click();
+      await page.locator("#onboardingSetupStep").getByRole("button", { name: "Continue" }).click();
+      await page.locator("#localOnboardingButton").click();
+      await toggle.click();
+    };
+    await choose();
+    const isMac = await page.evaluate(() => platformKind(currentPlatform()) === "mac");
+    await expect(page.locator("#onboardingHiddenActionsList .keyboard-help-row", { hasText: "Switch profiles" }).locator("dd"))
+      .toHaveText(isMac ? "\u23251Option+1 to \u23255Option+5" : "Alt+1 to Alt+5");
+    await choose();
+    await expect(actions.filter({ hasText: "Switch profiles" })).toHaveCount(0);
   });
 
   test("the flyout closes on a press outside it, Escape, or focus leaving it", async ({ context, extensionId }) => {
@@ -232,44 +251,77 @@ test.describe("setup step", () => {
     await expect(page.locator("#onboardingDialog")).toBeHidden();
   });
 
-  for (const viewport of [{ width: 1280, height: 720 }, { width: 1024, height: 576 }]) {
-    test(`the ready step fits a ${viewport.width}x${viewport.height} window with the flyout open`, async ({ context, extensionId }) => {
-      const page = await readyStep(context, extensionId);
-      await page.setViewportSize(viewport);
-      await page.locator("#onboardingHiddenActionsToggle").click();
-      await expect(page.locator("#onboardingHiddenActionsPanel")).toBeVisible();
-      const fit = await page.evaluate(() => {
-        const dialog = document.querySelector("#onboardingDialog");
-        const flyout = document.querySelector("#onboardingHiddenActionsPanel").getBoundingClientRect();
-        const box = dialog.getBoundingClientRect();
-        return {
-          overflow: dialog.scrollHeight - dialog.clientHeight,
-          inside: flyout.top >= box.top && flyout.bottom <= box.bottom,
-          finishVisible: document.querySelector("#finishOnboardingButton").getBoundingClientRect().bottom <= innerHeight
-        };
-      });
-      expect(fit).toEqual({ overflow: 0, inside: true, finishVisible: true });
-    });
-  }
-
-  test("turning both widgets off in setup leaves out their rows but keeps the resize tip", async ({ context, extensionId }) => {
-    const page = await readyStep(context, extensionId, { search: false });
-    // The tip teaches widgets someone may turn on later, so it always shows.
-    await expect(page.locator('[data-setup-tip="widgets"]')).toHaveText("To resize Search or Notes, drag its edge.");
+  test("the last step fits common windows with the flyout open, and a shorter one keeps its buttons in view", async ({ context, extensionId }) => {
+    const page = await readyStep(context, extensionId);
     await page.locator("#onboardingHiddenActionsToggle").click();
-    await expect(page.locator("#onboardingHiddenActionsList dt")).toHaveText([
-      "Undo the last change", "Add the page you're on", "Select several shortcuts"
-    ]);
+    await expect(page.locator("#onboardingHiddenActionsPanel")).toBeVisible();
+    const measure = () => page.evaluate(() => {
+      const dialog = document.querySelector("#onboardingDialog");
+      const body = document.querySelector("#onboardingReadyStep .onboarding-body");
+      return {
+        dialogScrolls: dialog.scrollHeight > dialog.clientHeight || dialog.scrollWidth > dialog.clientWidth,
+        bodyScrolls: body.scrollHeight > body.clientHeight,
+        finishVisible: document.querySelector("#finishOnboardingButton").getBoundingClientRect().bottom <= innerHeight
+      };
+    });
+    for (const [width, height] of [[1280, 720], [1024, 576], [1024, 550]]) {
+      await page.setViewportSize({ width, height });
+      expect(await measure(), `${width}x${height}`).toEqual({ dialogScrolls: false, bodyScrolls: false, finishVisible: true });
+    }
+    // A 1280x800 window at 200% zoom, and a narrow one.
+    for (const [width, height] of [[640, 400], [320, 480]]) {
+      await page.setViewportSize({ width, height });
+      expect(await measure(), `${width}x${height}`).toEqual({ dialogScrolls: false, bodyScrolls: true, finishVisible: true });
+    }
+  });
+
+  test("at 200% zoom quick setup scrolls to its last choice, and each step opens at its top", async ({ context, extensionId }) => {
+    const page = context.pages()[0] || await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/newtab.html`);
+    await page.locator("#controlBar:not(.is-loading)").waitFor();
+    await page.setViewportSize({ width: 640, height: 400 });
+    await page.locator("#startOnboardingButton").click();
+    const body = page.locator("#onboardingSetupStep .onboarding-body");
+    await body.hover();
+    await page.mouse.wheel(0, 2000);
+    await expect.poll(() => page.evaluate(() => {
+      const box = document.querySelector("#onboardingSetupStep .onboarding-body").getBoundingClientRect();
+      const keys = document.querySelector("#onboardingProfilesToggle").getBoundingClientRect();
+      const options = document.querySelector(".onboarding-options");
+      return keys.bottom <= box.bottom && options.scrollHeight <= options.clientHeight;
+    })).toBe(true);
+    await page.locator("#onboardingSetupStep").getByRole("button", { name: "Continue" }).click();
+    // The steps to read start on the dialog, so nothing out of view is focused.
+    await expect(page.locator("#onboardingDialog")).toBeFocused();
+    await page.locator("#backConnectedOnboardingButton").click();
+    await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0);
+  });
+
+  test("the tips stay when both widgets are off", async ({ context, extensionId }) => {
+    // They teach widgets someone may turn on later.
+    const page = await readyStep(context, extensionId, { search: false });
+    await expect(page.locator('[data-setup-tip="widgets"]')).toBeVisible();
+    await expect(page.locator("#onboardingReadyMessage")).toHaveText("Online features are off. You can enable them in Settings.");
+  });
+
+  test("the message says what Search can do with an engine that needs online features", async ({ context, extensionId }) => {
+    const page = await readyStep(context, extensionId, { engine: "duckduckgo" });
+    await expect(page.locator("#onboardingReadyMessage")).toHaveText(
+      "Online features are off. You can enable them in Settings. Until then, Search works only with Browser default."
+    );
   });
 
   test("Open Help opens the sheet over setup and returns to it", async ({ context, extensionId }) => {
-    const page = await readyStep(context, extensionId);
+    const page = await readyStep(context, extensionId, { online: true });
+    await expect(page.locator("#onboardingReadyMessage")).toBeHidden();
     await page.locator("#onboardingHiddenActionsToggle").click();
-    await page.locator("#onboardingAllShortcutsButton").click();
+    const help = page.locator("#onboardingAllShortcutsButton");
+    await help.focus();
+    await page.keyboard.press("Enter");
     await expect(sheet(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(sheet(page)).toBeHidden();
     await expect(page.locator("#onboardingReadyStep")).toBeVisible();
-    await expect(page.locator("#onboardingAllShortcutsButton")).toBeFocused();
+    await expect(help).toBeFocused();
   });
 });
