@@ -292,9 +292,10 @@ at the bottom shows how many are selected. Then:
 - Select **Copy to** in the bar to copy them all into another profile.
 - Press **Cmd+C** (**Ctrl+C**) to copy them; see [Copy and paste
   shortcuts](#copy-and-paste-shortcuts).
-- Press **Escape** or click empty space to end the selection. Clicking a
-  shortcut also ends it and opens the shortcut as usual. Switching profiles
-  also ends it.
+- Press **Escape** or click empty space to end the selection. Clicking empty
+  space also works while you hold the keys, unless you hold **Shift** too.
+  Without the keys, clicking a shortcut ends the selection and opens the
+  shortcut as usual. Switching profiles also ends it.
 
 ### Copy shortcuts to another profile
 
@@ -715,6 +716,7 @@ are hidden, and profile switching while profiles are off.
 | Delete them | Delete | Delete or Backspace |
 | Open them in a new window | Shift + click Open | Shift + click Open |
 | End the selection | Esc | Esc |
+| Same, with the mouse | Click empty space | Click empty space |
 
 ## Supported images and limits
 

@@ -61,7 +61,8 @@
         { action: "Copy their links", keys: [["Mod", "C"]] },
         { action: "Delete them", keys: [["Delete"], ["Backspace"]], macKeys: [["Backspace"]] },
         { action: "Open them in a new window", keys: [["Shift"]], then: "click Open" },
-        { action: "End the selection", keys: [["Escape"]] }
+        { action: "End the selection", keys: [["Escape"]] },
+        { action: "Same, with the mouse", how: "Click empty space" }
       ]
     }
   ].map((section) => Object.freeze({

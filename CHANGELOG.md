@@ -10,6 +10,7 @@
 ### Shortcuts and icons
 
 - **Add multiple shortcuts** lists each address with its icon as you enter or paste it, and says why one can't be added. Correct an address in its row, or select **Change grid size** when there is no room.
+- Clicking empty space while holding **Cmd+Option** (**Ctrl+Alt** on Windows and Linux) now clears the selection. Hold **Shift** too to keep it.
 
 ## 1.2.0 (2026-12-28)
 

@@ -437,7 +437,9 @@ Chromium version and list any checks you could not perform:
   growing until you release.
 - Hold Cmd+Option (Ctrl+Alt) and select shortcuts by clicking, by a box, and by
   a Shift box. Release the keys and confirm only selected shortcuts keep a
-  check. Drag the group onto other shortcuts, off the grid, and onto Search;
+  check. With the keys held, click empty space and confirm the selection ends,
+  then repeat with Shift and confirm it stays. Drag the group onto
+  other shortcuts, off the grid, and onto Search;
   delete it with Delete and the bar, then Undo. Confirm a plain click ends the
   selection and still opens the site, and that with nothing selected every
   click, Cmd/Shift/Option-click, drag, and pan works as before. On Windows or

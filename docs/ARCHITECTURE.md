@@ -1295,9 +1295,11 @@ member would leave the grid or land on a reserved widget cell.
 A capture-phase `pointerdown` on the board runs before tile drags and panning.
 With the chord it stops propagation, prevents focus and text selection, and
 starts a click-or-box gesture; the matching capture `click` is canceled so a
-link never opens and the details button never opens the editor. Without the
-chord, while something is selected, it records the press: a release within the
-drag threshold on a shortcut or empty board space clears the selection and
+link never opens and the details button never opens the editor. A chord click
+on empty board space clears the selection, like a box around nothing; with
+Shift, or on Search or Notes, it changes nothing. Without the chord, while
+something is selected, it records the press: a release within the drag
+threshold on a shortcut or empty board space clears the selection and
 lets the click through, so a shortcut opens (or a modifier click opens its
 background tab) exactly as it would with nothing selected, while a drag or pan
 keeps the selection. A press on an unselected

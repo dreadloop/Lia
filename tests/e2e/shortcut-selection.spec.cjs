@@ -145,6 +145,44 @@ test("a chord box replaces the selection, Shift adds to it, and widgets are neve
   await expect(liaPage.locator(".is-selected")).toHaveCount(5);
 });
 
+test("a chord click on empty space ends the selection, but not with Shift or on a widget", async ({ liaPage }) => {
+  await seedGrid(liaPage, [["alpha", 0, 0], ["beta", 1, 0]]);
+  await liaPage.locator("#widgetsButton").click();
+  await liaPage.locator(".settings-row").filter({ hasText: "Notes" }).locator("label.switch").click();
+  await liaPage.keyboard.press("Escape");
+  await expect(liaPage.locator("#notesWidget")).toBeVisible();
+  const size = await stride(liaPage);
+  const alpha = await center(liaPage, "alpha");
+  const beta = await center(liaPage, "beta");
+  const empty = { x: alpha.x, y: alpha.y + size };
+  expect(await liaPage.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)
+    .closest(".board-wrap") && !document.elementFromPoint(x, y).closest(".tile, .search-widget, .notes-widget")), empty)).toBe(true);
+  await chordClick(liaPage, "alpha", "beta");
+
+  await holdChord(liaPage, { shift: true });
+  await liaPage.mouse.click(empty.x, empty.y);
+  await releaseChord(liaPage, { shift: true });
+  expect(await selectedIds(liaPage)).toEqual(["alpha", "beta"]);
+
+  await holdChord(liaPage);
+  for (const id of ["#searchWidget", "#notesWidget"]) {
+    const box = await liaPage.locator(id).boundingBox();
+    await liaPage.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    expect(await selectedIds(liaPage)).toEqual(["alpha", "beta"]);
+  }
+
+  await liaPage.mouse.click(empty.x, empty.y);
+  expect(await selectedIds(liaPage)).toEqual([]);
+  await expect(liaPage.locator("#selectionBar")).toBeHidden();
+  await expect(liaPage.locator("#selectionStatus")).toHaveText("Selection cleared");
+
+  // The keys are still held, so the next click starts a new selection.
+  await expect(liaPage.locator(".board-wrap")).toHaveClass(/is-selection-armed/);
+  await liaPage.mouse.click(beta.x, beta.y);
+  expect(await selectedIds(liaPage)).toEqual(["beta"]);
+  await releaseChord(liaPage);
+});
+
 test("a drag or pan that ends where it started keeps the selection", async ({ liaPage }) => {
   await seedGrid(liaPage, [["alpha", 0, 0], ["beta", 1, 0], ["gamma", 3, 1]]);
   const before = await storedPositions(liaPage);

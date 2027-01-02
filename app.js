@@ -15439,7 +15439,7 @@ function handleSelectionPointerDown(event) {
     // highlight must not outlast the start of one.
     if (!isEditableKeyboardTarget(document.activeElement)) document.getSelection()?.removeAllRanges();
     if (selectionFeedbackAllowed()) setSelectionChordHeld(true);
-    startSelectionGesture(event, tileId);
+    startSelectionGesture(event, tileId, !tileElement && !event.target.closest(".search-widget, .notes-widget"));
     return;
   }
   if (!state.selection.size || event.target.closest(".search-widget, .notes-widget")) return;
@@ -15469,7 +15469,7 @@ function handleSelectionClick(event) {
   clearSelection();
 }
 
-function startSelectionGesture(event, tileId) {
+function startSelectionGesture(event, tileId, onEmptySpace) {
   state.selectionPress = { kind: "chord", pointerId: event.pointerId };
   state.selectionGesture = {
     pointerId: event.pointerId,
@@ -15480,6 +15480,7 @@ function startSelectionGesture(event, tileId) {
     pointerY: event.clientY,
     origin: gridPoint(event),
     tileId,
+    onEmptySpace,
     additive: event.shiftKey,
     base: new Set(state.selection.keys()),
     moved: false,
@@ -15527,6 +15528,8 @@ function handleSelectionGestureUp(event) {
   stopSelectionGesture();
   if (gesture.moved) setSelection(gesture.preview || []);
   else if (gesture.tileId && findTile(gesture.tileId)) toggleTileSelection(gesture.tileId);
+  // Like a box around nothing: it clears the selection unless Shift adds to it.
+  else if (gesture.onEmptySpace && !gesture.additive) clearSelection();
   updateSelectionChordHeld(event);
 }
 

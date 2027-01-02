@@ -151,10 +151,11 @@ other widget goes, or what an edge drag shows.
 Holding the selection chord (Cmd+Option on macOS, Ctrl+Alt on Windows and
 Linux) is the only way to start a selection; there is no mode, button, or menu
 item. Chord clicks add or remove one shortcut, a chord box replaces the
-selection, and Shift adds to it. Releasing the chord keeps the selection.
-While something is selected, a plain click on a shortcut or empty board space
-ends the selection and otherwise behaves as it always does, so a shortcut still
-opens. With nothing selected and no chord held,
+selection, and Shift adds to it. A chord click on empty board space ends the
+selection; with Shift, or on Search or Notes, the selection stays. Releasing the
+chord keeps the selection. While something is selected, a plain click on a
+shortcut or empty board space ends the selection and otherwise behaves as it
+always does, so a shortcut still opens. With nothing selected and no chord held,
 every click, modifier click, drag, pan, link drop, and keyboard shortcut must
 behave exactly as before, with four approved exceptions: Cmd/Ctrl+V on the page
 pastes links (see Copy and paste), Cmd/Ctrl+Z outside text fields presses
