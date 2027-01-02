@@ -303,6 +303,7 @@ const {
   findRow: findKeyboardHelpRow,
   highlightRows: keyboardHelpHighlightRows,
   keyParts: keyboardHelpKeyParts,
+  rowNote: keyboardHelpRowNote,
   platformKind,
   setupTipParts,
   visibleSections: visibleKeyboardHelpSections
@@ -11211,6 +11212,13 @@ function keyboardHelpRowElement(row, platform) {
   appendKeyboardHelpParts(keys, keyboardHelpKeyParts(row, platform)
     .flatMap((part, index) => (index ? [" ", part] : [part])));
   item.append(action, keys);
+  const note = keyboardHelpRowNote(row, platform);
+  if (note) {
+    const line = document.createElement("dd");
+    line.className = "keyboard-help-note";
+    line.textContent = note;
+    item.append(line);
+  }
   return item;
 }
 

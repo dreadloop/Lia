@@ -37,6 +37,20 @@ test("? opens the sheet and Escape closes it", async ({ liaPage }) => {
   await expect(sheet(liaPage)).toBeHidden();
 });
 
+test("only Ctrl+Alt platforms say to let go of the keys before Delete", async ({ liaPage }) => {
+  const row = liaPage.locator("#keyboardHelpDialog .keyboard-help-row", { hasText: "Delete them" });
+  for (const [platform, notes] of [["Windows", ["Let go of Ctrl+Alt, then press Delete."]], ["macOS", []]]) {
+    await liaPage.evaluate((name) => {
+      Object.defineProperty(navigator, "userAgentData", { value: { platform: name }, configurable: true });
+      openKeyboardHelp();
+    }, platform);
+    await expect(sheet(liaPage)).toBeVisible();
+    await expect(row.locator(".keyboard-help-note")).toHaveText(notes);
+    await liaPage.keyboard.press("Escape");
+    await expect(sheet(liaPage)).toBeHidden();
+  }
+});
+
 test("? typed in Search stays in the field", async ({ liaPage }) => {
   await liaPage.locator("#searchInput").click();
   await liaPage.keyboard.type("why?");

@@ -288,7 +288,8 @@ at the bottom shows how many are selected. Then:
   says how many did. Hold **Shift** as you select **Open** to open them all
   in one new window instead.
 - Press **Delete** or **Backspace**, or select **Delete** in the bar, to delete
-  them all. One **Undo** restores every one.
+  them all. On Windows and Linux, let go of **Ctrl+Alt**, then press
+  **Delete**. One **Undo** restores every one.
 - Select **Copy to** in the bar to copy them all into another profile.
 - Press **Cmd+C** (**Ctrl+C**) to copy them; see [Copy and paste
   shortcuts](#copy-and-paste-shortcuts).
@@ -713,7 +714,7 @@ are hidden, and profile switching while profiles are off.
 | Select the focused shortcut | Cmd+Option+Enter | Ctrl+Alt+Enter |
 | Move them | Drag one of them | Drag one of them |
 | Copy their links | Cmd+C | Ctrl+C |
-| Delete them | Delete | Delete or Backspace |
+| Delete them | Delete | Delete or Backspace. Let go of Ctrl+Alt, then press Delete. |
 | Open them in a new window | Shift + click Open | Shift + click Open |
 | End the selection | Esc | Esc |
 | Same, with the mouse | Click empty space | Click empty space |

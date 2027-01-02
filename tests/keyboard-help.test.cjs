@@ -12,6 +12,7 @@ const {
   setupTipParts,
   keyParts,
   platformKind,
+  rowNote,
   visibleSections
 } = require("../keyboard-help-policy.js");
 
@@ -72,6 +73,9 @@ test("macOS keys show as symbols with spoken names; other platforms spell them o
   const remove = SECTIONS[3].rows.find((row) => row.action === "Delete them");
   assert.equal(keyParts(remove, "mac").length, 1, "Macs show only the Delete (Backspace) key");
   assert.equal(keyParts(remove, "other").length, 3);
+  assert.equal(rowNote(remove, "other"), "Let go of Ctrl+Alt, then press Delete.");
+  assert.equal(rowNote(remove, "mac"), "", "on a Mac, Delete works with the chord held");
+  assert.equal(rowNote(box, "other"), "");
 
   assert.deepEqual(keyParts({ action: "Pan", how: "Drag empty space" }, "mac"), ["Drag empty space"]);
   assert.deepEqual(keyParts(findRow("Move Search or Notes"), "mac"),

@@ -382,6 +382,18 @@ test("Delete removes the whole selection and one Undo restores every shortcut", 
   await expect(liaPage.locator(".tile")).toHaveCount(2);
 });
 
+// Help tells only Windows and Linux to let go of the keys before Delete.
+test("Delete works while the selection keys are still held", async ({ liaPage }) => {
+  await seedGrid(liaPage, [["alpha", 0, 0], ["beta", 1, 0]]);
+  const point = await center(liaPage, "alpha");
+  await holdChord(liaPage);
+  await liaPage.mouse.click(point.x, point.y);
+  await liaPage.keyboard.press("Backspace");
+  await releaseChord(liaPage);
+  await expect(liaPage.locator('.tile[data-id="alpha"]')).toHaveCount(0);
+  await expect(liaPage.locator(".tile")).toHaveCount(1);
+});
+
 test("group Undo restores uploaded icons under the same asset IDs in the same write as the shortcuts", async ({ liaPage }) => {
   const source = await liaPage.evaluate(async () => {
     const assets = [];

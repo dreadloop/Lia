@@ -10,6 +10,7 @@
   // A row has either `keys` (chords of key tokens, optionally followed by a
   // pointer action in `then`) or `how` (a pointer gesture in words).
   // `macKeys` replaces `keys` on macOS. `join: "to"` reads as a range.
+  // `otherNote` is a line under the row everywhere but macOS.
   // `requires` hides a row, or a whole section, while that feature is off.
   // `requires: "widgets"` means Search or Notes is on.
   // A ⋮ in `how` shows as the three-dot button's icon in the sheet.
@@ -59,7 +60,10 @@
         { action: "Select the focused shortcut", keys: [["Mod", "Alt", "Enter"]] },
         { action: "Move them", how: "Drag one of them" },
         { action: "Copy their links", keys: [["Mod", "C"]] },
-        { action: "Delete them", keys: [["Delete"], ["Backspace"]], macKeys: [["Backspace"]] },
+        // Windows, and many Linux desktops, take Ctrl+Alt+Delete before the
+        // browser sees it. On macOS, Delete works with the chord still held.
+        { action: "Delete them", keys: [["Delete"], ["Backspace"]], macKeys: [["Backspace"]],
+          otherNote: "Let go of Ctrl+Alt, then press Delete." },
         { action: "Open them in a new window", keys: [["Shift"]], then: "click Open" },
         { action: "End the selection", keys: [["Escape"]] },
         { action: "Same, with the mouse", how: "Click empty space" }
@@ -128,6 +132,10 @@
     return platform === "mac" && row.macKeys ? row.macKeys : row.keys;
   }
 
+  function rowNote(row, platform) {
+    return platform === "mac" ? "" : row.otherNote || "";
+  }
+
   function keyCap(chord, platform) {
     return {
       visual: formatChord(chord, platform, "symbols"),
@@ -170,12 +178,14 @@
     return [before, keyCap(rowChords(findRow(tip.keysFrom), platform)[0], platform), after];
   }
 
-  // The row's keys as the guide's table writes them, such as "Cmd+Option + click".
+  // The row's keys as the guide's table writes them, such as "Cmd+Option + click",
+  // followed by its note.
   function guideKeys(row, platform) {
     if (!row.keys) return row.how;
     const separator = row.join === "to" ? " to " : " or ";
     const chords = rowChords(row, platform).map((chord) => formatChord(chord, platform, "guide"));
-    return chords.join(separator) + (row.then ? ` + ${row.then}` : "");
+    const note = rowNote(row, platform);
+    return chords.join(separator) + (row.then ? ` + ${row.then}` : "") + (note ? `. ${note}` : "");
   }
 
   function platformKind(platformName) {
@@ -208,6 +218,7 @@
     guideKeys,
     keyParts,
     platformKind,
+    rowNote,
     visibleSections
   });
 }));

@@ -1728,6 +1728,7 @@ keys as tokens (`Mod`, `Alt`, `Shift`, `Enter`, `Escape`, `Backspace`,
 `Delete`, or a literal character). `keyParts` turns them into run-together
 symbols on macOS (⌘⌥⇧) and `Ctrl+Alt` style names elsewhere, and gives each
 key cap a spoken name, because screen readers read the macOS symbols poorly.
+A row's `otherNote` shows as a line under it everywhere but macOS.
 `guideKeys` spells the same row the way the user guide's tables do, and
 `tests/keyboard-help.test.cjs` compares every section and row with the guide's
 Help and keyboard shortcuts section, so the sheet and the guide cannot drift apart. The
