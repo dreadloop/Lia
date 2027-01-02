@@ -352,7 +352,7 @@ const {
   sanitizeGlassMode
 } = globalThis.LiaGlassPolicy;
 const {
-  fallbackIconFor, sanitizeMonogramColor, sanitizeMonogramText, nextMonogramText, sanitizeTileMonogram
+  fallbackIconFor, sanitizeMonogramColor, sanitizeMonogramText, nextMonogramText, monogramLayout, sanitizeTileMonogram
 } = globalThis.LiaFallbackIconPolicy;
 // Shown only before a new shortcut has a title or URL to identify it.
 const BLANK_FALLBACK_ICON_COLOR = "rgba(128, 128, 128, 0.15)";
@@ -563,6 +563,8 @@ const renderedTileStates = new Map();
 const tileChildRefs = new WeakMap();
 const fallbackIconIdentities = new WeakMap();
 const fallbackIconElements = new WeakSet();
+const monogramLayouts = new Map();
+let monogramMeasure = null;
 const dialog = document.querySelector("#tileDialog");
 const form = document.querySelector("#tileForm");
 const dialogIconPreview = document.querySelector("#dialogIconPreview");
@@ -1351,6 +1353,14 @@ function bindSecondaryListeners() {
     if (!event.isComposing) acceptMonogramTextInput();
   });
   monogramTextInput.addEventListener("compositionend", acceptMonogramTextInput);
+  // Coming to the box by pointer selects what it holds, as Tab does, so typing
+  // starts over. A press in the focused box places the caret as usual.
+  monogramTextInput.addEventListener("mousedown", (event) => {
+    if (event.button !== 0 || document.activeElement === monogramTextInput) return;
+    event.preventDefault();
+    monogramTextInput.focus({ preventScroll: true });
+    monogramTextInput.select();
+  });
   monogramFillToggle.addEventListener("change", () => {
     if (form.dataset.saving === "true") {
       monogramFillToggle.checked = editorMonogramFill;
@@ -7670,6 +7680,7 @@ function paintIconImage(el, imageUrl) {
   delete el.dataset.fallbackLetter;
   delete el.dataset.monogramEmoji;
   delete el.dataset.monogramFill;
+  delete el.dataset.monogramMeasured;
   el.style.backgroundImage = `url("${cssUrl(imageUrl)}")`;
   el.style.backgroundColor = "transparent";
   if (el.id === "dialogIconPreview") syncEditorIconAction();
@@ -7701,7 +7712,32 @@ function paintFallbackIcon(el) {
   else delete el.dataset.monogramEmoji;
   if (identity && !identity.fill) el.dataset.monogramFill = "off";
   else delete el.dataset.monogramFill;
+  if (identity?.measured) {
+    const { scale, shift } = measuredMonogramLayout(identity.letter);
+    el.style.setProperty("--monogram-scale", scale);
+    el.style.setProperty("--monogram-shift", `${shift}em`);
+    el.dataset.monogramMeasured = "";
+  } else delete el.dataset.monogramMeasured;
   if (el.id === "dialogIconPreview") syncEditorIconAction();
+}
+
+/** Measures at 100px in the page's font, so one result serves every icon size. */
+function measuredMonogramLayout(text) {
+  let layout = monogramLayouts.get(text);
+  if (layout) return layout;
+  if (!monogramMeasure) {
+    monogramMeasure = document.createElement("canvas").getContext("2d");
+    monogramMeasure.font = `600 100px ${getComputedStyle(document.body).fontFamily}`;
+  }
+  const metrics = monogramMeasure.measureText(text);
+  layout = monogramLayout(text, {
+    width: metrics.width / 100,
+    ascent: metrics.actualBoundingBoxAscent / 100,
+    descent: metrics.actualBoundingBoxDescent / 100,
+    capHeight: monogramMeasure.measureText("H").actualBoundingBoxAscent / 100
+  });
+  monogramLayouts.set(text, layout);
+  return layout;
 }
 
 function applyFallbackIcon(el) {
@@ -16752,8 +16788,15 @@ function acceptMonogramTextInput() {
     monogramTextInput.value = editorMonogramText;
     return;
   }
-  editorMonogramText = nextMonogramText(monogramTextInput.value, edit);
-  if (monogramTextInput.value !== editorMonogramText) monogramTextInput.value = editorMonogramText;
+  const { value, selectionStart } = monogramTextInput;
+  editorMonogramText = nextMonogramText(value, edit);
+  if (value !== editorMonogramText) {
+    // Setting the value moves the caret to the end, so put it back after what
+    // was typed.
+    const caret = sanitizeMonogramText(value.slice(0, selectionStart ?? value.length)).length;
+    monogramTextInput.value = editorMonogramText;
+    monogramTextInput.setSelectionRange(caret, caret);
+  }
   syncEditorFallbackIcon();
 }
 

@@ -362,7 +362,7 @@ test("configuration export and import preserve explicit monogram fields", async 
   await liaPage.locator("#tileImage").fill("https://icons.example/roundtrip.png");
   await liaPage.getByRole("radio", { name: "Monogram" }).click();
   await simulateColorChoice(liaPage, "#5b4bdb");
-  await liaPage.locator("#monogramTextInput").pressSequentially("q");
+  await liaPage.locator("#monogramTextInput").pressSequentially("qZ");
   await liaPage.locator("#monogramField label.switch").click();
   await saveEditor(liaPage);
 
@@ -380,7 +380,7 @@ test("configuration export and import preserve explicit monogram fields", async 
     .find((tile) => tile.title === "Mono Roundtrip");
   expect(exported).toMatchObject({
     image: "", iconMode: "monogram", monogramColor: "#5b4bdb", lastImageUrl: "https://icons.example/roundtrip.png",
-    monogramText: "Q", monogramFill: false
+    monogramText: "qZ", monogramFill: false
   });
 
   // Remove the tile so the import visibly restores it.
@@ -398,10 +398,10 @@ test("configuration export and import preserve explicit monogram fields", async 
   await expect(liaPage.locator(".tile").filter({ hasText: "Mono Roundtrip" })).toHaveCount(1);
   expect(await storedTileByTitle(liaPage, "Mono Roundtrip")).toMatchObject({
     image: "", iconMode: "monogram", monogramColor: "#5b4bdb", lastImageUrl: "https://icons.example/roundtrip.png",
-    monogramText: "Q", monogramFill: false
+    monogramText: "qZ", monogramFill: false
   });
   const restored = liaPage.locator(".tile").filter({ hasText: "Mono Roundtrip" }).locator(".icon-art");
-  await expect(restored).toHaveAttribute("data-fallback-letter", "Q");
+  await expect(restored).toHaveAttribute("data-fallback-letter", "qZ");
   await expect(restored).toHaveAttribute("data-monogram-fill", "off");
 });
 
@@ -543,7 +543,7 @@ async function monogramGlyph(locator) {
   });
 }
 
-test("Monogram mode shows a Character box and Fill switch beside it", async ({ liaPage }) => {
+test("Monogram mode shows a Characters box and Fill switch beside it", async ({ liaPage }) => {
   await openNewShortcutEditor(liaPage, "mono-row.test");
   await liaPage.locator("#tileTitle").fill("Mono Row");
   const row = liaPage.locator("#monogramField");
@@ -551,7 +551,7 @@ test("Monogram mode shows a Character box and Fill switch beside it", async ({ l
   await liaPage.getByRole("radio", { name: "Monogram" }).click();
   await expect(row).toBeVisible();
 
-  const box = liaPage.getByRole("textbox", { name: "Character" });
+  const box = liaPage.getByRole("textbox", { name: "Characters" });
   const fill = liaPage.getByRole("checkbox", { name: "Fill" });
   await expect(box).toHaveValue("");
   // An empty box is automatic, so it shows the automatic letter muted.
@@ -573,30 +573,40 @@ test("Monogram mode shows a Character box and Fill switch beside it", async ({ l
   await cancelEditor(liaPage);
 });
 
-test("the Character box keeps one character, the newest typed, as a capital", async ({ liaPage }) => {
+test("the Characters box keeps two characters as typed, or one emoji", async ({ liaPage }) => {
   await openNewShortcutEditor(liaPage, "mono-typing.test");
   await liaPage.locator("#tileTitle").fill("Mono Typing");
   await liaPage.getByRole("radio", { name: "Monogram" }).click();
   const box = liaPage.locator("#monogramTextInput");
   const preview = liaPage.locator("#dialogIconPreview");
 
-  await box.pressSequentially("b");
-  await expect(box).toHaveValue("B");
-  await expect(preview).toHaveAttribute("data-fallback-letter", "B");
-  await box.press("End");
-  await box.pressSequentially("c");
-  await expect(box).toHaveValue("C");
+  await box.pressSequentially("g");
+  await expect(box).toHaveValue("g");
+  await expect(preview).toHaveAttribute("data-fallback-letter", "g");
+  expect((await monogramGlyph(preview)).ratio).toBe(0.6);
+  await liaPage.keyboard.type("H");
+  await expect(box).toHaveValue("gH");
+  await expect(preview).toHaveAttribute("data-fallback-letter", "gH");
+  expect((await monogramGlyph(preview)).ratio).toBe(0.46);
+  // In a full box a typed character replaces the last one, so a typo is fixed
+  // by typing the right letter.
+  await liaPage.keyboard.type("m");
+  await expect(box).toHaveValue("gm");
   await box.press("Home");
-  await box.pressSequentially("d");
-  await expect(box).toHaveValue("D");
-  // A paste keeps its first character.
-  await box.press("End");
+  await liaPage.keyboard.type("W");
+  await expect(box).toHaveValue("Wm");
+  // The caret stays after the typed character, so Backspace removes it.
+  await box.press("Backspace");
+  await expect(box).toHaveValue("m");
+  await liaPage.keyboard.type("WW");
+  await expect(box).toHaveValue("WW");
+  // A wide pair shrinks to keep its margin.
+  expect((await monogramGlyph(preview)).ratio).toBeLessThan(0.46);
+  // A paste keeps its first two characters.
   await liaPage.keyboard.insertText("hub");
-  await expect(box).toHaveValue("H");
-  await box.press("End");
+  await expect(box).toHaveValue("hu");
   await liaPage.keyboard.insertText("🏦");
   await expect(box).toHaveValue("🏦");
-  await expect(preview).toHaveAttribute("data-fallback-letter", "🏦");
   await expect(preview).toHaveAttribute("data-monogram-emoji", "");
   expect((await monogramGlyph(preview)).ratio).toBe(0.5);
 
@@ -605,6 +615,51 @@ test("the Character box keeps one character, the newest typed, as a capital", as
   expect((await monogramGlyph(preview)).ratio).toBe(0.6);
   await cancelEditor(liaPage);
   expect(await storedTileByTitle(liaPage, "Mono Typing")).toBeUndefined();
+});
+
+test("clicking into the Characters box selects it, so typing starts over", async ({ liaPage }) => {
+  await openNewShortcutEditor(liaPage, "mono-select.test");
+  await liaPage.locator("#tileTitle").fill("Mono Select");
+  await liaPage.getByRole("radio", { name: "Monogram" }).click();
+  const box = liaPage.locator("#monogramTextInput");
+  const selection = () => box.evaluate((input) => [input.selectionStart, input.selectionEnd]);
+  await box.click();
+  await liaPage.keyboard.type("GH");
+  await liaPage.locator("#tileTitle").click();
+
+  await box.click();
+  expect(await selection()).toEqual([0, 2]);
+  // A second click places the caret.
+  await box.click({ position: { x: 40, y: 20 } });
+  expect(await selection()).toEqual([2, 2]);
+
+  await liaPage.locator("#tileTitle").click();
+  await box.click();
+  await liaPage.keyboard.type("do");
+  await expect(box).toHaveValue("do");
+  await cancelEditor(liaPage);
+});
+
+test("two characters keep their case, size, and center on the grid and after a reload", async ({ liaPage }) => {
+  await openNewShortcutEditor(liaPage, "mono-pair.test");
+  await liaPage.locator("#tileTitle").fill("Mono Pair");
+  await liaPage.getByRole("radio", { name: "Monogram" }).click();
+  await liaPage.locator("#monogramTextInput").pressSequentially("gp");
+  await saveEditor(liaPage);
+  expect(await storedTileByTitle(liaPage, "Mono Pair")).toMatchObject({ monogramText: "gp" });
+
+  const art = liaPage.locator(".tile").filter({ hasText: "Mono Pair" }).locator(".icon-art");
+  const placement = () => art.evaluate((icon) => {
+    const glyph = getComputedStyle(icon, "::before");
+    return { letter: icon.dataset.fallbackLetter, translate: glyph.translate, size: glyph.fontSize };
+  });
+  const before = await placement();
+  expect(before.letter).toBe("gp");
+  // Lowercase sits higher than the capital baseline would put it.
+  expect(parseFloat(before.translate.split(" ")[1])).toBeLessThan(-0.5);
+  await liaPage.reload();
+  await liaPage.locator("#controlBar:not(.is-loading)").waitFor();
+  expect(await placement()).toEqual(before);
 });
 
 test("a custom emoji without fill saves, renders bare at 0.78x, and survives reload", async ({ liaPage }) => {
@@ -667,10 +722,10 @@ test("a favicon that fails falls back to the custom character and fill", async (
   await saveEditor(liaPage);
 
   expect(await storedTileByTitle(liaPage, "Fallback Char")).toMatchObject({
-    iconMode: "", monogramText: "X", monogramFill: false
+    iconMode: "", monogramText: "x", monogramFill: false
   });
   const art = liaPage.locator(".tile").filter({ hasText: "Fallback Char" }).locator(".icon-art");
-  await expect(art).toHaveAttribute("data-fallback-letter", "X");
+  await expect(art).toHaveAttribute("data-fallback-letter", "x");
   await expect(art).toHaveAttribute("data-monogram-fill", "off");
 });
 
@@ -681,14 +736,14 @@ test("clearing a custom character returns to the automatic letter, which follows
   await liaPage.locator("#monogramTextInput").pressSequentially("q");
   await saveEditor(liaPage);
   const tile = liaPage.locator(".tile").filter({ hasText: "Clear Char" }).locator(".icon-art");
-  await expect(tile).toHaveAttribute("data-fallback-letter", "Q");
+  await expect(tile).toHaveAttribute("data-fallback-letter", "q");
 
   await openExistingEditor(liaPage, "Clear Char");
   await liaPage.locator("#tileTitle").fill("Renamed Char");
   await saveEditor(liaPage);
   const renamed = liaPage.locator(".tile").filter({ hasText: "Renamed Char" }).locator(".icon-art");
   // A custom character does not follow the name.
-  await expect(renamed).toHaveAttribute("data-fallback-letter", "Q");
+  await expect(renamed).toHaveAttribute("data-fallback-letter", "q");
 
   await openExistingEditor(liaPage, "Renamed Char");
   await liaPage.locator("#monogramTextInput").fill("");
@@ -697,28 +752,24 @@ test("clearing a custom character returns to the automatic letter, which follows
   await expect(renamed).toHaveAttribute("data-fallback-letter", "R");
 });
 
-test("a paste over the selected character keeps the paste's first character", async ({ liaPage }) => {
+test("a paste over the selected text keeps the paste's first two characters", async ({ liaPage }) => {
   await openNewShortcutEditor(liaPage, "mono-replace.test");
   await liaPage.locator("#tileTitle").fill("Mono Replace");
   await liaPage.getByRole("radio", { name: "Monogram" }).click();
   const box = liaPage.locator("#monogramTextInput");
-  await box.pressSequentially("b");
-  await expect(box).toHaveValue("B");
+  await box.pressSequentially("B");
   // The paste starts with the character it replaces.
   await box.selectText();
   await liaPage.keyboard.insertText("Bank");
-  await expect(box).toHaveValue("B");
-  await box.selectText();
-  await liaPage.keyboard.insertText("Hello");
-  await expect(box).toHaveValue("H");
-  // A paste in front of the character that starts with the same letter.
+  await expect(box).toHaveValue("Ba");
+  // A paste in front of text that starts with the same letter.
   await box.press("Home");
-  await liaPage.keyboard.insertText("Hx");
-  await expect(box).toHaveValue("H");
-  // A zero-width character draws nothing, so the character stays.
+  await liaPage.keyboard.insertText("Box");
+  await expect(box).toHaveValue("Bo");
+  // A zero-width character draws nothing, so the text stays.
   await box.press("End");
   await liaPage.keyboard.insertText("\u200B");
-  await expect(box).toHaveValue("H");
+  await expect(box).toHaveValue("Bo");
   await cancelEditor(liaPage);
 });
 

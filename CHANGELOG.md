@@ -14,6 +14,7 @@
 
 - Use the grid without a mouse: arrow keys go from shortcut to shortcut, and holding **Shift** with the arrows moves one, a selection, Search, Notes, or a profile. **Tab** now passes the grid in two stops instead of visiting every shortcut.
 - Opening a shortcut in a background tab with **Cmd+Enter** (**Ctrl+Enter** on Windows and Linux) no longer loses your place in the grid, and neither does moving a shortcut or switching profiles.
+- A monogram can show two characters, and lowercase letters stay lowercase. Type them in **Characters**, which was called **Character**.
 - **Add multiple shortcuts** lists each address with its icon as you enter or paste it, and says why one can't be added. Correct an address in its row, or select **Change grid size** when there is no room.
 - Clicking empty space while holding **Cmd+Option** (**Ctrl+Alt** on Windows and Linux) now clears the selection. Hold **Shift** too to keep it.
 - On Windows and Linux, **Help** now says to let go of **Ctrl+Alt** before pressing **Delete** to delete selected shortcuts.

@@ -23,6 +23,8 @@
   ]);
   const LETTER_OR_NUMBER = /^[\p{L}\p{N}]/u;
   const LOWERCASE_LETTER = /^\p{Ll}/u;
+  const ALL_LOWERCASE = /^[\p{Ll}\p{M}]+$/u;
+  const ALL_UNCASED = /^[\p{Lo}\p{M}]+$/u;
   // A control character or a lone surrogate anywhere makes a grapheme unsafe
   // to store. A grapheme that starts with a mark, a format character such as
   // a zero-width joiner, a separator, or an unassigned code point draws
@@ -43,8 +45,12 @@
   // followed by a stray selector keeps letter sizing.
   const EMOJI_START = /^(?:\p{Emoji_Presentation}|[#*0-9]\u{FE0F}\u{20E3}|(?![#*0-9])\p{Emoji}(?:\u{FE0F}|\p{Emoji_Modifier}))/u;
   const TEXT_PRESENTATION = /\u{FE0E}/u;
-  // ß has a one-character capital, though JavaScript capitalizes it as SS.
-  const SINGLE_CAPITALS = new Map([["ß", "ẞ"]]);
+  const MAX_MONOGRAM_CHARACTERS = 2;
+  // A single letter is 0.6 of the icon. Two characters are smaller, and any
+  // text wider than the limit, such as WW, shrinks to keep a side margin.
+  const LETTER_SCALE = 0.6;
+  const PAIR_SCALE = 0.46;
+  const MAX_TEXT_WIDTH = 0.78;
   const segmenter = typeof Intl === "object" && typeof Intl.Segmenter === "function"
     ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
     : null;
@@ -69,46 +75,73 @@
   }
 
   /**
-   * Returns the one character a custom monogram shows: the first grapheme
-   * after whitespace, with a lowercase letter capitalized. Anything that is
-   * not one visible grapheme returns "", which means automatic.
+   * Returns the text a custom monogram shows: the first two characters after
+   * whitespace, as typed, or one emoji. An emoji never shares the icon, because
+   * it would be too small to read. Text that starts with nothing visible
+   * returns "", which means automatic.
    */
   function sanitizeMonogramText(value) {
     if (typeof value !== "string") return "";
-    // A joiner left at the end of a grapheme joins nothing.
-    const first = (leadingGraphemes(value, 1)[0] || "").replace(TRAILING_JOINER, "");
-    if (!first || first.length > MAX_MONOGRAM_TEXT_LENGTH
-      || UNSAFE_CHARACTER.test(first) || INVISIBLE_START.test(first)) return "";
-    if (!LOWERCASE_LETTER.test(first)) return first;
-    if (SINGLE_CAPITALS.has(first)) return SINGLE_CAPITALS.get(first);
-    // A capital that spells more than one character (the ligature ﬀ becomes
-    // FF) would no longer be one character, so the letter stays as typed.
-    const capital = first.toLocaleUpperCase();
-    return leadingGraphemes(capital, 2).length === 1 ? capital : first;
+    const [first, second] = leadingGraphemes(value, MAX_MONOGRAM_CHARACTERS).map(visibleGrapheme);
+    if (!first) return "";
+    return !second || isEmojiMonogram(first) || isEmojiMonogram(second) ? first : first + second;
+  }
+
+  // A joiner left at the end of a grapheme joins nothing.
+  function visibleGrapheme(grapheme) {
+    const text = grapheme.replace(TRAILING_JOINER, "");
+    return text.length > MAX_MONOGRAM_TEXT_LENGTH || UNSAFE_CHARACTER.test(text) || INVISIBLE_START.test(text)
+      ? "" : text;
   }
 
   /**
-   * Keeps one character in the editor's box after an edit. `edit` holds the
+   * Keeps the editor's box within its limit after an edit. `edit` holds the
    * box's value and selection just before the edit, so the inserted text is
-   * known exactly: a typed character replaces the old one, and a paste, a drop,
-   * or a composed word keeps its first character. Text that is still one
-   * grapheme, such as an emoji finished with a skin tone or a flag's second
-   * letter, stays whole. When the inserted text has nothing that can be shown,
-   * the old character stays.
+   * known exactly. When it doesn't fit, one typed character replaces the
+   * second character, or the first when the caret is at the start, and a longer
+   * paste or an emoji replaces everything. When the inserted text has nothing
+   * that can be shown, the old text stays.
    */
   function nextMonogramText(value, edit = null) {
     const text = String(value || "");
-    const leading = leadingGraphemes(text, 2);
-    if (leading.length === 0) return "";
-    if (leading.length === 1) return sanitizeMonogramText(leading[0]);
-    const before = edit && typeof edit.before === "string" ? edit.before : null;
-    let inserted = text;
-    if (before !== null) {
-      const start = Math.min(Math.max(Number(edit.start) || 0, 0), before.length);
-      const end = Math.min(Math.max(Number(edit.end) || 0, start), before.length);
-      inserted = text.slice(start, Math.max(start, text.length - (before.length - end)));
-    }
-    return sanitizeMonogramText(inserted) || sanitizeMonogramText(before || "");
+    const leading = leadingGraphemes(text, MAX_MONOGRAM_CHARACTERS + 1);
+    const fits = leading.length <= 1 || (leading.length <= MAX_MONOGRAM_CHARACTERS
+      && leading.every((grapheme) => visibleGrapheme(grapheme) && !isEmojiMonogram(grapheme)));
+    if (fits || !edit || typeof edit.before !== "string") return sanitizeMonogramText(text);
+
+    const { before } = edit;
+    const start = Math.min(Math.max(Number(edit.start) || 0, 0), before.length);
+    const end = Math.min(Math.max(Number(edit.end) || 0, start), before.length);
+    const inserted = sanitizeMonogramText(text.slice(start, Math.max(start, text.length - (before.length - end))));
+    if (!inserted) return sanitizeMonogramText(before);
+    if (isEmojiMonogram(inserted) || graphemes(inserted).length > 1) return inserted;
+    const [left] = leadingGraphemes(before.slice(0, start), 1);
+    if (left) return isEmojiMonogram(left) ? inserted : left + inserted;
+    const [next, last = ""] = leadingGraphemes(before.slice(end), MAX_MONOGRAM_CHARACTERS);
+    return !next || isEmojiMonogram(next) ? inserted : inserted + last;
+  }
+
+  /**
+   * Sizes and centers a custom monogram from its measured text. `metrics` has
+   * the text's advance width and its ink above and below the baseline, and a
+   * capital's height, all as multiples of the font size. Returns the font size
+   * as a multiple of the icon and a downward shift as a multiple of the font
+   * size. Text with a capital, digit, or symbol keeps a capital's baseline.
+   * Lowercase text centers what stands on the baseline and lets a descender
+   * hang, as in a wordmark. Other scripts center all their ink.
+   */
+  function monogramLayout(text, { width, ascent, descent, capHeight }) {
+    const scale = graphemes(text).length > 1 ? PAIR_SCALE : LETTER_SCALE;
+    let shift = 0;
+    if (ALL_LOWERCASE.test(text)) shift = (ascent - capHeight) / 2;
+    else if (ALL_UNCASED.test(text)) shift = (ascent - descent - capHeight) / 2;
+    return { scale: width > 0 ? Math.min(scale, MAX_TEXT_WIDTH / width) : scale, shift };
+  }
+
+  // ℹ️, 𝓪, and ﬁ are lowercase letters without a capital of one character.
+  function hasOwnCapital(text) {
+    const capital = text.toUpperCase();
+    return LOWERCASE_LETTER.test(text) && capital !== text && graphemes(capital).length === 1;
   }
 
   function isEmojiMonogram(text) {
@@ -161,11 +194,15 @@
    * Returns a monogram, or null when nothing identifies the shortcut.
    * `monogram` holds a shortcut's optional monogramColor, monogramText, and
    * monogramFill. Automatic letters follow the title and fills follow the
-   * hostname; a custom character or fill survives identity changes.
+   * hostname; a custom character or fill survives identity changes. `measured`
+   * marks custom text that needs monogramLayout: two characters, or a
+   * lowercase letter with a capital. Everything else keeps the stylesheet's
+   * size, including the letters without a capital that 1.2.0 stored as typed.
    */
   function fallbackIconFor(title, url, monogram = {}) {
     const hostname = fallbackHostname(url);
-    const letter = sanitizeMonogramText(monogram.monogramText) || firstLetter(title) || firstLetter(hostname);
+    const custom = sanitizeMonogramText(monogram.monogramText);
+    const letter = custom || firstLetter(title) || firstLetter(hostname);
     if (!letter && !hostname) return null;
     const chosenColor = sanitizeMonogramColor(monogram.monogramColor);
     return {
@@ -173,7 +210,8 @@
       emoji: isEmojiMonogram(letter),
       fill: monogram.monogramFill !== false,
       color: chosenColor || FALLBACK_ICON_COLORS[hashString(hostname) % FALLBACK_ICON_COLORS.length],
-      ...(chosenColor ? { textColor: monogramTextColor(chosenColor) } : {})
+      ...(chosenColor ? { textColor: monogramTextColor(chosenColor) } : {}),
+      ...(hasOwnCapital(custom) || graphemes(custom).length > 1 ? { measured: true } : {})
     };
   }
 
@@ -182,6 +220,7 @@
     sanitizeMonogramColor,
     sanitizeMonogramText,
     nextMonogramText,
+    monogramLayout,
     isEmojiMonogram,
     sanitizeTileMonogram,
     monogramTextColor,

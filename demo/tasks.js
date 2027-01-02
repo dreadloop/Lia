@@ -250,9 +250,9 @@ export function createTasks(lia, shell) {
       }]
     },
     {
-      id: "monogram", group: "Shortcuts", title: "Use a letter or emoji as an icon", available: hasShortcuts,
+      id: "monogram", group: "Shortcuts", title: "Use letters or an emoji as an icon", available: hasShortcuts,
       parts: [{
-        text: "Point to a shortcut and select {dots}, then Monogram. Enter a character, choose a color, and save.",
+        text: "Point to a shortcut and select {dots}, then Monogram. Enter one or two characters, choose a color, and save.",
         ...changed(() => json(tiles().map((tile) => [tile.id, tile.iconMode, tile.monogramColor, tile.monogramText, tile.monogramFill]).sort()))
       }]
     },

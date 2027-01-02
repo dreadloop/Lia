@@ -6,6 +6,7 @@ const {
   sanitizeMonogramColor,
   sanitizeMonogramText,
   nextMonogramText,
+  monogramLayout,
   isEmojiMonogram,
   sanitizeTileMonogram,
   monogramTextColor
@@ -91,35 +92,47 @@ test("optional monogram fields accept bounded values without changing legacy til
     iconMode: "", monogramColor: ""
   });
   assert.deepEqual(sanitizeTileMonogram({ monogramText: "b", monogramFill: false }), {
-    monogramText: "B", monogramFill: false
+    monogramText: "b", monogramFill: false
   });
   assert.deepEqual(sanitizeTileMonogram({ monogramText: ["B"], monogramFill: "no" }), {
     monogramText: "", monogramFill: true
   });
 });
 
-test("a custom character is one grapheme, with letters capitalized", () => {
-  assert.equal(sanitizeMonogramText("b"), "B");
-  assert.equal(sanitizeMonogramText("é"), "É");
+test("custom text is up to two characters as typed, or one emoji", () => {
+  for (const text of ["b", "B", "é", "gh", "GH", "eB", "C+", "7z", "♫", "ß", "日本", "לא", "g\u0301h"]) {
+    assert.equal(sanitizeMonogramText(text), text);
+  }
   assert.equal(sanitizeMonogramText(" 7 "), "7");
-  assert.equal(sanitizeMonogramText("Hub"), "H");
-  assert.equal(sanitizeMonogramText("♫"), "♫");
-  assert.equal(sanitizeMonogramText("🏦"), "🏦");
+  assert.equal(sanitizeMonogramText("Hub"), "Hu");
+  assert.equal(sanitizeMonogramText("x y"), "xy");
   // Multi-code-point emoji stay whole.
-  assert.equal(sanitizeMonogramText("👨‍👩‍👧‍👦"), "👨‍👩‍👧‍👦");
+  for (const emoji of ["🏦", "👨‍👩‍👧‍👦", "1️⃣", "🧑🏻‍❤️‍💋‍🧑🏼",
+    "🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"]) {
+    assert.equal(sanitizeMonogramText(emoji), emoji);
+  }
+  // An emoji never shares the icon.
   assert.equal(sanitizeMonogramText("🇨🇦🇺🇸"), "🇨🇦");
-  assert.equal(sanitizeMonogramText("1️⃣"), "1️⃣");
-  assert.equal(sanitizeMonogramText("🧑🏻‍❤️‍💋‍🧑🏼"), "🧑🏻‍❤️‍💋‍🧑🏼");
-  assert.equal(sanitizeMonogramText("🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"),
-    "🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}");
-  // ß has a one-character capital; a ligature whose capital is two letters
-  // keeps the letter as typed.
-  assert.equal(sanitizeMonogramText("ß"), "ẞ");
-  assert.equal(sanitizeMonogramText("ﬀ"), "ﬀ");
-  // A joiner left at the end joins nothing.
+  assert.equal(sanitizeMonogramText("🏦B"), "🏦");
+  assert.equal(sanitizeMonogramText("B🏦"), "B");
+  // A joiner left at the end joins nothing, and a second character that draws
+  // nothing is dropped.
   assert.equal(sanitizeMonogramText("B\u200D"), "B");
+  assert.equal(sanitizeMonogramText("GH\u200D"), "GH");
+  assert.equal(sanitizeMonogramText("B\u200B"), "B");
   for (const invalid of [undefined, null, 5, {}, "", "   ", "\u0007", `a${"\u0301".repeat(40)}`]) {
     assert.equal(sanitizeMonogramText(invalid), "");
+  }
+});
+
+test("every single character that 1.2.0 stored looks the same", () => {
+  for (const text of ["G", "É", "ẞ", "7", "*", "♫", "✓", "日", "א", "🏦", "🇨🇦",
+    // Lowercase without a one-character capital, which 1.2.0 stored as typed.
+    "ℹ️", "𝓪", "ĸ", "ﬁ", "ŉ"]) {
+    const icon = fallbackIconFor("Bank", "https://bank.example/", { monogramText: text });
+    assert.equal(icon.letter, text);
+    // The stylesheet's own size applies.
+    assert.equal(icon.measured, undefined, text);
   }
 });
 
@@ -141,43 +154,72 @@ test("a custom character that draws nothing falls back to automatic", () => {
 test("a huge string is cleaned without segmenting all of it", () => {
   const huge = "a".repeat(20_000_000);
   const started = performance.now();
-  assert.equal(sanitizeMonogramText(huge), "A");
-  assert.equal(sanitizeMonogramText(`${" ".repeat(20_000_000)}b`), "B");
-  assert.equal(nextMonogramText(huge, { before: "B", start: 0, end: 1 }), "A");
+  assert.equal(sanitizeMonogramText(huge), "aa");
+  assert.equal(sanitizeMonogramText(`${" ".repeat(20_000_000)}b`), "b");
+  assert.equal(nextMonogramText(huge, { before: "B", start: 0, end: 1 }), "aa");
   assert.ok(performance.now() - started < 1_000);
 });
 
-test("the editor keeps the character typed or pasted most recently", () => {
+test("an edit past the editor's limit keeps what was typed or pasted", () => {
   // `edit` is the box's value and selection just before the edit.
   const at = (before, start, end = start) => ({ before, start, end });
-  assert.equal(nextMonogramText("b", at("", 0)), "B");
-  assert.equal(nextMonogramText("Bc", at("B", 1)), "C");
-  assert.equal(nextMonogramText("cB", at("B", 0)), "C");
-  assert.equal(nextMonogramText("Bb", at("B", 1)), "B");
-  assert.equal(nextMonogramText("🏦a", at("🏦", 2)), "A");
-  assert.equal(nextMonogramText("🏦A", at("A", 0)), "🏦");
-  // A paste keeps its first character wherever it lands, even when that
-  // character matches the one already in the box.
-  assert.equal(nextMonogramText("BHub", at("B", 1)), "H");
-  assert.equal(nextMonogramText("HubB", at("B", 0)), "H");
-  assert.equal(nextMonogramText("Bank", at("B", 0, 1)), "B");
-  assert.equal(nextMonogramText("BxB", at("B", 0)), "B");
-  assert.equal(nextMonogramText("BBx", at("B", 1)), "B");
-  assert.equal(nextMonogramText("Hello", at("H", 0, 1)), "H");
-  // A composed word works like a paste.
-  assert.equal(nextMonogramText("にほ", at("", 0)), "に");
+  assert.equal(nextMonogramText("g", at("", 0)), "g");
+  assert.equal(nextMonogramText("gH", at("g", 1)), "gH");
+  assert.equal(nextMonogramText("Hg", at("g", 0)), "Hg");
+  // In a full box, a typed character replaces the second, or the first when the
+  // caret is at the start.
+  assert.equal(nextMonogramText("GHM", at("GH", 2)), "GM");
+  assert.equal(nextMonogramText("GMH", at("GH", 1)), "GM");
+  assert.equal(nextMonogramText("MGH", at("GH", 0)), "MH");
+  assert.equal(nextMonogramText("GHH", at("GH", 2)), "GH");
+  assert.equal(nextMonogramText("GM", at("GH", 1, 2)), "GM");
+  // A paste or a composed word of two or more replaces everything, even when
+  // it starts with the character already there.
+  assert.equal(nextMonogramText("BHub", at("B", 1)), "Hu");
+  assert.equal(nextMonogramText("HubB", at("B", 0)), "Hu");
+  assert.equal(nextMonogramText("Bank", at("B", 0, 1)), "Ba");
+  assert.equal(nextMonogramText("GHxyGH", at("GH", 2)), "xy");
+  assert.equal(nextMonogramText("にほん", at("", 0)), "にほ");
+  // An emoji stands alone, whichever of the two is newer.
+  assert.equal(nextMonogramText("G🏦", at("G", 1)), "🏦");
+  assert.equal(nextMonogramText("GH🏦", at("GH", 2)), "🏦");
+  assert.equal(nextMonogramText("🏦a", at("🏦", 2)), "a");
+  assert.equal(nextMonogramText("a🏦", at("🏦", 0)), "a");
   // An emoji finished in steps stays whole.
   assert.equal(nextMonogramText("👍🏽", at("👍", 2)), "👍🏽");
   assert.equal(nextMonogramText("🇺🇸", at("🇺", 2)), "🇺🇸");
-  // Inserted text that draws nothing leaves the old character.
-  assert.equal(nextMonogramText("B\u200B", at("B", 1)), "B");
+  // An accent joins the letter before it.
+  assert.equal(nextMonogramText("GH\u0301", at("GH", 2)), "GH\u0301");
+  // Inserted text that draws nothing leaves the old text.
+  assert.equal(nextMonogramText("G\u200B", at("G", 1)), "G");
+  assert.equal(nextMonogramText("\u200BG", at("G", 0)), "G");
+  assert.equal(nextMonogramText("GH\u200B", at("GH", 2)), "GH");
   // Spaces are ignored, and clearing the box means automatic.
-  assert.equal(nextMonogramText("B ", at("B", 1)), "B");
+  assert.equal(nextMonogramText("GH ", at("GH", 2)), "GH");
   assert.equal(nextMonogramText(" ", at("B", 0, 1)), "");
-  assert.equal(nextMonogramText("", at("B", 0, 1)), "");
-  // Without the edit, a value set by script keeps its first character.
-  assert.equal(nextMonogramText("Hub"), "H");
-  assert.equal(nextMonogramText("x y"), "X");
+  assert.equal(nextMonogramText("", at("GH", 0, 2)), "");
+  // Without the edit, a value set by script keeps its start.
+  assert.equal(nextMonogramText("Hub"), "Hu");
+});
+
+test("two characters and lowercase letters get a size that fits and a center", () => {
+  const metrics = (width, ascent, descent = 0) => ({ width, ascent, descent, capHeight: 0.72 });
+  const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`);
+  for (const text of ["GH", "gh", "b", "é"]) {
+    assert.equal(fallbackIconFor("Bank", "", { monogramText: text }).measured, true, text);
+  }
+  // Ordinary pairs share one size, and only a wide one shrinks to keep a margin.
+  assert.deepEqual(monogramLayout("GH", metrics(1.5, 0.74)), { scale: 0.46, shift: 0 });
+  assert.deepEqual(monogramLayout("il", metrics(0.55, 0.72)), { scale: 0.46, shift: 0 });
+  close(monogramLayout("WW", metrics(2, 0.72)).scale * 2, 0.78);
+  // Lowercase centers what stands on the baseline; a descender hangs below.
+  close(monogramLayout("x", metrics(0.6, 0.52)).shift, -0.1);
+  close(monogramLayout("g", metrics(0.6, 0.52, 0.2)).shift, -0.1);
+  assert.equal(monogramLayout("x", metrics(0.6, 0.52)).scale, 0.6);
+  // A capital, digit, or symbol keeps a capital's baseline.
+  for (const text of ["Gp", "7z", "x+"]) assert.equal(monogramLayout(text, metrics(1.2, 0.74, 0.2)).shift, 0);
+  // Scripts without case center all their ink.
+  close(monogramLayout("مر", metrics(1, 0.4, 0.3)).shift, -0.31);
 });
 
 test("emoji are told apart from letters and text-style symbols", () => {
@@ -204,7 +246,7 @@ test("a custom character and fill replace the automatic monogram", () => {
   // An invalid stored character falls back to the automatic letter.
   assert.equal(fallbackIconFor("Bank", "https://bank.example/", { monogramText: "  " }).letter, "B");
   // A custom character identifies a shortcut that has no title or URL.
-  assert.equal(fallbackIconFor("", "", { monogramText: "x" }).letter, "X");
+  assert.equal(fallbackIconFor("", "", { monogramText: "x" }).letter, "x");
 });
 
 function iconElement() {
@@ -219,6 +261,7 @@ function loadFallbackPainting() {
     "applyFallbackIcon"
   ], {
     fallbackIconFor,
+    measuredMonogramLayout: () => ({ scale: 0.4, shift: -0.1 }),
     fallbackIconIdentities: new WeakMap(),
     fallbackIconElements: new WeakSet(),
     BLANK_FALLBACK_ICON_COLOR: "rgba(128, 128, 128, 0.15)",
@@ -270,7 +313,7 @@ test("a monogram without its fill paints no background and marks its kind", () =
   assert.equal(el.style.backgroundColor, "transparent");
 
   policy.setFallbackIconIdentity(el, "Bank", "https://bank.example/", { monogramText: "b" });
-  assert.equal(el.dataset.fallbackLetter, "B");
+  assert.equal(el.dataset.fallbackLetter, "b");
   assert.equal(el.dataset.monogramEmoji, undefined);
   assert.equal(el.dataset.monogramFill, undefined);
   assert.equal(el.style.backgroundColor, fallbackIconFor("Bank", "https://bank.example/").color);
@@ -287,4 +330,22 @@ test("an unidentified shortcut shows a blank neutral tile", () => {
   policy.applyFallbackIcon(el);
   assert.equal(el.dataset.fallbackLetter, undefined);
   assert.equal(el.style.backgroundColor, "rgba(128, 128, 128, 0.15)");
+});
+
+test("a measured monogram carries its size and center until the text changes", () => {
+  const policy = loadFallbackPainting();
+  const el = iconElement();
+  policy.setFallbackIconIdentity(el, "GitHub", "https://github.example/", { monogramText: "GH" });
+  policy.applyFallbackIcon(el);
+  assert.equal(el.dataset.monogramMeasured, "");
+  assert.equal(el.style["--monogram-scale"], 0.4);
+  assert.equal(el.style["--monogram-shift"], "-0.1em");
+
+  policy.setFallbackIconIdentity(el, "GitHub", "https://github.example/", { monogramText: "" });
+  assert.equal(el.dataset.fallbackLetter, "G");
+  assert.equal(el.dataset.monogramMeasured, undefined);
+
+  policy.setFallbackIconIdentity(el, "GitHub", "https://github.example/", { monogramText: "GH" });
+  policy.paintIconImage(el, "blob:icon");
+  assert.equal(el.dataset.monogramMeasured, undefined);
 });

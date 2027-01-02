@@ -185,7 +185,7 @@ test("recovery keeps a custom monogram character and fill, repairs bad ones, and
   // Records saved before these fields existed stay as they are.
   assert.equal("monogramText" in profile.tiles[1], false);
   assert.equal("monogramFill" in profile.tiles[1], false);
-  assert.equal(profile.tiles[2].monogramText, "B");
+  assert.equal(profile.tiles[2].monogramText, "ba");
   assert.equal(profile.tiles[2].monogramFill, true);
   assert.equal(policy.storedProfileMatches(profile, profile), true);
   // The repaired record differs from what is stored, so it is written back once.

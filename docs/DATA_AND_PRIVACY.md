@@ -175,19 +175,18 @@ removes the field. It survives version 2 exports, which write the shown name as
 migration is needed.
 
 Shortcuts may also store `iconMode` (`"monogram"` or an empty string) and
-`monogramColor` (a six-digit hex color or an empty string), `monogramText` (one
-character or emoji, or an empty string for the automatic letter), and
-`monogramFill` (`false` draws the monogram without its colored tile). Missing
-fields keep the existing image behavior, automatic letter, hostname color, and
-fill. Explicit Monogram
-mode stores an empty image and makes no icon request. A chosen color remains
-stored when another icon source is selected. A shortcut saved on Favicon or
-Monogram may also store `lastImageUrl`, the HTTP(S) URL left in its Image field
-(at most 8,192 characters), so choosing Image again restores it. Lia never
-requests it while another source is selected. Clearing the Image field or adding
-a local image removes it, and a shortcut showing that URL omits the field. These
-fields survive profile copies and version 2 exports and imports; no new storage
-keys are needed.
+`monogramColor` (a six-digit hex color or an empty string), `monogramText` (up
+to two characters or one emoji, or an empty string for the automatic letter),
+and `monogramFill` (`false` draws the monogram without its colored tile).
+Missing fields keep the existing image behavior, automatic letter, hostname
+color, and fill. Explicit Monogram mode stores an empty image and makes no icon
+request. A chosen color remains stored when another icon source is selected. A
+shortcut saved on Favicon or Monogram may also store `lastImageUrl`, the
+HTTP(S) URL left in its Image field (at most 8,192 characters), so choosing
+Image again restores it. Lia never requests it while another source is
+selected. Clearing the Image field or adding a local image removes it, and a
+shortcut showing that URL omits the field. These fields survive profile copies
+and version 2 exports and imports; no new storage keys are needed.
 
 The widget `width` and `height` fields are sizes in grid cells. Records and
 version 2 exports without them keep 5×1 Search and 3×3 Notes, so profiles
@@ -373,7 +372,7 @@ privacy change, not a drop-in replacement for the choice about online features.
 | Search widget | One per profile, one row tall, 4 cells wide up to the grid's column count (5 by default) |
 | Notes widget | One local plain-text note per profile, 2×2 cells up to the grid's size (3×3 by default) and bounded to 10,000 Unicode code points; `colorMode` is `default` (Auto, follows Style and theme), `yellow` (theme-aware sticky-note colors), or `custom` (solid color); former `glass` values become Auto, with the custom color retained; `textSize` is `small`, `default`, `large`, or `extra-large`; a missing value means `default`, a stored record recovers any other value to `default`, and an import with any other value is rejected |
 | Shortcut title | 48 characters |
-| Custom monogram character | One grapheme, at most 32 UTF-16 code units |
+| Custom monogram text | Two graphemes or one emoji, at most 32 UTF-16 code units each |
 | Shortcut, icon, or background URL, or custom search or chatbot template | 8,192 characters |
 | Pasted text | 625 non-empty lines, each at most 8,192 characters |
 | Uploaded/remote icon source | 5 MB |

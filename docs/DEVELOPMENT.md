@@ -509,12 +509,14 @@ Chromium version and list any checks you could not perform:
   icon sources, and return to Monogram; the color must persist. Cancel and failed
   saves must leave the committed icon unchanged. Check pale and dark fills in
   both themes, and confirm a visible favicon still offers refresh.
-- In Monogram mode, type a lowercase letter, a second character, and an emoji
-  in **Character**; the box keeps only the newest, letters become capitals, and
-  the empty box shows the automatic letter in gray. Turn **Fill** off and check
-  that the color button hides, emoji grow, and letters take the label color and
-  shadow on light, dark, and photo backgrounds. Switch to Favicon offline and
-  confirm the fallback uses the same character and fill.
+- In Monogram mode, type two letters in **Characters**, then a third; it
+  replaces the second, and case stays as typed. An emoji replaces both, and the
+  empty box shows the automatic letter in gray. Compare GH, WW, il, gp, and a
+  lone g with a single capital on the grid at the smallest and largest icon
+  sizes. Turn **Fill** off and check that the color button hides, emoji grow,
+  and letters take the label color and shadow on light, dark, and photo
+  backgrounds. Switch to Favicon offline and confirm the fallback uses the same
+  text and fill.
 - Try an unsupported scheme and a drop outside the grid; both are rejected
   without corrupting the current state.
 - Drag a page link, bookmark, and address-bar site icon onto empty, occupied,
@@ -713,7 +715,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Theme | `theme-policy.js`, `app.js`, `styles.css` | per-profile settings persistence, label colors, imports, cross-tab sync |
 | Glass effect | `glass-policy.js`, `app.js`, `styles.css` | both themes, Notes Auto background, imports, profile switching, `tests/glass-theme.test.cjs`, `tests/dialog-contrast.test.cjs` |
 | Icons | `app.js`, `image-policy.js`, `cache-policy.js` | the icon/image tests under `tests/` |
-| Monograms | `fallback-icon-policy.js`, `app.js` | icon-source choices in the shortcut editor, stored color, custom character and Fill, imports, duplication, `tests/e2e/monogram.spec.cjs` |
+| Monograms | `fallback-icon-policy.js`, `app.js` | icon-source choices in the shortcut editor, stored color, custom text and Fill, imports, duplication, `tests/e2e/monogram.spec.cjs` |
 | Backgrounds | `app.js`, `image-policy.js` | cache/storage limits and manual offline test |
 | Gradient backgrounds | `gradient-policy.js`, `gradient-renderer.js`, `app.js`, `styles.css` | CSS fallback without WebGL, startup backdrop color, label contrast in both themes, `tests/e2e/default-background.spec.cjs` |
 | Imports/exports | `app.js`, `transfer-policy.js` | format docs and import/export tests |

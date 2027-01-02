@@ -1679,6 +1679,15 @@ dialog .segmented span {
   letter-spacing: -0.01em;
 }
 
+/* Two characters, or a lowercase letter, take a measured size and center. */
+.icon-art[data-monogram-measured]::before,
+.dialog-icon-preview[data-monogram-measured]::before {
+  font-size: calc(var(--icon-art-size) * var(--monogram-scale));
+  letter-spacing: normal;
+  white-space: nowrap;
+  translate: 0 var(--monogram-shift);
+}
+
 /* An emoji is drawn larger than its letter box suggests, so on a fill it uses
    0.5x to keep a margin like a letter's. Without the fill it is the whole
    icon, so 0.78x takes about the room a favicon does. */
@@ -3865,7 +3874,7 @@ textarea:focus,
   font-weight: 500;
 }
 
-/* One character reads as a glyph, so the box sets it larger and bolder than
+/* The characters read as a glyph, so the box sets them larger and bolder than
    other fields' text. The automatic letter keeps the placeholder color. */
 .monogram-text-input {
   width: 44px;

@@ -39,7 +39,7 @@ downloads the favicon for such a command ahead of time.
 | `glass-policy.js` | Pure glass-effect (Glass/Opaque) surface-treatment sanitation |
 | `gradient-policy.js` | Pure gradient preset catalog, preset ID sanitation, and per-theme colors |
 | `gradient-renderer.js` | WebGL drawing of dithered gradient backgrounds and their cloud geometry |
-| `fallback-icon-policy.js` | Pure fallback-monogram letter, custom character and Fill sanitation, emoji detection, and hostname color selection |
+| `fallback-icon-policy.js` | Pure fallback-monogram letter, custom text and Fill sanitation, text size and centering, emoji detection, and hostname color selection |
 | `image-policy.js` | Pure header-level dimension parsing for PNG/JPEG/WebP/ICO, the decode limits, Base64 image decoding, and the static format checks for icon and background bytes and data URLs |
 | `cache-policy.js` | Pure asset-reference and icon-eviction selection |
 | `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |
@@ -203,30 +203,41 @@ of its title (or else its hostname) in white on one of twelve fixed colors
 chosen by hashing the hostname. Shortcuts can also select Monogram explicitly,
 with no icon download. An optional per-shortcut color overrides the automatic
 fill in both modes and remains stored while an image is active. Custom fills
-choose black or white lettering for contrast. An optional custom character, one
-grapheme from `Intl.Segmenter` with lowercase letters stored as capitals (ß
-becomes ẞ; a letter whose capital is two letters stays as typed), replaces the
+choose black or white lettering for contrast. Optional custom text, up to two
+graphemes from `Intl.Segmenter` as typed or a single emoji, replaces the
 automatic letter and no longer follows renames; an empty value means automatic.
-A grapheme that draws nothing of its own, such as a lone combining mark or a
-zero-width character, or one longer than 32 UTF-16 code units, is stored as
-empty. Only a short prefix of the input is segmented, so a huge value costs no
-more than a short one. Emoji, detected by emoji presentation, the emoji
-variation selector, a skin-tone modifier, or a full keycap, draw at half the
-tile instead of 0.6 of it. With Fill off the tile is transparent, emoji grow to
-0.78 of the tile, and letters keep 0.6 in the label color and shadow so they
-read on the wallpaper. The editor's Character row appears only in Monogram
-mode. It reads the box's value and selection just before each edit, so a typed
-character replaces the old one, and a paste, drop, or composed word keeps its
-first character even when that matches the old one. The preview's color button
-hides while Fill is off, and a favicon fallback uses the same character and
-fill. A button on the editor preview's
-corner opens the native color picker when the preview shows an explicit
-monogram or favicon fallback; a visible remote image retains the refresh
-action. When a favicon fetch has failed behind its fallback, a second corner
-button retries it; it stays hidden while the favicon is still loading or when
-online features are off. The preview itself is not interactive. Color,
-character, and Fill edits are drafts until Save succeeds, and Cancel discards
-them. The monogram is a CSS fill and letter, so it needs no decode and paints
+Text whose first grapheme draws nothing of its own, such as a lone combining
+mark or a zero-width character, or is longer than 32 UTF-16 code units, is
+stored as empty, and such a second grapheme is dropped. Only a short prefix of
+the input is segmented, so a huge value costs no more than a short one. Version
+1.2.0 shows only the first character of newer text, as a capital, and drops the
+rest when it next saves the profile.
+
+A single capital, digit, or symbol draws at 0.6 of the tile on the stylesheet's
+own baseline. Two characters, or a lowercase letter that has a capital, go
+through `measuredMonogramLayout`, which measures the text once per page on a
+canvas in the page's font. Two characters draw at 0.46, and text wider than
+0.78 of the tile shrinks to that width. Text that is all lowercase centers the
+part above the baseline and lets a descender hang, scripts without case center
+all their ink, and anything else keeps a capital's baseline. Emoji, detected by
+emoji presentation, the emoji variation selector, a skin-tone modifier, or a
+full keycap, draw at half the tile instead of 0.6 of it. With Fill off the tile
+is transparent, emoji grow to 0.78 of the tile, and letters keep 0.6 in the
+label color and shadow so they read on the wallpaper. The editor's Characters
+row appears only in Monogram mode. It reads the box's value and selection just
+before each edit, so when an edit doesn't fit, one typed character replaces the
+second character (or the first, with the caret at the start), and a longer
+paste, drop, or composed word, or an emoji, replaces everything. The caret
+stays after what was typed. Typing after an emoji replaces it. Clicking into
+the box selects its text, as Tab does. The preview's color button hides while
+Fill is off, and a favicon fallback uses the same text and fill. A button on
+the editor preview's corner opens the native color picker when the preview
+shows an explicit monogram or favicon fallback; a visible remote image retains
+the refresh action. When a favicon fetch has failed behind its fallback, a
+second corner button retries it; it stays hidden while the favicon is still
+loading or when online features are off. The preview itself is not interactive.
+Color, text, and Fill edits are drafts until Save succeeds, and Cancel discards
+them. The monogram is a CSS fill and text, so it needs no decode and paints
 with the rest of the grid. A filled monogram looks the same in every theme
 because shortcut icons do not follow the theme. A letter without its fill takes
 the label color, so it follows the theme when label colors are automatic.

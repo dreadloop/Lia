@@ -70,10 +70,10 @@ Choose one icon source:
 
 - **Favicon** requests the site's icon through Google's favicon service.
 - **Monogram** draws the name's first letter on a color you can change. Type
-  a letter, number, symbol, or emoji in **Character** to use it instead; leave
-  it empty to follow the name. Turn off **Fill** to drop the colored tile and
-  show the character on the background. A favicon that can't load shows the
-  same character.
+  one or two characters, or an emoji, in **Characters** to use them instead;
+  leave it empty to follow the name. Letters stay uppercase or lowercase as you
+  type them. Turn off **Fill** to drop the colored tile and show the characters
+  on the background. A favicon that can't load shows the same monogram.
 - **Image** uses an image you provide. Type or paste an HTTP(S) image URL, and
   Lia downloads it without your cookies or sign-in and keeps a validated local
   cache. Images that need a sign-in do not load. Or paste an image with Cmd+V
@@ -328,7 +328,7 @@ With profiles on and more than one profile, **Copy to** appears next to
 bar. It lists your other profiles in the order of the profile menu. A profile
 whose saved data Lia cannot read is listed but cannot be chosen.
 
-- Each copy keeps the name, URL, icon, and monogram color, character, and
+- Each copy keeps the name, URL, icon, and monogram color, characters, and
   Fill, including an uploaded icon. Search and Notes are never copied.
 - Copies go into the other profile's first empty cells, left to right and top
   to bottom, in the order the shortcuts appear here. Nothing already in that
