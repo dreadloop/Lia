@@ -37,6 +37,7 @@ const RUNTIME_FILES = Object.freeze([
   'styles.css',
   'theme-policy.js',
   'tile-selection-policy.js',
+  'grid-keyboard-policy.js',
   'title-policy.js',
   'tour-policy.js',
   'transfer-policy.js',

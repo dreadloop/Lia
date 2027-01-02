@@ -236,7 +236,7 @@ test("a persistence failure after dragging restores the original rendered positi
     },
     suppressNextClick: false
   };
-  const harness = loadFunctions(["handlePointerUp", "finishTileDrag", "boardDragOffset"], {
+  const harness = loadFunctions(["handlePointerUp", "finishTileDrag", "dropHeldTiles", "boardDragOffset"], {
     state,
     boardWrap: { scrollLeft: 0, scrollTop: 0 },
     holdShortcutMovePreview: (operation) => operation(),
@@ -276,7 +276,7 @@ test("a persistence failure after dragging restores the original rendered positi
 test("an outside-grid release suppresses its click but permits the next intentional click", async () => {
   const state = { dragging: { pointerId: 1, tile: {}, start: { moved: true, pointerX: 0, pointerY: 0, scrollLeft: 0, scrollTop: 0 } } };
   let expire;
-  const { policy } = loadFunctions(["handlePointerUp", "finishTileDrag", "handleGridClick", "boardDragOffset"], {
+  const { policy } = loadFunctions(["handlePointerUp", "finishTileDrag", "dropHeldTiles", "handleGridClick", "boardDragOffset"], {
     state, boardWrap: { scrollLeft: 0, scrollTop: 0 },
     holdShortcutMovePreview: (operation) => operation(),
     stopTileDrag: () => { state.dragging = null; },
@@ -295,7 +295,7 @@ test("an outside-grid release suppresses its click but permits the next intentio
 test("an outside-grid release without a generated click expires its suppression", async () => {
   const state = { dragging: { tile: {}, start: { moved: true, pointerX: 0, pointerY: 0, scrollLeft: 0, scrollTop: 0 } } };
   let expire;
-  const { policy } = loadFunctions(["handlePointerUp", "finishTileDrag", "handleGridClick", "boardDragOffset"], {
+  const { policy } = loadFunctions(["handlePointerUp", "finishTileDrag", "dropHeldTiles", "handleGridClick", "boardDragOffset"], {
     state, boardWrap: { scrollLeft: 0, scrollTop: 0 }, holdShortcutMovePreview: (operation) => operation(), stopTileDrag: () => { state.dragging = null; },
     setTimeout: callback => { expire = callback; }, prepareTileDrop: () => null
   });
@@ -314,7 +314,8 @@ test("Escape restores all active grid drags without persisting a drop", () => {
     handleSearchPointerCancel: () => { restored.push("search"); state.searchDragging = null; },
     handleNotesPointerCancel: () => { restored.push("notes"); state.notesDragging = null; },
     handleWidgetResizePointerCancel: () => { restored.push("resize"); state.widgetResizing = null; },
-    cancelSelectionGesture() {}
+    cancelSelectionGesture() {},
+    keyboardDrag: () => null
   });
   let prevented = false;
   policy.handleGridDragEscape({ key: "Escape", preventDefault: () => { prevented = true; } });

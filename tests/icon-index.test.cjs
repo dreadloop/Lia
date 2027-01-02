@@ -185,9 +185,12 @@ function tileLifecycleHarness() {
     stopWatchingNewShortcut() {},
     clearNewShortcuts() {},
     renderedTilesProfileId: null,
-    shortcutList: { firstElementChild: null, insertBefore() {} },
+    shortcutList: { firstElementChild: null, insertBefore() {}, contains: () => false },
+    forgetGridTabStop() {},
+    syncGridTabStop() {},
     getComputedStyle: () => ({ transform: "" }),
     document: {
+      activeElement: null,
       createDocumentFragment: () => ({ append() {} })
     },
     renderTile: () => { throw new Error("renderTile should not run for an empty view"); }

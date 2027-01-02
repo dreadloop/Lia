@@ -160,12 +160,12 @@ test("notes drag at its origin remains valid even though prepareNotesDrop return
   const previews = [];
   const state = { notesDragging: { pointerId: 1, pointerX: 0, pointerY: 0, scrollLeft: 0, scrollTop: 0, pixelX: 0, pixelY: 0 },
     notesWidget: { x: 0, y: 0, width: 3, height: 3 }, tiles: [], searchWidget: {} };
-  const { policy } = loadFunctions(["handleNotesPointerMove", "boardDragOffset", "rebaseDragScroll"], {
+  const { policy } = loadFunctions(["handleNotesPointerMove", "liftNotes", "moveHeldNotes", "boardDragOffset", "rebaseDragScroll"], {
     renderEmptyProfileHint() {},
     boardWrap: { scrollLeft: 0, scrollTop: 0 },
     trackDragAutoScroll() {},
     state,
-    notesWidgetElement: { classList: { add() {} }, style: { setProperty() {} } },
+    notesWidgetElement: { classList: { add() {}, toggle() {} }, style: { setProperty() {} } },
     gridMetrics: () => ({ cell: 92, gap: 8 }), gridBounds: () => ({ columns: 11, rows: 7 }),
     searchCellKeys: () => new Set(), prepareNotesDrop: () => null,
     showDropPreview: preview => previews.push(preview), previewShortcutMoves() {},
@@ -201,14 +201,14 @@ test("search drag at its origin remains valid even though prepareSearchDrop retu
     showDropPreview: preview => previews.push(preview), previewShortcutMoves() {},
     renderEmptyProfileHint() {}
   });
-  policy.updateSearchDropPreview({}, state.searchDragging);
+  policy.updateSearchDropPreview(state.searchDragging, 0, 0);
   assert.deepEqual(JSON.parse(JSON.stringify(previews)), [{ target: { x: 0, y: 0 }, width: 5, height: 1, valid: true, shape: "search", render: false }]);
   assert.deepEqual(state.searchDragging.dropTarget, { x: 0, y: 0 });
-  policy.updateSearchDropPreview({}, state.searchDragging);
+  policy.updateSearchDropPreview(state.searchDragging, 0, 0);
   assert.equal(previews.length, 1, "Moving within one target cell must reuse its preview");
   target = { x: -1, y: 0 };
   fits = false;
-  policy.updateSearchDropPreview({}, state.searchDragging);
+  policy.updateSearchDropPreview(state.searchDragging, 0, 0);
   assert.equal(previews[1].target, null, "An out-of-grid drop must use the grid boundary feedback");
   assert.equal(previews[1].valid, false);
   assert.equal(state.searchDragging.dropTarget, null);

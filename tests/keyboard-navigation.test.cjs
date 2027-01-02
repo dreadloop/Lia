@@ -6,10 +6,14 @@ const { appSource, loadFunctions, readSource: read } = require("./app-source-hel
 
 const htmlSource = fs.readFileSync(path.join(__dirname, "../newtab.html"), "utf8");
 
+const document = { activeElement: null };
+
 function createElement(id) {
   return {
     id,
     parentElement: null,
+    contains(node) { return node === this; },
+    focus() { document.activeElement = this; },
     get nextElementSibling() {
       if (!this.parentElement) return null;
       const index = this.parentElement.children.indexOf(this);
@@ -25,6 +29,8 @@ function createList(elements) {
       return this.children[0] || null;
     },
     insertBefore(element, reference) {
+      // As in a browser, taking a node out of the document drops its focus.
+      if (document.activeElement === element) document.activeElement = null;
       const oldIndex = this.children.indexOf(element);
       if (oldIndex >= 0) this.children.splice(oldIndex, 1);
       const referenceIndex = reference ? this.children.indexOf(reference) : -1;
@@ -59,7 +65,8 @@ test("shortcut reconciliation uses row-major order and retains existing nodes", 
   const harness = loadFunctions(["compareTileReadingOrder", "reconcileTileDomOrder"], {
     state,
     shortcutList,
-    tileElements
+    tileElements,
+    document
   });
 
   harness.policy.reconcileTileDomOrder();
@@ -71,7 +78,9 @@ test("shortcut reconciliation uses row-major order and retains existing nodes", 
     { id: "right", x: 1, y: 1 },
     { id: "left", x: 2, y: 1 }
   ];
+  late.focus();
   harness.policy.reconcileTileDomOrder();
+  assert.equal(document.activeElement, late, "a shortcut that moves up in the order keeps its focus");
   assert.deepEqual(shortcutList.children, [late, right, left]);
   assert.equal(shortcutList.children[0], late);
 });

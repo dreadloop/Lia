@@ -1578,6 +1578,13 @@ dialog .segmented span {
   transition: none;
 }
 
+/* Held from the keyboard, an item sits in its target's cells and slides from
+   one place to the next instead of following a pointer. */
+:is(.tile, .search-widget, .notes-widget).dragging.is-keyboard-held {
+  opacity: 1;
+  transition: transform 140ms ease;
+}
+
 /* Selected shortcuts get an accent ring that follows the icon's shape and a
    filled check on the icon's corner. The icon artwork itself never changes. The
    ring ends 1px above the label, which sits 5px below the icon. */

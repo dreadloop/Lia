@@ -22,6 +22,12 @@ async function chooseOption(page, selector, name) {
 
 // How a visitor does each task in the "Things to try" list, in the interface.
 const PLAYS = {
+  async keyboard(page) {
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.down("Shift");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.up("Shift");
+  },
   async "move-widget"(page) {
     const [x, y] = await center(lia(page).locator("#notesConfigButton"));
     await drag(page, [x, y], [x, y + 106]);

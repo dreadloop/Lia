@@ -57,7 +57,7 @@ test("macOS keys show as symbols with spoken names; other platforms spell them o
   assert.deepEqual(keyParts(undo, "mac"), [{ visual: "\u2318Z", spoken: "Command+Z" }]);
   assert.deepEqual(keyParts(undo, "other"), [{ visual: "Ctrl+Z", spoken: "Ctrl+Z" }]);
 
-  const box = SECTIONS[3].rows.find((row) => row.action === "Add a box to the selection");
+  const box = SECTIONS[1].rows.find((row) => row.action === "Add a box to the selection");
   assert.deepEqual(keyParts(box, "mac"), [
     { visual: "\u2318\u2325\u21e7", spoken: "Command+Option+Shift" },
     "+ drag"
@@ -70,7 +70,7 @@ test("macOS keys show as symbols with spoken names; other platforms spell them o
     { visual: "Alt+5", spoken: "Alt+5" }
   ]);
 
-  const remove = SECTIONS[3].rows.find((row) => row.action === "Delete them");
+  const remove = SECTIONS[1].rows.find((row) => row.action === "Delete them");
   assert.equal(keyParts(remove, "mac").length, 1, "Macs show only the Delete (Backspace) key");
   assert.equal(keyParts(remove, "other").length, 3);
   assert.equal(rowNote(remove, "other"), "Let go of Ctrl+Alt, then press Delete.");

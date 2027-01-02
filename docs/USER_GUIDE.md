@@ -256,9 +256,30 @@ the newest one. Each press closes one. If a drag, a menu, a dialog, or a selecti
 active, Escape ends that first. In a text box, Escape leaves notifications
 alone.
 
-Reordering shortcuts, widgets, and profiles currently requires a pointer.
-Keyboard access remains available for opening shortcuts and their settings,
-and for selecting and deleting shortcuts (see below).
+### Use the grid from the keyboard
+
+- Press an arrow key to go from one shortcut to the next. **Left** and **Right**
+  stay in the row and pass over empty cells, Search, and Notes. **Up** and **Down**
+  go to the nearest row that has a shortcut. **Home** and **End** go to the first
+  and last shortcut in the row. At the edge of the grid, focus stays where it is.
+- Press **Enter** to open the focused shortcut. Press **Tab**, then **Enter**, to
+  open its details.
+- Hold **Shift** and press arrow keys to move the focused shortcut. Let go of
+  **Shift** to place it, or press **Escape** first to cancel. **Enter** and
+  **Space** place it too, and **Tab** cancels. A shortcut it lands
+  on takes its old place, as when you drag it. It skips cells it can't take, such
+  as the ones under Search.
+- If the focused shortcut is selected, the whole selection moves with it. Shortcuts
+  that make room show no amber dot, unlike when you drag.
+- To move Search or Notes, press **Tab** until its three-dot button ⋮ is focused,
+  then hold **Shift** and press arrow keys. To reorder profiles, hold **Shift**
+  and press **Up** or **Down** on a handle in **Profiles**. To resize Search or Notes, use the **Size** controls in
+  its settings.
+- A new tab starts with the cursor in the browser's address bar. Press **Tab**, or
+  on Windows and Linux **F6**, to move into the page. Once nothing on the page is
+  focused, an arrow key goes straight to the grid, to the shortcut you used last
+  or else the first. From an empty search box, **Up** and **Down** go to the
+  grid too. Press **/** to go back to Search.
 
 ### Select several shortcuts
 
@@ -361,9 +382,10 @@ search bar can also use DuckDuckGo, Google, Brave Search, Bing, Startpage,
 Kagi, or Yandex.
 
 Pressing Tab from the browser enters Lia at the search input, then moves through
-the search controls, a visible Notes widget, the control bar, and the shortcuts
-from left to right and top to bottom. Each shortcut's details button follows its
-link. When the search bar is hidden, keyboard navigation begins at Notes when
+the search controls, a visible Notes widget, the control bar, and the grid. The
+grid takes two stops: the shortcut you used last, or else the first, and its
+details button. Arrow keys go to the other shortcuts (see [Use the grid from the
+keyboard](#use-the-grid-from-the-keyboard)). When the search bar is hidden, keyboard navigation begins at Notes when
 visible, otherwise at the control bar.
 
 Press **/** from the idle page to focus the visible search input without
@@ -684,7 +706,22 @@ are hidden, and profile switching while profiles are off.
 | Undo the last change | Cmd+Z | Ctrl+Z |
 | Paste links as shortcuts | Cmd+V | Ctrl+V |
 | Switch profiles | Option+1 to Option+5 | Alt+1 to Alt+5 |
-| Cancel a drag, or close a menu or notification | Esc | Esc |
+| Cancel a move, or close a menu or notification | Esc | Esc |
+
+### Select shortcuts
+
+| Action | Mac | Windows and Linux |
+| --- | --- | --- |
+| Select or deselect one | Cmd+Option + click | Ctrl+Alt + click |
+| Select with a box | Cmd+Option + drag | Ctrl+Alt + drag |
+| Add a box to the selection | Cmd+Option+Shift + drag | Ctrl+Alt+Shift + drag |
+| Select the focused shortcut | Cmd+Option+Enter | Ctrl+Alt+Enter |
+| Move them | Drag one, or Shift + arrow keys | Drag one, or Shift + arrow keys |
+| Copy their links | Cmd+C | Ctrl+C |
+| Delete them | Delete | Delete or Backspace. Let go of Ctrl+Alt, then press Delete. |
+| Open them in a new window | Shift + click Open | Shift + click Open |
+| End the selection | Esc | Esc |
+| Same, with the mouse | Click empty space | Click empty space |
 
 ### Mouse
 
@@ -698,6 +735,17 @@ are hidden, and profile switching while profiles are off.
 | Resize Search or Notes | Drag an edge |
 | Pan a large grid | Drag empty space |
 
+### Keyboard
+
+| Action | Mac | Windows and Linux |
+| --- | --- | --- |
+| Go to a shortcut | Arrow keys | Arrow keys |
+| Go to the first or last in a row | Home or End | Home or End |
+| Open its details | Tab, then Enter | Tab, then Enter |
+| Move it | Shift + arrow keys, then let go | Shift + arrow keys, then let go |
+| Move a widget | Same, from its button ⋮ | Same, from its button ⋮ |
+| Reorder profiles | Shift + ↑ or ↓ on a handle | Shift + ↑ or ↓ on a handle |
+
 ### Search
 
 | Action | Mac | Windows and Linux |
@@ -705,21 +753,6 @@ are hidden, and profile switching while profiles are off.
 | Search in this tab | Enter | Enter |
 | Search in a background tab | Cmd+Enter | Ctrl+Enter |
 | Same, from the arrow | Cmd + click, or middle-click | Ctrl + click, or middle-click |
-
-### Select shortcuts
-
-| Action | Mac | Windows and Linux |
-| --- | --- | --- |
-| Select or deselect one | Cmd+Option + click | Ctrl+Alt + click |
-| Select with a box | Cmd+Option + drag | Ctrl+Alt + drag |
-| Add a box to the selection | Cmd+Option+Shift + drag | Ctrl+Alt+Shift + drag |
-| Select the focused shortcut | Cmd+Option+Enter | Ctrl+Alt+Enter |
-| Move them | Drag one of them | Drag one of them |
-| Copy their links | Cmd+C | Ctrl+C |
-| Delete them | Delete | Delete or Backspace. Let go of Ctrl+Alt, then press Delete. |
-| Open them in a new window | Shift + click Open | Shift + click Open |
-| End the selection | Esc | Esc |
-| Same, with the mouse | Click empty space | Click empty space |
 
 ## Supported images and limits
 

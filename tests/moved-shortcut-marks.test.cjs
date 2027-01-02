@@ -154,7 +154,7 @@ test("dragging one selected shortcut onto another is a swap and marks nothing", 
   const { offer, context } = createUndoOfferHarness();
   const before = snapshot([{ id: "a", x: 0, y: 0 }, { id: "b", x: 1, y: 0 }]);
   const after = snapshot([{ id: "a", x: 1, y: 0 }, { id: "b", x: 0, y: 0 }]);
-  offer("shortcuts", before, after, "p", ["a"]);
+  offer("shortcuts", before, after, "p", { groupIds: ["a"] });
   assert.equal(context.movedShortcutMarks.size, 0);
 });
 
@@ -162,11 +162,20 @@ test("a group drop marks the shortcuts it displaced, not the group", () => {
   const { offer, sandbox, tileElements } = createUndoOfferHarness();
   const before = snapshot([{ id: "a", x: 0, y: 0 }, { id: "b", x: 1, y: 0 }, { id: "c", x: 2, y: 0 }]);
   const after = snapshot([{ id: "a", x: 1, y: 0 }, { id: "b", x: 2, y: 0 }, { id: "c", x: 0, y: 0 }]);
-  offer("shortcuts", before, after, "p", ["a", "b"]);
+  offer("shortcuts", before, after, "p", { groupIds: ["a", "b"] });
   assert.ok(tileElements.get("c").classes.has("is-moved"));
   assert.equal(tileElements.get("a").classes.has("is-moved"), false);
   assert.equal(tileElements.get("b").classes.has("is-moved"), false);
   assert.deepEqual([...sandbox.pendingLayoutUndo.markedIds], ["c"]);
+});
+
+test("a keyboard move marks nothing but still offers Undo", () => {
+  const { offer, sandbox, context } = createUndoOfferHarness();
+  const before = snapshot([{ id: "a", x: 0, y: 0 }, { id: "b", x: 1, y: 0 }, { id: "c", x: 2, y: 0 }]);
+  const after = snapshot([{ id: "a", x: 1, y: 0 }, { id: "b", x: 2, y: 0 }, { id: "c", x: 0, y: 0 }]);
+  offer("shortcuts", before, after, "p", { groupIds: ["a", "b"], keyboard: true });
+  assert.equal(context.movedShortcutMarks.size, 0);
+  assert.deepEqual([...sandbox.pendingLayoutUndo.markedIds], []);
 });
 
 test("a widget move into empty cells marks nothing and offers no Undo", () => {

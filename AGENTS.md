@@ -157,7 +157,8 @@ chord keeps the selection. While something is selected, a plain click on a
 shortcut or empty board space ends the selection and otherwise behaves as it
 always does, so a shortcut still opens. With nothing selected and no chord held,
 every click, modifier click, drag, pan, link drop, and keyboard shortcut must
-behave exactly as before, with four approved exceptions: Cmd/Ctrl+V on the page
+behave exactly as before, with five approved exceptions: the grid's arrow
+keys, two Tab stops, and kept focus (see Keyboard on the grid), Cmd/Ctrl+V on the page
 pastes links (see Copy and paste), Cmd/Ctrl+Z outside text fields presses
 the Undo notification's Undo, also after the notification has faded while the
 board is unchanged (see Shortcut deletion and Undo in docs/ARCHITECTURE.md),
@@ -186,6 +187,23 @@ never selected. Typing in a field must never show selection feedback on
 Windows and Linux, where AltGr reports Ctrl+Alt.
 
 (Mechanism: [ARCHITECTURE.md, Shortcut selection](docs/ARCHITECTURE.md#shortcut-selection).)
+
+### Keyboard on the grid
+
+The grid is one Tab stop, the shortcut last focused, followed by that
+shortcut's details button. Arrow keys go to the other shortcuts, and every
+shortcut must stay reachable with them. Shift with an arrow holds the focused
+shortcut, the selection it belongs to, Search or Notes (from its three-dot
+button), or a profile (from its handle); releasing Shift drops it.
+
+A held item is an ordinary drag marked `keyboard` and uses the pointer's
+preparation, preview, save, Undo, and cancel code, so a keyboard move and a drag
+to the same cells must store the same record. Only a drag adds moved marks. It saves once, on the drop, never
+per step. Text fields, sliders, menus, and dialogs keep their arrow keys, except
+that Up and Down leave an empty search box; with text in it, every key stays the
+box's. Arrows with Cmd, Ctrl, Alt, or AltGr stay the browser's and the system's.
+
+(Mechanism: [ARCHITECTURE.md, Keyboard on the grid](docs/ARCHITECTURE.md#keyboard-on-the-grid).)
 
 ### Copy to another profile
 
@@ -236,7 +254,8 @@ commits. Configuration imports, profile duplication, Undo restores, moves, and
 recovery never mark a shortcut new.
 
 A shortcut that Lia moves to make room shows an amber dot (`--moved-mark`) in
-the same place, in that page only. A swap of two shortcuts, imports, profile
+the same place, in that page only. A swap of two shortcuts, a keyboard move
+(each step is seen as it happens), imports, profile
 switches, load repairs, and Undo never add one, and a group drop marks only the
 shortcuts it displaces. Undo takes back only the marks of the action it undoes.
 A shortcut that is both new and moved shows only the blue dot.
@@ -263,7 +282,7 @@ marks.
 
 A pending drop, widget size draft, or grid slider scrub shows its result
 before it commits: each shortcut it would move sits in its new cell with the
-amber dot, and the slider previews the whole board at the new size. The grid
+amber dot (without it while held from the keyboard), and the slider previews the whole board at the new size. The grid
 preview's empty-cell slots show on the slider and on every drag. A size too
 small dims the board behind a soft red tray of the requested size, and a held
 item dims outside the grid. Releasing
@@ -297,7 +316,8 @@ key or gesture, or changes what it does or when it is available, updates
 `docs/USER_GUIDE.md` in the same change. `tests/keyboard-help.test.cjs` fails
 when those two disagree, but it cannot see the handlers, so check the rows
 against `app.js` yourself. Keys inside a single field or dialog (Enter to save,
-Escape to close) stay out of the sheet. Rows for optional features hide while
+Escape to close, Up and Down to leave an empty search box) stay out of the sheet,
+as do second ways to end a held move (Enter, Space, Tab). Rows for optional features hide while
 the feature is off, and `?` stays blocked wherever the selection keys are. The
 setup step's tips and More hidden actions list come from the same module, so
 they change with it; keep their copy in `SETUP_TIPS`, not in `newtab.html`.
@@ -479,6 +499,7 @@ with unconditional DOM rebuilds without evidence and regression coverage.
 | `connected-features-policy.js` | Installation-local consent and online-feature policy |
 | `link-drop-policy.js` | Dropped-link URL extraction and empty-cell target evaluation |
 | `tile-selection-policy.js` | Selection chord, box hit-testing, group drop with displacement, and Open order |
+| `grid-keyboard-policy.js` | Arrow keys on the grid: which shortcut a key goes to, where a held item may land, and the spoken messages |
 | `shortcut-copy-policy.js` | Copy to and paste placement: first free cells, duplicate skips, and the room check; the pasted-links check |
 | `new-shortcut-policy.js` | The unseen-shortcut list: sanitation, the 625-ID cap, and ordered merging of marks and clears |
 | `keyboard-help-policy.js` | The Help sheet's rows and per-platform key names |

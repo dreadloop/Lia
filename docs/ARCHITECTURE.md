@@ -45,6 +45,7 @@ downloads the favicon for such a command ahead of time.
 | `transfer-policy.js` | Pure decoded-size accounting for Base64 data URLs |
 | `link-drop-policy.js` | Pure dropped-link URL extraction and empty-cell target evaluation |
 | `tile-selection-policy.js` | Pure selection-chord test, box hit-testing, group drop with displacement, and Open order and result messages |
+| `grid-keyboard-policy.js` | Pure arrow-key reading, the next shortcut in a direction, the next place a held item may land, and the spoken messages |
 | `shortcut-copy-policy.js` | Pure Copy to and paste placement plan (first free cells, duplicate skips, room check), the pasted-links check, and their result messages |
 | `new-shortcut-policy.js` | Pure unseen-shortcut list sanitation, the 625-ID cap, and ordered merging of marks and clears |
 | `keyboard-help-policy.js` | The Help sheet's rows, per-platform key names, and which rows hide while a feature is off |
@@ -880,8 +881,9 @@ caret at the start of the text.
 - missing shortcuts are removed;
 - new shortcuts receive cloned template nodes;
 - position-only updates preserve decoded icons and focus state;
-- shortcut nodes are kept in row-major `(y, x)` order so native keyboard
-  navigation follows their visual reading order without changing stored order.
+- shortcut nodes are kept in row-major `(y, x)` order so screen readers follow
+  their visual reading order without changing stored order. Moving a node in the
+  DOM drops its focus, so `reconcileTileDomOrder` gives it back.
 
 `renderTiles` and `renderChangedTiles` reconcile that DOM order before writing
 new positions, and read each moved node's current transform once. Moving a node
@@ -1376,6 +1378,62 @@ a text field has focus, because AltGr reports Ctrl+Alt there; chord clicks
 still select. Delete, Backspace, Escape, and chord+Enter act only outside
 fields, dialogs, open flyouts, and drags.
 
+### Keyboard on the grid
+
+`syncGridTabStop` runs after every shortcut render and keeps one shortcut's link
+and details button at `tabindex="0"`; the template gives every other one `-1`.
+The stop is the shortcut last focused. If it is gone, the one nearest its cell
+takes over, and without a remembered cell, the first in reading order. A profile
+switch forgets the cell unless focus was in the grid, in which case focus moves
+to the stop. Fallbacks that used to focus the first shortcut use the stop too.
+
+`handleGridKeydown` reads a key with `gridKey`, which ignores every modifier but
+Shift, and acts only from a shortcut, a widget's three-dot button, a profile
+handle, an empty search box (Up and Down), or a page with nothing focused.
+`nextShortcut` keeps Left and Right in the row and sends Up and Down to the
+nearest row with a shortcut, closest to the column the vertical run started in
+(`gridColumnGoal`). Nearest by distance would leave some shortcuts unreachable on
+a sparse grid. `revealGridCells` scrolls a larger board from cell positions,
+because a held item can still be sliding. It jumps, because a smooth scroll
+restarted by every repeat of a held key falls behind. A held group or widget
+larger than the board's visible area scrolls to the cell with keyboard focus
+instead of its corner. Escape and a failed save scroll back to the item.
+
+Shift with an arrow starts the same drag object a pointer press makes, with
+`keyboard: true` and no `pointerId`. `tileDragOrigin` and `widgetDragOrigin` build
+it, `liftTiles`, `liftSearch`, and `liftNotes` lift it, `moveHeldTiles`,
+`moveHeldSearch`, and `moveHeldNotes` show it at an offset, and `dropHeldTiles`,
+`dropSearchAt`, and `dropNotesAt` save it. The pointer handlers call the same
+functions, so results cannot differ, and every guard that checks for a drag
+covers a held item. Four things are its own:
+
+- `nextPlace` steps over places where the drop would be invalid, so a held item
+  always shows a result that letting go would save.
+- A held shortcut covers the one it would swap with, so that one previews its
+  new cell.
+- The shortcuts it moves get no amber dot, in the preview or after the drop,
+  because each step is seen as it happens. Undo and its message stay.
+- `.is-keyboard-held` keeps the slide between cells that `.dragging` turns off.
+
+Releasing Shift, Enter, or Space drops it. Escape, Tab, a window blur, a hidden
+tab, a mouse press, and a profile view commit cancel it. A click that cancels
+it activates nothing, and a press that goes on to drag starts an ordinary drag. While a drop saves, further keys wait in
+`queuedGridKeys` and run against the committed board, so quick presses never act
+on old positions. A failed save, Escape, and a mouse press drop the waiting keys.
+Escape does not take back the save itself, as after a pointer's release.
+
+Profile rows use the pointer's drag state too, started by `startProfileDrag`.
+The held row keeps `is-returning`, whose transition lets it glide.
+
+`#gridKeyStatus` announces each step, drop, cancel, and failed save; a drop that made others
+move leaves that to the Undo notification's status.
+
+The list keeps `role="list"` with real links instead of the ARIA grid pattern.
+A grid needs row elements around the cells, and Lia positions shortcuts freely
+in one flat list, where most cells are empty. Screen readers also switch a grid
+out of the mode in which links are listed and read. The keys follow the
+pattern: arrows, Home and End, one Tab stop, no wrapping.
+
 ### Copy to another profile
 
 **Copy to** sits beside Duplicate in the shortcut editor and beside Delete in
@@ -1868,7 +1926,8 @@ that settles under the pointer keeps its hover fill through the re-render
 (`is-hovered`), so its color does not flash, and the menu shows the handle's
 cursor (`is-over-handle`) until then. Escape, window blur, a hidden tab, a
 cancelled pointer, and a keyboard click, which does nothing else, slide the row
-home. A render from anything else during the hold, such as another tab renaming
+home. Shift with Up or Down on a handle moves its row from the keyboard (see
+[Keyboard on the grid](#keyboard-on-the-grid)). A render from anything else during the hold, such as another tab renaming
 a profile, ends the drag at once.
 
 The fixed `/` shortcut focuses the visible search input only while the page is

@@ -399,7 +399,10 @@ function passKeyToLia(event) {
   if (!lia.ready || root.classList.contains("is-preview") || event.defaultPrevented || document.querySelector("dialog[open]")) return;
   const mod = lia.app.platform === "mac" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
-  const forLia = (plain && ["/", "?", "Escape"].includes(event.key))
+  // Elsewhere on the page, arrows scroll it.
+  const fromGuide = plain && !event.shiftKey && /^Arrow/.test(event.key)
+    && document.querySelector("#coach").contains(document.activeElement);
+  const forLia = fromGuide || (plain && ["/", "?", "Escape"].includes(event.key))
     || (event.altKey && !event.metaKey && !event.ctrlKey && /^Digit[1-5]$/.test(event.code))
     || (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "z");
   if (!forLia) return;

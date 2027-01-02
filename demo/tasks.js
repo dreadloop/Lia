@@ -136,6 +136,14 @@ export function createTasks(lia, shell) {
       }]
     },
     {
+      id: "keyboard", group: "Arrange", title: "Move a shortcut with the keyboard", sample: true, prepare: goHome,
+      parts: [{
+        text: "Press an arrow key to go to a shortcut. Hold {Shift} and press arrow keys to move it, then let go.",
+        begin: positions,
+        done: (before) => positions() !== before && !state().dragging
+      }]
+    },
+    {
       id: "group", group: "Arrange", title: "Move several shortcuts", sample: true, prepare: goHome,
       // The row below the last one is free, so nothing is in the way.
       parts: [select(0), {

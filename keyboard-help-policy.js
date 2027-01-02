@@ -24,7 +24,25 @@
         { action: "Undo the last change", keys: [["Mod", "Z"]], highlight: true },
         { action: "Paste links as shortcuts", keys: [["Mod", "V"]] },
         { action: "Switch profiles", keys: [["Alt", "1"], ["Alt", "5"]], join: "to", requires: "profileSwitching", highlight: true },
-        { action: "Cancel a drag, or close a menu or notification", keys: [["Escape"]] }
+        { action: "Cancel a move, or close a menu or notification", keys: [["Escape"]] }
+      ]
+    },
+    {
+      title: "Select shortcuts",
+      rows: [
+        { action: "Select or deselect one", keys: [["Mod", "Alt"]], then: "click" },
+        { action: "Select with a box", keys: [["Mod", "Alt"]], then: "drag" },
+        { action: "Add a box to the selection", keys: [["Mod", "Alt", "Shift"]], then: "drag" },
+        { action: "Select the focused shortcut", keys: [["Mod", "Alt", "Enter"]] },
+        { action: "Move them", how: "Drag one, or Shift + arrow keys" },
+        { action: "Copy their links", keys: [["Mod", "C"]] },
+        // Windows, and many Linux desktops, take Ctrl+Alt+Delete before the
+        // browser sees it. On macOS, Delete works with the chord still held.
+        { action: "Delete them", keys: [["Delete"], ["Backspace"]], macKeys: [["Backspace"]],
+          otherNote: "Let go of Ctrl+Alt, then press Delete." },
+        { action: "Open them in a new window", keys: [["Shift"]], then: "click Open" },
+        { action: "End the selection", keys: [["Escape"]] },
+        { action: "Same, with the mouse", how: "Click empty space" }
       ]
     },
     {
@@ -40,30 +58,23 @@
       ]
     },
     {
+      title: "Keyboard",
+      rows: [
+        { action: "Go to a shortcut", how: "Arrow keys" },
+        { action: "Go to the first or last in a row", keys: [["Home"], ["End"]] },
+        { action: "Open its details", how: "Tab, then Enter" },
+        { action: "Move it", keys: [["Shift"]], then: "arrow keys, then let go" },
+        { action: "Move a widget", how: "Same, from its button \u22ee", requires: "widgets" },
+        { action: "Reorder profiles", keys: [["Shift"]], then: "\u2191 or \u2193 on a handle", requires: "profileSwitching" }
+      ]
+    },
+    {
       title: "Search",
       requires: "search",
       rows: [
         { action: "Search in this tab", keys: [["Enter"]] },
         { action: "Search in a background tab", keys: [["Mod", "Enter"]], highlight: true },
         { action: "Same, from the arrow", keys: [["Mod"]], then: "click, or middle-click" }
-      ]
-    },
-    {
-      title: "Select shortcuts",
-      rows: [
-        { action: "Select or deselect one", keys: [["Mod", "Alt"]], then: "click" },
-        { action: "Select with a box", keys: [["Mod", "Alt"]], then: "drag" },
-        { action: "Add a box to the selection", keys: [["Mod", "Alt", "Shift"]], then: "drag" },
-        { action: "Select the focused shortcut", keys: [["Mod", "Alt", "Enter"]] },
-        { action: "Move them", how: "Drag one of them" },
-        { action: "Copy their links", keys: [["Mod", "C"]] },
-        // Windows, and many Linux desktops, take Ctrl+Alt+Delete before the
-        // browser sees it. On macOS, Delete works with the chord still held.
-        { action: "Delete them", keys: [["Delete"], ["Backspace"]], macKeys: [["Backspace"]],
-          otherNote: "Let go of Ctrl+Alt, then press Delete." },
-        { action: "Open them in a new window", keys: [["Shift"]], then: "click Open" },
-        { action: "End the selection", keys: [["Escape"]] },
-        { action: "Same, with the mouse", how: "Click empty space" }
       ]
     }
   ].map((section) => Object.freeze({

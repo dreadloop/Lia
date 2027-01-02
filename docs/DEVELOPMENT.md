@@ -445,6 +445,12 @@ Chromium version and list any checks you could not perform:
   click, Cmd/Shift/Option-click, drag, and pan works as before. On Windows or
   Linux, type AltGr characters into Search and Notes and confirm no circles
   appear. Check all four theme and Glass combinations over a busy wallpaper.
+- From a new tab, use only the keyboard: Tab into the page, reach the grid, open a
+  shortcut's details, and move a shortcut onto another one, a selected group,
+  Search, Notes, and a profile. Press the arrows quickly and hold one down. Check
+  the ring and the held item in all four theme and Glass combinations, with
+  reduced motion, and on a grid larger than the window. Repeat with VoiceOver or
+  NVDA (in focus mode) and confirm each step is spoken.
 - Select a few shortcuts and select Open, by pointer and by keyboard. Confirm
   the tabs open in reading order right after Lia, in the background, and that
   the selection and focus stay. Select 11 and confirm Cancel opens nothing.
@@ -691,6 +697,7 @@ Use disposable browser-profile data for destructive import and recovery tests.
 | Search widget | `search-policy.js`, `app.js` | profile storage, rectangular occupancy, imports, accessibility |
 | Notes widget | `widget-layout-policy.js`, `app.js` | Search occupancy, draft and retry saves, appearance previews, imports, `tests/notes-persistence.test.cjs` |
 | Shortcut selection | `tile-selection-policy.js`, `app.js`, `newtab.html`, `styles.css` | tile drag, delete and Undo, layout Undo, cross-tab sync, `tests/e2e/shortcut-selection.spec.cjs`, `tests/e2e/shortcut-open.spec.cjs` |
+| Keyboard on the grid | `grid-keyboard-policy.js`, `app.js`, `newtab.html`, `styles.css` | every drag, move previews, Undo, profile reorder, the Help sheet, the web demo's task, `tests/grid-keyboard-policy.test.cjs`, `tests/e2e/grid-keyboard.spec.cjs` |
 | Copy to another profile | `shortcut-copy-policy.js`, `app.js`, `newtab.html`, `styles.css` | context-menu writes to inactive profiles, asset cleanup, cross-tab conflicts, `tests/e2e/shortcut-copy.spec.cjs` |
 | Copy and paste | `shortcut-copy-policy.js`, `app.js` | selection keys, bulk add, active-profile saves, asset cleanup, `tests/e2e/shortcut-paste.spec.cjs` |
 | Add multiple shortcuts | `bulk-add-policy.js`, `app.js`, `newtab.html`, `styles.css` | address checks shared with the tour and the editor, the icon queue, cross-tab refreshes, the Add dialog's return and focus, the web demo's task, `tests/bulk-add.test.cjs`, `tests/e2e/bulk-add.spec.cjs` |

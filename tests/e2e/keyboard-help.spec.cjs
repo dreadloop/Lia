@@ -13,7 +13,7 @@ test("? opens the sheet and Escape closes it", async ({ liaPage }) => {
   await expect(sheet(liaPage)).toBeFocused();
   await expect(sheet(liaPage)).toHaveCSS("outline-style", "none");
   await expect(liaPage.locator(".keyboard-help-section h3")).toHaveText([
-    "Anywhere on the page", "Mouse", "Search", "Select shortcuts"
+    "Anywhere on the page", "Select shortcuts", "Mouse", "Keyboard", "Search"
   ]);
 
   const isMac = await liaPage.evaluate(() => platformKind(currentPlatform()) === "mac");
@@ -30,11 +30,29 @@ test("? opens the sheet and Escape closes it", async ({ liaPage }) => {
   await expect(arrow).toContainText("middle-click");
   await expect(arrow.locator(".keep-together")).toHaveText("middle-click");
   await expect(arrow).toHaveCSS("white-space", "normal");
-  const moveWidgets = liaPage.locator(".keyboard-help-row", { hasText: "Move Search or Notes" }).locator("dd");
+  const moveWidgets = liaPage.locator(".keyboard-help-row", { hasText: "Drag its three-dot" }).locator("dd");
   await expect(moveWidgets.locator(".keep-together .three-dot-chip")).toHaveAttribute("aria-hidden", "true");
 
   await liaPage.keyboard.press("Escape");
   await expect(sheet(liaPage)).toBeHidden();
+});
+
+test("the whole sheet fits a 1100 by 760 window", async ({ liaPage }) => {
+  await liaPage.setViewportSize({ width: 1100, height: 760 });
+  // Key names are longer off macOS. The system font differs there too, so a
+  // line may wrap on another machine.
+  const slack = process.platform === "darwin" ? 0 : 40;
+  for (const platform of ["macOS", "Windows"]) {
+    await liaPage.evaluate((name) => {
+      Object.defineProperty(navigator, "userAgentData", { value: { platform: name }, configurable: true });
+      state.profilesEnabled = true;
+      openKeyboardHelp();
+    }, platform);
+    await expect(liaPage.locator("#keyboardHelpDialog dt", { hasText: "Reorder profiles" })).toBeVisible();
+    expect(await sheet(liaPage).evaluate((dialog) => dialog.scrollHeight - dialog.clientHeight), platform)
+      .toBeLessThanOrEqual(slack);
+    await liaPage.keyboard.press("Escape");
+  }
 });
 
 test("only Ctrl+Alt platforms say to let go of the keys before Delete", async ({ liaPage }) => {

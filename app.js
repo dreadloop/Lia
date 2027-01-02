@@ -281,6 +281,17 @@ const {
   tilesInBox
 } = globalThis.LiaTileSelectionPolicy;
 const {
+  NO_ROOM: GRID_NO_ROOM,
+  gridKey,
+  groupName,
+  heldMessage,
+  nearestShortcut,
+  nextPlace,
+  nextShortcut,
+  placedMessage,
+  rowEndShortcut
+} = globalThis.LiaGridKeyboardPolicy;
+const {
   clipboardCopyMessage,
   copyResultMessage,
   linksFromText,
@@ -733,6 +744,7 @@ const openSelectionDialog = document.querySelector("#openSelectionDialog");
 const openSelectionTitle = document.querySelector("#openSelectionTitle");
 const copyToMenu = document.querySelector("#copyToMenu");
 const selectionStatus = document.querySelector("#selectionStatus");
+const gridKeyStatus = document.querySelector("#gridKeyStatus");
 const selectionMarquee = document.querySelector("#selectionMarquee");
 const groupDropPreview = document.querySelector("#groupDropPreview");
 const gridPreview = document.querySelector("#gridPreview");
@@ -936,6 +948,11 @@ async function init() {
   emptyProfileHintChip.addEventListener("pointerleave", () => setEmptyProfileHintHovered(false));
   document.addEventListener("keydown", handleSelectionKeydown);
   document.addEventListener("keyup", handleSelectionKeyup);
+  document.addEventListener("keydown", handleGridKeydown);
+  document.addEventListener("keyup", handleGridKeyup);
+  addEventListener("blur", dropQueuedGridKeys);
+  document.addEventListener("pointerdown", handleGridKeyPointerDown, true);
+  grid.addEventListener("focusin", handleGridFocusIn);
   document.addEventListener("copy", handleShortcutCopy);
   document.addEventListener("paste", handleShortcutPaste);
   document.addEventListener("pointermove", handleSelectionPointerMove, { passive: true });
@@ -3371,6 +3388,10 @@ function renderTiles() {
   // in another tab. Across a profile switch it only left the view.
   const deletedIds = [];
   const sameProfile = renderedTilesProfileId === state.activeProfileId;
+  const hadGridFocus = shortcutList.contains(document.activeElement);
+  // A new view starts at its first shortcut, unless focus was in the grid: then
+  // it stays near the cell it was on.
+  if (!sameProfile && !hadGridFocus) forgetGridTabStop();
 
   for (const [id, element] of tileElements) {
     if (activeIds.has(id)) continue;
@@ -3390,6 +3411,11 @@ function renderTiles() {
   flushMovedTileStyles(reconcileTileDomOrder());
   for (const tile of state.tiles) renderTile(tile);
   reconcileTileDomOrder();
+  syncGridTabStop();
+  // Focus on a shortcut that left the grid would drop to the page.
+  if (hadGridFocus && !shortcutList.contains(document.activeElement)) {
+    gridTabStopLink()?.focus({ preventScroll: true });
+  }
   renderEmptyProfileHint();
   syncSelectionWithTiles();
   syncEditorWithBoard();
@@ -3404,6 +3430,7 @@ function compareTileReadingOrder(left, right) {
 function reconcileTileDomOrder() {
   let nextElement = shortcutList.firstElementChild;
   const moved = [];
+  const focused = document.activeElement;
   for (const tile of [...state.tiles].sort(compareTileReadingOrder)) {
     const element = tileElements.get(tile.id);
     if (!element) continue;
@@ -3413,6 +3440,8 @@ function reconcileTileDomOrder() {
     }
     nextElement = element.nextElementSibling;
   }
+  // Moving a node in the DOM drops its focus.
+  if (moved.some((element) => element.contains(focused))) focused.focus({ preventScroll: true });
   return moved;
 }
 
@@ -3498,6 +3527,7 @@ function renderChangedTiles(tiles) {
     if (element.parentElement !== shortcutList) shortcutList.append(element);
   }
   reconcileTileDomOrder();
+  syncGridTabStop();
   renderEmptyProfileHint();
   syncSelectionWithTiles();
   syncTour();
@@ -3514,6 +3544,7 @@ function removeRenderedTile(id) {
   renderedTileStates.delete(id);
   // Only deletions remove a single tile. Undo must not bring the mark back.
   clearNewShortcuts([id]);
+  syncGridTabStop();
   renderEmptyProfileHint();
   syncSelectionWithTiles();
   syncTour();
@@ -5066,17 +5097,13 @@ async function handleNotesConfigSave(event) {
 function handleNotesPointerDown(event) {
   if (event.button !== 0 || !state.notesWidget.enabled
       || state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture) return;
-  const { cell, gap } = gridMetrics();
   state.notesDragging = {
+    ...widgetDragOrigin(state.notesWidget),
     pointerId: event.pointerId,
     pointerX: event.clientX,
     pointerY: event.clientY,
     scrollLeft: boardWrap.scrollLeft,
-    scrollTop: boardWrap.scrollTop,
-    pixelX: state.notesWidget.x * (cell + gap),
-    pixelY: state.notesWidget.y * (cell + gap),
-    moved: false,
-    dropTarget: null
+    scrollTop: boardWrap.scrollTop
   };
   document.addEventListener("pointermove", handleNotesPointerMove, { passive: true });
   document.addEventListener("pointerup", handleNotesPointerUp);
@@ -5089,14 +5116,35 @@ function handleNotesPointerMove(event) {
   drag.clientX = event.clientX;
   drag.clientY = event.clientY;
   if (!drag.moved && Math.abs(event.clientX - drag.pointerX) + Math.abs(event.clientY - drag.pointerY) > 6) {
-    drag.moved = true;
     rebaseDragScroll(drag);
-    notesWidgetElement.classList.add("dragging");
-    closeFlyoutsForDrag();
+    liftNotes(drag);
   }
   if (!drag.moved) return;
   trackDragAutoScroll(drag, event.clientX, event.clientY);
   const { dx, dy } = boardDragOffset(drag, event);
+  moveHeldNotes(drag, dx, dy);
+}
+
+// Where a widget drag starts, for a pointer and for the keyboard.
+function widgetDragOrigin(widget) {
+  const { cell, gap } = gridMetrics();
+  return {
+    pixelX: widget.x * (cell + gap),
+    pixelY: widget.y * (cell + gap),
+    moved: false,
+    dropTarget: null
+  };
+}
+
+function liftNotes(drag) {
+  drag.moved = true;
+  notesWidgetElement.classList.add("dragging");
+  notesWidgetElement.classList.toggle("is-keyboard-held", Boolean(drag.keyboard));
+  closeFlyoutsForDrag();
+}
+
+// Shows Notes held at an offset in grid pixels from where its drag started.
+function moveHeldNotes(drag, dx, dy) {
   notesWidgetElement.style.setProperty("--notes-x", `${drag.pixelX + dx}px`);
   notesWidgetElement.style.setProperty("--notes-y", `${drag.pixelY + dy}px`);
   const { cell, gap } = gridMetrics();
@@ -5133,16 +5181,19 @@ async function finishNotesDrag(event, drag) {
   setTimeout(() => { state.suppressNextNotesConfigClick = false; }, 0);
   const { cell, gap } = gridMetrics();
   const { dx, dy } = boardDragOffset(drag, event);
-  const target = {
+  await dropNotesAt({
     x: Math.round((drag.pixelX + dx) / (cell + gap)),
     y: Math.round((drag.pixelY + dy) / (cell + gap))
-  };
+  });
+}
+
+async function dropNotesAt(target, options) {
   const drop = prepareNotesDrop(state.tiles, state.notesWidget, searchCellKeys(state.searchWidget), target, gridBounds());
   if (!drop) return renderNotesWidget();
   try {
     if (!await persistUndoableWidgetLayout("notes", persistWidgetLayout, (profile) => prepareNotesDrop(
       profile.tiles, profile.notesWidget, searchCellKeys(profile.searchWidget), target, gridBounds()
-    ))) return;
+    ), options)) return;
     renderTiles();
   } finally {
     renderNotesWidget();
@@ -5159,7 +5210,7 @@ function stopNotesDrag() {
   document.removeEventListener("pointerup", handleNotesPointerUp);
   document.removeEventListener("pointercancel", handleNotesPointerCancel);
   stopDragAutoScroll();
-  notesWidgetElement.classList.remove("dragging");
+  notesWidgetElement.classList.remove("dragging", "is-keyboard-held");
   clearDropPreview({ landed: true });
   state.notesDragging = null;
 }
@@ -6062,7 +6113,7 @@ function endTour() {
   renderEmptyProfileHint();
   scheduleControlBarHide();
   // Hiding the focused button would drop keyboard focus to the page.
-  if (hadFocus) (grid.querySelector(".tile-link") || addButton).focus({ preventScroll: true });
+  if (hadFocus) (gridTabStopLink() || addButton).focus({ preventScroll: true });
 }
 
 function tourContext() {
@@ -6613,17 +6664,13 @@ async function handleSearchConfigSave(event) {
 function handleSearchPointerDown(event) {
   if (event.button !== 0 || !state.searchWidget.enabled
       || state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing || state.selectionGesture) return;
-  const { cell, gap } = gridMetrics();
   state.searchDragging = {
+    ...widgetDragOrigin(state.searchWidget),
     pointerId: event.pointerId,
     pointerX: event.clientX,
     pointerY: event.clientY,
     scrollLeft: boardWrap.scrollLeft,
-    scrollTop: boardWrap.scrollTop,
-    pixelX: state.searchWidget.x * (cell + gap),
-    pixelY: state.searchWidget.y * (cell + gap),
-    moved: false,
-    dropTarget: null
+    scrollTop: boardWrap.scrollTop
   };
   document.addEventListener("pointermove", handleSearchPointerMove);
   document.addEventListener("pointerup", handleSearchPointerUp);
@@ -6636,17 +6683,27 @@ function handleSearchPointerMove(event) {
   drag.clientX = event.clientX;
   drag.clientY = event.clientY;
   if (!drag.moved && Math.abs(event.clientX - drag.pointerX) + Math.abs(event.clientY - drag.pointerY) > 6) {
-    drag.moved = true;
     rebaseDragScroll(drag);
-    searchWidgetElement.classList.add("dragging");
-    closeFlyoutsForDrag();
+    liftSearch(drag);
   }
   if (!drag.moved) return;
   event.preventDefault();
   trackDragAutoScroll(drag, event.clientX, event.clientY);
   const { dx, dy } = boardDragOffset(drag, event);
+  moveHeldSearch(drag, dx, dy);
+}
+
+function liftSearch(drag) {
+  drag.moved = true;
+  searchWidgetElement.classList.add("dragging");
+  searchWidgetElement.classList.toggle("is-keyboard-held", Boolean(drag.keyboard));
+  closeFlyoutsForDrag();
+}
+
+// Shows Search held at an offset in grid pixels from where its drag started.
+function moveHeldSearch(drag, dx, dy) {
   positionSearchWidgetPixels(searchWidgetElement, drag.pixelX + dx, drag.pixelY + dy);
-  updateSearchDropPreview(event, drag);
+  updateSearchDropPreview(drag, dx, dy);
 }
 
 async function handleSearchPointerUp(event) {
@@ -6664,7 +6721,11 @@ async function finishSearchDrag(event, drag) {
   setTimeout(() => {
     state.suppressNextSearchConfigClick = false;
   }, 0);
-  const target = searchDragTarget(event, drag);
+  const { dx, dy } = boardDragOffset(drag, event);
+  await dropSearchAt(searchDragTarget(drag, dx, dy));
+}
+
+async function dropSearchAt(target, options) {
   const drop = prepareSearchDrop(
     state.tiles,
     state.searchWidget,
@@ -6680,7 +6741,7 @@ async function finishSearchDrag(event, drag) {
   try {
     const committed = await persistUndoableWidgetLayout("search", persistSearchLayout, (profile) => prepareSearchDrop(
       profile.tiles, profile.searchWidget, notesCellKeys(profile.notesWidget), target, gridBounds()
-    ));
+    ), options);
     if (!committed) return;
     renderTiles();
   } finally {
@@ -6699,23 +6760,22 @@ function stopSearchDrag() {
   document.removeEventListener("pointerup", handleSearchPointerUp);
   document.removeEventListener("pointercancel", handleSearchPointerCancel);
   stopDragAutoScroll();
-  searchWidgetElement.classList.remove("dragging");
+  searchWidgetElement.classList.remove("dragging", "is-keyboard-held");
   clearDropPreview({ landed: true });
   state.searchDragging = null;
 }
 
-function searchDragTarget(event, drag) {
+function searchDragTarget(drag, dx, dy) {
   const { cell, gap } = gridMetrics();
   const stride = cell + gap;
-  const { dx, dy } = boardDragOffset(drag, event);
   return {
     x: Math.round((drag.pixelX + dx) / stride),
     y: Math.round((drag.pixelY + dy) / stride)
   };
 }
 
-function updateSearchDropPreview(event, drag) {
-  const target = searchDragTarget(event, drag);
+function updateSearchDropPreview(drag, dx, dy) {
+  const target = searchDragTarget(drag, dx, dy);
   const targetKey = `${target.x}:${target.y}`;
   if (drag.previewTargetKey === targetKey) return;
   drag.previewTargetKey = targetKey;
@@ -8358,7 +8418,9 @@ function handleGridClick(event) {
 
   const link = event.target.closest(".tile-link");
   if (link) {
-    link.blur();
+    // A pointer click leaves no focus behind. A key press (detail 0) keeps it, so
+    // Cmd/Ctrl+Enter, which opens a background tab, leaves the arrow keys here.
+    if (event.detail !== 0) link.blur();
     if (!event.defaultPrevented) clearNewShortcuts([link.closest(".tile").dataset.id]);
   }
 
@@ -8370,7 +8432,7 @@ function handleGridClick(event) {
   if (tile) {
     rememberDialogOpener(dialog, event, editButton, {
       blurOnPointerClose: true,
-      fallback: () => grid.querySelector(".tile-link") || addButton
+      fallback: () => gridTabStopLink() || addButton
     });
     openEditor(tile, { focusTitle: event.detail === 0 });
   }
@@ -8404,12 +8466,24 @@ function handlePointerDown(event) {
   const tile = findTile(tileElement.dataset.id);
   if (!tile) return;
 
-  const stride = gridMetrics().cell + gridMetrics().gap;
   const start = {
+    ...tileDragOrigin(tile),
     pointerX: event.clientX,
     pointerY: event.clientY,
     scrollLeft: boardWrap.scrollLeft,
-    scrollTop: boardWrap.scrollTop,
+    scrollTop: boardWrap.scrollTop
+  };
+
+  state.dragging = { tile, tileElement, start, pointerId: event.pointerId };
+  document.addEventListener("pointermove", handlePointerMove, { passive: true });
+  document.addEventListener("pointerup", handlePointerUp);
+  document.addEventListener("pointercancel", handlePointerCancel);
+}
+
+// Where a shortcut or group drag starts, for a pointer and for the keyboard.
+function tileDragOrigin(tile) {
+  const stride = gridMetrics().cell + gridMetrics().gap;
+  return {
     tileX: tile.x,
     tileY: tile.y,
     pixelX: tile.x * stride,
@@ -8427,45 +8501,51 @@ function handlePointerDown(event) {
       }).filter(Boolean)
       : null
   };
-
-  state.dragging = { tile, tileElement, start, pointerId: event.pointerId };
-  document.addEventListener("pointermove", handlePointerMove, { passive: true });
-  document.addEventListener("pointerup", handlePointerUp);
-  document.addEventListener("pointercancel", handlePointerCancel);
 }
 
 function handlePointerMove(event) {
   if (!state.dragging || event.pointerId !== state.dragging.pointerId) return;
 
-  const { tileElement, start } = state.dragging;
+  const { start } = state.dragging;
   state.dragging.clientX = event.clientX;
   state.dragging.clientY = event.clientY;
 
   if (!start.moved && Math.abs(event.clientX - start.pointerX)
       + Math.abs(event.clientY - start.pointerY) > TILE_DRAG_THRESHOLD) {
-    start.moved = true;
     rebaseDragScroll(start);
-    clearNewShortcuts(start.group ? start.group.map(({ id }) => id) : [state.dragging.tile.id]);
-    for (const { element } of start.group || [{ element: tileElement }]) {
-      element.classList.add("dragging");
-      element.style.willChange = "transform";
-    }
-    closeFlyoutsForDrag();
+    liftTiles(state.dragging);
   }
 
   if (!start.moved) return;
   trackDragAutoScroll(start, event.clientX, event.clientY);
   const { dx, dy } = boardDragOffset(start, event);
+  moveHeldTiles(state.dragging, dx, dy);
+}
 
+function liftTiles({ tile, tileElement, start, keyboard }) {
+  start.moved = true;
+  clearNewShortcuts(start.group ? start.group.map(({ id }) => id) : [tile.id]);
+  for (const { element } of start.group || [{ element: tileElement }]) {
+    element.classList.add("dragging");
+    element.classList.toggle("is-keyboard-held", Boolean(keyboard));
+    element.style.willChange = "transform";
+  }
+  closeFlyoutsForDrag();
+}
+
+// Shows the held shortcut or group at an offset in grid pixels from where its
+// drag started.
+function moveHeldTiles(drag, dx, dy) {
+  const { tile, tileElement, start } = drag;
   if (start.group) {
     for (const member of start.group) {
       positionTilePixels(member.element, member.pixelX + dx, member.pixelY + dy);
     }
-    updateGroupDropPreview(state.dragging, dx, dy);
+    updateGroupDropPreview(drag, dx, dy);
     return;
   }
   positionTilePixels(tileElement, start.pixelX + dx, start.pixelY + dy);
-  updateTileDropPreview(state.dragging.tile, start, dx, dy);
+  updateTileDropPreview(tile, start, dx, dy);
 }
 
 function applySettings() {
@@ -13225,6 +13305,32 @@ function handleProfilesListClick(event) {
 function handleProfilesListPointerDown(event) {
   const handle = event.target.closest(".profile-drag-handle");
   if (!handle || event.button !== 0 || !event.isPrimary || state.profileDragging) return;
+  const drag = startProfileDrag(handle, {
+    pointerId: event.pointerId,
+    canHover: event.pointerType !== "touch",
+    startX: event.clientX,
+    startY: event.clientY,
+    clientX: event.clientX,
+    clientY: event.clientY
+  });
+  drag.grabOffset = event.clientY - profilesList.getBoundingClientRect().top - drag.slots[drag.from].top;
+  try {
+    handle.setPointerCapture(event.pointerId);
+  } catch {
+    // A pointer that already went away ends the drag on its own events.
+  }
+  const { signal } = drag.listeners;
+  const forThisPointer = (listener) => (pointerEvent) => {
+    if (pointerEvent.pointerId === drag.pointerId) listener(pointerEvent);
+  };
+  document.addEventListener("pointermove", forThisPointer(handleProfileDragMove), { signal });
+  document.addEventListener("pointerup", forThisPointer(() => releaseProfileDrag()), { signal });
+  document.addEventListener("pointercancel", forThisPointer(cancelProfileDrag), { signal });
+  profilesMenu.addEventListener("scroll", () => { if (drag.lifted) updateProfileDrag(); }, { signal });
+}
+
+// Holds a row for a pointer or for the keyboard.
+function startProfileDrag(handle, input) {
   const row = handle.closest(".profile-row");
   const rows = [...profilesList.children];
   const listTop = profilesList.getBoundingClientRect().top;
@@ -13243,13 +13349,7 @@ function handleProfilesListPointerDown(event) {
     slots,
     from,
     to: from,
-    pointerId: event.pointerId,
-    canHover: event.pointerType !== "touch",
-    startX: event.clientX,
-    startY: event.clientY,
-    clientX: event.clientX,
-    clientY: event.clientY,
-    grabOffset: event.clientY - listTop - slots[from].top,
+    ...input,
     lifted: false,
     away: false,
     returnTimer: 0,
@@ -13258,19 +13358,7 @@ function handleProfilesListPointerDown(event) {
     listeners
   };
   state.profileDragging = drag;
-  try {
-    handle.setPointerCapture(event.pointerId);
-  } catch {
-    // A pointer that already went away ends the drag on its own events.
-  }
   const { signal } = listeners;
-  const forThisPointer = (listener) => (pointerEvent) => {
-    if (pointerEvent.pointerId === drag.pointerId) listener(pointerEvent);
-  };
-  document.addEventListener("pointermove", forThisPointer(handleProfileDragMove), { signal });
-  document.addEventListener("pointerup", forThisPointer(() => releaseProfileDrag()), { signal });
-  document.addEventListener("pointercancel", forThisPointer(cancelProfileDrag), { signal });
-  profilesMenu.addEventListener("scroll", () => { if (drag.lifted) updateProfileDrag(); }, { signal });
   // A hidden or unfocused window may never hear the release, so the drag ends.
   addEventListener("blur", cancelProfileDrag, { signal });
   document.addEventListener("visibilitychange", cancelProfileDrag, { signal });
@@ -13283,6 +13371,7 @@ function handleProfilesListPointerDown(event) {
     }
     cancelProfileDrag();
   }, { signal, capture: true });
+  return drag;
 }
 
 function handleProfileDragMove(event) {
@@ -13291,11 +13380,15 @@ function handleProfileDragMove(event) {
   drag.clientY = event.clientY;
   if (!drag.lifted) {
     if (pointerTravel(drag.startX, drag.startY, event) < 3) return;
-    drag.lifted = true;
-    profilesList.classList.add("is-reordering");
-    drag.row.classList.add("is-lifted");
+    liftProfileRow(drag);
   }
   updateProfileDrag();
+}
+
+function liftProfileRow(drag) {
+  drag.lifted = true;
+  profilesList.classList.add("is-reordering");
+  drag.row.classList.add("is-lifted");
 }
 
 function updateProfileDrag() {
@@ -13428,14 +13521,10 @@ async function releaseProfileDrag(to = state.profileDragging.to) {
   // Closing the menu ended this drag, and opening it again rendered new rows.
   if (state.profileDragging !== drag) return;
   const hovered = drag.row.classList.contains("is-hovered");
-  const handleFocused = document.activeElement === drag.handle;
   state.profileDragging = null;
   clearProfileDragStyles(drag);
   if (drag.renderPending) renderProfilesMenu();
   const row = [...profilesList.children].find((item) => item.dataset.profileId === drag.row.dataset.profileId);
-  if (drag.renderPending && handleFocused) {
-    row?.querySelector(".profile-drag-handle")?.focus({ preventScroll: true });
-  }
   if (row && hovered) {
     // The browser notices a row under a still pointer only a moment later. By
     // the pointer's next move, its own hover state is right.
@@ -13462,7 +13551,8 @@ function cancelProfileDrag() {
   const drag = state.profileDragging;
   if (!drag || drag.settling) return;
   // The pointer may still be down. Its release must not click what is under it.
-  if (drag.lifted) suppressCancelledDragClick(drag.pointerId);
+  if (drag.lifted && !drag.keyboard) suppressCancelledDragClick(drag.pointerId);
+  if (drag.keyboard) gridKeyStatus.textContent = "Move canceled.";
   void releaseProfileDrag(drag.from);
 }
 
@@ -13471,7 +13561,10 @@ function cancelProfileDrag() {
 function abandonProfileDrag() {
   const drag = state.profileDragging;
   if (!drag) return;
-  if (profileRowHeld()) suppressCancelledDragClick(drag.pointerId);
+  if (profileRowHeld()) {
+    if (drag.keyboard) gridKeyStatus.textContent = "Move canceled.";
+    else suppressCancelledDragClick(drag.pointerId);
+  }
   stopProfileDragInput(drag);
   state.profileDragging = null;
   clearProfileDragStyles(drag);
@@ -13480,7 +13573,7 @@ function abandonProfileDrag() {
 function stopProfileDragInput(drag) {
   drag.listeners.abort();
   clearTimeout(drag.returnTimer);
-  if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
+  if (!drag.keyboard && drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
 }
 
 function clearProfileDragStyles(drag) {
@@ -13499,6 +13592,8 @@ function renderProfilesMenu() {
   }
   // The list changed under a held row, such as from another tab.
   abandonProfileDrag();
+  const focusedHandle = document.activeElement?.closest(".profile-drag-handle");
+  const focusedProfileId = focusedHandle?.closest(".profile-row").dataset.profileId;
   const atLimit = state.profiles.length >= MAX_PROFILES;
   const fragment = document.createDocumentFragment();
   // Option/Alt + 1–5 picks a profile by its place in this list. With one
@@ -13567,6 +13662,7 @@ function renderProfilesMenu() {
       dragHandle.type = "button";
       dragHandle.setAttribute("aria-label", `Drag ${name} to reorder profiles`);
       dragHandle.title = "Drag to reorder";
+      dragHandle.setAttribute("aria-keyshortcuts", "Shift+ArrowUp Shift+ArrowDown");
       dragHandle.innerHTML = `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/></svg>`;
       actions.append(dragHandle);
     }
@@ -13578,6 +13674,11 @@ function renderProfilesMenu() {
   // Batch: clear + insert in one reflow instead of appendChild per row
   profilesList.innerHTML = "";
   profilesList.append(fragment);
+  // The new rows replace a focused handle, so its profile's new one takes over.
+  if (focusedHandle) {
+    const row = [...profilesList.children].find((item) => item.dataset.profileId === focusedProfileId);
+    (row || profilesList).querySelector(".profile-drag-handle")?.focus({ preventScroll: true });
+  }
 
   // Update add button
   addProfileButton.disabled = atLimit;
@@ -14524,26 +14625,32 @@ async function handlePointerUp(event) {
 
 async function finishTileDrag(event, drag) {
   stopTileDrag();
-  const { tile, start } = drag;
-  const { dx, dy } = boardDragOffset(start, event);
+  const { dx, dy } = boardDragOffset(drag.start, event);
 
   if (drag.start.moved) {
     event.preventDefault();
     state.suppressNextClick = true;
     setTimeout(() => { state.suppressNextClick = false; }, 0);
-    if (start.group) {
-      await finishGroupDrop(drag, dx, dy);
-      return;
-    }
-    const drop = prepareTileDrop(tile, start, dx, dy);
-    if (!drop) return;
-    try {
-      await saveTiles(drop.tiles);
-      renderChangedTiles(drop.changedTiles);
-    } catch (error) {
-      renderTile(tile, { forcePosition: true });
-      throw error;
-    }
+    // Like a click, a pointer's drop leaves no focus behind.
+    if (drag.tileElement?.contains(document.activeElement)) document.activeElement.blur();
+    await dropHeldTiles(drag, dx, dy);
+  }
+}
+
+async function dropHeldTiles(drag, dx, dy) {
+  const { tile, start } = drag;
+  if (start.group) {
+    await finishGroupDrop(drag, dx, dy);
+    return;
+  }
+  const drop = prepareTileDrop(tile, start, dx, dy);
+  if (!drop) return;
+  try {
+    await saveTiles(drop.tiles);
+    renderChangedTiles(drop.changedTiles);
+  } catch (error) {
+    renderTile(tile, { forcePosition: true });
+    throw error;
   }
 }
 
@@ -14744,6 +14851,7 @@ function stopDragAutoScroll() {
 }
 
 function cancelGridDrags() {
+  if (keyboardDrag()) gridKeyStatus.textContent = "Move canceled.";
   const drag = state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing;
   if (drag?.pointerId !== undefined) suppressCancelledDragClick(drag.pointerId);
   handlePointerCancel();
@@ -14762,6 +14870,7 @@ function suppressCancelledDragClick(pointerId) {
     document.removeEventListener("pointercancel", finish, true);
     document.removeEventListener("pointerdown", restart, true);
     document.removeEventListener("click", suppress, true);
+    document.removeEventListener("auxclick", suppress, true);
     if (timer) clearTimeout(timer);
     if (state.cancelledDragCleanup === cleanup) state.cancelledDragCleanup = null;
   };
@@ -14789,6 +14898,7 @@ function suppressCancelledDragClick(pointerId) {
   document.addEventListener("pointercancel", finish, true);
   document.addEventListener("pointerdown", restart, true);
   document.addEventListener("click", suppress, true);
+  document.addEventListener("auxclick", suppress, true);
 }
 
 function handleGridDragEscape(event) {
@@ -14800,7 +14910,9 @@ function handleGridDragEscape(event) {
   }
   if (!(state.dragging || state.searchDragging || state.notesDragging || state.widgetResizing)) return;
   event.preventDefault();
+  const fromKeyboard = Boolean(keyboardDrag());
   cancelGridDrags();
+  if (fromKeyboard) revealFocusedGridItem();
 }
 
 function bindDialogBackdropDismiss(modal, close) {
@@ -14832,7 +14944,7 @@ function stopTileDrag() {
   document.removeEventListener("pointerup", handlePointerUp);
   document.removeEventListener("pointercancel", handlePointerCancel);
   for (const { element } of drag.start.group || [{ element: drag.tileElement }]) {
-    element.classList.remove("dragging");
+    element.classList.remove("dragging", "is-keyboard-held");
     element.style.willChange = "";
   }
   clearDropPreview({ landed: true });
@@ -14965,8 +15077,9 @@ function positionDropTargets() {
 // redraw after a window resize measures it again. Clearing writes each
 // shortcut's committed position back, so after a commit nothing moves and
 // after a cancel or a failed save the shortcuts slide home. Each call starts a
-// new preview, which a later interaction's preview replaces.
-function previewShortcutMoves(moves, { origin = { x: 0, y: 0 }, markedIds = null } = {}) {
+// new preview, which a later interaction's preview replaces. A keyboard move
+// shows no dot, because each step is seen as it happens.
+function previewShortcutMoves(moves, { origin = { x: 0, y: 0 }, markedIds = keyboardDrag() ? new Set() : null } = {}) {
   const { cell, gap } = gridMetrics();
   const stride = cell + gap;
   const next = new Map(moves.map(({ id, x, y }) => [id, { x, y }]));
@@ -15399,7 +15512,7 @@ function renderSelection(shown = state.selection) {
   selectionCount.textContent = shown.size ? `${shown.size} selected` : "";
   if (!count && selectionBar.contains(document.activeElement)) {
     // Hiding the focused Delete button would drop focus to the page.
-    (shortcutUndoNotification.hidden ? grid.querySelector(".tile-link") : shortcutUndoButton)
+    (shortcutUndoNotification.hidden ? gridTabStopLink() : shortcutUndoButton)
       ?.focus({ preventScroll: true });
   }
   selectionBar.hidden = !count;
@@ -15820,13 +15933,488 @@ async function persistGroupDrop(drag, dx, dy) {
     recordSelectionPositions();
     renderTiles();
     restoreGroupDragPositions(drag.start.group);
-    offerLayoutUndo("shortcuts", before, widgetLayoutOf(state.activeProfile), profileId, ids);
+    offerLayoutUndo("shortcuts", before, widgetLayoutOf(state.activeProfile), profileId, {
+      groupIds: ids, keyboard: drag.keyboard
+    });
   } catch (error) {
     restoreGroupDragPositions(drag.start.group);
     throw error;
   } finally {
     state.selectionGroupMoveTargets = null;
   }
+}
+
+// ── Keyboard on the grid ──────────────────────────────────────────────────
+//
+// Arrow keys go from one shortcut to the next, so the whole grid is one Tab
+// stop, followed by that shortcut's three-dot button. Shift with the arrows
+// holds the focused shortcut, the selection it belongs to, a widget from its
+// three-dot button, or a profile from its handle. Letting go of Shift drops
+// it. A held item is an ordinary drag (state.dragging, searchDragging,
+// notesDragging or profileDragging) marked `keyboard`, so previews, drops,
+// Undo, and every guard that waits for a drag treat it like one from a pointer.
+
+// The shortcut Tab reaches, and its cell, which outlives it.
+let gridTabStopId = null;
+let gridTabStopCell = null;
+// The column Up and Down aim for, kept while they pass through rows that are
+// shorter there.
+let gridColumnGoal = null;
+// Keys pressed while a dropped item saves. They run once its new place is
+// committed, so quick presses act on what the board shows.
+let gridDropSaving = false;
+let queuedGridKeys = [];
+let gridMoveHintGiven = false;
+const GRID_MOVED_BACK = "Back where it was.";
+
+function gridTabStopLink() {
+  const element = gridTabStopId && tileElements.get(gridTabStopId);
+  return element ? tileChild(element, ".tile-link") : null;
+}
+
+function forgetGridTabStop() {
+  setGridTabStop(null);
+  gridTabStopCell = null;
+}
+
+function setGridTabStop(tile) {
+  const setReachable = (id, reachable) => {
+    const element = id && tileElements.get(id);
+    if (!element) return;
+    tileChild(element, ".tile-link").tabIndex = reachable ? 0 : -1;
+    tileChild(element, ".tile-edit").tabIndex = reachable ? 0 : -1;
+  };
+  if (gridTabStopId !== tile?.id) setReachable(gridTabStopId, false);
+  gridTabStopId = tile?.id || null;
+  if (!tile) return;
+  gridTabStopCell = { x: tile.x, y: tile.y };
+  setReachable(tile.id, true);
+}
+
+// Runs after every render, because the stop can move, leave, or come back as
+// a new element.
+function syncGridTabStop() {
+  setGridTabStop(findTile(gridTabStopId) || nearestShortcut(state.tiles, gridTabStopCell));
+}
+
+function handleGridFocusIn(event) {
+  const element = event.target.closest(".tile");
+  const tile = element && findTile(element.dataset.id);
+  if (tile) setGridTabStop(tile);
+}
+
+// What the arrow keys act on for a focused element: { kind, rect, id }, or null.
+function gridItemFor(target) {
+  const tile = findTile(target?.closest?.(".tile")?.dataset.id);
+  if (tile) return { kind: "shortcut", id: tile.id, rect: { x: tile.x, y: tile.y } };
+  if (target === searchConfigButton) return { kind: "search", rect: searchWidgetRect(state.searchWidget) };
+  if (target === notesConfigButton) return { kind: "notes", rect: notesWidgetRect(state.notesWidget) };
+  return null;
+}
+
+function keyboardDrag() {
+  return [state.dragging, state.searchDragging, state.notesDragging].find((drag) => drag?.keyboard) || null;
+}
+
+function gridKeysBlocked(event) {
+  return event.defaultPrevented
+    || document.querySelector("dialog[open]")
+    || !searchProviderMenu.hidden
+    || !copyToMenu.hidden
+    || state.dragging
+    || state.searchDragging
+    || state.notesDragging
+    || state.widgetResizing
+    || state.selectionGesture
+    || state.gridDimensionPreview;
+}
+
+function handleGridKeydown(event) {
+  if (event.isComposing || event.keyCode === 229) return;
+  const profileHandle = event.target.closest?.(".profile-drag-handle");
+  const profile = state.profileDragging;
+  if (keyboardDrag() || (profile?.keyboard && !profile.settling)) return handleHeldItemKeydown(event);
+  if (gridDropSaving) return queueGridKey(event);
+  const press = gridKey(event);
+  if (!press || gridKeysBlocked(event)) return;
+  if (profileHandle) {
+    if (!press.moving || state.profileDragging || !["up", "down"].includes(press.to)) return;
+    event.preventDefault();
+    stepHeldProfile(press.to, profileHandle);
+    return;
+  }
+  if (runGridKey(press, event.target)) event.preventDefault();
+}
+
+// Keeps a key pressed while a drop saves, so it acts on the saved board.
+function queueGridKey(event) {
+  if (event.key === "Escape" || event.key === "Tab") return dropQueuedGridKeys();
+  // A field or slider used meanwhile keeps its own arrows.
+  const { target } = event;
+  if (!target.closest?.(".profile-drag-handle") && !gridItemFor(target) && target !== document.body) return;
+  const press = gridKey(event);
+  // Enter and Space drop what the waiting keys hold, as they do otherwise.
+  const drops = !press && queuedGridKeys.length && (event.key === "Enter" || event.key === " ");
+  if ((!press && !drops) || gridKeysBlocked(event)) return;
+  event.preventDefault();
+  queuedGridKeys.push(press ? () => runQueuedGridKey(press) : dropHeldItem);
+}
+
+function runQueuedGridKey(press) {
+  if (!keyboardDrag() && !state.profileDragging?.keyboard) runGridKey(press, document.activeElement);
+  else if (press.moving) stepHeldItem(press.to);
+  else {
+    dropHeldItem();
+    queuedGridKeys.unshift(() => runQueuedGridKey(press));
+  }
+}
+
+function stepHeldItem(direction) {
+  if (state.profileDragging?.keyboard) stepHeldProfile(direction);
+  else stepHeldGridItem(direction);
+}
+
+// Returns whether the key belongs to the board from this element.
+function runGridKey({ to, moving }, target) {
+  const item = gridItemFor(target);
+  if (moving) {
+    if (target?.closest?.(".profile-drag-handle")) return stepHeldProfile(to, target.closest(".profile-drag-handle"));
+    return Boolean(item) && holdGridItem(item, to);
+  }
+  if (!item) return enterGrid(to, target);
+  const next = to === "home" || to === "end"
+    ? rowEndShortcut(state.tiles, item.rect.y, to)
+    : nextShortcutFrom(item, to);
+  if (next) focusGridShortcut(next);
+  return true;
+}
+
+function nextShortcutFrom(item, to) {
+  const vertical = to === "up" || to === "down";
+  // A widget's three-dot button sits at its right end.
+  const column = gridColumnGoal && gridColumnGoal.id === item.id
+    ? gridColumnGoal.column
+    : item.rect.x + (item.rect.width || 1) - 1;
+  const next = nextShortcut(state.tiles, item.rect, to, column);
+  if (next) gridColumnGoal = vertical ? { id: next.id, column } : null;
+  return next;
+}
+
+// With nothing focused, an arrow starts at the grid's Tab stop. From an empty
+// Search box, Up and Down go to the nearest shortcut above or below; with text
+// in it, every key stays the box's own.
+function enterGrid(to, target) {
+  let next = null;
+  if (to === "home" || to === "end") return false;
+  if (target === searchInput) {
+    if (searchInput.value || to === "left" || to === "right") return false;
+    const rect = searchWidgetRect(state.searchWidget);
+    next = nextShortcut(state.tiles, rect, to, rect.x + Math.floor(rect.width / 2));
+  } else if (!target || target === document.body || target === document.documentElement) {
+    if (!settingsMenu.hidden || !profilesMenu.hidden || !widgetsMenu.hidden) return false;
+    next = findTile(gridTabStopId);
+  }
+  if (next) focusGridShortcut(next);
+  return Boolean(next);
+}
+
+function focusGridShortcut(tile) {
+  const element = tileElements.get(tile.id);
+  if (!element) return;
+  tileChild(element, ".tile-link").focus({ preventScroll: true });
+  revealGridCells(tile);
+}
+
+// Scrolls a grid larger than the window just enough to show these cells, or
+// where they don't fit, the `focus` cell among them, which for a widget is the
+// one beside its three-dot button. It works from cells, because a held item may
+// still be sliding to its own, and it jumps, because a smooth scroll falls
+// behind a held key.
+function revealGridCells({ x, y, width = 1, height = 1 }, focus = { x: x + width - 1, y }) {
+  const { cell, gap } = gridMetrics();
+  const stride = cell + gap;
+  const board = boardWrap.getBoundingClientRect();
+  const origin = grid.getBoundingClientRect();
+  const travel = (start, size, boardStart, boardSize) => {
+    const before = start - gap - boardStart;
+    const after = start + size + gap - boardStart - boardSize;
+    return before < 0 ? before : Math.min(Math.max(after, 0), before);
+  };
+  const reveal = (start, count, focused, boardStart, boardSize) => (count * stride + gap > boardSize
+    ? travel(start + focused * stride, cell, boardStart, boardSize)
+    : travel(start, count * stride - gap, boardStart, boardSize));
+  const left = reveal(origin.left + x * stride, width, focus.x - x, board.left, boardWrap.clientWidth);
+  const top = reveal(origin.top + y * stride, height, focus.y - y, board.top, boardWrap.clientHeight);
+  if (left || top) boardWrap.scrollBy({ left, top, behavior: "instant" });
+}
+
+// A held item that goes back home may have left the board scrolled away from it.
+function revealFocusedGridItem() {
+  const item = gridItemFor(document.activeElement);
+  if (item) revealGridCells(item.rect);
+}
+
+function handleHeldItemKeydown(event) {
+  // The Escape handlers cancel it, as they do a pointer's drag.
+  if (event.key === "Shift" || event.key === "Escape") return;
+  if (event.key === "Tab") {
+    cancelGridDrags();
+    cancelProfileDrag();
+    return;
+  }
+  const press = gridKey(event);
+  if (press?.moving) {
+    event.preventDefault();
+    stepHeldItem(press.to);
+    return;
+  }
+  // Enter and Space drop it, rather than open what is held. An arrow without
+  // Shift means the page never heard Shift go up.
+  if (!press && event.key !== "Enter" && event.key !== " ") return;
+  event.preventDefault();
+  dropHeldItem();
+  if (press) queuedGridKeys.push(() => runQueuedGridKey(press));
+}
+
+function handleGridKeyup(event) {
+  if (event.shiftKey || event.key !== "Shift") return;
+  if (gridDropSaving) queuedGridKeys.push(dropHeldItem);
+  else dropHeldItem();
+}
+
+function dropQueuedGridKeys() {
+  queuedGridKeys = [];
+}
+
+// A press takes over from the keyboard: waiting keys must not act under it, and
+// a click that puts a held item back activates nothing.
+function handleGridKeyPointerDown(event) {
+  dropQueuedGridKeys();
+  if (!keyboardDrag()) return;
+  cancelGridDrags();
+  suppressCancelledDragClick(event.pointerId);
+}
+
+// Starts holding the item at its first step. A step with no room starts nothing.
+function holdGridItem(item, direction) {
+  const { kind, id, rect } = item;
+  if (kind === "shortcut") {
+    const tile = findTile(id);
+    state.dragging = { tile, tileElement: tileElements.get(id), start: tileDragOrigin(tile), keyboard: true };
+  } else if (kind === "search") {
+    state.searchDragging = { ...widgetDragOrigin(state.searchWidget), keyboard: true };
+  } else {
+    state.notesDragging = { ...widgetDragOrigin(state.notesWidget), keyboard: true };
+  }
+  keyboardDrag().held = heldGridItem(kind, rect);
+  stepHeldGridItem(direction);
+  return true;
+}
+
+// What a held item covers and where it may land. `place` is the corner of its
+// rectangle, which for a group spans every member.
+function heldGridItem(kind, rect) {
+  const bounds = gridBounds();
+  if (kind !== "shortcut") {
+    const search = kind === "search";
+    const widget = search ? state.searchWidget : state.notesWidget;
+    const dropAt = (target) => (search
+      ? prepareSearchDrop(state.tiles, widget, notesCellKeys(state.notesWidget), target, bounds)
+      : prepareNotesDrop(state.tiles, widget, searchCellKeys(state.searchWidget), target, bounds));
+    return {
+      kind,
+      name: widgetName(kind),
+      origin: { x: widget.x, y: widget.y },
+      place: { x: widget.x, y: widget.y },
+      size: { width: rect.width, height: rect.height },
+      allowed: (place) => (place.x === widget.x && place.y === widget.y) || Boolean(dropAt(place)),
+      displaced: (place) => dropAt(place)?.changedTiles.length || 0
+    };
+  }
+  const { tile, start } = state.dragging;
+  const members = start.group || [{ id: tile.id, tileX: tile.x, tileY: tile.y }];
+  const origin = {
+    x: Math.min(...members.map(({ tileX }) => tileX)),
+    y: Math.min(...members.map(({ tileY }) => tileY))
+  };
+  const ids = members.map(({ id }) => id);
+  const dropAt = ({ x, y }) => prepareGroupDrop(
+    state.tiles, ids, { x: x - origin.x, y: y - origin.y }, start.searchCells, bounds
+  );
+  return {
+    kind,
+    name: groupName(tile.title || "Shortcut", members.length),
+    origin,
+    place: { ...origin },
+    size: {
+      width: Math.max(...members.map(({ tileX }) => tileX)) - origin.x + 1,
+      height: Math.max(...members.map(({ tileY }) => tileY)) - origin.y + 1
+    },
+    // Spoken places name the focused shortcut's own cell.
+    anchor: { x: tile.x - origin.x, y: tile.y - origin.y },
+    single: members.length === 1,
+    allowed: (place) => Boolean(dropAt(place)?.valid),
+    displaced: (place) => dropAt(place)?.displacedIds?.length || 0
+  };
+}
+
+function stepHeldGridItem(direction) {
+  const drag = keyboardDrag();
+  const { held } = drag;
+  const lifted = held.kind === "shortcut" ? drag.start.moved : drag.moved;
+  const next = nextPlace({ ...held.place, ...held.size }, direction, gridBounds(), held.allowed);
+  if (!next) {
+    gridKeyStatus.textContent = GRID_NO_ROOM[direction];
+    if (!lifted) {
+      // Nothing was lifted yet, so there is nothing to put back.
+      state.dragging = null;
+      state.searchDragging = null;
+      state.notesDragging = null;
+    }
+    return;
+  }
+  if (!lifted) {
+    // As for a pointer: a selected shortcut brings its selection, and holding
+    // any other one ends the selection.
+    if (held.kind === "shortcut" && !drag.start.group) clearSelection();
+    ({ shortcut: liftTiles, search: liftSearch, notes: liftNotes })[held.kind](drag);
+    gridColumnGoal = null;
+  }
+  held.place = next;
+  showKeyboardHeldItem();
+  revealGridCells({ ...next, ...held.size }, held.kind === "shortcut" ? heldPlace(held) : undefined);
+  const spoken = heldPlace(held);
+  const swapped = held.single ? swappedWithHeld(held) : null;
+  const message = heldMessage(held.name, spoken, {
+    swapsWith: swapped ? swapped.title || "a shortcut" : "",
+    displaced: held.displaced(next)
+  });
+  gridKeyStatus.textContent = gridMoveHintGiven
+    ? message : `${message} Let go of Shift to place it, or press Escape to cancel.`;
+  gridMoveHintGiven = true;
+}
+
+function heldPlace({ place, anchor = { x: 0, y: 0 } }) {
+  return { x: place.x + anchor.x, y: place.y + anchor.y };
+}
+
+function swappedWithHeld({ place }) {
+  const { tile } = state.dragging;
+  return state.tiles.find((other) => other.id !== tile.id && other.x === place.x && other.y === place.y) || null;
+}
+
+function heldOffset({ origin, place }) {
+  const { cell, gap } = gridMetrics();
+  return { dx: (place.x - origin.x) * (cell + gap), dy: (place.y - origin.y) * (cell + gap) };
+}
+
+function showKeyboardHeldItem() {
+  const drag = keyboardDrag();
+  const { held } = drag;
+  const { dx, dy } = heldOffset(held);
+  if (held.kind === "search") moveHeldSearch(drag, dx, dy);
+  else if (held.kind === "notes") moveHeldNotes(drag, dx, dy);
+  else {
+    moveHeldTiles(drag, dx, dy);
+    // A pointer leaves the other shortcut of a swap visible beside the held
+    // one. Here the held one covers it, so it shows where it will go.
+    const swapped = held.single ? swappedWithHeld(held) : null;
+    if (held.single) {
+      previewShortcutMoves(swapped ? [{ id: swapped.id, ...held.origin }] : []);
+    }
+  }
+}
+
+function dropHeldItem() {
+  const profile = state.profileDragging;
+  if (profile?.keyboard && !profile.settling) {
+    const name = profileDisplayName(state.profiles[profile.from]);
+    const place = profile.to + 1;
+    const moved = profile.to !== profile.from;
+    void finishKeyboardDrop(async () => {
+      await releaseProfileDrag();
+      if (moved && state.profiles[place - 1]?.id === profile.row.dataset.profileId) {
+        gridKeyStatus.textContent = `Moved ${name} to position ${place}.`;
+      } else {
+        gridKeyStatus.textContent = GRID_MOVED_BACK;
+      }
+    });
+    return;
+  }
+  const drag = keyboardDrag();
+  if (!drag) return;
+  const { held } = drag;
+  const { dx, dy } = heldOffset(held);
+  const swapped = held.single ? swappedWithHeld(held) : null;
+  const message = placedMessage(held.name, heldPlace(held), swapped ? swapped.title || "a shortcut" : "");
+  const unmoved = held.place.x === held.origin.x && held.place.y === held.origin.y;
+  // When others made room, the Undo notification says what moved.
+  const announced = unmoved || (!held.single && held.displaced(held.place));
+  const committedPlace = () => {
+    if (held.kind === "search") return state.searchWidget;
+    if (held.kind === "notes") return state.notesWidget;
+    return findTile(drag.tile.id);
+  };
+  void finishKeyboardDrop(() => holdShortcutMovePreview(async () => {
+    if (held.kind === "search") {
+      stopSearchDrag();
+      await dropSearchAt(held.place, { keyboard: true });
+    } else if (held.kind === "notes") {
+      stopNotesDrag();
+      await dropNotesAt(held.place, { keyboard: true });
+    } else {
+      stopTileDrag();
+      await dropHeldTiles(drag, dx, dy);
+    }
+    const now = committedPlace();
+    const target = heldPlace(held);
+    const landed = now?.x === target.x && now.y === target.y;
+    if (unmoved) gridKeyStatus.textContent = GRID_MOVED_BACK;
+    else if (now && !landed) gridKeyStatus.textContent = "Move canceled.";
+    else if (landed && !announced) gridKeyStatus.textContent = message;
+  }));
+}
+
+async function finishKeyboardDrop(drop) {
+  gridDropSaving = true;
+  // The held item's instructions no longer apply.
+  gridKeyStatus.textContent = "";
+  try {
+    await drop();
+  } catch (error) {
+    dropQueuedGridKeys();
+    gridKeyStatus.textContent = GRID_MOVED_BACK;
+    revealFocusedGridItem();
+    reportStorageChangeError(error);
+  } finally {
+    gridDropSaving = false;
+    // A queued key can start another drop, which queues the rest again.
+    while (queuedGridKeys.length && !gridDropSaving) queuedGridKeys.shift()();
+  }
+}
+
+// Moves a profile's row one place, as dragging its handle does.
+function stepHeldProfile(direction, handle) {
+  const step = { up: -1, down: 1 }[direction];
+  let drag = state.profileDragging;
+  if (!step || drag?.settling) return Boolean(step);
+  const from = drag ? drag.to : [...profilesList.children].indexOf(handle.closest(".profile-row"));
+  const to = from + step;
+  if (to < 0 || to >= profilesList.children.length) {
+    gridKeyStatus.textContent = GRID_NO_ROOM[direction];
+    return true;
+  }
+  if (!drag) {
+    drag = startProfileDrag(handle, { keyboard: true, canHover: false });
+    liftProfileRow(drag);
+    // The held row glides from place to place instead of following a pointer.
+    drag.row.classList.add("is-returning");
+  }
+  drag.to = to;
+  placeProfileRows(drag, to);
+  drag.row.scrollIntoView({ block: "nearest" });
+  gridKeyStatus.textContent = `${profileDisplayName(state.profiles[drag.from])}: position ${to + 1} of ${drag.rows.length}.`;
+  return true;
 }
 
 function openEditor(tile = null, { focusTitle = true } = {}) {
@@ -16583,7 +17171,7 @@ function handleNotificationEscape(event) {
   event.preventDefault();
   notificationCloseButton(notification).click();
   // Hiding the focused button would drop focus to the page.
-  if (focused && !focusNewestNotification()) grid.querySelector(".tile-link")?.focus({ preventScroll: true });
+  if (focused && !focusNewestNotification()) gridTabStopLink()?.focus({ preventScroll: true });
 }
 
 function focusNewestNotification() {
@@ -17103,7 +17691,7 @@ function markShortcutsMovedSince(before, profileId) {
 
 // Offers Undo only when the action also moved shortcuts or the other widget.
 // Moving or resizing a widget into empty cells is easy to reverse by hand.
-async function persistUndoableWidgetLayout(kind, persist, prepare) {
+async function persistUndoableWidgetLayout(kind, persist, prepare, { keyboard = false } = {}) {
   const profileId = state.activeProfileId;
   let before = null;
   const committed = await persist((profile) => {
@@ -17112,7 +17700,7 @@ async function persistUndoableWidgetLayout(kind, persist, prepare) {
     return candidate;
   });
   if (committed && before && state.activeProfileId === profileId) {
-    offerLayoutUndo(kind, before, widgetLayoutOf(state.activeProfile), profileId);
+    offerLayoutUndo(kind, before, widgetLayoutOf(state.activeProfile), profileId, { keyboard });
   }
   return committed;
 }
@@ -17155,11 +17743,12 @@ function layoutUndoMessage(kind, { peerMoved, shortcutsMoved }, groupSize) {
 // Every committed layout action comes here, so this is also where shortcuts it
 // moved besides the dragged ones get their moved mark, whether or not Undo is
 // offered.
-function offerLayoutUndo(kind, before, after, profileId, groupIds = []) {
+function offerLayoutUndo(kind, before, after, profileId, { groupIds = [], keyboard = false } = {}) {
   // Dragging one selected shortcut onto another is a swap, like dragging an
-  // unselected one, so it marks nothing either.
-  const swap = kind === "shortcuts" && groupIds.length === 1;
-  let markedIds = swap ? [] : markMovedShortcuts(movedShortcutIds(before, after, groupIds));
+  // unselected one, so it marks nothing either. Nor does a keyboard move, where
+  // each step was seen as it happened.
+  const unmarked = keyboard || (kind === "shortcuts" && groupIds.length === 1);
+  let markedIds = unmarked ? [] : markMovedShortcuts(movedShortcutIds(before, after, groupIds));
   let message;
   if (kind === "grid") {
     const previous = pendingLayoutUndo;
@@ -18883,7 +19472,8 @@ function rebaseDragToLayout() {
   // An edge resize works from the pointer's place on the grid, so it needs
   // only to draw again at the new cell size.
   if (state.widgetResizing) state.widgetResizing.edgesKey = null;
-  replayDragPointer();
+  if (keyboardDrag()) showKeyboardHeldItem();
+  else replayDragPointer();
 }
 
 function gridBounds() {
